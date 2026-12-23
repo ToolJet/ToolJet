@@ -3311,6 +3311,17 @@ export class TooljetDbTableOperationsService {
     );
     const sql = this.resolvePlaceholders(payload.sql, resolvedIdByPlaceholder, sourceMigration.id);
 
+    // A table can gain users after the drop was recorded.
+    const relations = await appManager.find(InternalTableRelation, {
+      where: { id: In([...resolvedIdByPlaceholder.values()]) },
+      relations: ['internalTable'],
+    });
+    await this.assertSqlDropTargetsNotInUse(
+      organizationId,
+      sql,
+      new Map(relations.map((relation) => [relation.id, relation.internalTable]))
+    );
+
     const tjdbTenantConfigs = await appManager.findOne(OrganizationTjdbConfigurations, { where: { organizationId } });
     if (!tjdbTenantConfigs) throw new NotFoundException(`Tooljet database schema configuration doesn't exist`);
     const { pgPassword, pgUser } = tjdbTenantConfigs;

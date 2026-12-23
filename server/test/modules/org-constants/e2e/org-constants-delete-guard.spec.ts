@@ -136,7 +136,7 @@ describe('Constants delete guard', () => {
       expect(await valueCount(id)).toBeGreaterThan(0);
     });
 
-    it.each(['{{ constants . API }}', '{{ constants?.API }}'])(
+    it.each(['{{ constants . API }}', '{{ constants?.API }}', '{{ [{a:{b:1}}, {c: constants.API}] }}'])(
       'should refuse a constant an app reads as %s',
       async (ref) => {
         const { constant, useInApp, remove } = await setup(`cdg-spaced-${route}`);

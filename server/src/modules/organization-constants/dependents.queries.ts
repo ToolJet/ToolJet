@@ -3,6 +3,7 @@ import { readableJson } from '@helpers/readable-json.helper';
 import { SqlParams } from '@modules/apps/dashboard/sql-params';
 import {
   CONSTANT_BLOCK_PATTERN,
+  CONSTANT_EXPRESSION_PATTERN,
   CONSTANT_REFERENCE_PATTERN,
   CONSTANT_STORED_NAME_PATTERN,
   ReferencePrefix,
@@ -54,12 +55,16 @@ function usageRefsCtes(p: SqlParams, s: UsageScope, only?: ConstantKey): string 
   const branchOf = lazy(s.branchId);
   const defOf = lazy(s.defaultBranchId);
   const blockPattern = p.add(CONSTANT_BLOCK_PATTERN);
+  const expressionPattern = p.add(CONSTANT_EXPRESSION_PATTERN);
   const pattern = p.add(CONSTANT_REFERENCE_PATTERN);
   const storedName = p.add(CONSTANT_STORED_NAME_PATTERN);
-  // Both passes on one block's expression, as one set of (prefix, name) matches.
-  const refsIn = (expression: string) =>
-    `LATERAL (SELECT regexp_matches(${expression}, ${pattern}, 'g') AS g
-              UNION ALL SELECT regexp_matches(${expression}, ${storedName}) AS g) AS m`;
+  // Both passes over one text, as one set of (prefix, name) matches.
+  const refsIn = (text: string) =>
+    `LATERAL (SELECT regexp_matches(e.x[1], ${pattern}, 'g') AS g
+                FROM regexp_matches(${text}, ${expressionPattern}, 'g') AS e(x)
+              UNION ALL
+              SELECT regexp_matches(b.x[1], ${storedName}) AS g
+                FROM regexp_matches(${text}, ${blockPattern}, 'g') AS b(x)) AS m`;
   const filter = only ? `AND m.g[2] = ${p.add(only.prefix)} AND m.g[3] = ${p.add(only.name)}` : '';
   const versionScope = s.allBranches ? '' : `AND ${bindBranch(appVersionOnBranch('av', 'b'), 'b', branchOf())}`;
   const sourceScope = s.allBranches
@@ -101,8 +106,7 @@ function usageRefsCtes(p: SqlParams, s: UsageScope, only?: ConstantKey): string 
     app_refs AS (
       SELECT DISTINCT vt.version_id, m.g[2] AS prefix, m.g[3] AS name
       FROM version_texts vt
-      CROSS JOIN LATERAL regexp_matches(vt.t, ${blockPattern}, 'g') AS b(g)
-      CROSS JOIN ${refsIn('b.g[1]')}
+      CROSS JOIN ${refsIn('vt.t')}
       WHERE TRUE ${filter}
     ),
     data_source_refs AS (
@@ -111,8 +115,7 @@ function usageRefsCtes(p: SqlParams, s: UsageScope, only?: ConstantKey): string 
       JOIN data_source_versions dsv ON dsv.id = o.data_source_version_id AND dsv.is_active
       JOIN data_sources data_source ON data_source.id = dsv.data_source_id
         AND data_source.organization_id = ${org} AND data_source.scope = 'global' AND data_source.type <> 'static'
-      CROSS JOIN LATERAL regexp_matches(o.options::text, ${blockPattern}, 'g') AS b(g)
-      CROSS JOIN ${refsIn('b.g[1]')}
+      CROSS JOIN ${refsIn('o.options::text')}
       WHERE TRUE ${sourceScope} ${filter}
     )`;
 }

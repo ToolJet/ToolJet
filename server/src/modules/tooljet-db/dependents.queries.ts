@@ -58,6 +58,9 @@ const UUID_PATTERN = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 // A `{{ }}` binding is not SQL text: it becomes a literal before the table names are read, as the query runner does.
 const BINDING_PATTERN = '\\{\\{.*?\\}\\}';
 const IDENTIFIER_PATTERN = '[A-Za-z0-9_]+';
+// A `DROP TABLE` statement's own targets are not a use of the table, or a saved drop would refuse itself.
+const SQL_NAME = '("[^"]*"|[^\\s,;"]+)(\\s*\\.\\s*("[^"]*"|[^\\s,;"]+))?';
+const DROP_TARGETS_PATTERN = `(^|;)\\s*drop\\s+table\\s+(if\\s+exists\\s+)?${SQL_NAME}(\\s*,\\s*${SQL_NAME})*`;
 
 /**
  * `refs`: one row per (app version, table) pair where a saved, hydrated version of an app, module or workflow of the
@@ -72,6 +75,7 @@ function refsCte(p: SqlParams, s: TableUsageScope, only?: { id: string; tableNam
   const uuidPattern = p.add(UUID_PATTERN);
   const bindingPattern = p.add(BINDING_PATTERN);
   const identifierPattern = p.add(IDENTIFIER_PATTERN);
+  const dropPattern = p.add(DROP_TARGETS_PATTERN);
   // A placeholder nothing refers to has no inferable type, so the branch is added only where the scope uses it.
   const scope = s.allBranches
     ? ''
@@ -98,7 +102,9 @@ function refsCte(p: SqlParams, s: TableUsageScope, only?: { id: string; tableNam
     CROSS JOIN LATERAL (SELECT ${readableJson('dq.options', 'jsonb')} AS o) j
     CROSS JOIN LATERAL (SELECT CASE WHEN j.o ->> 'operation' = 'sql_execution' THEN ARRAY(
         SELECT lower(m[1]) FROM regexp_matches(
-          regexp_replace(j.o #>> '{sql_execution,sqlQuery}', ${bindingPattern}, '0', 'g'), '(' || ${identifierPattern} || ')', 'g'
+          regexp_replace(
+            regexp_replace(j.o #>> '{sql_execution,sqlQuery}', ${bindingPattern}, '0', 'g'), ${dropPattern}, '\\1', 'gi'
+          ), '(' || ${identifierPattern} || ')', 'g'
         ) AS m) ELSE ARRAY[]::text[] END AS tokens) sqltext
     CROSS JOIN LATERAL (
       SELECT it.id AS table_id, FALSE AS may_use

@@ -1,6 +1,7 @@
 /// <reference types="jest" />
 import {
   CONSTANT_BLOCK_PATTERN,
+  CONSTANT_EXPRESSION_PATTERN,
   CONSTANT_REFERENCE_PATTERN,
   CONSTANT_STORED_NAME_PATTERN,
   referencePrefix,
@@ -10,7 +11,7 @@ import { OrganizationConstantType } from '@modules/organization-constants/consta
 // The same two patterns run in Postgres (regexp_matches, blocks first, then references inside each) and here, so the
 // cases below pin both.
 const referencesIn = (text: string): string[] =>
-  [...text.matchAll(new RegExp(CONSTANT_BLOCK_PATTERN, 'g'))].flatMap((block) =>
+  [...text.matchAll(new RegExp(CONSTANT_EXPRESSION_PATTERN, 'g'))].flatMap((block) =>
     [...block[1].matchAll(new RegExp(CONSTANT_REFERENCE_PATTERN, 'g'))].map((m) => `${m[2]}.${m[3]}`)
   );
 
@@ -26,6 +27,8 @@ describe('constant references', () => {
   describe('CONSTANT_REFERENCE_PATTERN', () => {
     it.each([
       ['{{constants.API}}', ['constants.API']],
+      ['{{ [{a:{b:1}}, {c: constants.API}] }}', ['constants.API']],
+      ['{{({a:{b:1}}).a.b + constants.API}}', ['constants.API']],
       ['{{secrets.API}}', ['secrets.API']],
       ['{{ constants.API }}', ['constants.API']],
       ['{{\tconstants.API\n}}', ['constants.API']],
@@ -120,6 +123,16 @@ describe('constant references', () => {
     ])('should not read %s', (_label, text) => {
       expect(storedNamesIn(text)).toEqual([]);
     });
+  });
+
+  // PostgreSQL 13 rejects a negated class escape inside a bracket expression.
+  it.each([
+    CONSTANT_BLOCK_PATTERN,
+    CONSTANT_EXPRESSION_PATTERN,
+    CONSTANT_REFERENCE_PATTERN,
+    CONSTANT_STORED_NAME_PATTERN,
+  ])('should be a pattern PostgreSQL 13 accepts: %s', (pattern) => {
+    expect(pattern).not.toMatch(/\[(?:\\.|[^\]\\])*\\[SDW]/);
   });
 
   describe('referencePrefix', () => {

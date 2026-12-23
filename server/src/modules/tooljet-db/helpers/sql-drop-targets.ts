@@ -15,9 +15,20 @@ function skipBlockComment(sql: string, start: number): number {
   return sql.length;
 }
 
+// An E'' string goes on, still in escape mode, in a quote on a following line.
+const escapeBody = /(?:\\[\s\S]|''|[^'\\])*/.source;
+const continuation = /(?:[ \t\f\v]|--[^\r\n]*)*[\r\n](?:[ \t\n\r\f\v]|--[^\r\n]*[\r\n])*/.source;
+const sqlTokens = [
+  /--[^\r\n]*/.source,
+  /\/\*/.source,
+  /"(?:[^"]|"")*"/.source,
+  `(?<![\\w$\\u0080-\\uffff])[eE]'${escapeBody}'(?:${continuation}'${escapeBody}')*`,
+  /'(?:''|[^'])*'/.source,
+  /(?<![\w$\u0080-\uffff])(\$(?:[a-zA-Z_\u0080-\uffff][\w\u0080-\uffff]*)?\$)[\s\S]*?\1/.source,
+].join('|');
+
 export function stripSqlCommentsAndStrings(sql: string): string {
-  const tokens =
-    /--[^\r\n]*|\/\*|"(?:[^"]|"")*"|(?<![\w$])[eE]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|(?<![\w$\u0080-\uffff])(\$(?:[a-zA-Z_\u0080-\uffff][\w\u0080-\uffff]*)?\$)[\s\S]*?\1/g;
+  const tokens = new RegExp(sqlTokens, 'g');
   let result = '';
   let end = 0;
   let match: RegExpExecArray;

@@ -28,6 +28,14 @@ describe('SQL drop targets', () => {
     ]);
   });
 
+  it.each([
+    ['an escape string continued on the next line', "SELECT E'a'\n'\\''; DROP TABLE actual; --'"],
+    ['a continuation after a line comment', "SELECT E'a' -- note\n  '\\''; DROP TABLE actual; --'"],
+    ['a non-ASCII identifier ending in e', "ALTER VIEW IF EXISTS \u00e9E'\\'; DROP TABLE actual; --'"],
+  ])('should find the drop after %s', (_label, sql) => {
+    expect(findSqlDropTargets(sql)).toEqual([{ schema: undefined, name: 'actual' }]);
+  });
+
   it('should find targets in multiple drop statements', () => {
     expect(findSqlDropTargets('DROP TABLE first; DROP TABLE second;')).toEqual([
       { schema: undefined, name: 'first' },

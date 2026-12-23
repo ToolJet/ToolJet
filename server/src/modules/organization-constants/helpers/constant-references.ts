@@ -3,10 +3,17 @@ import { OrganizationConstantType } from '../constants';
 export type ReferencePrefix = 'constants' | 'secrets';
 
 /**
- * A `{{ ... }}` block, lazily to the first `}}` as the runtime does. Group 1 = the expression between the braces.
- * `[\\s\\S]` rather than `.` so a block with a raw newline still matches in JavaScript.
+ * A `{{ ... }}` block, lazily to the first `}}`: the key the backend resolver reads, for CONSTANT_STORED_NAME_PATTERN.
+ * `(?:.|[\\n\\r])`, not `[\\s\\S]`: PostgreSQL 13 rejects `\\S` inside a bracket expression.
  */
-export const CONSTANT_BLOCK_PATTERN = '\\{\\{([\\s\\S]*?)\\}\\}';
+export const CONSTANT_BLOCK_PATTERN = '\\{\\{((?:.|[\\n\\r])*?)\\}\\}';
+
+/**
+ * Everything from the first `{{` to the last `}}`, for CONSTANT_REFERENCE_PATTERN. An expression can hold an inner `}}`
+ * (`{{ [{a:{b:1}}, {c: constants.API}] }}`), so a lazy block would miss what follows it. Over-reports text between two
+ * blocks, which only makes a guard refuse more.
+ */
+export const CONSTANT_EXPRESSION_PATTERN = '\\{\\{((?:.|[\\n\\r])*)\\}\\}';
 
 /**
  * One workspace constant reference inside a block's expression: `constants.NAME` or `secrets.NAME`, anywhere in the
@@ -18,8 +25,8 @@ export const CONSTANT_BLOCK_PATTERN = '\\{\\{([\\s\\S]*?)\\}\\}';
  * before the prefix must not continue an identifier or a property path (`myconstants.X`, `globals.constants.X`);
  * it may be a JSON whitespace escape (`\n`, `\t`, `\r`), because the scan reads stored JSON text.
  *
- * Groups: 1 = the character before, 2 = prefix, 3 = name. Run on each block's expression (group 1 of
- * CONSTANT_BLOCK_PATTERN), so text outside `{{ }}` is never matched. Both patterns are written for Postgres ARE
+ * Groups: 1 = the character before, 2 = prefix, 3 = name. Run on group 1 of CONSTANT_EXPRESSION_PATTERN, so
+ * text before the first `{{` and after the last `}}` is never matched. Both patterns are written for Postgres ARE
  * (`regexp_matches`) and JavaScript, so the unit spec pins what the database runs. Accepted false negatives: bare
  * reads outside a block and computed access (`constants['X']`).
  */
