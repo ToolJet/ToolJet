@@ -132,7 +132,6 @@ describe("App Import", () => {
     }).verifyVisibleElement("have.text", "student");
 
     cy.visit(`${data.workspaceSlug}/data-sources`);
-    // Data sources are listed as rows, found by their "Select <name>" checkbox.
     cy.get(dataSourceFolderSelectors.dataSourceRow("postgresql"), { timeout: 20000 }).should("be.visible");
     setupCommunityOrEnterpriseDataSource();
 

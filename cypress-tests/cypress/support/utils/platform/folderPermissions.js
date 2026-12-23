@@ -1,4 +1,4 @@
-import { commonSelectors } from 'Selectors/common';
+import { commonSelectors, dashboardCyName } from 'Selectors/common';
 import { groupsSelector } from 'Selectors/platform/manageGroups';
 import { versionModalSelector } from 'Selectors/platform/eeCommon';
 import { versionSwitcherSelectors } from 'Selectors/platform/version';
@@ -241,7 +241,6 @@ export const openAppsDashboard = () => openList(RESOURCES.app);
 
 export const openWorkflowsList = () => openList(RESOURCES.workflow);
 
-// A folder opens in place: its row expands and its items list under it.
 /**
  * @tjType   folder.open
  * @tjBlock  shared
@@ -249,7 +248,6 @@ export const openWorkflowsList = () => openList(RESOURCES.workflow);
  */
 export const openFolder = (folderName) => expandDashboardFolder(folderName);
 
-// The root list is the "all" view, with every folder collapsed again.
 /**
  * @tjType   all.open
  * @tjBlock  shared
@@ -271,7 +269,7 @@ export const openAllApps = () => openAll(RESOURCES.app);
  */
 export const expectFolderEmpty = (folderName) =>
   cy
-    .get(`[role="rowgroup"][aria-label="Apps in ${folderName}"]`)
+    .get(`[data-cy="${dashboardCyName(folderName)}-folder-items"]`)
     .should('be.visible')
     .invoke('text')
     .should('match', /^No (apps|modules|workflows) in this folder$/);
@@ -293,7 +291,10 @@ export const expectFolderListed = (folderName, listed = true) =>
 export const expectFolderNotManageable = (folderName) => {
   expectFolderListed(folderName);
   dashboardRow(folderName).then(($row) => {
-    if (!$row.find(itemsDashboardSelector.rowMenuButton(folderName)).length) return;
+    if (!$row.find(itemsDashboardSelector.rowMenuButton(folderName)).length) {
+      cy.get(itemsDashboardSelector.rowMenuButton(folderName)).should('not.exist');
+      return;
+    }
     rowMenuLabels(folderName).should('not.include.members', ['Rename folder']).and('not.include.members', ['Delete folder']);
     cy.get('body').type('{esc}');
     cy.get('[role="menu"]').should('not.exist');
@@ -416,7 +417,6 @@ export const uiRemoveItemFromFolder = (itemName) => {
   expectFolderMoveToast(/^(App|Module|Workflow) removed from folder successfully!$/);
 };
 
-// Bulk moves start from the selection bar's Folder menu.
 /**
  * @tjType   items.select
  * @tjBlock  shared
@@ -433,8 +433,8 @@ export const uiSelectItems = (itemNames, selectedLabel) => {
  * @tjUsage  uiOpenBulkMove()
  */
 export const uiOpenBulkMove = () => {
-  cy.get(itemsDashboardSelector.selectionBar).contains('button', 'Folder').click();
-  cy.contains(itemsDashboardSelector.rowMenuItem, /^Move to folder$/).click();
+  cy.get(itemsDashboardSelector.selectionBarFolder).click();
+  cy.get(itemsDashboardSelector.selectionBarFolderMove).click();
   cy.get(itemsDashboardSelector.folderPicker).should('be.visible');
 };
 

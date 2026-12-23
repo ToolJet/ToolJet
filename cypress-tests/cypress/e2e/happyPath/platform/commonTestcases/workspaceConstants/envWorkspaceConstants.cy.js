@@ -53,15 +53,11 @@ describe("Workspace constants", () => {
        // Show envconstant details
         switchToConstantTab("Global");
         cy.get(workspaceConstantsSelectors.constantRevealButton("envConstant")).click();
-        cy.get(workspaceConstantsSelectors.constantTableRow("envConstant")).should(
-            "contain.text",
-            "globalUI"
-        );
+        cy.get(workspaceConstantsSelectors.constantValue("envConstant")).verifyVisibleElement("have.text", "globalUI");
 
-        // Constants created from environment variables cannot be edited or deleted
         cy.get(workspaceConstantsSelectors.constantEditButton("envConstant")).should("be.disabled");
         openConstantRowMenu("envConstant");
-        cy.contains('[role="menuitem"]', /^Delete/).should("have.attr", "aria-disabled", "true");
+        cy.get(workspaceConstantsSelectors.constDeleteButton("envConstant")).should("have.attr", "aria-disabled", "true");
         cy.get("body").type("{esc}");
         assertTooltipText(
             workspaceConstantsSelectors.constantEditButton("envConstant"),
@@ -69,16 +65,14 @@ describe("Workspace constants", () => {
         );
 
         switchToConstantTab("Secrets");
-        // Secret values are never revealed inline in the table (no reveal button is
-        // rendered for Secret-type constants, env-sourced or not) - the value always
-        // renders masked.
         cy.get(workspaceConstantsSelectors.constantRevealButton("headerValue")).should("not.exist");
-        cy.get(workspaceConstantsSelectors.constantTableRow("headerValue"))
-            .invoke("text")
-            .should("match", /Not stored in ToolJet|\*+/);
+        cy.get(workspaceConstantsSelectors.constantValue("headerValue")).verifyVisibleElement(
+            "have.text",
+            workspaceConstantsText.notStoredInToolJet
+        );
         cy.get(workspaceConstantsSelectors.constantEditButton("headerValue")).should("be.disabled");
         openConstantRowMenu("headerValue");
-        cy.contains('[role="menuitem"]', /^Delete/).should("have.attr", "aria-disabled", "true");
+        cy.get(workspaceConstantsSelectors.constDeleteButton("headerValue")).should("have.attr", "aria-disabled", "true");
         cy.get("body").type("{esc}");
         assertTooltipText(
             workspaceConstantsSelectors.constantEditButton("headerValue"),

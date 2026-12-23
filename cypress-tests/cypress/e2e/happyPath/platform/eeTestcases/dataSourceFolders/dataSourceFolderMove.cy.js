@@ -47,7 +47,7 @@ describe('Data Source Folders — Moving Data Sources Between Folders', () => {
 
   const expectUnFoldered = (dataSourceName) => {
     cy.get(dsFolder.strayDataSourceRow(dataSourceName)).should('be.visible');
-    cy.get(`[role="rowgroup"] ${dsFolder.dataSourceRow(dataSourceName)}`).should('not.exist');
+    cy.get(`${dsFolder.anyFolderMembers} ${dsFolder.dataSourceRow(dataSourceName)}`).should('not.exist');
   };
 
   const expectRowChecked = (dataSourceName, checked) =>
@@ -102,7 +102,7 @@ describe('Data Source Folders — Moving Data Sources Between Folders', () => {
         cy.get(itemsDashboardSelector.selectionBar).should('not.exist');
 
         [two, three].forEach((name) => selectDashboardRow(name));
-        cy.get(itemsDashboardSelector.selectionBar).contains('button', 'Clear').click();
+        cy.get(itemsDashboardSelector.selectionBarClear).click();
         [two, three].forEach((name) => expectRowChecked(name, false));
 
         uiSelectItems([two, three], '2 datasources selected');
@@ -125,7 +125,8 @@ describe('Data Source Folders — Moving Data Sources Between Folders', () => {
 
         uiEnsureFolderExpanded(alpha);
         uiOpenMoveDataSourceModal(two);
-        cy.get(dsFolder.dialog).should('contain.text', 'Move to folder').and('contain.text', two).and('contain.text', alpha);
+        cy.get(dsFolder.folderModalTitle('Move to folder')).should('be.visible').invoke('text').invoke('trim').should('eq', 'Move to folder');
+        cy.get(dsFolder.dataSourceToMove).should('be.visible').and('contain.text', two).and('contain.text', alpha);
         cy.get(dsFolder.moveToFolderButton).should('have.text', 'Move to folder').and('be.disabled');
         // the folder it is already in is not offered
         uiExpectFolderOptions({ offered: beta, hidden: alpha });

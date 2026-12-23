@@ -43,7 +43,6 @@ export const addQueryOnGui = (queryName, query) => {
     `Query (${queryName}) completed.`
   );
 };
-// data sources: add a data source from "Add new data source" (Connect creates it), then name and save it
 /**
  * @tjType   andAddDataSource.select
  * @tjBlock  shared

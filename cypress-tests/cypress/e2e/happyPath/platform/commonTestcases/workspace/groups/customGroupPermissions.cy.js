@@ -1,5 +1,6 @@
 import { fake } from "Fixtures/fake";
 import { commonSelectors, commonWidgetSelector } from "Selectors/common";
+import { dataSourceSelector } from "Selectors/marketplace/dataSource";
 import { dataSourceFolderSelectors } from "Selectors/platform/dataSourceFolders";
 import { groupsSelector } from "Selectors/platform/manageGroups";
 import { navigateToManageGroups } from "Support/utils/common";
@@ -212,7 +213,7 @@ describe("Custom Group Permissions", () => {
       cy.get(commonSelectors.globalDataSourceIcon).click();
       cy.get(dataSourceFolderSelectors.dataSourceRow(datasourceName1)).should("exist");
       // The redesigned page has no catalogue to open; the Add new data source button is shown only with create access.
-      cy.get(commonSelectors.appCreateButton).should("be.enabled");
+      cy.get(dataSourceSelector.addNewDataSourceButton).should("be.enabled");
     });
   });
 });

@@ -53,6 +53,7 @@ describe("License - Workspace Limits", () => {
 
     openCreateWorkspaceDialog();
     verifyLimitReachedDialog("workspace", "3/3");
+    cy.get('[data-cy="create-workspace-title"]').should("not.exist");
     dismissLimitDialog();
   });
 });

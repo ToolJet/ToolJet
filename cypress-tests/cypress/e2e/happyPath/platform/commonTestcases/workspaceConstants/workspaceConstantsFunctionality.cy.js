@@ -97,7 +97,7 @@ describe("Workspace constants", () => {
             "gconstEndpoint",
             "development",
             ["Global"],
-            ["development", "staging", "production"],
+            ["development"],
             {
                 staging: "staging",
                 production: "production",
@@ -114,7 +114,7 @@ describe("Workspace constants", () => {
             "sconstEndpoint",
             "development",
             ["Secret"],
-            ["development", "staging", "production"],
+            ["development"],
             {
                 staging: "staging",
                 production: "production",
@@ -127,9 +127,7 @@ describe("Workspace constants", () => {
         cy.get("body").type("{esc}");
         cy.get(".create-draft-button").should("not.exist");
         // Verify constants in textinput1 and range
-        cy.get(
-            '[data-cy="textinput1-input"]'
-        ).verifyVisibleElement("have.value", "customHeader");
+        cy.get('[data-cy="textinput1-input"]').should("have.value", "customHeader");
 
         verifyInputValues(3, 16, "Development environment testing");
 

@@ -118,8 +118,10 @@ describe('Workflows — Moving Workflows Between Folders', { retries: 0 }, () =>
 
         openList(R);
         uiSelectItems(names, 'All 2 workflows on this page selected');
-        // With every row selected the bar drops its Folder menu (Figma 3373-744); the move itself is covered by the partial selection above.
-        cy.get(itemsDashboardSelector.selectionBar).contains('button', 'Folder').should('not.exist');
+        // With every row selected the bar drops its Folder menu; the move itself is covered by the partial selection above.
+        cy.get(itemsDashboardSelector.selectionBarFolder).should('not.exist');
+        openFolder(folderName);
+        expectFolderEmpty(folderName);
         apiGetItemIdsInFolder(folder.id, R.folderType).then((ids) => expect(ids).to.be.empty);
       });
     });

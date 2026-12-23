@@ -146,7 +146,6 @@ describe('Data Source Folders — Folder Granular Access', () => {
       // Expected to match app, workflow and module folders: the folder is listed because it holds a data source the user can see.
       // uiVerifyDataSourceFolderExists(folderName);
       // uiVerifyFolderMenuAbsent(folder.id);
-      // uiEnsureFolderExpanded(folderName);
       // cy.get(dsFolder.dataSourceRow(dataSourceName)).should('be.visible');
 
       // For now the editor's data source picker is the check: it shows the folder and the granted data source inside it.

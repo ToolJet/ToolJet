@@ -127,12 +127,8 @@ export const verifyPreviewOutputText = (expectedOutput) => {
 // ---------------------------------------------------------------------------
 // Workflows dashboard
 //
-// The workflows dashboard is the shared items list (Support/utils/platform/itemsDashboard) in workflow mode: rows
-// and folders in one tree, a "More actions for <name>" menu per row, and dialogs whose submit is
-// `<action>-workflow-button`.
 // ---------------------------------------------------------------------------
 
-// workflows: open the Workflows tab from the sidebar and wait for its list request
 /**
  * @tjType   workflowsDashboard.open
  * @tjBlock  workflows
@@ -145,7 +141,6 @@ export const openWorkflowsDashboard = () => {
   cy.get('[data-cy="workflows-tab"]').should("have.attr", "aria-selected", "true");
 };
 
-// workflows: create a workflow through "Add new workflow" and land in its editor
 /**
  * @tjType   workflow.create
  * @tjBlock  workflows
@@ -172,7 +167,6 @@ export const renameWorkflowFromCard = (currentName, newName) => {
   dashboardRow(newName).should("be.visible");
 };
 
-// workflows: delete from the row menu and confirm
 /**
  * @tjType   workflow.delete
  * @tjBlock  workflows
@@ -186,7 +180,6 @@ export const deleteWorkflowFromDashboard = (workflowName) => {
   cy.get('[role="dialog"]').should("not.exist");
 };
 
-// workflows: move a workflow into a folder from its row menu
 /**
  * @tjType   workflowToFolder.move
  * @tjBlock  workflows

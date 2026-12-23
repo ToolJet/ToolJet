@@ -12,9 +12,8 @@ export const dataSourceSelector = {
   cloudStorageLabelAndCount: '[data-cy="cloudstorage-datasource-button"]',
   pluginsLabelAndCount: '[data-cy="plugins-datasource-button"]',
   dataSourceSearchInputField: '[data-cy="home-page-search-bar"]',
-  // "Add new data source" dialog: one list of every category, each entry with its own Connect button.
   addNewDataSourceButton: '[data-cy="add-new-blank-app"]',
-  dataSourceDialogSearch: '[role="dialog"] input[aria-label="Search data sources"]',
+  dataSourceDialogSearch: '[data-cy="add-data-source-search"]',
   connectButton: (name) => `[data-cy="${cyParamName(name)}-connect-button"]`,
 
   postgresDataSource: "[data-cy='data-source-postgresql']",

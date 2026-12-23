@@ -14,7 +14,7 @@ export const commonSelectors = {
   globalWorkFlowsIcon: '[data-cy="icon-workflows"]',
   createWorkFlowsButton: '[data-cy="+-create-workflow"]',
   workFlowNameInputField: '[data-cy="app-name-input"]',
-  toastMessage: ".go4109123758",
+  toastMessage: ".standard-toast__message, .editor-error-toast__message",
   oldToastMessage: ".go318386747",
   // Component delete confirmation (AppBuilder/Shared/EntityDelete/EntityDeleteDialog.tsx)
   entityDeleteModal: '[data-cy="entity-delete-modal"]',
@@ -104,7 +104,6 @@ export const commonSelectors = {
   homePageIcon: '[data-cy="icon-home"]',
   databaseIcon: '[data-cy="icon-database"]',
   profileSettings: '[data-cy="profile-settings"]',
-  // Profile settings and Logout sit in the sidebar's profile (avatar) menu
   profileMenuTrigger: '[data-cy="profile-menu-trigger"]',
   workspaceSettings: '[data-cy="workspace-settings"]',
   manageUsersOption: '[data-cy="users-list-item"]',
@@ -227,10 +226,9 @@ export const commonSelectors = {
   appHeaderLable: '[data-cy="app-header-label"]',
 
   folderListcard: (folderName) => {
-    return `[role="row"]:has([aria-label="Select ${folderName}"])`;
+    return `[data-cy="${dashboardCyName(folderName)}-row"]`;
   },
 
-  // Redesigned dashboards list items as rows; each row carries its own data-cy.
   appCard: (appName) => {
     return `[data-cy="${dashboardCyName(appName)}-row"]`;
   },
@@ -261,8 +259,7 @@ export const commonSelectors = {
   },
   inspectorPinIcon: '.d-flex > [data-cy="left-sidebar-inspector"]',
   groupInputFieldLabel: '[data-cy="select-group-label"]',
-  // Redesigned list pages (Apps, Modules, Workflows, Data sources…) title themselves with an h1 in main;
-  // pages on the older layout keep the header label.
+  // Redesigned list pages title themselves with an h1 in main; older pages keep the header label.
   pageSectionHeader: '[data-cy="dashboard-section-header"], main h1',
   yesButton: '[data-cy="yes-button"]',
 

@@ -5,6 +5,7 @@ import rehypeRaw from 'rehype-raw';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { tomorrow } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import toast from 'react-hot-toast';
+import DOMPurify from 'dompurify';
 export const MarkdownMessage = ({ content }) => {
   if (typeof content !== 'string') {
     toast.error('Invalid input: Content must be a string.');
@@ -30,7 +31,7 @@ export const MarkdownMessage = ({ content }) => {
       }}
       className="markdown-content"
     >
-      {content}
+      {DOMPurify.sanitize(content)}
     </ReactMarkdown>
   );
 };

@@ -136,7 +136,12 @@ export function EnvironmentSwitcher({
         wrapper:
           option.disabled && option.disabledReason
             ? (item) => (
-                <Tooltip content={option.disabledReason} classes={TOOLTIP_CLASSES} arrow>
+                <Tooltip
+                  content={option.disabledReason}
+                  classes={TOOLTIP_CLASSES}
+                  arrow
+                  data-cy="environment-option-disabled-tooltip"
+                >
                   <div>{item}</div>
                 </Tooltip>
               )

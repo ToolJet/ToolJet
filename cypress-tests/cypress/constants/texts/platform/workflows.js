@@ -68,7 +68,6 @@ export const workflowsText = {
   workflowDeleteMessage: (workflowName) =>
     `The workflow ${workflowName} and the associated data will be permanently deleted, do you want to continue?`,
 
-  // Redesigned folder delete dialog: the name sits in the title, the body is generic.
   folderDeleteTitle: (folderName) => `Delete folder "${folderName}"`,
   folderDeleteBody: "The folder will be permanently deleted, do you want to continue?",
 
@@ -196,7 +195,6 @@ export const executionsText = {
   notScheduled: "Not scheduled",
   unresolvable: "Unresolvable",
   viewAllScheduled: (count) => `View all ${count} scheduled`,
-  // Next run as the list formats it: "Today, 5:23 PM", "Tomorrow, …" or "Dec 18, …".
   nextRunTime: /(Today|Tomorrow|[A-Z][a-z]{2} \d{1,2}), \d{1,2}:\d{2}/,
   columns: [
     "Name",
@@ -217,7 +215,6 @@ export const executionsText = {
   usedByLoadFailed: "Couldn't load where this workflow is used",
 };
 
-// Redesign 2.0 workflows dashboard copy (strings as rendered by the build).
 export const workflowDashboardText = {
   workflowsColumns: ["Name", "Last modified", "Modified by", "Owner", "Released version"],
   notReleased: "-",

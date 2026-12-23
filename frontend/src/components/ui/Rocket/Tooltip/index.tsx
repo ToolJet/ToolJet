@@ -13,6 +13,8 @@ export interface TooltipProps {
   /** Wraps the child so a disabled button can still trigger the tooltip. */
   isTooltipForInteractiveDisabledElement?: boolean;
   open?: boolean;
+  /** Set on the tooltip bubble. */
+  'data-cy'?: string;
 }
 
 export default function TooltipComp({
@@ -22,6 +24,7 @@ export default function TooltipComp({
   arrow = false,
   isTooltipForInteractiveDisabledElement = false,
   open,
+  'data-cy': dataCy,
 }: TooltipProps) {
   const darkMode = localStorage.getItem('darkMode') === 'true';
 
@@ -48,6 +51,7 @@ export default function TooltipComp({
             'tw-bg-background-inverse tw-text-text-inverse',
             classes?.content
           )}
+          data-cy={dataCy}
         >
           {content}
         </TooltipContent>

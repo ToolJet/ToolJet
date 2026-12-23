@@ -4,9 +4,7 @@ import { dashboardSelector } from "Selectors/platform/dashboard";
 import { inviteUser } from "Support/utils/manageUsers";
 import { resolveHost } from "Support/utils/apps";
 
-// The redesigned dialog's X is an icon button labelled "Close".
-const modalCloseButton =
-    '[data-cy="modal-close-button"], [data-cy="modal-component"] button[aria-label="Close"]';
+const modalCloseButton = '[data-cy="modal-close-button"]';
 
 // The validation message is replaced once the uniqueness check answers, so it is queried again on each retry.
 const expectValidationText = (selector, text) =>
@@ -26,10 +24,8 @@ describe("Workspace", () => {
     it("Should verify create and edit workspace modal and flow", () => {
         cy.get(commonSelectors.workspaceName).click();
         cy.get(commonSelectors.addWorkspaceButton).click();
-        cy.get(dashboardSelector.createWorkspaceTitle).verifyVisibleElement(
-            "contain.text",
-            "Create workspace"
-        );
+        // The dialog title renders "{icon} {title}", so its text starts with a space.
+        cy.get(dashboardSelector.createWorkspaceTitle).should("be.visible").invoke("text").invoke("trim").should("eq", "Create workspace");
 
         cy.get(modalCloseButton).should("be.visible");
         cy.get(dashboardSelector.workspaceNameLabel).verifyVisibleElement(
@@ -177,13 +173,9 @@ describe("Workspace", () => {
 
         cy.url().should("eq", `${Cypress.config("baseUrl")}/${data.workspaceSlug}`);
         cy.get(commonSelectors.workspaceName).click();
-        // The redesigned switcher opens the current workspace's details from its header button.
         cy.get('[data-cy="edit-workspace-button"]').click();
 
-        cy.get(dashboardSelector.editWorkspaceTitle).verifyVisibleElement(
-            "contain.text",
-            "Edit workspace"
-        );
+        cy.get(dashboardSelector.editWorkspaceTitle).should("be.visible").invoke("text").invoke("trim").should("eq", "Edit workspace");
 
         cy.get(modalCloseButton).should("be.visible");
         cy.get(dashboardSelector.workspaceNameLabel).verifyVisibleElement(
