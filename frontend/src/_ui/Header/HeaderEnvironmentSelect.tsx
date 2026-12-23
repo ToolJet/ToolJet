@@ -3,6 +3,7 @@ import React from 'react';
 import { useHeaderEnvironmentStore } from '@/_stores/headerEnvironmentStore';
 import { environmentTone } from '@/_helpers/environmentTone';
 import { EnvironmentSwitcher } from '@/components/ui/Rocket/EnvironmentSwitcher/EnvironmentSwitcher';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 
 // Shows the environment select the current page set through `useHeaderEnvironmentSelect`; nothing otherwise.
 export default function HeaderEnvironmentSelect() {
@@ -17,11 +18,13 @@ export default function HeaderEnvironmentSelect() {
         ...environment,
         label: name,
         tone: environmentTone(name),
+        'data-cy': `${generateCypressDataCy(name)}-list-item`,
       }))}
       value={environmentId}
       onValueChange={onChange}
       footerAction={footerAction}
       tooltip={tooltip}
+      data-cy="header-environment-select"
     />
   );
 }

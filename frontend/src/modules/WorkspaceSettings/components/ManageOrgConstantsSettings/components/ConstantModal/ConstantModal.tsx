@@ -8,6 +8,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/Rocket/RadioGroup/Ra
 import DropdownMenu, { type DropdownMenuItem } from '@/components/ui/Rocket/DropdownMenu';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import ActionDialog from '@/components/ui/Rocket/Dialog/ActionDialog';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import type {
   ConstantDetail,
   CreateConstantBody,
@@ -24,6 +25,7 @@ interface TypeOptionData {
   value: ConstantType;
   label: string;
   description: string;
+  dataCy: string;
 }
 
 const TYPE_OPTIONS: TypeOptionData[] = [
@@ -31,24 +33,36 @@ const TYPE_OPTIONS: TypeOptionData[] = [
     value: ConstantTypes.Global,
     label: 'Global constants',
     description: "Reusable values you can use anywhere. Don't store credentials here as these are not masked.",
+    dataCy: 'global-constants',
   },
   {
     value: ConstantTypes.Secret,
     label: 'Secrets',
     description: 'For credentials. Masked in the browser and resolved on the server when a query runs.',
+    dataCy: 'secrets-constants',
   },
 ];
 
-function TypeOption({ value, label, description }: TypeOptionData) {
+function TypeOption({ value, label, description, dataCy }: TypeOptionData) {
   const id = `constant-type-${value}`;
   return (
     <div className="tw-flex tw-items-start tw-gap-1.5">
-      <RadioGroupItem id={id} value={value} aria-describedby={`${id}-description`} className="tw-mt-0.5" />
+      <RadioGroupItem
+        id={id}
+        value={value}
+        aria-describedby={`${id}-description`}
+        className="tw-mt-0.5"
+        data-cy={`${dataCy}-input`}
+      />
       <div className="tw-flex tw-flex-col">
-        <label htmlFor={id} className="tw-m-0 tw-font-body-default tw-text-text-default">
+        <label htmlFor={id} className="tw-m-0 tw-font-body-default tw-text-text-default" data-cy={`${dataCy}-label`}>
           {label}
         </label>
-        <span id={`${id}-description`} className="tw-font-body-small tw-text-text-placeholder">
+        <span
+          id={`${id}-description`}
+          className="tw-font-body-small tw-text-text-placeholder"
+          data-cy={`${dataCy}-info`}
+        >
           {description}
         </span>
       </div>
@@ -73,6 +87,7 @@ function AddEnvironmentMenu({ form }: { form: ConstantForm }) {
     // Enabled environments are also unselectable once a single-value licence already has its one value.
     disabled: !env.enabled || !form.canAddEnvironment,
     onSelect: () => form.addEnvironment(env.id),
+    'data-cy': `environment-option-${generateCypressDataCy(env.name)}`,
     render: ({ children }: { children: ReactNode }) => (
       <span className="tw-flex tw-w-full tw-items-center tw-justify-between">
         {children}
@@ -132,6 +147,7 @@ function ValuesEmptyState({ form }: { form: ConstantForm }) {
               className="tw-gap-0.5 tw-rounded-full tw-px-2 tw-font-title-small"
               trailingVisual={<Plus size={12} className="!tw-size-3" />}
               onClick={() => form.addEnvironment(env.id)}
+              data-cy={`add-${generateCypressDataCy(env.name)}-environment-button`}
             >
               {env.name}
             </Button>
@@ -242,7 +258,7 @@ function ConstantModalDialog({
     >
       <div className="tw-flex tw-flex-col tw-gap-5">
         <Field className="tw-w-[496px] tw-max-w-full tw-gap-0.5">
-          <FieldLabel htmlFor="constant-name" className="tw-pl-0.5">
+          <FieldLabel htmlFor="constant-name" className="tw-pl-0.5" data-cy="name-label">
             Name
           </FieldLabel>
           <Input
@@ -258,18 +274,25 @@ function ConstantModalDialog({
             onChange={(e) => handleNameChange(e.target.value)}
           />
           {nameError ? (
-            <FieldError id="constant-name-error" className="tw-pl-0.5">
+            <FieldError id="constant-name-error" className="tw-pl-0.5" data-cy="name-error-text">
               {nameError}
             </FieldError>
           ) : (
             !isEdit && (
-              <FieldDescription className="tw-pl-0.5">Name must be unique and max 50 characters</FieldDescription>
+              <FieldDescription className="tw-pl-0.5" data-cy="name-info">
+                Name must be unique and max 50 characters
+              </FieldDescription>
             )
           )}
         </Field>
 
         <div className="tw-flex tw-flex-col tw-gap-2">
-          <span className="tw-flex tw-h-5 tw-items-center tw-font-title-default tw-text-text-default">Type</span>
+          <span
+            className="tw-flex tw-h-5 tw-items-center tw-font-title-default tw-text-text-default"
+            data-cy="type-label"
+          >
+            Type
+          </span>
           <RadioGroup value={form.type} onValueChange={handleTypeChange} disabled={isEdit} className="tw-gap-3">
             {TYPE_OPTIONS.map((option) => (
               <TypeOption key={option.value} {...option} />
@@ -280,7 +303,9 @@ function ConstantModalDialog({
         <div className="tw-flex tw-flex-col tw-gap-2">
           <div className="tw-flex tw-items-center tw-justify-between">
             <div className="tw-flex tw-flex-col tw-pl-0.5">
-              <span className="tw-font-title-default tw-text-text-default">Values</span>
+              <span className="tw-font-title-default tw-text-text-default" data-cy="value-label">
+                Values
+              </span>
               <span className="tw-font-body-small tw-text-text-placeholder">
                 Configure a value for each environment separately
               </span>

@@ -694,7 +694,9 @@ function LimitReachedBody({ appType, limits, canUpgrade, edition }) {
     <div className="tw-px-6 tw-py-4">
       <TriangleAlert size={40} color="var(--icon-warning)" className="tw-mb-2" />
 
-      <h6 className="tw-font-title-x-large tw-text-text-default tw-mb-0.5">{heading}</h6>
+      <h6 data-cy="modal-header" className="tw-font-title-x-large tw-text-text-default tw-mb-0.5">
+        {heading}
+      </h6>
 
       <p data-cy="modal-message" className="tw-font-body-default tw-text-text-default tw-mb-0">
         {message}

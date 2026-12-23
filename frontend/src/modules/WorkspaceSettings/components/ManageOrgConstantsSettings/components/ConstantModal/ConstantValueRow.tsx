@@ -7,6 +7,7 @@ import { FieldError } from '@/components/ui/Rocket/Field/Field';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Rocket/Popover/Popover';
 import { Textarea } from '@/components/ui/Rocket/Textarea/Textarea';
 import { cn } from '@/lib/utils';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import { SECRET_MASK } from '../../helpers/constants';
 import type { FormRow } from './useConstantForm';
 
@@ -53,10 +54,17 @@ function RemoveValuePopover({
         </div>
       )}
       <div className="tw-flex tw-justify-end tw-gap-2">
-        <Button variant="outline" size="medium" onClick={onCancel}>
+        <Button variant="outline" size="medium" onClick={onCancel} data-cy="remove-value-cancel-button">
           Cancel
         </Button>
-        <Button variant="primary" danger size="medium" disabled={!canRemove} onClick={onConfirm}>
+        <Button
+          variant="primary"
+          danger
+          size="medium"
+          disabled={!canRemove}
+          onClick={onConfirm}
+          data-cy="remove-value-confirm-button"
+        >
           Remove
         </Button>
       </div>
@@ -85,6 +93,7 @@ export default function ConstantValueRow({
 }: ConstantValueRowProps) {
   const { environmentName, value, locked, masked, error } = row;
   const label = `${environmentName} value`;
+  const dataCy = generateCypressDataCy(environmentName);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const errorId = useId();
 
@@ -92,7 +101,9 @@ export default function ConstantValueRow({
     <div className="tw-flex tw-flex-col tw-gap-0.5">
       <div className="tw-flex tw-items-center tw-justify-between tw-pl-0.5">
         <div className="tw-flex tw-items-center tw-gap-1">
-          <span className="tw-font-title-default tw-text-text-default">{environmentName}</span>
+          <span className="tw-font-title-default tw-text-text-default" data-cy={`${dataCy}-value-label`}>
+            {environmentName}
+          </span>
           <LockKeyhole
             aria-hidden
             className={cn('tw-size-3', locked ? 'tw-text-icon-disabled' : 'tw-text-icon-success')}
@@ -111,6 +122,7 @@ export default function ConstantValueRow({
                 size="medium"
                 iconOnly
                 aria-label={`Remove ${environmentName} value`}
+                data-cy={`${dataCy}-remove-value-button`}
                 className="data-[state=open]:tw-bg-button-outline-pressed"
               >
                 <Trash size={14} />
@@ -132,6 +144,7 @@ export default function ConstantValueRow({
 
       <Textarea
         aria-label={label}
+        data-cy={`${dataCy}-value-input`}
         rows={4}
         value={locked ? '' : value}
         placeholder={masked || locked ? SECRET_MASK : 'Enter value'}
@@ -146,7 +159,11 @@ export default function ConstantValueRow({
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
       />
-      {error && <FieldError id={errorId}>{error}</FieldError>}
+      {error && (
+        <FieldError id={errorId} data-cy={`${dataCy}-value-error-text`}>
+          {error}
+        </FieldError>
+      )}
     </div>
   );
 }

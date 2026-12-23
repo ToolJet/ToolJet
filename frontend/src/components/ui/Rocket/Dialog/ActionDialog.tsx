@@ -99,6 +99,7 @@ export default function ActionDialog({
                 variant="ghost"
                 size="default"
                 aria-label="Close"
+                data-cy="modal-close-button"
                 {...(cancelBtnProps?.onClick && { onClick: cancelBtnProps.onClick })}
               >
                 <X size={16} />

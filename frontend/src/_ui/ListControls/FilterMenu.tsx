@@ -2,6 +2,7 @@ import React from 'react';
 import { Funnel } from 'lucide-react';
 
 import DropdownMenu, { type DropdownMenuSection } from '@/components/ui/Rocket/DropdownMenu';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import type { ListOption } from './types';
 import { useMenuSearch } from './useMenuSearch';
 import { ICON_CLASS, ICON_SIZE, IconTrigger, MenuSearchHeader, NoResults, SEARCHABLE_MENU_CLASSES } from './parts';
@@ -55,6 +56,7 @@ export function FilterMenu<Value extends string>({ label, options, value, onChan
             onPointerMove: search.keepInputFocus,
             onPointerLeave: search.keepInputFocus,
             onCheckedChange: (checked: boolean) => toggle(option.value, checked),
+            'data-cy': `filter-option-${generateCypressDataCy(option.value)}`,
           })),
         },
       ]

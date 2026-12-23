@@ -45,16 +45,23 @@ export default function SelectionBar({
     <div
       role="toolbar"
       aria-label="Selection actions"
+      data-cy="selection-bar"
       className="tw-flex tw-h-10 tw-items-center tw-gap-2.5 tw-rounded-lg tw-border tw-border-solid tw-border-border-weak tw-bg-background-surface-layer-02 tw-px-3 tw-shadow-[shadow:var(--elevation-300-box-shadow)]"
     >
       <span className="tw-whitespace-nowrap tw-font-body-default tw-text-text-default">
         {`${count} ${NOUNS[variant]}${count === 1 ? '' : 's'} selected`}
       </span>
-      <Button variant="ghostBrand" size="medium" className="tw-px-1 tw-underline" onClick={onClear}>
+      <Button
+        variant="ghostBrand"
+        size="medium"
+        className="tw-px-1 tw-underline"
+        onClick={onClear}
+        data-cy="selection-bar-clear-button"
+      >
         Clear
       </Button>
       <Separator decorative orientation="vertical" className="tw-h-5 tw-bg-border-default" />
-      <Button variant="outline" size="medium" onClick={allPinned ? onUnpin : onPin}>
+      <Button variant="outline" size="medium" onClick={allPinned ? onUnpin : onPin} data-cy="selection-bar-pin-button">
         <PinIcon size={12} className="tw-text-icon-strong" />
         {allPinned ? 'Unpin' : 'Pin'}
       </Button>
@@ -70,6 +77,7 @@ export default function SelectionBar({
           className="tw-border-border-danger-weak tw-text-text-danger"
           disabled={!canDelete}
           onClick={() => setDeleting(true)}
+          data-cy="selection-bar-delete-button"
         >
           <Trash size={12} className="tw-text-icon-danger" />
           Delete

@@ -20,6 +20,7 @@ type NameFieldProps = {
   className?: string;
   'data-cy': string;
   labelDataCy?: string;
+  errorDataCy?: string;
 };
 
 // A labelled name input (Figma: label 12px medium, field 32px). A problem turns the field red and replaces the hint with
@@ -37,6 +38,7 @@ export function NameField({
   className,
   'data-cy': dataCy,
   labelDataCy,
+  errorDataCy,
 }: NameFieldProps) {
   // An empty name is only an error once the field was typed in or left.
   const [touched, setTouched] = useState(false);
@@ -67,7 +69,7 @@ export function NameField({
       {error ? (
         <div className="tw-flex tw-items-center tw-gap-0.5">
           <TriangleAlert className="tw-size-3 tw-text-icon-danger" aria-hidden />
-          <FieldError id={`${id}-error`} className="tw-font-body-small">
+          <FieldError id={`${id}-error`} className="tw-font-body-small" data-cy={errorDataCy}>
             {error}
           </FieldError>
         </div>

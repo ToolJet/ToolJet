@@ -74,6 +74,7 @@ export interface DropdownMenuRadioItem {
   value: string;
   label: ReactNode;
   disabled?: boolean;
+  'data-cy'?: string;
 }
 
 interface SectionBase {

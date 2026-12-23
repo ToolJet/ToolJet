@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowDownWideNarrow } from 'lucide-react';
 
 import DropdownMenu, { type DropdownMenuSection } from '@/components/ui/Rocket/DropdownMenu';
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import type { SortGroup } from './types';
 import { useMenuSearch } from './useMenuSearch';
 import { ICON_CLASS, ICON_SIZE, IconTrigger, MenuSearchHeader, NoResults, SEARCHABLE_MENU_CLASSES } from './parts';
@@ -58,6 +59,7 @@ export function SortMenu<Value extends string>({ groups, value, defaultValue, on
             onPointerMove: search.keepInputFocus,
             onPointerLeave: search.keepInputFocus,
             onCheckedChange: (checked: boolean) => choose(option.value, checked),
+            'data-cy': `sort-option-${generateCypressDataCy(option.value)}`,
           })),
         })),
       ]

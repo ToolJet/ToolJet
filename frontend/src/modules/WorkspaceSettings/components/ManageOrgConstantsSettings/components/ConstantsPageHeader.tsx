@@ -19,7 +19,7 @@ export default function ConstantsPageHeader({ onCreate }: { onCreate?: () => voi
           <h1 className="tw-m-0 tw-font-inter tw-font-medium tw-text-[22px] tw-leading-[1.6] tw-tracking-[var(--letter-spacing-display-medium)] tw-text-text-medium">
             Workspace constants
           </h1>
-          <p className="tw-m-0 tw-font-body-default tw-text-text-placeholder">
+          <p className="tw-m-0 tw-font-body-default tw-text-text-placeholder" data-cy="workspace-constant-helper-text">
             Keep reusable values in one place and use them across all other resources.{' '}
             <a
               href={DOCS_URL}
@@ -51,6 +51,7 @@ export default function ConstantsPageHeader({ onCreate }: { onCreate?: () => voi
           className="tw-border-border-accent-weak"
           leadingVisual={<Plus size={16} />}
           onClick={onCreate}
+          data-cy="form-add-new-constant-button"
         >
           Create constant
         </Button>

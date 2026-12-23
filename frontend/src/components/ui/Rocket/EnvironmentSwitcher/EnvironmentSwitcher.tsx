@@ -17,6 +17,7 @@ export interface EnvironmentSwitcherOption {
   disabledReason?: ReactNode;
   /** Shows a lock beside the label: the plan does not include this environment. */
   locked?: boolean;
+  'data-cy'?: string;
 }
 
 export interface EnvironmentSwitcherProps {
@@ -30,6 +31,8 @@ export interface EnvironmentSwitcherProps {
   /** Shown when the trigger is hovered or focused. */
   tooltip?: ReactNode;
   className?: string;
+  /** Set on the trigger. */
+  'data-cy'?: string;
 }
 
 // Matches the design's menu: 8px of padding round the rows.
@@ -112,6 +115,7 @@ export function EnvironmentSwitcher({
   disabled = false,
   tooltip,
   className,
+  'data-cy': dataCy,
 }: EnvironmentSwitcherProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   // Dismissing the menu hands focus back to the trigger, and focus alone would open its tooltip. Keep it off from the
@@ -132,6 +136,7 @@ export function EnvironmentSwitcher({
         checked: option.id === value,
         disabled: option.disabled,
         onCheckedChange: (checked: boolean) => checked && onValueChange(option.id),
+        'data-cy': option['data-cy'],
         // A disabled row swallows pointer events, so the tooltip sits on a wrapper.
         wrapper:
           option.disabled && option.disabledReason
@@ -187,6 +192,7 @@ export function EnvironmentSwitcher({
           tooltipOff={menuOpen || dismissed}
           disabled={disabled}
           className={className}
+          data-cy={dataCy}
           onPointerEnter={() => setDismissed(false)}
           onBlur={() => setDismissed(false)}
         />

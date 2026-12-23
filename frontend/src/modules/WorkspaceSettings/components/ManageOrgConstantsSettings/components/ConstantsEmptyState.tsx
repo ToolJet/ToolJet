@@ -48,12 +48,12 @@ export default function ConstantsEmptyState({
   if (variant === 'search') {
     return (
       <Empty size={size} className={cn('tw-px-4 tw-py-10', className)} {...props}>
-        <EmptyMedia variant="icon" className="tw-mb-0">
+        <EmptyMedia variant="icon" className="tw-mb-0" data-cy="empty-state-image">
           <SearchX className="tw-size-5" />
         </EmptyMedia>
         <EmptyHeader className="tw-max-w-none tw-gap-0.5">
-          <EmptyTitle>No constants found</EmptyTitle>
-          <EmptyDescription>{`No results for "${query}". Try a different name.`}</EmptyDescription>
+          <EmptyTitle data-cy="empty-state-header">No constants found</EmptyTitle>
+          <EmptyDescription data-cy="empty-state-text">{`No results for "${query}". Try a different name.`}</EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
@@ -62,12 +62,12 @@ export default function ConstantsEmptyState({
   const { Icon, title, description, createLabel } = CONTENT[variant];
   return (
     <Empty size={size} className={cn('tw-px-4 tw-py-10', className)} {...props}>
-      <EmptyMedia variant="icon" className="tw-mb-0">
+      <EmptyMedia variant="icon" className="tw-mb-0" data-cy="empty-state-image">
         <Icon className="tw-size-5" />
       </EmptyMedia>
       <EmptyHeader className="tw-max-w-none tw-gap-0.5">
-        <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{description}</EmptyDescription>
+        <EmptyTitle data-cy="empty-state-header">{title}</EmptyTitle>
+        <EmptyDescription data-cy="empty-state-text">{description}</EmptyDescription>
       </EmptyHeader>
       {onCreate && (
         <EmptyContent className="tw-mt-1">
@@ -77,6 +77,7 @@ export default function ConstantsEmptyState({
             className="tw-border-border-accent-weak"
             leadingVisual={<Plus size={14} />}
             onClick={onCreate}
+            data-cy="table-add-new-constant-button"
           >
             {createLabel}
           </Button>

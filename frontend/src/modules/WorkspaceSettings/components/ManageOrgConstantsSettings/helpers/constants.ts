@@ -1,5 +1,8 @@
 export const FALLBACK_ERROR = 'Something went wrong. Please try again.';
 
+// Keeps `_`, as the data-cy names of the previous table did; generateCypressDataCy would turn it into `-`.
+export const constantDataCy = (name: string) => name.toLowerCase().replace(/\s+/g, '-');
+
 // Figma: a masked secret is 21 asterisks, in the table and as the edit modal's placeholder.
 export const SECRET_MASK = '*'.repeat(21);
 

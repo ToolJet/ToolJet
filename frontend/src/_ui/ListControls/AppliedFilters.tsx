@@ -1,6 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 
+import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import type { FilterMenuProps } from './FilterMenu';
 import { ICON_CLASS } from './parts';
 
@@ -34,6 +35,7 @@ export function AppliedFilters<Value extends string>({
             <button
               type="button"
               aria-label={`Remove ${label} filter`}
+              data-cy={`${generateCypressDataCy(optionValue)}-filter-remove-button`}
               onClick={() => remove(optionValue)}
               className="tw-flex tw-cursor-pointer tw-items-center tw-justify-center tw-rounded tw-border-0 tw-bg-transparent tw-p-1 hover:tw-bg-interactive-hover"
             >
@@ -44,6 +46,7 @@ export function AppliedFilters<Value extends string>({
       <button
         type="button"
         onClick={() => onChange(allValues)}
+        data-cy="clear-all-filters-button"
         className="tw-cursor-pointer tw-rounded-default tw-border-0 tw-bg-transparent tw-px-2.5 tw-py-[5px] tw-font-title-default tw-text-text-accent hover:tw-bg-interactive-hover"
       >
         Clear all filters
