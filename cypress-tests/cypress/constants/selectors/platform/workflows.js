@@ -127,7 +127,7 @@ export const approvalSelector = {
   workflowsTab: '[data-cy="workflows-tab"]',
   tabs: '[data-cy="workflows-page-tabs"]',
   page: '[data-cy="approvals-tab"][data-state="active"]',
-  table: '[role="grid"][aria-label="Approval requests"]',
+  table: '[data-cy="approvals-table"]',
   empty: '[data-cy="approvals-empty"]',
   row: (id) => `[data-cy="approvals-row-${id}"]`,
   anyRow: '[data-cy^="approvals-row-"]:not([data-cy^="approvals-row-open-"])',
@@ -136,6 +136,7 @@ export const approvalSelector = {
   detailApprovers: '[data-cy="approval-detail-approvers"]',
   detailReadonly: '[data-cy="approval-detail-readonly"]',
   detailOutcome: '[data-cy="approval-detail-outcome"]',
+  detailValue: (label) => `[data-cy="approval-detail-${cyParamName(label)}-value"]`,
   inputForm: '[data-cy="approval-input-form"]',
   input: (name) => `[data-cy="approval-input-${name}"]`,
   outcomeButton: (key) => `[data-cy="approval-outcome-${key}"]`,
@@ -146,9 +147,10 @@ export const approvalSelector = {
 
 export const executionsSelector = {
   page: '[data-cy="executions-tab"][data-state="active"]',
-  table: '[role="grid"][aria-label="Workflow runs"]',
+  table: '[data-cy="executions-table"]',
   row: (id) => `[data-cy="executions-row-${id}"]`,
-  cell: '[role="gridcell"]',
+  cell: '[data-cy$="-cell"]',
+  cellOf: (column) => `[data-cy="${column}-cell"]`,
   stop: (id) => `[data-cy="executions-stop-${id}"]`,
   refresh: (id) => `[data-cy="executions-refresh-${id}"]`,
 };
@@ -256,6 +258,8 @@ export const upcomingSelector = {
   sheet: '[data-cy="upcoming-runs-sheet"]',
   empty: '[data-cy="upcoming-runs-empty"]',
   row: '[data-cy="upcoming-run-row"]',
+  environmentToggle: (name) => `[data-cy="upcoming-runs-env-${name}"]`,
+  sheetEmpty: '[data-cy="upcoming-runs-sheet-empty"]',
 };
 
 export const executionsFilterSelector = {
@@ -267,8 +271,12 @@ export const executionsFilterSelector = {
 export const dashboardFilterSelector = {
   category: (id) => `[data-cy="filter-category-${id}"]`,
   anyCategory: '[data-cy^="filter-category-"]',
-  optionGroup: (label) => `[role="group"][aria-label="${label}"]`,
-  dateInput: 'input[type="date"]',
+  optionGroup: (categoryId) => `[data-cy="filter-options-${categoryId}"]`,
+  option: (categoryId, label) => `[data-cy="filter-option-${categoryId}-${optionName(label)}"]`,
+  allOption: (categoryId) => `[data-cy="filter-option-${categoryId}-all"]`,
+  dateFrom: '[data-cy="filter-date-from"]',
+  dateTo: '[data-cy="filter-date-to"]',
+  chipRemove: (id) => `[data-cy="filter-chip-remove-${id}"]`,
   chips: '[data-cy="filter-chips"]',
   chip: (id) => `[data-cy="filter-chip-${id}"]`,
   anyChip: '[data-cy^="filter-chip-"]:not([data-cy="filter-chips"])',
