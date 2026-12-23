@@ -88,3 +88,6 @@ export enum PersonalAccessTokenScope {
   APP = 'app',
   WORKSPACE = 'workspace',
 }
+
+/** Audit action for the read routes whose feature sets it; written only when EXTERNAL_API_AUDIT_READS=true. */
+export const EXTERNAL_API_READ_AUDIT_KEY = 'EXTERNAL_API_READ';
