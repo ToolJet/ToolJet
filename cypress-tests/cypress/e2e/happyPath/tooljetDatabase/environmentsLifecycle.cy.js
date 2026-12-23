@@ -118,7 +118,9 @@ describe('ToolJet Database environments - UI lifecycle', () => {
 
       // the history drawer also has role="dialog", so the confirmation is found by its text
       cy.contains('The following 2 migrations will be applied to the staging table.').should('be.visible');
-      cy.contains('Migrations can cause loss of data. Download a backup before proceeding.').should('be.visible');
+      cy.get(tooljetDatabaseSelectors.migrationBackupWarning)
+        .should('be.visible')
+        .and('contain.text', 'Migrations can cause loss of data. Download a backup before proceeding.');
       cy.contains('button', 'Download backup').should('be.visible');
       cy.contains('button', 'Cancel').should('be.visible');
 

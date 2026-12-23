@@ -28,7 +28,7 @@ describe('ToolJet Database - filter and sort', () => {
 
   const choose = (fieldSelector, index, label) => {
     cy.get(fieldSelector).eq(index).click();
-    cy.contains(tooljetDatabaseSelectors.dropdownOption, new RegExp(`^${label}$`)).click();
+    cy.get(tooljetDatabaseSelectors.option(label)).click();
     cy.get(fieldSelector).eq(index).should('contain.text', label);
   };
 

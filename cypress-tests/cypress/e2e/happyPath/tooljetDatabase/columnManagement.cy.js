@@ -31,7 +31,7 @@ describe('ToolJet Database - column management', () => {
 
   const chooseDataType = (label) => {
     cy.get(tooljetDatabaseSelectors.dataTypeDropdown).click();
-    cy.contains(tooljetDatabaseSelectors.dropdownOption, new RegExp(`^${label}`)).click();
+    cy.get(tooljetDatabaseSelectors.option(label)).click();
   };
 
   // every schema change needs a migration confirmation

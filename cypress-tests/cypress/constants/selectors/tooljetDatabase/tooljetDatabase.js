@@ -1,5 +1,12 @@
 // elements without a data-cy are addressed by class or text and noted inline
 
+// Hooks built from a label or name: lower-cased, every other character run becomes a hyphen.
+const hookName = (label) =>
+  String(label)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
 export const tooljetDatabaseSelectors = {
   // table list
   addTableButton: '[data-cy="add-table-button"]',
@@ -28,10 +35,8 @@ export const tooljetDatabaseSelectors = {
   addNewRowOption: '[data-cy="add-new-row-option"]',
   bulkUploadOption: '[data-cy="bulk-upload-data-option"]',
   seedDataOption: '[data-cy="seed-data-sql-option"]',
-  // the row checkbox has no data-cy, so it is found through the row that holds the id cell
   rowOf: (rowId) => `[data-cy="id-${rowId}-column-id-table-cell"]`,
-  gridRow: '[role="row"]',
-  rowCheckbox: '[role="checkbox"]',
+  rowCheckboxOf: (rowId) => `[data-cy="id-${rowId}-select-checkbox"]`,
   editRowButton: '[data-cy="edit-row-button"]',
   deleteRowsButton: '[data-cy="delete-row-records-button"]',
   deleteRowsConfirm: '[data-cy="delete-rows-confirm-button"]',
@@ -71,15 +76,20 @@ export const tooljetDatabaseSelectors = {
   columnMenuIcon: '[data-cy="column-menu-icon"]',
   columnNameInput: '[data-cy="column-name-input-field"]',
   dataTypeDropdown: '[data-cy="data-type-dropdown-section"]',
-  // options of the Rocket selects (data type, filter and sort fields) render in a portal listbox
+  // options of the selects (data type, filter and sort fields, relation fields) render in a portal listbox
   dropdownOption: '[role="option"]',
+  option: (label) => `[data-cy="${hookName(label)}-option"]`,
   editColumnOption: '[data-cy="edit-column-option"]',
   deleteColumnOption: '[data-cy="delete-column-option"]',
   defaultValueInput: '[data-cy="default-value-input-field"]',
   omittedTypesFooter: '[data-cy="data-type-omitted-footer"]',
   addRelationButton: '[data-cy="add-relation-button"]',
   relationForm: '[data-cy="relation-form"]',
-  relationField: (label) => `[data-cy="relation-form"] [aria-label="${label}"]`,
+  relationField: (label) => `[data-cy="relation-${hookName(label)}-select"]`,
+  relationSaveButton: '[data-cy="relation-save-button"]',
+  tableNameError: '[data-cy="table-name-error"]',
+  drawerFooterNote: '[data-cy="drawer-footer-note"]',
+  migrationBackupWarning: '[data-cy="migration-backup-warning"]',
 
   // schema migration confirmation
   migrationModal: '[data-cy="migration-confirm-modal"]',
@@ -87,16 +97,14 @@ export const tooljetDatabaseSelectors = {
   migrationRun: '[data-cy="migration-confirm-run"]',
 
   // environments and migration history
-  // the environment select lives in the page header; its trigger is labelled "<version> <Environment> environment"
-  switcherButton: 'header button[aria-label$=" environment"]',
+  switcherButton: '[data-cy="header-environment-select"]',
   historyButton: '[data-cy="migration-history-button"]',
   newMigrationButton: '[data-cy="new-migration-button"]',
   migrationTitleInput: '[data-cy="migration-confirm-title-input"]',
   migrationSqlEditor: '[data-cy="migration-confirm-sql-editor"] .cm-content',
-  // menu rows have no data-cy; a disabled row carries aria-disabled="true"
+  // a disabled environment row carries aria-disabled="true"
   environmentMenu: '[role="menu"]',
-  environmentOption: (name) =>
-    `[role="menu"] [role="menuitemcheckbox"]:contains("${name.charAt(0).toUpperCase()}${name.slice(1)}")`,
+  environmentOption: (name) => `[data-cy="${hookName(name)}-list-item"]`,
   drawer: '[data-cy="migration-history-drawer"]',
   drawerStatus: '[data-cy="migration-history-status"]',
   drawerRow: '[data-cy="migration-history-row"]',

@@ -22,10 +22,7 @@ describe('ToolJet Database - row operations', () => {
   };
 
   const selectRow = (rowId) => {
-    cy.get(tooljetDatabaseSelectors.rowOf(rowId))
-      .closest(tooljetDatabaseSelectors.gridRow)
-      .find(tooljetDatabaseSelectors.rowCheckbox)
-      .first()
+    cy.get(tooljetDatabaseSelectors.rowCheckboxOf(rowId))
       .click({ force: true })
       .should('have.attr', 'aria-checked', 'true');
   };

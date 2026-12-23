@@ -83,10 +83,9 @@ describe('ToolJet Database - foreign key actions', () => {
     cy.skipWalkthrough();
     trackedTable('qa_fkui_parent').then((parent) => {
       trackedTable('qa_fkui_child', [plainColumn('parent_id', 'integer')]).then((child) => {
-        // the relation form's selects have no data-cy; each trigger is named by its aria-label
         const choose = (field, label) => {
           cy.get(tooljetDatabaseSelectors.relationField(field)).should('not.be.disabled').click();
-          cy.contains(tooljetDatabaseSelectors.dropdownOption, new RegExp(`^${label}$`)).click();
+          cy.get(tooljetDatabaseSelectors.option(label)).click();
           cy.get(tooljetDatabaseSelectors.relationField(field)).should('contain.text', label);
         };
 
@@ -105,7 +104,7 @@ describe('ToolJet Database - foreign key actions', () => {
         choose('Target column', 'id');
         choose('On remove', 'CASCADE');
         // in the edit drawer a relation is saved on its own, so adding it opens the migration confirmation directly
-        cy.get(tooljetDatabaseSelectors.relationForm).contains('button', 'Add relation').click();
+        cy.get(tooljetDatabaseSelectors.relationSaveButton).should('have.text', 'Add relation').click();
         cy.get(tooljetDatabaseSelectors.migrationModal).should('be.visible');
         cy.get(tooljetDatabaseSelectors.migrationRun).click();
         cy.get(tooljetDatabaseSelectors.migrationModal).should('not.exist');

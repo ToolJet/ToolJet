@@ -119,7 +119,7 @@ describe('ToolJet Database - table create, rename and delete', () => {
 
     // the drawer checks the name against the table list and refuses it before anything is sent
     cy.get(tooljetDatabaseSelectors.tableNameInput).should('have.attr', 'aria-invalid', 'true');
-    cy.contains(databaseText.tableNameTakenError).should('be.visible');
+    cy.get(tooljetDatabaseSelectors.tableNameError).should('be.visible').and('contain.text', databaseText.tableNameTakenError);
     cy.get(commonSelectors.buttonSelector('Create')).should('be.disabled');
     cy.then(() => expect(createRequests, 'create table requests').to.have.length(0));
     apiViewTable(name, envs.development).its('status').should('eq', 200);

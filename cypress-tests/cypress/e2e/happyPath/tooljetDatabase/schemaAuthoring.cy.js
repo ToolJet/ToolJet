@@ -33,7 +33,7 @@ describe('ToolJet Database environments - authoring schema changes in the UI', (
 
   const chooseDataType = (label) => {
     cy.get(tooljetDatabaseSelectors.dataTypeDropdown).click();
-    cy.contains(tooljetDatabaseSelectors.dropdownOption, new RegExp(`^${label}`)).click();
+    cy.get(tooljetDatabaseSelectors.option(label)).click();
   };
 
   const confirmMigration = () => {
@@ -93,7 +93,9 @@ describe('ToolJet Database environments - authoring schema changes in the UI', (
   const changeAgeToBigint = () => {
     openTable(table.name);
     openEditColumn('age');
-    cy.contains('Queries and apps using this table aren’t updated automatically.').should('be.visible');
+    cy.get(tooljetDatabaseSelectors.drawerFooterNote)
+      .should('be.visible')
+      .and('contain.text', 'Queries and apps using this table aren’t updated automatically.');
     chooseDataType('bigint');
     cy.get(tooljetDatabaseSelectors.saveChangesButton).click();
 
@@ -140,7 +142,7 @@ describe('ToolJet Database environments - authoring schema changes in the UI', (
       .and('contain', 'Date conversions');
     // a varchar column can be changed to these, and to nothing else
     ['varchar', 'jsonb', 'int', 'bigint', 'float', 'boolean'].forEach((label) => {
-      cy.contains(tooljetDatabaseSelectors.dropdownOption, new RegExp(`^${label}`)).should('exist');
+      cy.get(tooljetDatabaseSelectors.option(label)).should('exist');
     });
 
     // leaving without saving records no migration
