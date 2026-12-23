@@ -152,7 +152,7 @@ npm run test:e2e -- --group=workflows
 npm run test:e2e:record -- --testPathPatterns "workflow-bundles"
 ```
 
-`DEBUG_TESTS=true` restores suppressed console output. The e2e runner (`scripts/run-e2e.sh`) uses 3 sequential shards by default; `--ci` creates per-shard databases and runs them in parallel, which needs CI-grade hardware.
+`DEBUG_TESTS=true` restores suppressed console output. The e2e runner (`scripts/run-e2e.sh`) uses 5 sequential shards by default (`E2E_SHARDS` overrides it; the CI coverage matrix uses 10); `--ci` creates per-shard databases and runs them in parallel, which needs CI-grade hardware. In GitHub Actions each shard uses one Jest worker, recycled when its idle heap exceeds 1.5 GB. The test environment awaits app and database-pool cleanup after each spec file and fails the spec if that takes over 60 seconds. Specs that use `setupPolly()` must declare `@jest-environment <rootDir>/test/jest-polly-test-environment.cjs`; the stock `setup-polly-jest` environment skips that cleanup.
 
 ## Directory structure
 
@@ -168,6 +168,9 @@ test/
 │   ├── workflows.ts  # Domain: createWorkflowDataSource, createWorkflowDataQuery
 │   └── custom-component-libraries.ts  # Domain: createLibrary, createPat
 ├── jest-transaction-setup.ts  # SAVEPOINTs: beforeEach/afterEach/afterAll hooks
+├── jest-test-environment.cjs  # Awaits app and connection teardown after each spec
+├── jest-polly-test-environment.cjs  # Same, for specs that use setupPolly()
+├── jest-parent-memory-reporter.cjs  # CI: logs the Jest parent's RSS
 ├── jest-global-setup.ts       # One-time TRUNCATE before all tests
 ├── jest-projects.config.ts    # One jest project per tree: test/ is CE, ee/test/ is EE
 ├── jest-edition-setup.ts      # Sets TOOLJET_EDITION per project before a spec's imports

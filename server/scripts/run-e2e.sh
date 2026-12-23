@@ -17,7 +17,9 @@ set -o pipefail
 
 JEST_CONFIG="./test/jest-e2e.config.ts"
 NODE_OPTS="--max-old-space-size=8192"
-SHARDS=5
+# CI's one-machine-per-shard matrix raises this: v8 coverage for every spec in a shard is held in
+# the Jest parent, so fewer specs per shard is what bounds its memory.
+SHARDS="${E2E_SHARDS:-5}"
 
 start_time=$SECONDS
 
@@ -113,7 +115,13 @@ printf "\n"
 # ---------------------------------------------------------------------------
 # Shared shard config
 # ---------------------------------------------------------------------------
-SHARD_JEST_ARGS=(--runInBand --colors --passWithNoTests --forceExit)
+SHARD_JEST_ARGS=(--colors --passWithNoTests --forceExit)
+if [ "${CI:-}" = "true" ]; then
+  # A single child worker keeps DB access serial but allows Jest to recycle its heap.
+  SHARD_JEST_ARGS+=(--maxWorkers=1 --logHeapUsage)
+else
+  SHARD_JEST_ARGS+=(--runInBand)
+fi
 # --coverageReporters=json: per-shard HTML/lcov would be thrown away anyway once
 # merge-coverage.mjs combines all shards below.
 [ "$coverage" = true ] && SHARD_JEST_ARGS+=(--coverage --coverageReporters=json)
@@ -163,7 +171,10 @@ if [ "$mode" = "sequential" ]; then
       "${SHARD_JEST_ARGS[@]}" "${json_args[@]}" "${jest_extra_args[@]}" 2>&1 | tee "$SHARD_LOG_DIR/shard-$s.log"
 
     shard_exit=${PIPESTATUS[0]}
-    [ $shard_exit -ne 0 ] && exit_code=1
+    if [ "$shard_exit" -ne 0 ]; then
+      printf "Shard %d exited with status %d\n" "$s" "$shard_exit"
+      exit_code=1
+    fi
     collect_shard_results "$s"
   done
 fi

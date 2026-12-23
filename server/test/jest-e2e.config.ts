@@ -16,7 +16,7 @@ const isCE = process.env.TOOLJET_EDITION === 'ce' || !existsSync(join(__dirname,
 // Per-tree options. `roots`, `rootDir` and the `test-helper` mapping are set per project by editionProjects().
 const shared: Config.InitialProjectOptions = {
   moduleFileExtensions: ['js', 'json', 'ts', 'node'],
-  testEnvironment: 'node',
+  testEnvironment: '<rootDir>/test/jest-test-environment.cjs',
   globalSetup: '<rootDir>/test/jest-global-setup.ts',
   globalTeardown: '<rootDir>/test/jest-global-teardown.ts',
   setupFiles: ['<rootDir>/test/jest-setup.ts'],
@@ -72,6 +72,10 @@ const config: Config.InitialOptions = {
   testTimeout: 120000,
   verbose: true,
   slowTestThreshold: 0,
+  // Keep the shard serial while recycling workers whose heap grows across suites.
+  ...(process.env.CI
+    ? { workerIdleMemoryLimit: '1500MB', reporters: ['default', '<rootDir>/test/jest-parent-memory-reporter.cjs'] }
+    : {}),
   ...coverageConfig(isCE),
   // run-e2e.sh always overrides this per-shard (--coverageDirectory=.coverage/shard-N);
   // this is only the default for direct `jest --config test/jest-e2e.config.ts` invocations.
