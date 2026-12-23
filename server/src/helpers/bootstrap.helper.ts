@@ -464,7 +464,6 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
   try {
     const tooljetHost = configService.get<string>('TOOLJET_HOST')?.replace(/\/+$/, '');
     const host = new URL(tooljetHost);
-    const hostOrigin = host.origin;
     const domain = host.hostname;
     const corsWildcard = configService.get<string>('ENABLE_CORS') === 'true';
 
