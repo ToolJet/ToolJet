@@ -4,7 +4,7 @@ import { App } from '@entities/app.entity';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { APP_TYPES } from '@modules/apps/constants';
-import { readWorkflowQueryRefs } from '@helpers/workflow_query_options.helper';
+import { isExecuteWorkflowQuery, readWorkflowQueryRefs } from '@helpers/workflow_query_options.helper';
 import { DRAFT_SENTINEL, WORKFLOW_CURRENT_BRANCH_SENTINEL } from './ref-sentinels';
 
 /**
@@ -278,6 +278,7 @@ export async function resolveAllWorkflowRefsForVersion(
 
   const refs: { dataQueryId: string; workflowId: string }[] = [];
   for (const row of rows) {
+    if (!isExecuteWorkflowQuery(row.options)) continue;
     const { workflowId } = readWorkflowQueryRefs(row.options);
     if (workflowId) refs.push({ dataQueryId: row.dataQueryId, workflowId });
   }
