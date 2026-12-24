@@ -46,12 +46,13 @@ export class AppUtilService {
         latency_ms,
         ...(pool && { pool }),
       };
-    } catch (err) {
+    } catch {
+      // Driver errors carry connection detail and this route is public.
       return {
         status: 'error',
         type: this.dataSource.options.type,
         latency_ms: Date.now() - start,
-        message: err instanceof Error ? err.message : 'Database unreachable',
+        message: 'Database unreachable',
       };
     }
   }
@@ -75,12 +76,12 @@ export class AppUtilService {
         ...(info.memory && { memory: info.memory }),
         ...(info.stats && { stats: info.stats }),
       };
-    } catch (err) {
+    } catch {
       return {
         status: 'error',
         type: 'redis',
         latency_ms: Date.now() - start,
-        message: err instanceof Error ? err.message : 'Cache unreachable',
+        message: 'Cache unreachable',
       };
     }
   }

@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotAcceptableException,
   NotFoundException,
   NotImplementedException,
@@ -42,9 +43,12 @@ import { DatasourceUserTokenData } from '@entities/data_source_user_token.entity
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { CustomDomainCacheService } from '@modules/custom-domains/cache.service';
 import { onBranch } from '@helpers/branch_scope.helper';
+import { redact } from '@modules/logging/service';
 
 @Injectable()
 export class DataSourcesUtilService implements IDataSourcesUtilService {
+  private readonly logger = new Logger(DataSourcesUtilService.name);
+
   constructor(
     protected readonly appEnvironmentUtilService: AppEnvironmentUtilService,
     protected readonly credentialService: CredentialsService,
@@ -1292,11 +1296,15 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       }
       result = await service.testConnection(sourceOptions);
     } catch (error) {
+      // error.data is the driver's raw response payload — can echo back credentials, so it stays
+      // server-side and goes through the same key redaction as the request logger.
+      if (error?.data) {
+        this.logger.error(`Test connection failed for ${kind}: ${JSON.stringify(redact(error.data))}`);
+      }
       result = {
         status: 'failed',
         ...(error instanceof NotImplementedException ? { category: 'unsupported', supported: false } : {}),
-        message: `${error.message}${error?.description ? `: ${error.description}` : ''}
-        ${error?.data ? ` - ${JSON.stringify(error.data)}` : ''}`,
+        message: `${error.message}${error?.description ? `: ${error.description}` : ''}`,
       };
     }
 

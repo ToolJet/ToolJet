@@ -3,6 +3,7 @@ import { HttpException, HttpStatus } from '@nestjs/common';
 import { AppsService } from '@modules/apps/service';
 import { FEATURE_KEY } from '@modules/apps/constants';
 import { App } from '@entities/app.entity';
+import { AppUtilService } from '@modules/app/util.service';
 
 jest.mock('@modules/group-permissions/repository', () => ({
   findUserGroupsWithAppAccess: jest.fn().mockResolvedValue([]),
@@ -108,5 +109,39 @@ describe('AppsService.validateReleasedApp', () => {
       ((caught as HttpException).getResponse() as { message: { editPermission: boolean } }).message.editPermission
     ).toBe(true);
     expect(ability.can).toHaveBeenCalledWith(FEATURE_KEY.UPDATE, App, 'app-uuid-1');
+  });
+});
+
+/** @group platform */
+describe('AppUtilService verbose health checks', () => {
+  // GET /health?verbose=true is public and ungated, so the error path must not echo driver text.
+  const makeService = (query: jest.Mock, ping: jest.Mock): AppUtilService =>
+    new AppUtilService(
+      { query, options: { type: 'postgres' }, driver: {} } as never,
+      {
+        getClient: () => ({ ping }),
+      } as never
+    );
+
+  it('reports the database as unreachable without the driver error text', async () => {
+    const query = jest.fn().mockRejectedValue(new Error('password authentication failed for user "tooljet"'));
+
+    await expect(makeService(query, jest.fn()).checkDbVerbose()).resolves.toEqual({
+      status: 'error',
+      type: 'postgres',
+      latency_ms: expect.any(Number),
+      message: 'Database unreachable',
+    });
+  });
+
+  it('reports the cache as unreachable without the driver error text', async () => {
+    const ping = jest.fn().mockRejectedValue(new Error('NOAUTH Authentication required at redis.internal:6379'));
+
+    await expect(makeService(jest.fn(), ping).checkCacheVerbose()).resolves.toEqual({
+      status: 'error',
+      type: 'redis',
+      latency_ms: expect.any(Number),
+      message: 'Cache unreachable',
+    });
   });
 });
