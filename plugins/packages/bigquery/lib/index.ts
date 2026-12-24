@@ -606,7 +606,6 @@ export default class Bigquery implements QueryService {
 
       if (error && error instanceof Error) {
         const bigqueryError = error as any;
-        errorDetails.error = bigqueryError;
 
         const reason = bigqueryError.response?.status?.errorResult?.reason || 'unknownError';
         errorDetails.reason = reason;
@@ -622,10 +621,7 @@ export default class Bigquery implements QueryService {
       const isServiceAccount = this.getOptionValue(sourceOptions, 'authentication_type') === 'service_account';
 
       if (!isServiceAccount && (statusCode === 401 || statusCode === 403)) {
-        throw new OAuthUnauthorizedClientError('Query could not be completed', errorMessage, {
-          ...error,
-          ...errorDetails,
-        });
+        throw new OAuthUnauthorizedClientError('Query could not be completed', errorMessage, errorDetails);
       }
 
       throw new QueryError('Query could not be completed', errorMessage, errorDetails);
