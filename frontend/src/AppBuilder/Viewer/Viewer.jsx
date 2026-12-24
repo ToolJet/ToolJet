@@ -19,6 +19,7 @@ import PreviewHeader from './PreviewHeader';
 import { useAutoMobileLayout } from '@/AppBuilder/_hooks/useAutoMobileLayout';
 import { useCompareOverlayBridge } from './useCompareOverlayBridge';
 import { useCodePage, viewerLayoutFor } from '@/AppBuilder/_helpers/codeModeHooks';
+import { isForcedMobileViewer } from './isForcedMobileViewer';
 
 export const Viewer = ({
   id: appId,
@@ -142,8 +143,8 @@ export const Viewer = ({
   const { isCodePage } = useCodePage(moduleId);
   useEffect(() => {
     if (moduleMode) return;
-    // Force mobile when preview was launched from mobile (?layout=mobile), else detect by width.
-    const forcedMobile = new URLSearchParams(window.location.search).get('layout') === 'mobile';
+    // Use the mobile layout for ?layout=mobile or the ToolJet mobile app. Else, use the screen width.
+    const forcedMobile = isForcedMobileViewer({ search: window.location.search, userAgent: navigator.userAgent });
     toggleCurrentLayout(viewerLayoutFor({ width: deviceWindowWidth, forcedMobile, isCodePage }));
   }, [isCodePage]);
   useEffect(() => {

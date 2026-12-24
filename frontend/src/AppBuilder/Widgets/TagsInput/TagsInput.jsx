@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useDocumentPress, useTouchTap } from '@/AppBuilder/_hooks/useTouchTap';
+import { useMenuPlacement } from '@/AppBuilder/_hooks/useMenuPlacement';
 import CreatableSelect from 'react-select/creatable';
 import './tagsInput.scss';
 import cx from 'classnames';
@@ -637,12 +639,9 @@ const TagsInput = ({
     }
   };
 
-  useEffect(() => {
-    document.addEventListener('mousedown', handleClickOutside, { capture: true });
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside, { capture: true });
-    };
-  }, [isMenuOpen, componentName]);
+  useDocumentPress(handleClickOutside);
+  const tapHandlers = useTouchTap(handleClickInside);
+  const menuPlacementProps = useMenuPlacement(enableSearch && isMenuOpen, tagsRef, 'auto');
 
   const customStyles = {
     container: (base) => ({
@@ -830,7 +829,7 @@ const TagsInput = ({
         <div
           className={cx('px-0', { 'h-100': !isDynamicHeightEnabled })}
           onClick={handleClickInside}
-          onTouchEnd={handleClickInside}
+          {...tapHandlers}
           style={{
             ...getWidthTypeOfComponentStyles(widthType, labelWidth, auto, alignment),
             ...(auto && {
@@ -899,7 +898,7 @@ const TagsInput = ({
             closeMenuOnSelect={false}
             tabSelectsValue={false}
             onKeyDown={handleKeyDown}
-            menuPlacement="auto"
+            {...menuPlacementProps}
             menuPortalTarget={document.body}
             classNames={{ menuPortal: () => 'tj-widget-overlay' }}
             minMenuHeight={300}
