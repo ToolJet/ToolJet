@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useDateInput, useDatetimeInput } from './hooks';
-import { useFitsTwoMonths } from './hooks/useFitsTwoMonths';
 import { BaseDateComponent } from './BaseDateComponent';
 import moment from 'moment-timezone';
 import cx from 'classnames';
@@ -22,7 +21,6 @@ export const DaterangePicker = ({
   dataCy,
 }) => {
   const isInitialRender = useRef(true);
-  const monthsShown = useFitsTwoMonths() ? 2 : 1;
   const dateInputRef = useRef(null);
   const datePickerRef = useRef(null);
   const [datepickerMode, setDatePickerMode] = useState('date');
@@ -333,7 +331,7 @@ export const DaterangePicker = ({
     startDate: startDate,
     endDate: endDate,
     selectsRange: true,
-    monthsShown,
+    monthsShown: 2,
     // Day-level exclusions must not disable whole year/month cells in year/month picker modes
     excludeDates: datepickerMode === 'date' ? excludedDates : undefined,
     showMonthDropdown: datepickerMode === 'date',
@@ -372,7 +370,6 @@ export const DaterangePicker = ({
   const customHeaderProps = {
     datepickerSelectionType: 'range',
     datepickerMode,
-    monthsShown,
     setDatePickerMode: () => {},
   };
 

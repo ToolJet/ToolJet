@@ -1,7 +1,5 @@
 import _, { has, isObject } from 'lodash';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useDocumentPress, useTouchTap } from '@/AppBuilder/_hooks/useTouchTap';
-import { useMenuPlacement } from '@/AppBuilder/_hooks/useMenuPlacement';
 import Select from 'react-select';
 import './multiselectV2.scss';
 import CustomMenuList from '../DropdownV2/CustomMenuList';
@@ -409,9 +407,12 @@ export const MultiselectV2 = ({
 
   useFormClear(() => setInputValue([]));
 
-  useDocumentPress(handleClickOutsideSelect);
-  const tapHandlers = useTouchTap(handleClickInsideSelect);
-  const menuPlacementProps = useMenuPlacement(isMultiselectOpen, multiselectRef, 'auto');
+  useEffect(() => {
+    document.addEventListener('mousedown', handleClickOutsideSelect, { capture: true });
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutsideSelect, { capture: true });
+    };
+  }, [isMultiselectOpen, componentName]);
 
   const customStyles = {
     container: (base) => ({
@@ -566,7 +567,7 @@ export const MultiselectV2 = ({
         <div
           className="px-0 h-100"
           onClick={handleClickInsideSelect}
-          {...tapHandlers}
+          onTouchEnd={handleClickInsideSelect}
           style={{
             ...getWidthTypeOfComponentStyles(widthType, labelWidth, auto, alignment),
           }}
@@ -639,7 +640,7 @@ export const MultiselectV2 = ({
             optionsLoadingState={optionsLoadingState && advanced}
             darkMode={darkMode}
             menuBackgroundColor={menuBackgroundColor}
-            {...menuPlacementProps}
+            menuPlacement="auto"
             menuPortalTarget={document.body}
             classNames={{ menuPortal: () => 'tj-widget-overlay' }}
             // This is not setting minheight, required to help calculate menuPlacement by providing fixed height upfront before rendering (required in the case of modal)

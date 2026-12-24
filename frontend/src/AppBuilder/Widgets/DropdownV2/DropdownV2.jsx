@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useDocumentPress, useTouchTap } from '@/AppBuilder/_hooks/useTouchTap';
-import { useMenuPlacement } from '@/AppBuilder/_hooks/useMenuPlacement';
 import Select, { components } from 'react-select';
 import { IconX } from '@tabler/icons-react';
 
@@ -244,9 +242,12 @@ export const DropdownV2 = ({
 
   // Capture phase, as MultiselectV2 and TagsInput listen: a press another widget stops on its way up (a pack widget's
   // text field, stopped at its host so the canvas drag leaves it alone) still closes the menu.
-  useDocumentPress(handleClickOutsideSelect);
-  const tapHandlers = useTouchTap(handleClickInsideSelect);
-  const menuPlacementProps = useMenuPlacement(isMenuOpen, dropdownRef, 'auto');
+  useEffect(() => {
+    document.addEventListener('mousedown', handleClickOutsideSelect, { capture: true });
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutsideSelect, { capture: true });
+    };
+  }, [isMenuOpen, componentName, id]);
 
   useEffect(() => {
     setInputValue(findDefaultItem(advanced ? schema : options));
@@ -604,7 +605,7 @@ export const DropdownV2 = ({
           className={cx('px-0 h-100 dropdownV2-widget', { 'tj-dropdown-readonly': isReadOnly })}
           ref={ref}
           onClick={handleClickInsideSelect}
-          {...tapHandlers}
+          onTouchEnd={handleClickInsideSelect}
           style={{
             ...getWidthTypeOfComponentStyles(widthType, labelWidth, labelAutoWidth, alignment),
           }}
@@ -679,7 +680,7 @@ export const DropdownV2 = ({
             menuBackgroundColor={menuBackgroundColor}
             optionsLoadingState={optionsLoadingState && advanced}
             placeholderTextColor={placeholderTextColor}
-            {...menuPlacementProps}
+            menuPlacement="auto"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !isMenuOpen && !isDropdownLoading && !isDropdownReadOnly) {
                 setIsMenuOpen(true);

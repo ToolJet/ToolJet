@@ -15,7 +15,6 @@ export const CustomMenuList = (props) => {
       })}
       style={{ height: '236px' }}
       onClick={(e) => e.stopPropagation()}
-      onTouchEnd={(e) => e.stopPropagation()}
     >
       <div className="dropdown-multiselect-widget-search-box-wrapper">
         <span>
