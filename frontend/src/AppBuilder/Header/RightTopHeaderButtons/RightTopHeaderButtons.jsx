@@ -10,6 +10,7 @@ import LifecycleCTAButton from '../LifecycleCTAButton';
 import useStore from '@/AppBuilder/_stores/store';
 import PromoteReleaseButton from '@/modules/Appbuilder/components/PromoteReleaseButton';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
+import { CommentsButton } from '@/AppBuilder/Comments';
 
 const RightTopHeaderButtons = ({ isModuleEditor, isAppUnsyncedToGit = false }) => {
   const { moduleId } = useModuleContext();
@@ -89,6 +90,7 @@ export const PreviewAndShareIcons = () => {
     <>
       <div className="preview-share-wrap navbar-nav flex-row">
         <div className="nav-item">
+          <CommentsButton />
           {appId && (
             <ManageAppUsers
               currentEnvironment={selectedEnvironment}

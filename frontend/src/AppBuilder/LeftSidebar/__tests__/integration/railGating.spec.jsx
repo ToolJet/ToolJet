@@ -74,3 +74,11 @@ eeTest('App history shows below Pro, with the upgrade note', async () => {
 
   expect(await screen.findByText('App history · Available on Pro and above')).toBeInTheDocument();
 });
+
+// Break this catches: comments coming back to the left rail; they open from the header, next to Share.
+const LICENSED = { featureAccess: { licenseStatus: { isLicenseValid: true, isExpired: false } } };
+eeTest.each(['code', 'visual'])('a %s app with a valid licence has no Comments rail item', (buildMode) => {
+  setup(buildMode, LICENSED);
+
+  expect(railItem('comments')).toBeNull();
+});

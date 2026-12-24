@@ -1,13 +1,11 @@
-import { User } from '@entities/user.entity';
-import { GroupPermission } from '@entities/group_permission.entity';
+import { User } from '@entities/user.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
+import { GroupPermission } from '@entities/group_permission.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
 import { EntityManager, MigrationInterface, QueryRunner, TableColumn, TableUnique } from 'typeorm';
-import { UserGroupPermission } from '@entities/user_group_permission.entity';
-import { OrganizationUser } from '@entities/organization_user.entity';
-import { App } from '@entities/app.entity';
-import { Thread } from '@entities/thread.entity';
-import { Comment } from '@entities/comment.entity';
-import { AppUser } from '@entities/app_user.entity';
-import { AuditLog } from '@entities/audit_log.entity';
+import { UserGroupPermission } from '@entities/user_group_permission.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
+import { OrganizationUser } from '@entities/organization_user.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
+import { App } from '@entities/app.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
+import { AppUser } from '@entities/app_user.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
+import { AuditLog } from '@entities/audit_log.entity'; // migration-import-allowed: pre-cutoff migration; its entity reads predate the rule
 
 export class ConvertAllUserEmailsToLowercaseAndDeleteDuplicateUsers1654596810662 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
@@ -130,33 +128,11 @@ export class ConvertAllUserEmailsToLowercaseAndDeleteDuplicateUsers1654596810662
   }
 
   private async migrateThreads(entityManager: EntityManager, deletingUserId: string, originalUser: User) {
-    const threads = await entityManager
-      .getRepository(Thread)
-      .createQueryBuilder('threads')
-      .select(['threads.id'])
-      .where('threads.userId = :userId', { userId: deletingUserId })
-      .getMany();
-
-    for (const thread of threads) {
-      await entityManager.update(Thread, thread.id, {
-        user: originalUser,
-      });
-    }
+    await entityManager.query('UPDATE threads SET user_id = $1 WHERE user_id = $2', [originalUser.id, deletingUserId]);
   }
 
   private async migrateComments(entityManager: EntityManager, deletingUserId: string, originalUser: User) {
-    const comments = await entityManager
-      .getRepository(Comment)
-      .createQueryBuilder('comments')
-      .select(['comments.id'])
-      .where('comments.userId = :userId', { userId: deletingUserId })
-      .getMany();
-
-    for (const comment of comments) {
-      await entityManager.update(Comment, comment.id, {
-        user: originalUser,
-      });
-    }
+    await entityManager.query('UPDATE comments SET user_id = $1 WHERE user_id = $2', [originalUser.id, deletingUserId]);
   }
 
   private async migrateAuditLogs(entityManager: EntityManager, deletingUserId: string, originalUser: User) {

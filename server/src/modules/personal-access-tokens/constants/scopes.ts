@@ -48,8 +48,6 @@ export const PAT_BUNDLE_MODULES: Record<PAT_BUNDLE, MODULES[]> = {
     MODULES.MODULES,
     MODULES.IMPORT_EXPORT_RESOURCES,
     MODULES.TEMPLATES,
-    MODULES.COMMENT,
-    MODULES.THREAD,
     MODULES.FILE,
     MODULES.ORGANIZATION_THEMES,
     // Scan an app version and upload SARIF from CI; per-app edit permission still applies. Releasing past a failed
@@ -134,6 +132,7 @@ export const PAT_UNASSIGNED_MODULES: MODULES[] = [
   MODULES.SSRF, // outbound request settings: super admin in the UI only, never a token
   MODULES.WORKSPACE_CONTEXT, // whole-workspace inventory; no token client uses it
   MODULES.APP_USAGE_ANALYTICS, // admin dashboard reads; not granted to tokens pending a decision
+  MODULES.APP_COMMENTS, // builders' comments in the editor; not granted to tokens pending a decision
   // Uploads and publishes JS bundles that execute inside every app that uses them.
   MODULES.CUSTOM_COMPONENT_LIBRARIES,
 ];

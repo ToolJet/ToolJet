@@ -117,6 +117,11 @@ export const createMultiplayerSlice = (set, get) => ({
                 });
                 break;
               }
+
+              case 'co_relation_ids': {
+                get().setComponentCoRelationIds(diff, 'canvas');
+                break;
+              }
             }
 
             break;
