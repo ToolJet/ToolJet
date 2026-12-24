@@ -1,3 +1,10 @@
+jest.mock('../../../../src/helpers/database.helper', () => ({
+  dbTransactionWrap: jest
+    .fn()
+    .mockImplementation(async (cb: (manager: unknown) => Promise<unknown>, manager?: unknown) => cb(manager)),
+}));
+
+import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { GranularPermissionsService } from '@modules/group-permissions/services/granular-permissions.service';
 import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
@@ -9,6 +16,7 @@ import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.servic
 describe('GranularPermissionsService.overlayGranularPermissionAppMetadata — workflow support', () => {
   let service: GranularPermissionsService;
   let mockManager: any;
+  let groupPermissionRepository: { getGranularPermission: jest.Mock };
 
   beforeEach(async () => {
     mockManager = {
@@ -30,10 +38,12 @@ describe('GranularPermissionsService.overlayGranularPermissionAppMetadata — wo
       }),
     };
 
+    groupPermissionRepository = { getGranularPermission: jest.fn() };
+
     const module = await Test.createTestingModule({
       providers: [
         GranularPermissionsService,
-        { provide: GroupPermissionsRepository, useValue: {} },
+        { provide: GroupPermissionsRepository, useValue: groupPermissionRepository },
         { provide: GranularPermissionsUtilService, useValue: {} },
         { provide: LicenseUserService, useValue: {} },
         { provide: GroupPermissionLicenseUtilService, useValue: {} },
@@ -64,5 +74,17 @@ describe('GranularPermissionsService.overlayGranularPermissionAppMetadata — wo
     expect(workflowApp.slug).toBe('real-workflow-slug');
     expect(workflowApp.icon).toBe('real-icon.svg');
     expect(workflowApp.isPublic).toBe(true);
+  });
+
+  // getGranularPermission is workspace-scoped, so a permission id from another workspace comes
+  // back null. update() read `.group` off it and crashed with a 500; delete() already guarded.
+  describe('update — permission id outside the caller workspace', () => {
+    const user: any = { id: 'u1', organizationId: 'org-1' };
+
+    it('should reject a permission id that does not resolve in the caller workspace', async () => {
+      groupPermissionRepository.getGranularPermission.mockResolvedValue(null);
+
+      await expect(service.update('gp-elsewhere', user, {} as any)).rejects.toBeInstanceOf(BadRequestException);
+    });
   });
 });

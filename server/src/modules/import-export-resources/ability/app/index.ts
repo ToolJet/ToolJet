@@ -38,7 +38,12 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     // Export matches the dashboard's Export option: create + edit on each resource, checked against
     // that resource type's own permissions. ToolJet Database tables need table create access (tjdbCRUD).
     const exportAppTypes: Record<string, string> = requestContext?.tj_export_app_types ?? {};
-    const exportAppIds: string[] = (requestContext.body?.app ?? []).map((app) => app?.id).filter(Boolean);
+    const exportAppEntries: { id?: string }[] = requestContext.body?.app ?? [];
+    const exportAppIds: string[] = exportAppEntries.map((app) => app?.id).filter(Boolean);
+    // An entry without an id used to drop out of the list, so a body of [{}] left nothing for
+    // every() to check and passed. An absent/empty app list stays allowed — a ToolJet Database
+    // only export sends no app key at all.
+    const everyEntryIdentified = exportAppIds.length === exportAppEntries.length;
     const canExportResource = (id: string) => {
       switch (exportAppTypes[id]) {
         case APP_TYPES.WORKFLOW: {
@@ -60,7 +65,8 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           return false;
       }
     };
-    const canExportApps = isAdmin || superAdmin || exportAppIds.every(canExportResource);
+    // Admins already export everything, so leave their malformed bodies to the DTO's 400.
+    const canExportApps = isAdmin || superAdmin || (everyEntryIdentified && exportAppIds.every(canExportResource));
     const canExportTables =
       !requestContext.body?.tooljet_database?.length || isAdmin || superAdmin || !!userPermission?.tjdbCRUD;
 

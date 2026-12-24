@@ -26,10 +26,14 @@ export class WebhookGuard implements CanActivate {
     const workflowsLimit = await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.WORKFLOWS, organizationId);
 
     const isUuid = isUUID(request?.params?.idOrName);
+    // Workflow names are unique per workspace only, so an unscoped name lookup can pick another
+    // workspace's workflow. tj-workspace-id is not required on webhook routes, so scope only when
+    // the caller sent one — an undefined where key would silently drop the scope anyway.
     const workflowApp = await this.appsRepository.findOne({
       where: {
         [isUuid ? 'id' : 'name']: request?.params?.idOrName,
         type: APP_TYPES.WORKFLOW,
+        ...(organizationId ? { organizationId } : {}),
       },
     });
 

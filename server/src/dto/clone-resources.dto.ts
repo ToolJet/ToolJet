@@ -1,7 +1,12 @@
-import { IsUUID, IsOptional, IsString, Matches } from 'class-validator';
+import { IsUUID, IsOptional, IsString, Matches, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CloneResourcesDto {
   @IsOptional()
+  // @Type is what turns each plain entry into CloneAppDto; without it @ValidateNested never
+  // sees a class instance and the per-entry @IsUUID silently does not run.
+  @ValidateNested({ each: true })
+  @Type(() => CloneAppDto)
   app: CloneAppDto[];
 
   @IsOptional()

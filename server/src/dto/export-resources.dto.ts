@@ -1,7 +1,12 @@
-import { IsUUID, IsOptional } from 'class-validator';
+import { IsUUID, IsOptional, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class ExportResourcesDto {
   @IsOptional()
+  // @Type is what turns each plain entry into ExportAppDto; without it @ValidateNested never
+  // sees a class instance and the per-entry @IsUUID silently does not run.
+  @ValidateNested({ each: true })
+  @Type(() => ExportAppDto)
   app: ExportAppDto[];
 
   @IsOptional()

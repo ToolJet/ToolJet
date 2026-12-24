@@ -269,6 +269,10 @@ export class GranularPermissionsService implements IGranularPermissionsService {
         organizationId,
         manager
       );
+
+      if (!granularPermissions) {
+        throw new BadRequestException();
+      }
       const group = granularPermissions.group;
 
       this.granularPermissionUtilService.validateGranularPermissionUpdateOperation(group, organizationId);
