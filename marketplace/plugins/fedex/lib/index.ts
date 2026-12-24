@@ -27,7 +27,7 @@ export default class Fedex implements QueryService {
         }
       }
 
-      // Path is user-supplied: an '@' in it moves the request off the configured FedEx host.
+      // Path is user-supplied: the resolved URL must stay on the configured base host.
       if (fullUrl.host !== new URL(base_url).host) {
         throw new QueryError(
           'Query could not be completed',

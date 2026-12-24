@@ -194,7 +194,7 @@ export default class Zendesk implements QueryService {
       console.log(error.response);
 
       if (error?.response?.statusCode === 401) {
-        throw new OAuthUnauthorizedClientError('Query could not be completed', error.message, { ...error });
+        throw new OAuthUnauthorizedClientError('Query could not be completed', error.message, {});
       }
       throw new QueryError('Query could not be completed', error.message, {});
     }
