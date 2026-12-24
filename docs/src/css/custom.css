@@ -1226,3 +1226,8 @@ button[title="Switch between dark and light mode (currently light mode)"] svg,
   flex-wrap: wrap;
   overflow-x: visible;
 }
+
+/* Sub-steps under a numbered step heading use letters (a, b, c) */
+.lettered-steps ol {
+  list-style-type: lower-alpha;
+}
