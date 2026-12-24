@@ -268,9 +268,11 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   (`server/ee/tooljet-db/services/branch-tables.ts`) inside the app transaction, before the branch row is
   deleted; a delete that skips it leaks physical tables. It commits the `DROP TABLE` (no `CASCADE`) on the
   ToolJet Database first, so an app-DB failure leaves rows a retry can finish. It also repoints
-  `resulting_schema` foreign key parents away from the doomed relations. The same `DROP` names
-  `uuidv5(table id, branch id)` for every workspace table with no relation on the branch: a copy a lost app commit
-  left behind would otherwise hold a foreign key into one of the branch's tables and fail the drop on every retry.
+  `resulting_schema` foreign key parents away from the doomed relations. The same `DROP` names every
+  `uuidv5(table id, branch id)` of the workspace, deleted tables included, that no relation on the branch holds: a
+  copy a lost app commit left behind would otherwise hold a foreign key into one of the branch's tables and fail the
+  drop on every retry. A later pull can give that table a relation under another id, so having a relation does not
+  rule a leftover out.
 - Merging a branch into the default branch (`reconcileDefaultBranchName`, `server/ee/git-sync/default-branch.util.ts`)
   moves no table: it calls `dropBranchTables` with `keepRegistry`, and default gets the tables from git on its next
   pull. `keepRegistry` soft deletes a table only that branch had, so the pull revives it under the same id, which the
@@ -293,8 +295,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   a table default has not placed: its first relation anywhere hides it on default. The copies are added and removed
   inside one uncommitted app transaction, under `pg_try_advisory_xact_lock` on the attach key; ToolJet Database
   commits first under relation ids `uuidv5(table id, branch id)`, so a rerun drops what a lost app commit left.
-  It looks for leftovers under every table of the workspace with no relation on the branch, deleted ones included,
-  because a leftover's foreign key can hold another in place. If they can't be dropped, the tables are reported as
+  It looks for leftovers as branch delete does, because a leftover's foreign key can hold another in place. If they can't be dropped, the tables are reported as
   not copied and the pull goes on.
 - The copy takes `SHARE UPDATE EXCLUSIVE` on a source table before reading its configurations and history, and
   fails that table if a migration on it is unconfirmed. That covers edits committing the app database first. An
@@ -389,7 +390,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - An env config save (`PATCH /git-sync/env-configs`, GitHub and GitLab) that could not switch the default branch
   still succeeds and answers `defaultBranchWarning`.
 - A drop reaches git through `afterTableDropped` (CE no-op; EE emits `tjdb.table.deletion.push-to-git` for the branch
-  the table was dropped on, except the default branch with multi-branch on). The worker pushes a `tooljetdb`-scoped commit limited to `tableCoRelIds`; the tombstone is the `drop_table` line, not a folder removal.
+  the table was dropped on, except the default branch with multi-branch on). The worker pushes a `tooljetdb`-scoped commit limited to `tableCoRelIds`; the tombstone is the `drop_table` line, not a folder removal. One job per branch: a drop made while it runs is queued by the worker's completed hook, since its job id is still taken; a branch deleted before its job ran has its pending ids cleared.
 - Table names are unique per branch (a table the default branch lacks holds a suffixed registry name), so git sync checks them on the target branch before any write. `detectPullConflicts` (also branch create) and a `tooljetdb`-scope push call `gatherTableNameConflicts` (`ee/platform-git-sync/git-conflict-detection.service.ts`), which 409s with a `type: 'table'` group. Only the same `co_relation_id` is not a clash, and a chain ending in `drop_table` is skipped. A name held only above development passes the check; the pull then refuses it, naming those environments. Other push scopes write no table folders, so they are not checked.
 - **Temporary:** `replayBaselineMigration` rewrites `"workspace_<uuid>"` in baseline DDL to the target tenant schema, because baselines hardcode the authoring workspace's schema. Remove when baselines are stored schema-free.
 - A table's name is per environment and branch: `internal_table_relations.table_name` pins the old name above development until promote, and holds a feature branch's own name (NULL = `internal_tables.table_name`, the default branch's development name). Resolve names through the resolver's `resolveNames` / `resolveIdsByName` with an environment, never `internal_tables.table_name` alone. Write the column with raw SQL only.
