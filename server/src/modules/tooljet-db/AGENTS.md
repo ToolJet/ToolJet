@@ -151,6 +151,10 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   are both NULL until `.confirm()` fills them together; `.discard()` deletes both rows.
   `.adjudicatePending()` is the crash-recovery sweep (ignores anything younger than 1 minute, so an
   in-flight sibling request's own pending row isn't discarded as crashed).
+- Column names, types, defaults and foreign keys are validated (`helpers/column-definition.ts`) on the
+  values handed to TypeORM, for requests, import and replay alike. A new path that builds a `Table`,
+  `TableColumn` or `TableForeignKey` calls it there. A refused value is a 400. Every
+  `apply*` that changes an existing table also calls `assertExistingNames` first (drop table excepted).
 - FK identity is structural, never the constraint name (Postgres names constraints per-relation).
   `create/update/deleteForeignKey` convert to an `FkSpec` in `normalize`, re-resolve it to whatever
   constraint matches on the target relation in `apply` (`resolveFkConstraintName`, backed by
