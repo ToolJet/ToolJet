@@ -16,6 +16,36 @@ import { BigQuery } from '@google-cloud/bigquery';
 import got, { Headers } from 'got';
 const JSON5 = require('json5');
 const _ = require('lodash');
+
+type ClientError = {
+  message?: string;
+  response?: {
+    status?: { errorResult?: { reason?: string } };
+    jobReference?: { jobId?: string; location?: string };
+    configuration?: { query?: { query?: string } };
+    statusCode?: number;
+    body?: unknown;
+  };
+};
+
+// Never hand a client error straight to the caller: got/google errors carry the request options,
+// which hold client_secret, refresh_token and bearer headers.
+function errorPayload(error: unknown): Record<string, unknown> {
+  const { message, response } = (error ?? {}) as ClientError;
+
+  const payload: Record<string, unknown> = {
+    reason: response?.status?.errorResult?.reason ?? 'unknownError',
+    message: message ?? 'An unknown error occurred.',
+    jobId: response?.jobReference?.jobId,
+    location: response?.jobReference?.location,
+    query: response?.configuration?.query?.query,
+    statusCode: response?.statusCode,
+    responseBody: typeof response?.body === 'string' ? response.body : undefined,
+  };
+
+  return Object.fromEntries(Object.entries(payload).filter(([, value]) => value !== undefined));
+}
+
 export default class Bigquery implements QueryService {
   private getOptionValue(sourceOptions: any, key: string): any {
     const option = sourceOptions?.[key];
@@ -236,11 +266,12 @@ export default class Bigquery implements QueryService {
       console.error(
         `Error while BigQuery refresh token call. Status code : ${error.response?.statusCode}, Message : ${error.response?.body}`
       );
-      if (error.response.statusCode === 401 || error.response.statusCode === 403) {
-        throw new OAuthUnauthorizedClientError('Query could not be completed', error, {
-          ...error,
-          ...error,
-        });
+      if (error.response?.statusCode === 401 || error.response?.statusCode === 403) {
+        throw new OAuthUnauthorizedClientError(
+          'Query could not be completed',
+          error.message || 'An unknown error occurred.',
+          errorPayload(error)
+        );
       }
       throw new QueryError(
         'could not connect to BigQuery',
@@ -428,7 +459,7 @@ export default class Bigquery implements QueryService {
       const isServiceAccount = this.getOptionValue(sourceOptions, 'authentication_type') === 'service_account';
 
       if (!isServiceAccount && (statusCode === 401 || statusCode === 403)) {
-        throw new OAuthUnauthorizedClientError('Query could not be completed', errorMessage, error);
+        throw new OAuthUnauthorizedClientError('Query could not be completed', errorMessage, errorPayload(error));
       }
 
       throw new QueryError('Query could not be completed', errorMessage, {});
@@ -602,18 +633,7 @@ export default class Bigquery implements QueryService {
       console.error({ statusCode: error?.response?.statusCode, message: error?.response?.body || error.message });
 
       const errorMessage = error.message || 'An unknown error occurred.';
-      const errorDetails: any = {};
-
-      if (error && error instanceof Error) {
-        const bigqueryError = error as any;
-
-        const reason = bigqueryError.response?.status?.errorResult?.reason || 'unknownError';
-        errorDetails.reason = reason;
-        errorDetails.message = errorMessage;
-        errorDetails.jobId = bigqueryError.response?.jobReference?.jobId;
-        errorDetails.location = bigqueryError.response?.jobReference?.location;
-        errorDetails.query = bigqueryError.response?.configuration?.query?.query;
-      }
+      const errorDetails = errorPayload(error);
 
       // Handle OAuth 401/403 errors
       const statusCode = error.response?.statusCode || error.code || error.data?.statusCode || error.statusCode;
