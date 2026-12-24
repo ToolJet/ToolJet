@@ -17,6 +17,7 @@ describe('FolderDataSourcesUtilService.bulkCreate', () => {
       saved.push(...rows);
       return rows;
     }),
+    update: jest.fn(),
   };
   const service = new FolderDataSourcesUtilService();
 
