@@ -1,0 +1,253 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ToolJet/ToolJet/develop/plugins/schemas/operations.schema.json",
+  "title": "Grades.com datasource",
+  "description": "A schema defining Grades.com datasource",
+  "type": "api",
+  "defaults": {},
+  "properties": {
+    "operation": {
+      "label": "Operation",
+      "key": "operation",
+      "type": "dropdown-component-flip",
+      "description": "Single select dropdown for operation",
+      "list": [
+        {
+          "value": "list_businesses",
+          "name": "List businesses"
+        },
+        {
+          "value": "search_reviews",
+          "name": "Search reviews"
+        },
+        {
+          "value": "review_summary",
+          "name": "Review summary"
+        },
+        {
+          "value": "draft_reply",
+          "name": "Draft a reply"
+        },
+        {
+          "value": "send_review_request",
+          "name": "Send a review request"
+        }
+      ]
+    },
+    "list_businesses": {},
+    "search_reviews": {
+      "company": {
+        "label": "Business ID",
+        "key": "company",
+        "type": "codehinter",
+        "description": "ID of the business (location), from the List businesses operation",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "4b2551e3-0000-4000-8000-000000000000"
+      },
+      "query": {
+        "label": "Search text",
+        "key": "query",
+        "type": "codehinter",
+        "description": "Words that must appear in the review text or the author name. Leave empty for all reviews",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "parking"
+      },
+      "needs_reply": {
+        "label": "Reply status",
+        "key": "needs_reply",
+        "type": "dropdown",
+        "className": "codehinter-plugins col-4",
+        "description": "Return all reviews or only reviews that still need a reply",
+        "list": [
+          {
+            "value": "all",
+            "name": "All reviews"
+          },
+          {
+            "value": "needs_reply",
+            "name": "Only reviews that need a reply"
+          }
+        ]
+      },
+      "min_rating": {
+        "label": "Lowest rating",
+        "key": "min_rating",
+        "type": "codehinter",
+        "description": "Lowest star rating to include, 1 to 5",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "1"
+      },
+      "max_rating": {
+        "label": "Highest rating",
+        "key": "max_rating",
+        "type": "codehinter",
+        "description": "Highest star rating to include, 1 to 5",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "5"
+      },
+      "published_from": {
+        "label": "Published from",
+        "key": "published_from",
+        "type": "codehinter",
+        "description": "Only reviews published on or after this date (YYYY-MM-DD)",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "2026-01-01"
+      },
+      "published_to": {
+        "label": "Published to",
+        "key": "published_to",
+        "type": "codehinter",
+        "description": "Only reviews published on or before this date (YYYY-MM-DD)",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "2026-12-31"
+      },
+      "limit": {
+        "label": "Limit",
+        "key": "limit",
+        "type": "codehinter",
+        "description": "How many reviews to return, 1 to 100. Default 25",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "25"
+      },
+      "cursor": {
+        "label": "Cursor",
+        "key": "cursor",
+        "type": "codehinter",
+        "description": "The next_cursor value of the previous page, to get the next page",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "{{queries.searchReviews.data.next_cursor}}"
+      }
+    },
+    "review_summary": {
+      "company": {
+        "label": "Business ID",
+        "key": "company",
+        "type": "codehinter",
+        "description": "ID of the business (location), from the List businesses operation",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "4b2551e3-0000-4000-8000-000000000000"
+      },
+      "from": {
+        "label": "From",
+        "key": "from",
+        "type": "codehinter",
+        "description": "First day of the period (YYYY-MM-DD)",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "2026-01-01"
+      },
+      "to": {
+        "label": "To",
+        "key": "to",
+        "type": "codehinter",
+        "description": "Last day of the period, included (YYYY-MM-DD). At most 366 days after the first day",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "2026-12-31"
+      }
+    },
+    "draft_reply": {
+      "company": {
+        "label": "Business ID",
+        "key": "company",
+        "type": "codehinter",
+        "description": "ID of the business (location), from the List businesses operation",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "4b2551e3-0000-4000-8000-000000000000"
+      },
+      "review": {
+        "label": "Review ID",
+        "key": "review",
+        "type": "codehinter",
+        "description": "ID of the review, from the Search reviews operation",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "9f1c7a52-0000-4000-8000-000000000000"
+      },
+      "instructions": {
+        "label": "Instructions",
+        "key": "instructions",
+        "type": "codehinter",
+        "description": "Optional wishes for the reply, at most 1,000 characters. Returns draft text only: nothing is saved or posted",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "100px",
+        "placeholder": "Thank them and mention our new opening hours"
+      }
+    },
+    "send_review_request": {
+      "company": {
+        "label": "Business ID",
+        "key": "company",
+        "type": "codehinter",
+        "description": "ID of the business (location), from the List businesses operation",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "4b2551e3-0000-4000-8000-000000000000"
+      },
+      "email": {
+        "label": "Customer email",
+        "key": "email",
+        "type": "codehinter",
+        "description": "Sends a real email to this customer asking for a review. Ask every customer the same way: never pick only happy customers and never offer anything in return for a review",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "customer@example.com"
+      },
+      "name": {
+        "label": "Customer name",
+        "key": "name",
+        "type": "codehinter",
+        "description": "Optional. Used in the greeting",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "Jordan"
+      },
+      "external_ref": {
+        "label": "Reference",
+        "key": "external_ref",
+        "type": "codehinter",
+        "description": "Optional order or job number, at most 100 characters. The same reference is never sent twice",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "order-1042"
+      },
+      "delay_minutes": {
+        "label": "Wait (minutes)",
+        "key": "delay_minutes",
+        "type": "codehinter",
+        "description": "Optional minutes to wait before sending, 0 to 43200 (30 days)",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "0"
+      }
+    }
+  }
+}
