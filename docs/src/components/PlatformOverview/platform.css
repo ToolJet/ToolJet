@@ -53,9 +53,10 @@
 
 .po-map__chips { position: absolute; display: flex; flex-wrap: wrap; gap: 8px; }
 a.po-chip, a.po-node, .po-stages a, a.po-link { text-decoration: none !important; }
-.po-chip { padding: 4px 10px; border-radius: 6px; background: #173a35; font-size: 12.5px; font-weight: 600; line-height: 18px; color: #4fd1b5; opacity: 0.6; transition: opacity 0.4s, box-shadow 0.4s; }
-.po-chip:hover { color: #4fd1b5; text-decoration: none; }
-.po-chip[data-on] { opacity: 1; box-shadow: 0 0 0 1px #4fd1b5; }
+.po-chip { padding: 3px 9px; border: 1px solid rgba(79, 209, 181, 0.3); border-radius: 6px; background: rgba(79, 209, 181, 0.1); font-size: 12.5px; font-weight: 600; line-height: 18px; opacity: 0.7; transition: opacity 0.4s, background 0.4s, border-color 0.4s, box-shadow 0.4s; }
+.po-map .po-map__chips a.po-chip, .po-map .po-map__chips a.po-chip:hover { color: #7ee6cd; }
+.po-chip[data-on] { border-color: #4fd1b5; background: rgba(79, 209, 181, 0.2); box-shadow: 0 0 0 3px rgba(79, 209, 181, 0.14); opacity: 1; }
+.po-map .po-map__chips a.po-chip[data-on] { color: #a6f4e1; }
 .po-chip:focus-visible { outline: 2px solid #4fd1b5; outline-offset: 2px; }
 
 /* ---------- stage tracker ---------- */

@@ -89,13 +89,15 @@ const TOUR = [
   { say: 'Users open the released application.', lit: ['app', 'users'], edges: 'users' },
   { say: 'Select any part of the map to read about it.', all: true },
 ];
-const HOLDS = [2600, 2600, 2600, 2400, 2800, 2800, 2400];
+const HOLDS = [2600, 2600, 2600, 2400, 2800, 2800, 2400, 3200];
 
 export default function PlatformMap() {
   const box = useRef(null);
   const [width, setWidth] = useState(0);
   const [hover, setHover] = useState(null);
-  const { ref, step, ended, replay } = usePlay(TOUR.length - 1, HOLDS);
+  const [stopped, setStopped] = useState(false);
+  // The tour loops. It holds while the reader points at a part of the map, or after Pause.
+  const { ref, step, still } = usePlay(TOUR.length - 1, HOLDS, { loop: true, paused: stopped || !!hover });
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
@@ -156,8 +158,8 @@ export default function PlatformMap() {
         text={hover ? sayFor(hover) : tour.say}
         lines={TOUR.map((t) => t.say)}
         label="Tour of the ToolJet platform"
-        ended={ended}
-        onReplay={replay}
+        playing={!stopped}
+        onToggle={still ? undefined : () => setStopped((v) => !v)}
       />
     </figure>
   );
