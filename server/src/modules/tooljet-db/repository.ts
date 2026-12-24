@@ -6,6 +6,11 @@ import { Brackets, DataSource, EntityManager, In, Repository } from 'typeorm';
 import { findTenantSchema, tableNamesInSqlQuery } from 'src/helpers/tooljet_db.helper';
 import { APP_TYPES } from '@modules/apps/constants';
 import { liveOnBranchSql, resolveTjdbBranch } from './helpers/branch-scope';
+import {
+  LibraryExportSnapshot,
+  snapshotTooljetDbTableIds,
+  snapshotTooljetDbTableNames,
+} from '@modules/data-queries/library/library-export.util';
 
 // Shared between findTables and findDependents - a join_tables query references a table through
 // the joined table itself and through either side of each join condition, three depths plus
@@ -90,7 +95,8 @@ export class InternalTableRepository extends Repository<InternalTable> {
 
   /**
    * Apps (front-end, workflow, or module - same `apps` table, same query) with a query in any
-   * version referencing `tableId`, org-wide. A floor, not a ceiling:
+   * version referencing `tableId`, org-wide, and on the default branch Query Library queries too. A floor, not a
+   * ceiling:
    * only finds *query* references (`options.table_id`, a join condition, or a SQL-mode query naming
    * the table), so a table id hardcoded in a RunJS query is invisible here.
    *
@@ -172,8 +178,48 @@ export class InternalTableRepository extends Repository<InternalTable> {
       byApp.get(row.app_id).queries.push({ id: row.dq_id, name: row.dq_name });
     }
 
-    const dependents = [...byApp.values()];
+    // Query Library runs always use the default branch.
+    const libraryDependents = branch.isDefault
+      ? await this.findLibraryDependents(tableId, tableNames, organizationId)
+      : [];
+    const dependents = [...byApp.values(), ...libraryDependents];
     return { count: dependents.length, dependents: dependents.slice(0, MAX_DEPENDENTS) };
+  }
+
+  /** One entry per library query, listing its live saved versions and drafts that use the table. */
+  private async findLibraryDependents(
+    tableId: string,
+    tableNames: string[],
+    organizationId: string
+  ): Promise<TableDependent[]> {
+    const snapshots: (LibraryExportSnapshot & { id: string; name: string; queryId: string; queryName: string })[] =
+      await this.dataSource.query(
+        `SELECT s.id, s.name, s.kind, s.options, lq.id AS "queryId", lq.name AS "queryName"
+           FROM library_queries lq
+           JOIN (SELECT id, library_query_id, name, kind, options FROM library_query_versions WHERE deleted_at IS NULL
+                  UNION ALL
+                 SELECT id, library_query_id, name, kind, options FROM library_query_drafts WHERE deleted_at IS NULL
+                ) s ON s.library_query_id = lq.id
+          WHERE lq.organization_id = $1 AND s.kind = 'tooljetdb'
+          ORDER BY lq.name, s.name`,
+        [organizationId]
+      );
+
+    const byQuery = new Map<string, TableDependent>();
+    for (const snapshot of snapshots) {
+      if (
+        !snapshotTooljetDbTableIds([snapshot]).includes(tableId) &&
+        !snapshotTooljetDbTableNames([snapshot]).some((name) => tableNames.includes(name))
+      )
+        continue;
+
+      const { queryId, queryName } = snapshot;
+      if (!byQuery.has(queryId)) {
+        byQuery.set(queryId, { id: queryId, name: queryName, type: 'library-query', queries: [] });
+      }
+      byQuery.get(queryId).queries.push({ id: snapshot.id, name: snapshot.name });
+    }
+    return [...byQuery.values()];
   }
 
   /**

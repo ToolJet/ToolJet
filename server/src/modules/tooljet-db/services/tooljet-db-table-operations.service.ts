@@ -963,6 +963,26 @@ export class TooljetDbTableOperationsService {
     return { organizationId, internalTable, relation };
   }
 
+  /** Held to commit by drop and rename, which both rewrite the registry name and the table's relations. */
+  private async lockRegistryRow(tableId: string, manager: EntityManager): Promise<void> {
+    await manager.query(`SELECT 1 FROM internal_tables WHERE id = $1 FOR NO KEY UPDATE`, [tableId]);
+  }
+
+  private async assertNoForeignKeyDependents(organizationId: string, relationIds: string[]): Promise<void> {
+    const tables = await this.internalTableRepository.findForeignKeyDependents(
+      organizationId,
+      relationIds,
+      this.tooljetDbManager
+    );
+    if (tables.length) {
+      throw new BadRequestException(
+        `Table can't be deleted, it has a foreign key referencing it from: ${tables
+          .map((table) => table.name)
+          .join(', ')}. Remove those foreign keys first.`
+      );
+    }
+  }
+
   protected async applyDropTable(
     payload: { organizationId: string; internalTable: InternalTable },
     relations: InternalTableRelation[],
@@ -971,8 +991,8 @@ export class TooljetDbTableOperationsService {
     const { appManager, tjdbManager } = connectionManagers;
     const tenantSchema = findTenantSchema(payload.organizationId);
 
-    // Held to commit: two branches dropping at once would each still see the other's relations live.
-    await appManager.query(`SELECT 1 FROM internal_tables WHERE id = $1 FOR NO KEY UPDATE`, [payload.internalTable.id]);
+    // Two branches dropping at once would each still see the other's relations live.
+    await this.lockRegistryRow(payload.internalTable.id, appManager);
     // Only the relations handed in: a replayed drop must leave the table's other environments and branches alone.
     await appManager.query(`UPDATE internal_table_relations SET dropped_at = now() WHERE id = ANY($1::uuid[])`, [
       relations.map((relation) => relation.id),
@@ -1007,6 +1027,7 @@ export class TooljetDbTableOperationsService {
           GROUP BY it.id, wb.id`,
         [tableId]
       );
+    if (!table) throw new NotFoundException('Workspace has no default branch');
 
     if (!table.live) {
       await manager.softDelete(InternalTable, { id: tableId });
@@ -1034,13 +1055,10 @@ export class TooljetDbTableOperationsService {
     // foreign key into any of them blocks it. Same check the /dependents route reports as a soft
     // warning. The migration itself is still recorded against `relation` (development).
     const relationIds = await this.internalTableRepository.findRelationIds(organizationId, internalTable.id);
-    const otherRelations = await this.manager.findBy(InternalTableRelation, {
-      id: In(relationIds.filter((id) => id !== relation.id)),
-    });
-    const [{ count: dependentCount }, foreignKeyTables] = await Promise.all([
-      this.internalTableRepository.findDependents(internalTable.id, organizationId),
-      this.internalTableRepository.findForeignKeyDependents(organizationId, relationIds, this.tooljetDbManager),
-    ]);
+    const { count: dependentCount } = await this.internalTableRepository.findDependents(
+      internalTable.id,
+      organizationId
+    );
 
     if (dependentCount) {
       throw new BadRequestException(
@@ -1049,13 +1067,7 @@ export class TooljetDbTableOperationsService {
         } on this table. Remove those references first.`
       );
     }
-    if (foreignKeyTables.length) {
-      throw new BadRequestException(
-        `Table can't be deleted, it has a foreign key referencing it from: ${foreignKeyTables
-          .map((table) => table.name)
-          .join(', ')}. Remove those foreign keys first.`
-      );
-    }
+    await this.assertNoForeignKeyDependents(organizationId, relationIds);
 
     await this.migrationRecorderService.adjudicatePending(internalTable, relation);
     const migration = await this.migrationRecorderService.record(
@@ -1074,6 +1086,21 @@ export class TooljetDbTableOperationsService {
     await tjdbQueryRunner.startTransaction();
 
     try {
+      // Read again under the lock: a promote may have added a relation since the checks above.
+      await this.lockRegistryRow(internalTable.id, queryRunner.manager);
+      const currentIds = await this.internalTableRepository.findRelationIds(
+        organizationId,
+        internalTable.id,
+        queryRunner.manager
+      );
+      await this.assertNoForeignKeyDependents(
+        organizationId,
+        currentIds.filter((id) => !relationIds.includes(id))
+      );
+      const otherRelations = await queryRunner.manager.findBy(InternalTableRelation, {
+        id: In(currentIds.filter((id) => id !== relation.id)),
+      });
+
       await this.applyDropTable({ organizationId, internalTable }, [relation, ...otherRelations], {
         appManager: queryRunner.manager,
         tjdbManager: tjdbQueryRunner.manager,
@@ -1086,9 +1113,13 @@ export class TooljetDbTableOperationsService {
       // The id, not the name: the drop may have renamed the registry row.
       return internalTable.id;
     } catch (err) {
-      await this.migrationRecorderService.discard(migration, relation);
-      await queryRunner.rollbackTransaction();
-      await tjdbQueryRunner.rollbackTransaction();
+      // Once the app commit is through, the drop is recorded and applied there: only unfinished work is undone.
+      if (queryRunner.isTransactionActive) {
+        await this.migrationRecorderService.discard(migration, relation);
+        await queryRunner.rollbackTransaction();
+      }
+      if (tjdbQueryRunner.isTransactionActive) await tjdbQueryRunner.rollbackTransaction().catch(() => undefined);
+      if (err instanceof BadRequestException) throw err;
       throw new TooljetDatabaseError(
         err.message,
         {
@@ -1349,7 +1380,7 @@ export class TooljetDbTableOperationsService {
     defaultBranchId: string,
     manager: EntityManager
   ): Promise<void> {
-    await this.releaseStalePins(table.organizationId, [table.tableName, newName], manager);
+    await this.releaseStalePins(table.organizationId, [table.tableName], manager);
     await manager.query(
       `UPDATE internal_table_relations r
           SET table_name = CASE WHEN r.branch_id = $4 THEN NULLIF(COALESCE(r.table_name, $2), $3)
@@ -1381,6 +1412,16 @@ export class TooljetDbTableOperationsService {
       internalTable = payload.internalTable;
       relation = payload.relation;
       if (isEmpty(payload.updatedPrimaryKeys)) throw new BadRequestException('Primary key is mandatory');
+
+      // A rename writes the registry name and relations a drop writes too: wait for it before any of that.
+      if (payload.newTableName) {
+        await this.lockRegistryRow(internalTable.id, queryRunner.manager);
+        const live = await queryRunner.manager.findOneBy(InternalTableRelation, {
+          id: relation.id,
+          droppedAt: IsNull(),
+        });
+        if (!live) throw new NotFoundException('Table not found: ' + internalTable.tableName);
+      }
 
       await this.migrationRecorderService.adjudicatePending(internalTable, relation);
       migration = await this.migrationRecorderService.record(

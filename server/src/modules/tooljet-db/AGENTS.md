@@ -123,7 +123,8 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   branch and drops those physical tables. A replayed drop (`applyMigrations`) does so for the replayed relation only.
   `retireRegistryRow` then soft-deletes `internal_tables` only when no branch has a live relation, and suffixes the
   registry name (`<name>_<table id>`) when the default branch has none. It locks the registry row first, so drops on
-  two branches can't each see the other as live. The foreign-key blocker checks inbound keys into the branch's
+  two branches can't each see the other as live.
+  A rename takes the same lock, and a drop re-reads its relations under it. The foreign-key blocker checks inbound keys into the branch's
   relations (`findRelationIds` → `findForeignKeyDependents`); the migration is still recorded against development.
   The resolver's raw joins add `deleted_at IS NULL` by hand since raw SQL skips TypeORM's automatic
   filter. The `(organization_id, table_name)` unique index is partial, so a dropped name is
@@ -138,6 +139,8 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   `join_table.from.name`) and SQL-mode queries by table name (`tableNamesInSqlQuery`). Superseded versions
   still count, so a table can stay undroppable until the old version is deleted; the dependents entry
   names the app and its queries, not the version.
+  On the default branch it also scans live Query Library saved versions and drafts (runs never leave that
+  branch); each library query is one entry of type `library-query`, its `queries` the version/draft names.
 - "Owned table, not in this (environment, branch)" is always worded by `tableNotInEnvironmentMessage`
   (`relation-resolver.service.ts`) and names the table, never its logical id - `getRelation()`, the proxy,
   join and `resolveTable` all route through it.

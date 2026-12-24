@@ -225,7 +225,7 @@ export const libraryDataSourceIds = (queries: LibraryExportQuery[]): string[] =>
 // Same places the app's own ToolJet DB queries keep table ids (AppsUtilService.findTooljetDbTables).
 export const libraryTooljetDbTableIds = (queries: LibraryExportQuery[]): string[] =>
   snapshotTooljetDbTableIds(snapshotsOf(queries));
-function snapshotTooljetDbTableIds(snapshots: LibraryExportSnapshot[]): string[] {
+export function snapshotTooljetDbTableIds(snapshots: LibraryExportSnapshot[]): string[] {
   const ids = new Set<string>();
   const add = (value: unknown) => {
     if (typeof value === 'string' && value) ids.add(value);
@@ -252,7 +252,7 @@ function snapshotTooljetDbTableIds(snapshots: LibraryExportSnapshot[]): string[]
 // Tables SQL-mode ToolJet DB snapshots name in their SQL text (they carry no table id).
 export const libraryTooljetDbTableNames = (queries: LibraryExportQuery[]): string[] =>
   snapshotTooljetDbTableNames(snapshotsOf(queries));
-const snapshotTooljetDbTableNames = (snapshots: LibraryExportSnapshot[]): string[] => [
+export const snapshotTooljetDbTableNames = (snapshots: LibraryExportSnapshot[]): string[] => [
   ...new Set(snapshots.flatMap(({ kind, options }) => (kind === 'tooljetdb' ? tableNamesInSqlQuery(options) : []))),
 ];
 
