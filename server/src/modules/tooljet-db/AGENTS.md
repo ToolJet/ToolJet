@@ -269,6 +269,12 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   deleted; a delete that skips it leaks physical tables. It commits the `DROP TABLE` (no `CASCADE`) on the
   ToolJet Database first, so an app-DB failure leaves rows a retry can finish. It also repoints
   `resulting_schema` foreign key parents away from the doomed relations.
+- Merging a branch into the default branch (`reconcileDefaultBranchName`, `server/ee/git-sync/default-branch.util.ts`)
+  moves no table: it calls `dropBranchTables` with `keepRegistry`, and default gets the tables from git on its next
+  pull. `keepRegistry` soft deletes a table only that branch had, so the pull revives it under the same id, which the
+  apps moved onto default still name. The merge is refused, before any write, while a live relation of the branch is
+  not `is_synced` and holds an applied migration default's relation lacks. A drop on the branch that never reached
+  git does not refuse it: the database does not record whether git's copy still has the table.
 - Creating a git branch brings tables in this order: git's chains, then `cloneDefaultTablesToBranch`
   (same file) for default branch tables git has no folder for, then the legacy per-app files - which would
   otherwise record a second `create_table` for a table default already has. A copy has no rows, shares default's
