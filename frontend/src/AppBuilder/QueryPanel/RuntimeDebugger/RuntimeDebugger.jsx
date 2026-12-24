@@ -43,6 +43,7 @@ import '@/AppBuilder/QueryPanel/RuntimeInspector/styles.scss';
 import RuntimePanelCloseButton from '@/AppBuilder/QueryPanel/RuntimePanelCloseButton';
 import { getRuntimeSearchName } from '@/AppBuilder/panelLayout';
 import RuntimeFilterSelect from '@/AppBuilder/QueryPanel/RuntimeFilterSelect';
+import BindingWarningControls from './BindingWarningControls';
 import './styles.scss';
 
 const LEVEL_ICONS = { error: CircleX, warning: AlertTriangle, info: Info, success: CircleCheck };
@@ -255,6 +256,7 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
             </button>
           ))}
         </div>
+        <BindingWarningControls />
         <ToolTip message="Clear logs" placement="top">
           <button
             type="button"

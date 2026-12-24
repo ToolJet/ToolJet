@@ -199,27 +199,27 @@ export const linkConfig = {
     {
       handle: 'setLinkTarget',
       displayName: 'Set link target',
-      params: [{ handle: 'setLinkTargetState', displayName: 'Value', defaultValue: '', type: 'code' }],
+      params: [{ handle: 'setLinkTargetState', argName: 'target', displayName: 'Value', defaultValue: '', type: 'code' }],
     },
     {
       handle: 'setLinkText',
       displayName: 'Set link text',
-      params: [{ handle: 'setLinkTextState', displayName: 'Value', defaultValue: '', type: 'code' }],
+      params: [{ handle: 'setLinkTextState', argName: 'text', displayName: 'Value', defaultValue: '', type: 'code' }],
     },
     {
       handle: 'setVisibility',
       displayName: 'Set visibility',
-      params: [{ handle: 'isVisible', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
+      params: [{ handle: 'isVisible', argName: 'visible', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
     },
     {
       handle: 'setDisable',
       displayName: 'Set disable',
-      params: [{ handle: 'isDisabled', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
+      params: [{ handle: 'isDisabled', argName: 'disable', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
     },
     {
       handle: 'setLoading',
       displayName: 'Set loading',
-      params: [{ handle: 'isLoading', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
+      params: [{ handle: 'isLoading', argName: 'loading', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
     },
   ],
   definition: {

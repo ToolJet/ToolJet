@@ -2,6 +2,7 @@ import { parse } from 'acorn';
 import { simple } from 'acorn-walk';
 import { getDynamicVariables, validateQueryName } from '@/_helpers/utils';
 import { extractAndReplaceReferencesFromString } from '@/AppBuilder/_stores/ast';
+import { LIBRARY_SCOPE } from './libraryScope';
 
 // Turns an app query into the options of its library copy (app references -> `{{input.<name>}}`) plus the input map
 // the app query keeps. Mirrors the server's re-check in server/src/modules/data-queries/library/add-to-library.util.ts.
@@ -23,64 +24,6 @@ const APP_LEVEL_OPTION_KEYS = [
   'transformation',
   'transformationLanguage',
 ];
-
-// What a library copy can read, plus JS built-ins. A fixed list, not `globalThis`: in the browser that would let
-// `window`, `document`, ... through. `input` is not here: in an app query it means a module input (app state).
-const LIBRARY_SCOPE = new Set([
-  'constants',
-  'globals',
-  'moment',
-  '_',
-  'axios',
-  'setTimeout',
-  'setInterval',
-  'clearTimeout',
-  'clearInterval',
-  'arguments',
-  'undefined',
-  'NaN',
-  'Infinity',
-  'Object',
-  'Array',
-  'String',
-  'Number',
-  'Boolean',
-  'Symbol',
-  'BigInt',
-  'Math',
-  'JSON',
-  'Date',
-  'RegExp',
-  'Map',
-  'Set',
-  'WeakMap',
-  'WeakSet',
-  'Promise',
-  'Reflect',
-  'Proxy',
-  'Intl',
-  'Error',
-  'TypeError',
-  'RangeError',
-  'SyntaxError',
-  'ReferenceError',
-  'EvalError',
-  'URIError',
-  'parseInt',
-  'parseFloat',
-  'isNaN',
-  'isFinite',
-  'encodeURI',
-  'encodeURIComponent',
-  'decodeURI',
-  'decodeURIComponent',
-  'structuredClone',
-  'console',
-  'URL',
-  'URLSearchParams',
-  'atob',
-  'btoa',
-]);
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 // `components.<uuid>` is not valid JS; swap it for a harmless member so the template parses.

@@ -6,11 +6,7 @@ import { ToolTip } from '@/_components';
 import { isLinkedAppValid } from '@/AppBuilder/_stores/utils';
 import { ActionTypes, getAvailableActionTypes, getDisplayedActionId, getEventActionChanges } from './ActionTypes';
 import { canRefreshQueryCache } from '@/AppBuilder/_utils/queryResponseCache';
-import {
-  mergeStaticAndDynamicActions,
-  resolveLibraryComponentActions,
-  resolveManifestActions,
-} from '@/AppBuilder/Widgets/libraryComponentRevision';
+import { resolveComponentActions } from './resolveComponentActions';
 import { useCustomComponentLibrariesStore } from '@/_stores/customComponentLibrariesStore';
 import { useBuiltinPacksStore } from '@/_stores/builtinPacksStore';
 import {
@@ -46,7 +42,6 @@ import { SwitchPage } from './ActionConfigurationPanels/SwitchPage';
 import { DragDropContext, Droppable, Draggable } from 'react-beautiful-dnd';
 import useDraggableInPortal from '@/_hooks/useDraggableInPortal';
 import _, { get } from 'lodash';
-import { componentTypes } from '@/AppBuilder/WidgetManager';
 import { useTranslation } from 'react-i18next';
 import RunjsParameters from './ActionConfigurationPanels/RunjsParamters';
 import { useAppDataActions } from '@/_stores/appDataStore';
@@ -250,32 +245,13 @@ export const EventManager = ({
     return componentOptions;
   }
 
-  function resolveComponentActions(componentId, componentDef) {
-    const targetComponentMeta = componentTypes.find(
-      (componentType) => componentDef?.component?.component === componentType.component
-    );
-    const staticActions = targetComponentMeta?.actions ?? [];
-
-    if (componentDef?.component?.component === 'LibraryComponent') {
-      // libraryManifests is real Zustand state, so this re-evaluates (and the open action
-      // picker re-renders) once an in-flight manifest fetch resolves elsewhere.
-      const dynamicActions = resolveLibraryComponentActions(componentDef, libraryManifests, libraryPins);
-      return mergeStaticAndDynamicActions(staticActions, dynamicActions);
-    }
-    if (componentDef?.component?.component === 'PackComponent') {
-      // The pack's manifest is fetched once its component draws on the canvas; packManifests is Zustand state, so
-      // the action picker re-renders when it arrives.
-      const { pack, componentName } = componentDef.component.definition?.properties ?? {};
-      const dynamicActions = resolveManifestActions(packManifests[pack?.value], componentName?.value);
-      return mergeStaticAndDynamicActions(staticActions, dynamicActions);
-    }
-    return staticActions;
-  }
+  const getComponentActions = (componentDef) =>
+    resolveComponentActions(componentDef, { libraryManifests, libraryPins, packManifests });
 
   function getComponentOptionsOfComponentsWithActions(componentType = '') {
     let componentOptions = [];
     Object.keys(components || {}).forEach((key) => {
-      if ((resolveComponentActions(key, components[key])?.length ?? 0) > 0) {
+      if ((getComponentActions(components[key])?.length ?? 0) > 0) {
         if (componentType === '' || components[key].component.component === componentType) {
           componentOptions.push({
             name: components[key].component.name,
@@ -292,7 +268,7 @@ export const EventManager = ({
     const filteredComponents = Object.entries(components ?? {}).filter(([key, _value]) => key === componentId);
     if (_.isEmpty(filteredComponents)) return [];
     const component = filteredComponents[0][1];
-    const actions = resolveComponentActions(componentId, component);
+    const actions = getComponentActions(component);
 
     const options = (actions || []).map((action) => ({
       name: action?.displayName,
@@ -307,7 +283,7 @@ export const EventManager = ({
     const filteredComponents = Object.entries(components ?? {}).filter(([key, _value]) => key === componentId);
     if (_.isEmpty(filteredComponents)) return {};
     const component = filteredComponents[0][1];
-    const actions = resolveComponentActions(componentId, component);
+    const actions = getComponentActions(component);
     return (actions || []).find((action) => action.handle === actionHandle);
   }
 

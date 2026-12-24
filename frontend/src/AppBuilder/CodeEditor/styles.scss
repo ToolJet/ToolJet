@@ -741,3 +741,908 @@
     vertical-align: middle;
     color: var(--text-placeholder, #6A727C);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// CodeHinter overlays: the suggestion list and its info pane, the preview card, the hover card and the argument
+// hint. One look for all of them: a small tinted mark leads every row and card and says what kind of thing it is.
+// Names are code and stay monospace; kinds and descriptions use the builder's own font.
+// ---------------------------------------------------------------------------------------------------------------
+:root {
+  --codehinter-icon-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7V4h16v3'/%3E%3Cpath d='M9 20h6'/%3E%3Cpath d='M12 4v16'/%3E%3C/svg%3E");
+  --codehinter-icon-number: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9h16'/%3E%3Cpath d='M4 15h16'/%3E%3Cpath d='M10 3 8 21'/%3E%3Cpath d='m16 3-2 18'/%3E%3C/svg%3E");
+  --codehinter-icon-boolean: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='6' width='20' height='12' rx='6'/%3E%3Ccircle cx='8' cy='12' r='2'/%3E%3C/svg%3E");
+  --codehinter-icon-list: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3h3v18h-3'/%3E%3Cpath d='M8 21H5V3h3'/%3E%3C/svg%3E");
+  --codehinter-icon-object: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1'/%3E%3Cpath d='M16 21h1a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1'/%3E%3C/svg%3E");
+  --codehinter-icon-action: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z'/%3E%3C/svg%3E");
+  --codehinter-icon-component: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z'/%3E%3Cpath d='M3.3 7 12 12l8.7-5'/%3E%3Cpath d='M12 22V12'/%3E%3C/svg%3E");
+  --codehinter-icon-query: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='5' rx='9' ry='3'/%3E%3Cpath d='M3 5v14a9 3 0 0 0 18 0V5'/%3E%3Cpath d='M3 12a9 3 0 0 0 18 0'/%3E%3C/svg%3E");
+  --codehinter-icon-variables: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 21s-4-3-4-9 4-9 4-9'/%3E%3Cpath d='M16 3s4 3 4 9-4 9-4 9'/%3E%3Cpath d='m15 9-6 6'/%3E%3Cpath d='m9 9 6 6'/%3E%3C/svg%3E");
+  --codehinter-icon-page: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3C/svg%3E");
+  --codehinter-icon-globals: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
+  --codehinter-icon-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='11' width='18' height='11' rx='2'/%3E%3Cpath d='M7 11V7a5 5 0 0 1 10 0v4'/%3E%3C/svg%3E");
+  --codehinter-icon-error: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 8v4'/%3E%3Cpath d='M12 16h.01'/%3E%3C/svg%3E");
+  --codehinter-icon-warning: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
+  --codehinter-icon-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E");
+  --codehinter-icon-open: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M10 14 21 3'/%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E");
+  --codehinter-icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+  --codehinter-icon-dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+}
+
+// The mark. Its icon is a mask, so one `color` paints it and the tint follows the theme's own scales.
+.codehinter-mark {
+  --codehinter-mark-size: 1.125rem;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--codehinter-mark-size);
+  height: var(--codehinter-mark-size);
+  border-radius: 0.3125rem;
+  background: var(--slate3);
+  color: var(--text-placeholder);
+
+  &::before {
+    content: '';
+    width: 66%;
+    height: 66%;
+    background: currentColor;
+    mask: var(--codehinter-icon, var(--codehinter-icon-dash)) center / contain no-repeat;
+  }
+}
+
+.codehinter-mark-small {
+  --codehinter-mark-size: 0.875rem;
+  border-radius: 0.25rem;
+}
+
+.codehinter-mark-text {
+  --codehinter-icon: var(--codehinter-icon-text);
+  background: var(--grass3);
+  color: var(--grass11);
+}
+.codehinter-mark-number {
+  --codehinter-icon: var(--codehinter-icon-number);
+  background: var(--blue3);
+  color: var(--blue11);
+}
+.codehinter-mark-boolean {
+  --codehinter-icon: var(--codehinter-icon-boolean);
+  background: var(--violet3);
+  color: var(--violet11);
+}
+.codehinter-mark-action {
+  --codehinter-icon: var(--codehinter-icon-action);
+  background: var(--amber3);
+  color: var(--amber11);
+}
+.codehinter-mark-list {
+  --codehinter-icon: var(--codehinter-icon-list);
+}
+.codehinter-mark-object {
+  --codehinter-icon: var(--codehinter-icon-object);
+}
+.codehinter-mark-secret {
+  --codehinter-icon: var(--codehinter-icon-lock);
+}
+.codehinter-mark-empty {
+  border: 1px dashed var(--borders-default);
+  background: transparent;
+  color: var(--icons-default);
+}
+// Namespaces and the entities inside them share the brand tint: they are places, not values.
+.codehinter-mark[class*='codehinter-mark-ns-'],
+.codehinter-mark-component,
+.codehinter-mark-query {
+  --codehinter-icon: var(--codehinter-icon-object);
+  background: var(--indigo3);
+  color: var(--indigo11);
+}
+.codehinter-mark.codehinter-mark-ns-components,
+.codehinter-mark.codehinter-mark-component {
+  --codehinter-icon: var(--codehinter-icon-component);
+}
+.codehinter-mark.codehinter-mark-ns-queries,
+.codehinter-mark.codehinter-mark-query {
+  --codehinter-icon: var(--codehinter-icon-query);
+}
+.codehinter-mark.codehinter-mark-ns-variables {
+  --codehinter-icon: var(--codehinter-icon-variables);
+}
+.codehinter-mark.codehinter-mark-ns-page {
+  --codehinter-icon: var(--codehinter-icon-page);
+}
+.codehinter-mark.codehinter-mark-ns-globals {
+  --codehinter-icon: var(--codehinter-icon-globals);
+}
+.codehinter-mark.codehinter-mark-ns-constants,
+.codehinter-mark.codehinter-mark-ns-secrets {
+  --codehinter-icon: var(--codehinter-icon-lock);
+}
+.codehinter-mark.codehinter-mark-ns-actions {
+  --codehinter-icon: var(--codehinter-icon-action);
+}
+.codehinter-mark-error,
+.codehinter-mark-warning {
+  border-radius: 50%;
+}
+.codehinter-mark-error {
+  --codehinter-icon: var(--codehinter-icon-error);
+  background: var(--tomato3);
+  color: var(--status-error-strong);
+}
+.codehinter-mark-warning {
+  --codehinter-icon: var(--codehinter-icon-warning);
+  background: var(--orange3);
+  color: var(--status-warning-strong);
+}
+
+// Values, coloured by kind wherever they appear.
+.codehinter-value-text {
+  color: var(--grass11);
+}
+.codehinter-value-number {
+  color: var(--blue11);
+}
+.codehinter-value-boolean {
+  color: var(--violet11);
+}
+.codehinter-value-action {
+  color: var(--amber11);
+}
+.codehinter-value-list,
+.codehinter-value-object,
+.codehinter-value-secret,
+.codehinter-value-other {
+  color: var(--text-placeholder);
+}
+.codehinter-value-empty {
+  color: var(--text-placeholder);
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-style: italic;
+}
+
+// ---- the suggestion list ----
+.cm-tooltip.cm-tooltip-autocomplete.codehinter-suggestions {
+  // No overflow clipping here: the info pane is a child that sits outside the list.
+  width: 17.5rem !important;
+  border-radius: 0.625rem !important;
+  background: var(--surfaces-surface-01) !important;
+  box-shadow: var(--elevation-400-box-shadow);
+
+  > ul {
+    width: auto !important;
+    min-width: 0;
+    max-height: 15.5rem !important;
+    padding: 0.125rem 0.25rem 0.25rem;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  // `!important` throughout this block answers the legacy list rules above, which are all `!important`.
+  > ul > li {
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.5rem;
+    height: 1.875rem;
+    padding: 0 0.375rem !important;
+    border-radius: 0.375rem;
+    background: transparent;
+    font-size: 12px !important;
+    line-height: 1.125rem !important;
+    box-sizing: border-box;
+
+    > * {
+      align-self: center !important;
+    }
+
+    &[aria-selected='true'] {
+      background-color: var(--indigo3) !important;
+    }
+  }
+
+  > ul > li > .cm-completionLabel {
+    overflow: hidden;
+    flex: 1;
+    align-self: center !important;
+    width: auto !important;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cm-completionMatchedText {
+    color: var(--primary-brand);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  // The info pane is a card of its own beside the list.
+  .cm-completionInfo {
+    overflow: hidden;
+    width: 14.75rem;
+    max-width: none;
+    margin: 0 0.5rem;
+    padding: 0;
+    border: 1px solid var(--borders-disabled-on-white) !important;
+    border-radius: 0.625rem !important;
+    background: var(--surfaces-surface-01);
+    box-shadow: var(--elevation-400-box-shadow);
+    white-space: normal;
+  }
+}
+
+.codehinter-suggestion-header {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.625rem 0.25rem;
+  border-radius: 0.625rem 0.625rem 0 0;
+  color: var(--text-placeholder);
+  font-size: 12px;
+
+  &.codehinter-suggestion-crumbs {
+    font-family: 'IBM Plex Mono', monospace;
+    color: var(--icons-default);
+
+    span {
+      color: var(--text-placeholder);
+    }
+  }
+
+  strong {
+    color: var(--text-default);
+    font-weight: 500;
+  }
+}
+
+.codehinter-suggestion-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.4375rem 0.625rem;
+  border-top: 1px solid var(--borders-disabled-on-white);
+  border-radius: 0 0 0.625rem 0.625rem;
+  background: var(--surfaces-surface-02);
+  color: var(--text-placeholder);
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 12px;
+
+  &.codehinter-suggestion-says {
+    color: var(--text-medium, var(--text-default));
+  }
+
+  kbd {
+    padding: 0 0.25rem;
+    border: 1px solid var(--borders-default);
+    border-bottom-width: 2px;
+    border-radius: 0.25rem;
+    background: var(--surfaces-surface-01);
+    box-shadow: none;
+    color: var(--text-medium, var(--text-default));
+    font: 0.65625rem 'IBM Plex Mono', monospace;
+
+    // A gap after each action word, none between the two arrow keys.
+    &:not(:first-child):not(kbd + kbd) {
+      margin-inline-start: 0.5rem;
+    }
+  }
+}
+
+// "Nothing here matches X" stands alone, without a list above it.
+.cm-tooltip:not(.cm-tooltip-autocomplete) > .codehinter-suggestion-footer {
+  border: 1px solid var(--borders-disabled-on-white);
+  box-shadow: var(--elevation-400-box-shadow);
+  border-top: 0;
+  border-radius: 0.625rem;
+  background: var(--surfaces-surface-01);
+}
+
+.codehinter-suggestion-detail {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  // Rows that cannot be stepped into keep the chevron's column empty, so every right end lines up.
+  &:last-child {
+    margin-inline-end: 1.125rem;
+  }
+}
+
+.codehinter-suggestion-kind {
+  color: var(--text-placeholder);
+  font-family: 'IBM Plex Sans', sans-serif;
+}
+
+.codehinter-suggestion-chevron {
+  flex: none;
+  width: 0.625rem;
+  height: 0.75rem;
+  background: var(--icons-default);
+  mask: var(--codehinter-icon-chevron) center / 0.75rem no-repeat;
+}
+
+.codehinter-deprecated .cm-completionLabel {
+  color: var(--text-placeholder);
+  text-decoration: line-through;
+}
+
+// ---- cards: info pane, preview, hover, argument hint ----
+.codehinter-info-pane,
+.codehinter-hover-card,
+.codehinter-compact-card,
+.codehinter-argument-hint {
+  overflow-wrap: anywhere;
+  color: var(--text-default);
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
+
+  p {
+    margin: 0;
+  }
+
+  button:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--interactive-overlays-focus-outline);
+    outline-offset: 1px;
+  }
+}
+
+.codehinter-hover-card,
+.codehinter-compact-card,
+.codehinter-argument-hint {
+  overflow: hidden;
+  border: 1px solid var(--borders-disabled-on-white);
+  border-radius: 0.625rem;
+  background: var(--surfaces-surface-01);
+  box-shadow: var(--elevation-400-box-shadow);
+}
+
+.codehinter-hover-card {
+  // A step wider for every level open in the tree, up to a cap.
+  width: min(calc(15.75rem + var(--codehinter-tree-depth, 0) * 1.75rem), 26rem);
+}
+
+.codehinter-argument-hint {
+  max-width: 25rem;
+}
+
+// The editor's own tooltip frame steps aside for cards that draw their surface themselves. The argument hint is
+// the tooltip element itself, so it has to outrank the editor theme's own background and border.
+.cm-tooltip:has(> .codehinter-hover-card),
+.cm-tooltip:has(> .cm-tooltip-section > .codehinter-hover-card) {
+  border: 0 !important;
+  background: transparent !important;
+}
+
+.cm-tooltip.codehinter-argument-hint {
+  border: 1px solid var(--borders-disabled-on-white) !important;
+  background: var(--surfaces-surface-01) !important;
+}
+
+// The editor's own card for an underlined problem, dressed like the preview card's: the state icon, the message,
+// what to do, and the fix as the primary button.
+.cm-tooltip:has(> .cm-tooltip-lint),
+.cm-tooltip:has(> .cm-tooltip-section.cm-tooltip-lint) {
+  overflow: hidden;
+  max-width: 20rem;
+  border: 1px solid var(--borders-disabled-on-white) !important;
+  border-radius: 0.625rem;
+  background: var(--surfaces-surface-01) !important;
+  box-shadow: var(--elevation-400-box-shadow);
+}
+
+.cm-tooltip-lint {
+  margin: 0;
+  padding: 0;
+  color: var(--text-default);
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
+
+  .cm-diagnostic {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.375rem 0.625rem;
+    margin: 0;
+    padding: 0.75rem;
+    border-left: 0 !important;
+    white-space: normal;
+
+    &::before {
+      content: '';
+      flex: none;
+      width: 1.125rem;
+      height: 1.125rem;
+      background: var(--status-error-strong);
+      mask: var(--codehinter-icon-error) center / 0.875rem no-repeat;
+    }
+
+    & + .cm-diagnostic {
+      border-top: 1px solid var(--borders-disabled-on-white);
+    }
+  }
+
+  .cm-diagnostic-warning::before {
+    background: var(--status-warning-strong);
+    mask-image: var(--codehinter-icon-warning);
+  }
+
+  .cm-diagnosticText {
+    flex: 1 1 calc(100% - 2rem);
+    color: var(--text-medium, var(--text-default));
+
+    > div {
+      color: var(--text-default);
+      font-size: 13px;
+      font-weight: 600;
+
+      > div {
+        color: var(--text-medium, var(--text-default));
+        font-size: 12px;
+        font-weight: 400;
+      }
+    }
+  }
+
+  .cm-diagnosticAction {
+    margin: 0;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--borders-default);
+    border-radius: 0.375rem;
+    background: var(--surfaces-surface-01);
+    color: var(--text-default);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--interactive-hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--interactive-overlays-focus-outline);
+      outline-offset: 1px;
+    }
+  }
+
+  // The first action lines up under the message, past the icon.
+  .cm-diagnosticText + .cm-diagnosticAction {
+    margin-inline-start: 1.75rem;
+  }
+
+  // Only a quick fix is the primary button; Ignore and Open in Inspector stay quiet.
+  .cm-diagnosticAction[aria-label*='Change to'] {
+    border-color: var(--primary-brand);
+    background: var(--primary-brand);
+    color: var(--text-on-solid);
+
+    &:hover {
+      background: var(--primary-brand);
+      filter: brightness(0.94);
+    }
+  }
+}
+
+.codehinter-card-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem 0.375rem;
+
+  strong {
+    overflow: hidden;
+    font: 500 0.78125rem 'IBM Plex Mono', monospace;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  small {
+    color: var(--text-placeholder);
+    font-size: 12px;
+  }
+}
+
+.codehinter-card-desc {
+  padding: 0 0.75rem 0.375rem 2.375rem;
+  color: var(--text-placeholder);
+}
+
+.codehinter-card-rows {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.375rem 0.75rem 0.5rem;
+  border-top: 1px solid var(--borders-disabled-on-white);
+}
+
+.codehinter-detail-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.375rem;
+  font-family: 'IBM Plex Mono', monospace;
+
+  > span:nth-child(2) {
+    overflow: hidden;
+    color: var(--text-medium, var(--text-default));
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  > span:nth-child(3) {
+    max-width: 9rem;
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.codehinter-card-more {
+  padding-inline-start: 1.375rem;
+  color: var(--text-placeholder);
+}
+
+button.codehinter-card-more {
+  padding-block: 0;
+  padding-inline-end: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--text-default);
+    text-decoration: underline;
+  }
+}
+
+// The hover card's rows are a tree: a row holding an object or a list opens in place. The rows scroll inside the
+// card, so its header and its Inspector link stay put however deep the data goes.
+.codehinter-tree {
+  max-height: 16rem;
+  overflow-y: auto;
+  outline: none;
+}
+
+.codehinter-tree-row {
+  // The name keeps a floor, so a long value gives way first instead of squeezing the name to an ellipsis.
+  grid-template-columns: auto minmax(4rem, 1fr) minmax(0, auto) 0.625rem;
+  margin-inline: -0.25rem;
+  padding-inline-end: 0.25rem;
+  border-radius: 0.25rem;
+  outline: none;
+
+  // A fixed cap: a percentage here would measure the value's own column, and cut every value short.
+  > span:nth-child(3) {
+    max-width: 12rem;
+  }
+
+  &:focus-visible {
+    box-shadow: inset 0 0 0 1px var(--interactive-overlays-focus-outline);
+  }
+}
+
+.codehinter-tree-branch {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--interactive-hover);
+  }
+}
+
+.codehinter-tree-chevron {
+  width: 0.625rem;
+  height: 0.75rem;
+  background: var(--icons-default);
+  mask: var(--codehinter-icon-chevron) center / 0.75rem no-repeat;
+
+  [aria-expanded='true'] > & {
+    transform: rotate(90deg);
+  }
+}
+
+// The calm card: the value is the answer, so it is the largest thing on it.
+.codehinter-answer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem 0.75rem 0.625rem;
+
+  .codehinter-value {
+    overflow: hidden;
+    font: 0.875rem 'IBM Plex Mono', monospace;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .codehinter-value-empty {
+    font-family: 'IBM Plex Sans', sans-serif;
+  }
+
+  small {
+    color: var(--text-placeholder);
+    font-size: 12px;
+  }
+}
+
+.codehinter-hover-card .codehinter-answer {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 0.75rem 0.625rem 2.375rem;
+}
+
+// Under a Warning the value is a supporting fact, set into the message's column.
+.codehinter-gives {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.125rem 0.75rem 0 2.5rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--surfaces-surface-02);
+  font-family: 'IBM Plex Mono', monospace;
+
+  > span:nth-child(2) {
+    color: var(--text-placeholder);
+    font-family: 'IBM Plex Sans', sans-serif;
+  }
+}
+
+// A problem: a round mark in the state colour, the message, and what to do about it.
+.codehinter-card-band {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.625rem;
+  padding: 0.75rem 0.75rem 0.25rem;
+}
+
+.codehinter-card-message {
+  color: var(--text-medium, var(--text-default));
+
+  strong {
+    display: block;
+    color: var(--text-default);
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+
+.codehinter-card-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 0.75rem 0.75rem 2.5rem;
+
+  button {
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--borders-default);
+    border-radius: 0.375rem;
+    background: var(--surfaces-surface-01);
+    color: var(--text-default);
+    font-weight: 500;
+    line-height: 1.25rem;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: var(--interactive-hover);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+
+  .codehinter-button-primary {
+    border-color: var(--primary-brand);
+    background: var(--primary-brand);
+    color: var(--text-on-solid);
+
+    &:hover:not(:disabled) {
+      background: var(--primary-brand);
+      filter: brightness(0.94);
+    }
+  }
+}
+
+// A Note: why a value is empty, with the one thing that fills it.
+.codehinter-note {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0.75rem 0.625rem;
+  padding: 0.4375rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--indigo3);
+  color: var(--text-medium, var(--text-default));
+
+  &::before {
+    content: '';
+    flex: none;
+    width: 0.75rem;
+    height: 0.75rem;
+    background: var(--indigo11);
+    mask: var(--codehinter-icon-clock) center / contain no-repeat;
+  }
+
+  > span {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .codehinter-card-buttons {
+    flex: none;
+    padding: 0;
+  }
+
+  // Inside a Note the button is the quiet one: the Note already carries the colour.
+  .codehinter-card-buttons .codehinter-button-primary {
+    padding: 0.125rem 0.5625rem;
+    border-color: var(--borders-default);
+    background: var(--surfaces-surface-01);
+    color: var(--text-default);
+    filter: none;
+  }
+}
+
+// The last line of a card: quiet links.
+.codehinter-card-tail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--borders-disabled-on-white);
+
+  button,
+  summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--primary-brand);
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  details[open] {
+    flex-basis: 100%;
+    color: var(--text-medium, var(--text-default));
+
+    > :not(summary) {
+      margin-top: 0.25rem;
+    }
+  }
+
+  .codehinter-card-others:not([open]) summary {
+    color: var(--text-placeholder);
+  }
+
+  .codehinter-inspector-link {
+    margin-inline-start: auto;
+
+    &::before {
+      content: '';
+      width: 0.75rem;
+      height: 0.75rem;
+      background: currentColor;
+      mask: var(--codehinter-icon-open) center / contain no-repeat;
+    }
+  }
+}
+
+.codehinter-warning-options {
+  summary {
+    padding: 0 0.25rem;
+    border-radius: 0.25rem;
+    color: var(--text-placeholder);
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      background: var(--interactive-hover);
+    }
+  }
+}
+
+.codehinter-warning-menu {
+  position: absolute;
+  inset-block-start: 2.125rem;
+  inset-inline-end: 0.625rem;
+  z-index: 3;
+  width: 11.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--borders-disabled-on-white);
+  border-radius: 0.5rem;
+  background: var(--surfaces-surface-01);
+  box-shadow: var(--elevation-400-box-shadow);
+
+  button {
+    display: block;
+    width: 100%;
+    padding: 0.3125rem 0.5rem;
+    border: 0;
+    border-radius: 0.3125rem;
+    background: transparent;
+    color: var(--text-default);
+    text-align: start;
+
+    &:hover {
+      background: var(--interactive-hover);
+    }
+  }
+}
+
+// ---- the argument hint ----
+.codehinter-sig {
+  padding: 0.5625rem 0.75rem 0.25rem;
+  font: 0.78125rem 'IBM Plex Mono', monospace;
+
+  strong {
+    padding: 0 0.125rem;
+    border-radius: 0.25rem;
+    background: var(--indigo3);
+    color: var(--primary-brand);
+    font-weight: 600;
+  }
+}
+
+.codehinter-sig-desc {
+  padding: 0 0.75rem 0.5rem;
+  color: var(--text-placeholder);
+}
+
+.codehinter-sig-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem 0.625rem;
+  border-top: 1px solid var(--borders-disabled-on-white);
+
+  span {
+    margin-inline-end: 0.125rem;
+    color: var(--text-placeholder);
+  }
+
+  code {
+    padding: 0.0625rem 0.375rem;
+    border-radius: 0.25rem;
+    background: var(--grass3);
+    color: var(--grass11);
+    font: 0.71875rem 'IBM Plex Mono', monospace;
+  }
+}
+
+.codehinter-preview-popover:has(.codehinter-compact-card) {
+  // Sized by the card: left unsized, the positioned popover can stretch across the viewport and be placed
+  // against that width.
+  width: max-content;
+  border: 0;
+  background: transparent;
+}
