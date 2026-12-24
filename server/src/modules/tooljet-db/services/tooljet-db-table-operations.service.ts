@@ -4,6 +4,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
   ConflictException,
+  Logger,
 } from '@nestjs/common';
 import {
   Connection,
@@ -221,6 +222,8 @@ async function countRelationRows(
 
 @Injectable()
 export class TooljetDbTableOperationsService {
+  protected readonly logger = new Logger(TooljetDbTableOperationsService.name);
+
   constructor(
     protected readonly manager: EntityManager,
     @InjectEntityManager('tooljetDb')
@@ -393,6 +396,15 @@ export class TooljetDbTableOperationsService {
     if (!branch.isDefault) return this.setRelationTableName(table.organizationId, relationId, newName, manager);
     await this.keepOldNameElsewhere(table, newName, branch.id, manager);
     await manager.update(InternalTable, { id: table.id }, { tableName: newName });
+  }
+
+  /** Runs attach undos newest first. One failing is logged, so it hides neither the others nor the original error. */
+  async undoAttached(undos: Array<() => Promise<void>>): Promise<void> {
+    for (const undo of [...undos].reverse()) {
+      await undo().catch((error: Error) =>
+        this.logger.error(`Could not take a table off the branch: ${error.message}`, error.stack)
+      );
+    }
   }
 
   /**
@@ -1040,7 +1052,7 @@ export class TooljetDbTableOperationsService {
    * Run after relations are dropped. The registry row is shared: it goes only when no branch has a live relation
    * left, and it gives up its name when the default branch no longer has one.
    */
-  private async retireRegistryRow(organizationId: string, tableId: string, manager: EntityManager): Promise<void> {
+  protected async retireRegistryRow(organizationId: string, tableId: string, manager: EntityManager): Promise<void> {
     const [table]: { table_name: string; default_branch_id: string; live: boolean; live_on_default: boolean }[] =
       await manager.query(
         `SELECT it.table_name, wb.id AS default_branch_id,

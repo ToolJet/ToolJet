@@ -135,6 +135,13 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   dropped one; a second `create_table` for the same `co_relation_id` would fork its history, so a table another
   branch holds is added by replaying that history (`attachExistingTable`). Recorded schema snapshots name the
   default branch's relation of each FK parent (`preferDefaultBranchParents`).
+- Adding a table to a branch is one critical section: `withAttachLock` (session advisory lock per table and branch,
+  try-only, a second caller gets 409) from the presence check through replay and undo. `attachToBranch` requires that
+  lock and a transaction, and refuses a relation that has a confirmed application or a physical table. A live
+  relation with neither is a stopped attach; replay resumes it.
+- Order: attach lock, then the registry row (`lockRegistryRow`), then TJDB DDL. An undo commits the app database
+  before dropping the physical table, and restores only the values the attach wrote.
+- A pull changes the pulling branch's relations only, and never drops one that is not `is_synced`: the user drops it.
 - `internal_table_relations.is_synced`: true once the relation's chain was pushed to git; `record()`/`recordRawSql()` reset it to
   false on any authored migration (pending included). Promote/replay never touch it; only the workspace push sets it true.
   `viewTables` returns the development relation's value as `isSynced` (`is_synced` on the wire).

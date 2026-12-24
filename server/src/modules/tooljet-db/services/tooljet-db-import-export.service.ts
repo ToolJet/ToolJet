@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ExportTooljetDatabaseDto } from '@dto/export-resources.dto';
 import { ImportResourcesDto, ImportTooljetDatabaseDto } from '@dto/import-resources.dto';
 import { EntityManager } from 'typeorm';
@@ -11,8 +11,6 @@ import { resolveTjdbBranch } from '../helpers/branch-scope';
 
 @Injectable()
 export class TooljetDbImportExportService {
-  private readonly logger = new Logger(TooljetDbImportExportService.name);
-
   constructor(
     protected readonly tableOperationsService: TooljetDbTableOperationsService,
     protected readonly manager: EntityManager,
@@ -82,7 +80,18 @@ export class TooljetDbImportExportService {
     };
   }
 
-  async bulkImport(importResourcesDto: ImportResourcesDto, importingVersion: string, cloning: boolean) {
+  /** Takes off the branch what an import added to it, when the caller fails afterwards. */
+  async undoAttached(attached: Array<() => Promise<void>>): Promise<void> {
+    await this.tableOperationsService.undoAttached(attached);
+  }
+
+  /** `attached` collects how to take off the tables this import added to the branch, for a caller that fails later. */
+  async bulkImport(
+    importResourcesDto: ImportResourcesDto,
+    importingVersion: string,
+    cloning: boolean,
+    attached: Array<() => Promise<void>> = []
+  ) {
     const tableNameMapping = {};
     const tjdbDatabase = [];
     const tableNameForeignKeyMapping = {};
@@ -95,7 +104,6 @@ export class TooljetDbImportExportService {
     await tjdbQueryRunner.startTransaction();
     await queryRunner.connect();
     await queryRunner.startTransaction();
-    const attached: Array<() => Promise<void>> = [];
 
     try {
       // Tables this branch lacks are added first, each committed on its own: replaying their history opens
@@ -119,7 +127,8 @@ export class TooljetDbImportExportService {
           importResourcesDto.organization_id,
           transformedDto,
           cloning,
-          connectionManagers
+          connectionManagers,
+          attached
         );
         transformedTableNameMapping[tjdbImportDto.table_name] = createdTable.table_name;
         transformedTableIdMapping[tjdbImportDto.id] = createdTable.id;
@@ -165,11 +174,7 @@ export class TooljetDbImportExportService {
       for (const runner of [tjdbQueryRunner, queryRunner]) {
         if (runner.isTransactionActive) await runner.rollbackTransaction().catch(() => undefined);
       }
-      for (const undo of attached.reverse()) {
-        await undo().catch((undoError: Error) =>
-          this.logger.error(`Could not take an imported table off the branch: ${undoError.message}`, undoError.stack)
-        );
-      }
+      await this.tableOperationsService.undoAttached(attached.splice(0));
       throw err;
     } finally {
       await tjdbQueryRunner.release();
@@ -182,7 +187,11 @@ export class TooljetDbImportExportService {
     organizationId: string,
     tjDbDto: ImportTooljetDatabaseDto,
     cloning = false,
-    connectionManagers: Record<string, EntityManager> = { appManager: this.manager, tjdbManager: this.tooljetDbManager }
+    connectionManagers: Record<string, EntityManager> = {
+      appManager: this.manager,
+      tjdbManager: this.tooljetDbManager,
+    },
+    attached: Array<() => Promise<void>> = []
   ) {
     const { appManager } = connectionManagers;
 
@@ -194,7 +203,9 @@ export class TooljetDbImportExportService {
       });
       if (existingByCoRelationId) {
         // The same table, so it keeps this workspace's history and columns, not the file's.
-        await this.tableOperationsService.attachExistingTable(organizationId, existingByCoRelationId.id);
+        attached.push(
+          ...(await this.tableOperationsService.attachExistingTable(organizationId, existingByCoRelationId.id))
+        );
         const name = await this.tableOperationsService.findTableNameOnBranch(organizationId, existingByCoRelationId.id);
         return { id: existingByCoRelationId.id, table_name: name ?? existingByCoRelationId.tableName };
       }

@@ -293,10 +293,12 @@ export class ImportExportResourcesService {
         !isEmpty(importResourcesDto.tooljet_database) &&
         (await tjdbCallerBranch(this.gitSyncConfigsUtilService, user.organizationId, branchId));
 
-    return await dbTransactionWrap(async (manager) => {
+    // Taken off the branch again if anything after the table import fails. An outer `manager`'s rollback is not seen here.
+    const attachedTables: Array<() => Promise<void>> = [];
+    const importAll = dbTransactionWrap(async (manager) => {
       if (!isEmpty(importResourcesDto.tooljet_database)) {
         const importTables = () =>
-          this.tooljetDbImportExportService.bulkImport(importResourcesDto, importingVersion, cloning);
+          this.tooljetDbImportExportService.bulkImport(importResourcesDto, importingVersion, cloning, attachedTables);
         const res = await (tablesBranch
           ? RequestContext.runWithTjdbBranch(tablesBranch, importTables)
           : importTables());
@@ -347,6 +349,11 @@ export class ImportExportResourcesService {
 
       return imports;
     }, manager);
+
+    return await importAll.catch(async (error) => {
+      await this.tooljetDbImportExportService.undoAttached(attachedTables);
+      throw error;
+    });
   }
 
   // Maps the query table ids a legacy export left on the source workspace (see legacyTableRefsToEntryIds)
