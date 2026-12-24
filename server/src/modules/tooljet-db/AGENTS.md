@@ -260,9 +260,14 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   twin left with no applications reads as "nothing applied" to promote. When no relation has a
   physical table it returns 400 rather than record a migration nothing applies.
 - **No orphan migrations:** every `internal_table_migrations` row has at least one application row.
-  Deleting a relation cascades to its application rows; `deleteMigrationsWithoutApplications`
-  (`server/ee/workspace-branches/tjdb-migration-cleanup.util.ts`) removes migrations left with none.
-  It has no caller on the branch-delete path yet.
+  Deleting a relation cascades to its application rows. `deleteMigrationsWithoutApplications`
+  (`server/ee/workspace-branches/tjdb-migration-cleanup.util.ts`) sweeps the whole workspace; branch delete
+  removes only the migrations the branch's relations had applied.
+- Deleting a git branch, or failing to create one, goes through `dropBranchTables`
+  (`server/ee/tooljet-db/services/branch-tables.ts`) inside the app transaction, before the branch row is
+  deleted; a delete that skips it leaks physical tables. It commits the `DROP TABLE` (no `CASCADE`) on the
+  ToolJet Database first, so an app-DB failure leaves rows a retry can finish. It also repoints
+  `resulting_schema` foreign key parents away from the doomed relations.
 - `internal_table_migrations.branch_id` means "authored on" and is `ON DELETE SET NULL`: a migration
   outlives the branch it was authored on.
 - `internal_table_migrations.co_relation_id` has a `gen_random_uuid()` DB default. The upgrade backfills
