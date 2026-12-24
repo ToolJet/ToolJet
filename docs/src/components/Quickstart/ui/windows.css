@@ -1,0 +1,34 @@
+/* The windows beside the app at the top of the page. */
+
+.vs { display: grid; grid-template: 30px 30px minmax(0, 1fr) 20px / 38px minmax(0, 1fr); overflow: hidden; border-radius: 10px; background: #1e1e1e; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 24px 50px -12px rgba(10, 14, 25, 0.55); font: 400 11px/18px 'IBM Plex Sans', system-ui, sans-serif; color: #9d9d9d; }
+.vs__bar { grid-column: 1 / 3; display: flex; align-items: center; gap: 6px; padding: 0 11px; background: #323233; }
+.vs__bar i { width: 9px; height: 9px; border-radius: 50%; background: #ff5f57; }
+.vs__bar i:nth-child(2) { background: #febc2e; }
+.vs__bar i:nth-child(3) { background: #28c840; }
+.vs__bar span { margin: 0 auto; padding-right: 39px; }
+.vs__rail { grid-row: 2 / 4; display: flex; flex-direction: column; align-items: center; gap: 15px; padding-top: 10px; background: #2c2c2d; color: #858585; }
+.vs__rail [data-on] { color: #fff; }
+.vs__tab { background: #252526; }
+.vs__tab span { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-top: 1px solid #0078d4; background: #1e1e1e; color: #fff; }
+.vs__tab svg:first-child { color: #3b9eff; }
+.vs__code { padding-top: 5px; overflow: hidden; font: 11px/18px 'Geist Mono', ui-monospace, Menlo, monospace; color: #d4d4d4; }
+.tj-ui .vs__code > div { display: flex; white-space: pre; }
+.vs__code [data-now] { background: rgba(255, 255, 255, 0.07); }
+.vs__code div > span { flex: none; width: 28px; margin-right: 11px; text-align: right; color: #6e7681; }
+.tj-ui .vs__code code { font: inherit; white-space: pre; }
+.vs__code .k-k { color: #c586c0; }
+.vs__code .k-v { color: #9cdcfe; }
+.vs__code .k-s { color: #ce9178; }
+.vs__code .k-t { color: #4ec9b0; }
+.vs__code .k-c { color: #6a9955; }
+.vs__code .k-p { color: #d4d4d4; }
+.vs__code .k-new { background: rgba(55, 148, 255, 0.28); animation: none; }
+.vs__foot { grid-column: 1 / 3; display: flex; align-items: center; gap: 5px; padding: 0 10px; background: #0078d4; font-size: 10.5px; color: #fff; }
+.vs__foot span { margin-left: auto; }
+
+.suite { display: flex; flex-direction: column; padding: 14px 14px 0; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px #e4e7eb, 0 24px 50px -12px rgba(20, 25, 45, 0.36); overflow: hidden; }
+.suite > b { font-size: 14px; font-weight: 600; }
+.tj-ui .suite > p { display: flex; align-items: center; gap: 7px; height: 30px; margin: 10px 0 12px; padding: 0 10px; border: 1px solid var(--c-line-2); border-radius: 6px; color: var(--c-soft); }
+.suite > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.suite span { font-size: 11px; line-height: 20px; text-align: center; white-space: nowrap; }
+.suite i { display: grid; place-items: center; height: 46px; border-radius: 7px; background: #f4f6f9; }

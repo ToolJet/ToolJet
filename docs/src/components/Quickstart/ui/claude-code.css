@@ -1,0 +1,59 @@
+/* The Claude Code desktop app, light theme. */
+
+.cc { display: flex; background: #fff; font: 400 15px/24px Geist, system-ui, sans-serif; color: #1f1e1b; }
+.cc__side { display: flex; flex-direction: column; gap: 2px; width: 236px; padding: 14px 10px; border-right: 1px solid #e9e6dc; background: #f7f5ef; font-size: 13px; line-height: 20px; }
+.cc__side p { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 9px; border-radius: 8px; white-space: nowrap; }
+.tj-ui .cc__side p { padding: 0 9px; color: #3d3c37; }
+.cc__side p[data-on] { background: #ebe8dd; font-weight: 500; animation: u-fade 0.4s; }
+.cc__side p > i { width: 7px; height: 7px; margin: 0 4px; border-radius: 50%; background: #cfcbbe; }
+.cc__side p > i[data-busy] { background: #d97757; animation: cc-pulse 1.2s ease-in-out infinite; }
+@keyframes cc-pulse { 50% { opacity: 0.3; } }
+.tj-ui .cc__side small { margin: 16px 9px 4px; font-size: 12px; color: #8a877b; }
+.cc__lights { display: flex; align-items: center; gap: 8px; padding: 2px 5px 16px; color: #8a877b; }
+.cc__lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.cc__lights i:nth-child(2) { background: #febc2e; }
+.cc__lights i:nth-child(3) { margin-right: 10px; background: #28c840; }
+.cc__modes { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; padding: 3px; border-radius: 9px; background: #ebe8dd; text-align: center; color: #6b685d; }
+.cc__modes span { border-radius: 7px; line-height: 26px; }
+.cc__modes [data-on] { background: #fff; box-shadow: 0 1px 2px rgba(40, 35, 20, 0.12); font-weight: 500; color: #1f1e1b; }
+.cc__user { display: flex; align-items: center; gap: 9px; margin-top: auto; padding: 0 9px; }
+.cc__user b { width: 26px; height: 26px; border-radius: 50%; background: #3d3c37; font-size: 12px; line-height: 26px; text-align: center; color: #fff; }
+
+.cc__main { position: relative; flex: 1; }
+.cc__bar { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 20px; font-size: 14px; font-weight: 500; }
+.cc__log { position: absolute; top: 58px; left: 50%; width: 660px; margin-left: -330px; }
+.tj-ui .cc__ask { width: fit-content; max-width: 540px; margin: 0 0 18px auto; padding: 11px 16px; border-radius: 14px; background: #f1eee5; animation: u-rise 0.35s; }
+/* Tall enough for all six calls, so nothing below moves as they arrive. */
+.cc__calls { min-height: 264px; margin-top: 14px; border: 1px solid #e9e6dc; border-radius: 12px; animation: u-rise 0.35s; }
+.cc__server { display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 14px; border-bottom: 1px solid #e9e6dc; font-size: 14px; }
+.cc__server span { margin-left: auto; font-size: 13px; color: #8a877b; }
+.cc__call { display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 14px; font-size: 14px; animation: u-rise 0.35s; }
+.cc__call:last-child { margin-bottom: 4px; }
+.cc__call svg { color: #3f8f5f; }
+.cc__call svg:last-child { color: #b5b1a4; }
+.cc__call[data-busy] svg:first-child { color: #d97757; animation: cc-spin 0.9s linear infinite; }
+@keyframes cc-spin { to { transform: rotate(360deg); } }
+.tj-ui .cc__call code { margin-left: auto; font: 400 12.5px 'Geist Mono', ui-monospace, monospace; color: #8a877b; }
+.cc__done { width: fit-content; margin-top: 16px; padding-bottom: 2px; border-radius: 8px; animation: u-rise 0.4s; }
+.tj-ui .cc__done a:any-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; border-radius: 5px; color: #2f64c9 !important; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(47, 100, 201, 0.35); }
+.cc__hello { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 176px; font-size: 28px; line-height: 36px; font-weight: 500; letter-spacing: -0.02em; }
+
+.cc__compose { position: absolute; bottom: 20px; left: 50%; width: 660px; margin-left: -330px; padding: 14px 14px 12px 16px; border: 1px solid #dedacd; border-radius: 16px; background: #fff; box-shadow: 0 4px 18px rgba(60, 50, 20, 0.07); }
+.cc__compose[data-new] { bottom: auto; top: 286px; }
+.cc__compose p { min-height: 24px; }
+.cc__compose[data-new] p { min-height: 52px; }
+.cc__compose em { color: #9a968a; }
+.cc__compose > div { display: flex; align-items: center; gap: 12px; margin-top: 10px; color: #6b685d; }
+.cc__compose > div span { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.cc__compose > div i { display: grid; place-items: center; width: 32px; height: 32px; margin-left: auto; border-radius: 9px; background: #ecd2c7; color: #fff; }
+.cc__compose > div i[data-on] { background: #d97757; }
+
+/* Phone: the conversation fills the window. */
+@container (max-width: 640px) {
+  .cc__side { display: none; }
+  .cc__log, .cc__compose { left: 18px; right: 18px; width: auto; margin-left: 0; }
+  .cc__call code { display: none; }
+  .cc__call svg:last-child { margin-left: auto; }
+  .cc__done { width: auto; }
+  .tj-ui .cc__done a:any-link { font-size: 14px; }
+}
