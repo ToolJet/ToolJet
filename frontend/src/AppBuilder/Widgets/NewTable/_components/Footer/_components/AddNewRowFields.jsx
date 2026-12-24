@@ -15,7 +15,8 @@ import { SCROLL_AREA_CLASS } from '../../../_utils/addNewRowTheme';
 const FONT_INHERIT_CLASS = '[font-family:inherit]';
 // The shadcn Input/Textarea base also carries `md:tw-text-sm`, which beats a plain `tw-text-lg` at desktop widths.
 const TEXT_SIZE_CLASS = 'tw-text-lg md:tw-text-lg';
-const CONTROL_SIZE_CLASS = `tw-h-9 ${TEXT_SIZE_CLASS} ${FONT_INHERIT_CLASS}`;
+// Rocket Input's base `tw-font-body-default` sets Inter and its own size. Only a `tw-font-*` family class makes `cn` drop it.
+const CONTROL_SIZE_CLASS = `tw-h-9 ${TEXT_SIZE_CLASS} tw-font-[family-name:inherit] ${FONT_INHERIT_CLASS}`;
 const BOX_CLASS = `tw-w-full tw-rounded-md tw-border tw-border-solid tw-border-border-default tw-bg-background-surface-layer-01 tw-text-lg ${FONT_INHERIT_CLASS} tw-text-text-default aria-[invalid=true]:tw-border-border-danger-strong aria-[invalid=true]:tw-bg-background-error-weak`;
 // The select/popover menus render in a portal, so they need a layer above the table popover (z-index 100) and
 // above a dialog (the builder lifts Rocket dialogs to z-index 1050).
