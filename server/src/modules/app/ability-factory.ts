@@ -5,6 +5,15 @@ import { ResourceDetails, UserAllPermissions } from './types';
 import { AbilityService } from '@modules/ability/interfaces/IService';
 import { UserPermissions } from '@modules/ability/types';
 
+// Ids of the apps a request body asks for, or null when the body is malformed. Shared by every
+// ability that gates per-app actions: an id-less entry must not drop out and leave [].every() true.
+export function requestedAppIds(bodyApp: unknown): string[] | null {
+  if (bodyApp === undefined || bodyApp === null) return [];
+  if (!Array.isArray(bodyApp)) return null;
+  const ids = bodyApp.map((app: { id?: string } | null) => app?.id).filter((id): id is string => !!id);
+  return ids.length === bodyApp.length ? ids : null;
+}
+
 @Injectable()
 export abstract class AbilityFactory<TActions extends string, TSubject> {
   constructor(protected abilityService: AbilityService) {}

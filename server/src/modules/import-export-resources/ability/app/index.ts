@@ -2,7 +2,7 @@ import { Ability, InferSubjects, AbilityBuilder } from '@casl/ability';
 import { Injectable } from '@nestjs/common';
 import { App } from '@entities/app.entity';
 import { FEATURE_KEY } from '../../constants';
-import { AbilityFactory } from '@modules/app/ability-factory';
+import { AbilityFactory, requestedAppIds } from '@modules/app/ability-factory';
 import { UserAllPermissions } from '@modules/app/types';
 import { MODULES } from '@modules/app/constants/modules';
 import { APP_TYPES } from '@modules/apps/constants';
@@ -38,7 +38,8 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     // Export matches the dashboard's Export option: create + edit on each resource, checked against
     // that resource type's own permissions. ToolJet Database tables need table create access (tjdbCRUD).
     const exportAppTypes: Record<string, string> = requestContext?.tj_export_app_types ?? {};
-    const exportAppIds: string[] = (requestContext.body?.app ?? []).map((app) => app?.id).filter(Boolean);
+    // null = malformed body; [] = no app key, which a ToolJet Database only export sends.
+    const exportAppIds = requestedAppIds(requestContext.body?.app);
     const canExportResource = (id: string) => {
       switch (exportAppTypes[id]) {
         case APP_TYPES.WORKFLOW: {
@@ -60,7 +61,8 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
           return false;
       }
     };
-    const canExportApps = isAdmin || superAdmin || exportAppIds.every(canExportResource);
+    // Admins already export everything, so leave their malformed bodies to the DTO's 400.
+    const canExportApps = isAdmin || superAdmin || (!!exportAppIds && exportAppIds.every(canExportResource));
     const canExportTables =
       !requestContext.body?.tooljet_database?.length || isAdmin || superAdmin || !!userPermission?.tjdbCRUD;
 
