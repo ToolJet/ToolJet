@@ -31,24 +31,8 @@ export class PluginsService implements IPluginsService {
 
     const result = await this.pluginsUtilService.fetchPluginFiles(id, repo);
     const [index, operations, icon, manifest, version, specFiles] = result;
-    let shouldCreate = false;
 
-    try {
-      // validate manifest and operations as JSON files
-      const validManifest = JSON.parse(manifest.toString()) ? manifest : null;
-      const validOperations = JSON.parse(operations.toString()) ? operations : null;
-
-      if (validManifest && validOperations) {
-        shouldCreate = true;
-      }
-    } catch {
-      throw new InternalServerErrorException('Invalid plugin files');
-    }
-
-    return (
-      shouldCreate &&
-      (await this.pluginsUtilService.create(body, version, { index, operations, icon, manifest }, specFiles))
-    );
+    return await this.pluginsUtilService.create(body, version, { index, operations, icon, manifest }, specFiles);
   }
 
   async findAll() {

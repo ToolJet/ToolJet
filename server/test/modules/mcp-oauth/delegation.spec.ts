@@ -64,17 +64,22 @@ describe('OAuth delegation boundary', () => {
   test('the JWT strategy reuses the globally validated principal only for its workspace', async () => {
     const strategy: any = Object.create(JwtStrategy.prototype);
     strategy.mcpOAuthIdentityService = { validateDelegation: jest.fn() };
-    strategy.sessionUtilService = { getDefaultBranchId: jest.fn().mockResolvedValue('garden-default-branch') };
-    expect(await strategy.validate({ headers, oauthDelegatedUser: user }, payload)).toBe(user);
+    const getActiveOrDefaultBranchId = jest.fn().mockResolvedValue('garden-default-branch');
+    strategy.sessionUtilService = { getActiveOrDefaultBranchId };
+    const principal = { ...user };
+    expect(await strategy.validate({ headers, oauthDelegatedUser: principal }, payload)).toBe(principal);
+    expect(principal).toMatchObject({ branchId: 'garden-default-branch', branchIdExplicit: false });
+    expect(getActiveOrDefaultBranchId).toHaveBeenCalledWith(user.organizationId, undefined);
     expect(
       await strategy.validate(
         {
           headers: { ...headers, 'tj-workspace-id': 'another-workspace' },
-          oauthDelegatedUser: user,
+          oauthDelegatedUser: principal,
         },
         payload
       )
     ).toBe(false);
+    expect(getActiveOrDefaultBranchId).toHaveBeenCalledTimes(1);
     expect(strategy.mcpOAuthIdentityService.validateDelegation).not.toHaveBeenCalled();
   });
 });

@@ -123,6 +123,20 @@ describe('switchPage — what a completed switch guarantees', () => {
     expect(state().getResolvedComponent('c2').properties.text).toBe('hello');
   });
 
+  test('an editor page switch keeps ?version= and ?branch= in the URL', async () => {
+    seedModule();
+    state().setCurrentMode?.('edit', 'canvas');
+    window.history.replaceState(null, '', '/ws/apps/slug-canvas?version=v2&branch=feat%2Fx');
+
+    state().switchPage('page-b', 'b');
+    await settle();
+
+    expect(window.location.pathname).toBe('/ws/apps/slug-canvas/b');
+    const search = new URLSearchParams(window.location.search);
+    expect(search.get('version')).toBe('v2');
+    expect(search.get('branch')).toBe('feat/x');
+  });
+
   test("the previous page's exposed values and page variables are gone", async () => {
     seedModule();
     state().setExposedValue('c1', 'value', 'typed by the user');

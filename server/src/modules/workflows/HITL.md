@@ -24,7 +24,7 @@ gated by `FEATURE_KEY.HUMAN_IN_THE_LOOP` (`constants/feature.ts`). CE services a
 - **Foreign-key indexes.** Postgres does not index the referencing side of a foreign key, so
   every FK on a cascade path of run history needs its own non-partial index
   (`parent_execution_id`, `parent_node_id`, `schedule_id`, `trigger_source_app_id`:
-  `migrations/data/1793500000200-AddWorkflowRunHistoryKeysAndIndexes.ts`; approval `workflow_execution_id` /
+  `migrations/cleanup/1796897824386-ValidateWorkflowRunHistoryKeys.ts`, built `CONCURRENTLY` after writes reopen; approval `workflow_execution_id` /
   `execution_node_id`: the create-table migration). The
   pending-only partial unique index cannot serve cascade lookups. Pinned by
   the foreign-key index describe in `e2e/workflow-runs.spec.ts`; add new run-history FKs to both.

@@ -25,6 +25,8 @@ function Layout({
   enableCollapsibleSidebar = false,
   collapseSidebar = false,
   toggleCollapsibleSidebar = () => {},
+  // For a page that draws its own title row and wants its columns to run to the top (the Query library).
+  hideHeader = false,
 }) {
   const [licenseValid, setLicenseValid] = useState(false);
   const logo = useWhiteLabellingStore((state) => state.whiteLabelLogo);
@@ -177,14 +179,16 @@ function Layout({
         </aside>
       </div>
       <div style={{ paddingLeft: 48, paddingRight: 0 }} className="col">
-        <Header
-          featureAccess={featureAccess}
-          enableCollapsibleSidebar={enableCollapsibleSidebar}
-          collapseSidebar={collapseSidebar}
-          toggleCollapsibleSidebar={toggleCollapsibleSidebar}
-          licenseStatus={licenseStatus}
-        />
-        <div style={{ paddingTop: 48 }}>{children}</div>
+        {!hideHeader && (
+          <Header
+            featureAccess={featureAccess}
+            enableCollapsibleSidebar={enableCollapsibleSidebar}
+            collapseSidebar={collapseSidebar}
+            toggleCollapsibleSidebar={toggleCollapsibleSidebar}
+            licenseStatus={licenseStatus}
+          />
+        )}
+        <div style={{ paddingTop: hideHeader ? 0 : 48 }}>{children}</div>
       </div>
 
       <UnsavedChangesDialog />

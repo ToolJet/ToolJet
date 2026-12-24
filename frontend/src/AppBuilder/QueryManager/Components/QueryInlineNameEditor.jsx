@@ -166,7 +166,7 @@ export const QueryInlineNameEditor = ({ value, isEditing, onEditingChange, onSav
         >
           <OverflowTooltip
             placement="bottom"
-            childrenClassName="tw-block tw-min-w-0 tw-max-w-[25ch] tw-text-start tw-text-[var(--text-default)]"
+            childrenClassName="tw-block tw-min-w-0 tw-text-start tw-text-[var(--text-default)]"
             data-cy="query-name-label"
           >
             {value}

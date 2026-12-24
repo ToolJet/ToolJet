@@ -34,6 +34,7 @@ import { useQueryPanelKeyHooks } from './useQueryPanelKeyHooks';
 import Icon from '@/_ui/Icon/solidIcons/index';
 import useWorkflowStore from '@/_stores/workflowStore';
 import { TableColumnContext } from '@/AppBuilder/RightSideBar/Inspector/Components/Table/ColumnManager/TableColumnContext';
+import { ScopedVariablesContext, scopedVariableHints } from './ScopedVariablesContext';
 import { useStableCallback } from '@/AppBuilder/_hooks/useStableCallback';
 import { completionLabelTooltip } from './completionLabelTooltip';
 import { CHOICE_FIELDS, holdsExpression } from './heldExpression';
@@ -84,15 +85,18 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
     return state.resolvedStore.modules[moduleId]?.exposedValues?.components?.[tableColumnContext.tableId]?.currentData;
   }, shallow);
 
+  const scopedVariables = useContext(ScopedVariablesContext);
+
   const customVariables = useMemo(() => {
-    if (!Array.isArray(tableCurrentData) || tableCurrentData.length === 0) return baseCustomVariables;
+    const withScoped = scopedVariables ? { ...baseCustomVariables, ...scopedVariables } : baseCustomVariables;
+    if (!Array.isArray(tableCurrentData) || tableCurrentData.length === 0) return withScoped;
     const firstRow = tableCurrentData[0];
     return {
-      ...baseCustomVariables,
+      ...withScoped,
       rowData: firstRow,
       cellValue: tableColumnContext?.columnKey != null ? firstRow?.[tableColumnContext.columnKey] : undefined,
     };
-  }, [baseCustomVariables, tableCurrentData, tableColumnContext?.columnKey]);
+  }, [baseCustomVariables, scopedVariables, tableCurrentData, tableColumnContext?.columnKey]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -123,6 +127,11 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
 
   const isInsideQueryManager = useMemo(
     () => isInsideParent(wrapperRef?.current, 'query-manager'),
+    [wrapperRef?.current]
+  );
+  // The Query library card's Cancel/Create query sit right under its inputs; a preview below would cover them (QL-11).
+  const previewAbove = useMemo(
+    () => isInsideParent(wrapperRef?.current, 'library-consumer-picker'),
     [wrapperRef?.current]
   );
 
@@ -218,6 +227,7 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
         {...(isInsideQueryManager && { wrapperWidth: wrapperWidth })}
         overlayKey={overlayKey}
         isInsideQueryManager={isInsideQueryManager}
+        previewAbove={previewAbove}
         showPreview={showPreview}
         customVariables={customVariables}
         enablePreview={enablePreview}
@@ -262,6 +272,7 @@ const SingleLineCodeEditor = ({ componentName, fieldMeta = {}, componentId, modu
               setShowPreview={setShowPreview}
               showPreview={showPreview}
               wrapperRef={wrapperRef}
+              hintsAbove={previewAbove}
               showSuggestions={showSuggestions}
               cursorInsidePreview={cursorInsidePreview}
               moduleId={moduleId}
@@ -300,6 +311,7 @@ const EditorInput = ({
   setShowPreview,
   onInputChange,
   wrapperRef,
+  hintsAbove = false,
   showSuggestions,
   setCodeEditorView = null, // Function to set the CodeMirror view
   cursorInsidePreview = false,
@@ -310,6 +322,7 @@ const EditorInput = ({
   // Set once at ColumnPopover level, consumed automatically by all nested CodeHinters.
   const tableColumnContext = useContext(TableColumnContext);
   const tableColumnComponentId = tableColumnContext?.tableId;
+  const scopedHints = scopedVariableHints(useContext(ScopedVariablesContext));
   const { suggestionList: paramHints } = createReferencesLookup(codeHinterContext, true);
   const { handleTogglePopupExapand, isOpen, setIsOpen, forceUpdate } = portalProps;
 
@@ -347,6 +360,7 @@ const EditorInput = ({
     const hints = {
       ...hintsWithoutParamHints,
       appHints: [
+        ...scopedHints,
         ...tableContextHints,
         ...contextHints,
         ...hintsWithoutParamHints.appHints,
@@ -410,7 +424,7 @@ const EditorInput = ({
         compareCompletions: (a, b) => {
           return a.section.rank - b.section.rank && a.label.localeCompare(b.label);
         },
-        aboveCursor: false,
+        aboveCursor: hintsAbove,
         defaultKeymap: true,
         positionInfo: () => {
           return {
@@ -419,7 +433,7 @@ const EditorInput = ({
         },
         maxRenderedOptions: 10,
       }),
-    [overRideFunction]
+    [overRideFunction, hintsAbove]
   );
 
   const handleTabKey = useStableCallback((view) => {

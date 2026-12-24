@@ -301,6 +301,22 @@ export const getAppOnBranchViaAPI = (appId, branchId) =>
   cy.apiGetBranchApp(appId, branchId).then((res) => res.body);
 
 /**
+ * Promote a saved version one environment at a time until it reaches production.
+ *
+ * @tjType app.promoteToProduction
+ * @tjBlock gitSync
+ * @tjUsage promoteToProductionViaAPI(appId, versionId, version.currentEnvironmentId, branch.id)
+ * @tjDom none - cy.apiPromoteBranchAppVersion (PUT /api/v2/apps/:id/versions/:versionId/promote)
+ */
+export const promoteToProductionViaAPI = (appId, versionId, currentEnvironmentId, branchId, stepsLeft = 3) =>
+  cy.apiPromoteBranchAppVersion(appId, versionId, currentEnvironmentId, branchId).then((res) => {
+    const env = res.body.editorEnvironment;
+    if (env?.name === "production") return env;
+    expect(stepsLeft, `promote ${appId} reached production`).to.be.greaterThan(1);
+    return promoteToProductionViaAPI(appId, versionId, env.id, branchId, stepsLeft - 1);
+  });
+
+/**
  * Release a saved (non-draft) version of an app on a branch. Yields the app's slug for the
  * released URL `/applications/<slug>`.
  *
@@ -320,7 +336,15 @@ export const releaseSavedVersionViaAPI = (appName, branch, versionName, type = "
       .then((res) => {
         const version = (res.body.versions || []).find((v) => v.name === versionName && v.status !== "DRAFT");
         expect(version, `saved ${versionName} of ${appName} on ${branch.name}`).to.exist;
-        return cy.apiReleaseAppVersion(app.id, version.id, { failOnStatusCode: false });
+        return cy.apiReleaseAppVersion(app.id, version.id, { failOnStatusCode: false }).then((res) => {
+          // With multi-environment licensed, only a version promoted to production can be released.
+          if (res.status !== 400 || !/promoted to production/.test(JSON.stringify(res.body))) return res;
+          const envId = version.currentEnvironmentId ?? version.current_environment_id;
+          expect(envId, `environment of ${appName} ${versionName}`).to.exist;
+          return promoteToProductionViaAPI(app.id, version.id, envId, branch.id).then(() =>
+            cy.apiReleaseAppVersion(app.id, version.id, { failOnStatusCode: false }),
+          );
+        });
       })
       .then((res) => {
         expect(res.status, `release ${appName} ${versionName}: ${JSON.stringify(res.body)}`).to.be.oneOf([200, 201]);
