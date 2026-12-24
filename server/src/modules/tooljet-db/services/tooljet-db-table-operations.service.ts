@@ -151,7 +151,7 @@ function isTableNameViolation(error: { driverError?: { constraint?: string } }):
   return TABLE_NAME_INDEXES.includes(error.driverError?.constraint);
 }
 
-function tableNameTaken(tableName: string): ConflictException {
+export function tableNameTaken(tableName: string): ConflictException {
   return new ConflictException(`Table with name "${tableName}" already exists`);
 }
 
@@ -357,7 +357,7 @@ export class TooljetDbTableOperationsService {
   }
 
   /** An older release drops a table without marking its relations, so their pins still hold names in the index. */
-  private async releaseStalePins(organizationId: string, names: string[], manager: EntityManager): Promise<void> {
+  protected async releaseStalePins(organizationId: string, names: string[], manager: EntityManager): Promise<void> {
     await manager.query(
       `UPDATE internal_table_relations r SET dropped_at = it.deleted_at
          FROM internal_tables it
@@ -376,6 +376,31 @@ export class TooljetDbTableOperationsService {
   ): Promise<void> {
     await this.releaseStalePins(organizationId, [tableName], manager);
     await manager.query(`UPDATE internal_table_relations SET table_name = $2 WHERE id = $1`, [relationId, tableName]);
+  }
+
+  /**
+   * Names a table on a branch. The default branch's name lives on the shared registry row; any other branch's
+   * lives on its relation.
+   */
+  async renameOnBranch(
+    table: Pick<InternalTable, 'id' | 'organizationId' | 'tableName'>,
+    newName: string,
+    relationId: string,
+    branch: { id: string; isDefault: boolean },
+    manager: EntityManager
+  ): Promise<void> {
+    await this.lockRegistryRow(table.id, manager);
+    if (!branch.isDefault) return this.setRelationTableName(table.organizationId, relationId, newName, manager);
+    await this.keepOldNameElsewhere(table, newName, branch.id, manager);
+    await manager.update(InternalTable, { id: table.id }, { tableName: newName });
+  }
+
+  /**
+   * Puts a table the scoped branch lacks onto it, returning how to take it off again. Only the enterprise
+   * edition has branches; see the override.
+   */
+  async attachExistingTable(_organizationId: string, _tableId: string): Promise<Array<() => Promise<void>>> {
+    return [];
   }
 
   /**
@@ -964,7 +989,7 @@ export class TooljetDbTableOperationsService {
   }
 
   /** Held to commit by drop and rename, which both rewrite the registry name and the table's relations. */
-  private async lockRegistryRow(tableId: string, manager: EntityManager): Promise<void> {
+  protected async lockRegistryRow(tableId: string, manager: EntityManager): Promise<void> {
     await manager.query(`SELECT 1 FROM internal_tables WHERE id = $1 FOR NO KEY UPDATE`, [tableId]);
   }
 
@@ -1442,12 +1467,7 @@ export class TooljetDbTableOperationsService {
         }
         // Off the default branch a rename is that branch's alone: the registry row is shared.
         const branch = await resolveTjdbBranch(queryRunner.manager, organizationId);
-        if (branch.isDefault) {
-          await this.keepOldNameElsewhere(internalTable, newTableName, branch.id, queryRunner.manager);
-          await queryRunner.manager.update(InternalTable, { id: internalTable.id }, { tableName: newTableName });
-        } else {
-          await this.setRelationTableName(organizationId, relation.id, newTableName, queryRunner.manager);
-        }
+        await this.renameOnBranch(internalTable, newTableName, relation.id, branch, queryRunner.manager);
       }
 
       // confirm() runs BEFORE commit - see the identical comment in create_table above.

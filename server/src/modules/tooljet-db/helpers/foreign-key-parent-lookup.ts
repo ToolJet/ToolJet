@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { isUUID } from 'class-validator';
+import type { TableSchemaSnapshot } from './table-schema-snapshot';
 
 export interface ForeignKeyParent {
   internalTableId: string;
@@ -73,4 +74,35 @@ export async function findForeignKeyParents(
       },
     ])
   );
+}
+
+/**
+ * Every branch reads the same migration rows, so a recorded snapshot names the default branch's relation of each
+ * parent that has one: it outlives the authoring branch, and an older release can still resolve it.
+ */
+export async function preferDefaultBranchParents(
+  manager: EntityManager,
+  schema: TableSchemaSnapshot
+): Promise<TableSchemaSnapshot> {
+  if (!schema?.foreign_keys?.length) return schema;
+  const rows: Array<{ id: string; default_id: string }> = await manager.query(
+    `SELECT r.id, main.id AS default_id
+       FROM internal_table_relations r
+       JOIN internal_tables it ON it.id = r.internal_table_id
+       JOIN organization_git_sync_branches wb ON wb.organization_id = it.organization_id AND wb.is_default
+       JOIN app_environments e ON e.organization_id = it.organization_id AND e.priority = 1
+       JOIN internal_table_relations main
+         ON main.internal_table_id = it.id AND main.branch_id = wb.id AND main.environment_id = e.id
+            AND main.dropped_at IS NULL
+      WHERE r.id = ANY($1::uuid[])`,
+    [schema.foreign_keys.map((key) => key.referenced_table).filter((id) => isUUID(id))]
+  );
+  const defaults = new Map(rows.map((row) => [row.id, row.default_id]));
+  return {
+    ...schema,
+    foreign_keys: schema.foreign_keys.map((key) => ({
+      ...key,
+      referenced_table: defaults.get(key.referenced_table) ?? key.referenced_table,
+    })),
+  };
 }

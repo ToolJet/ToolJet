@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ExportTooljetDatabaseDto } from '@dto/export-resources.dto';
 import { ImportResourcesDto, ImportTooljetDatabaseDto } from '@dto/import-resources.dto';
 import { EntityManager } from 'typeorm';
@@ -11,6 +11,8 @@ import { resolveTjdbBranch } from '../helpers/branch-scope';
 
 @Injectable()
 export class TooljetDbImportExportService {
+  private readonly logger = new Logger(TooljetDbImportExportService.name);
+
   constructor(
     protected readonly tableOperationsService: TooljetDbTableOperationsService,
     protected readonly manager: EntityManager,
@@ -93,8 +95,23 @@ export class TooljetDbImportExportService {
     await tjdbQueryRunner.startTransaction();
     await queryRunner.connect();
     await queryRunner.startTransaction();
+    const attached: Array<() => Promise<void>> = [];
 
     try {
+      // Tables this branch lacks are added first, each committed on its own: replaying their history opens
+      // connections that could not see, or would wait on, anything this transaction has written.
+      for (const { id } of importResourcesDto.tooljet_database) {
+        const existing =
+          id &&
+          (await this.manager.findOne(InternalTable, {
+            where: { co_relation_id: id, organizationId: importResourcesDto.organization_id },
+          }));
+        if (!existing) continue;
+        attached.push(
+          ...(await this.tableOperationsService.attachExistingTable(importResourcesDto.organization_id, existing.id))
+        );
+      }
+
       for (const tjdbImportDto of importResourcesDto.tooljet_database) {
         const transformedDto = transformTjdbImportDto(tjdbImportDto, importingVersion);
         const { foreign_keys } = transformedDto.schema;
@@ -148,6 +165,11 @@ export class TooljetDbImportExportService {
       for (const runner of [tjdbQueryRunner, queryRunner]) {
         if (runner.isTransactionActive) await runner.rollbackTransaction().catch(() => undefined);
       }
+      for (const undo of attached.reverse()) {
+        await undo().catch((undoError: Error) =>
+          this.logger.error(`Could not take an imported table off the branch: ${undoError.message}`, undoError.stack)
+        );
+      }
       throw err;
     } finally {
       await tjdbQueryRunner.release();
@@ -171,6 +193,8 @@ export class TooljetDbImportExportService {
         where: { co_relation_id: tjDbDto.id, organizationId },
       });
       if (existingByCoRelationId) {
+        // The same table, so it keeps this workspace's history and columns, not the file's.
+        await this.tableOperationsService.attachExistingTable(organizationId, existingByCoRelationId.id);
         const name = await this.tableOperationsService.findTableNameOnBranch(organizationId, existingByCoRelationId.id);
         return { id: existingByCoRelationId.id, table_name: name ?? existingByCoRelationId.tableName };
       }

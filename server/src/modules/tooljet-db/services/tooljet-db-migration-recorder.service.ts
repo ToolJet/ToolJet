@@ -9,6 +9,7 @@ import { InternalTableMigrationApplication } from '@entities/internal_table_migr
 import { RequestContext } from '@modules/request-context/service';
 import { findTenantSchema } from 'src/helpers/tooljet_db.helper';
 import { buildTableSchemaSnapshot, TableSchemaSnapshot } from '../helpers/table-schema-snapshot';
+import { preferDefaultBranchParents } from '../helpers/foreign-key-parent-lookup';
 import { TooljetDbRelationResolverService } from './relation-resolver.service';
 import { TooljetDbActions } from '../types';
 
@@ -251,7 +252,7 @@ export class TooljetDbMigrationRecorderService {
         payload,
         name: (userGivenName || 'Raw SQL migration').slice(0, 120),
         description: payload.description?.trim() || null,
-        resultingSchema,
+        resultingSchema: await preferDefaultBranchParents(entityManager, resultingSchema),
         revertsMigrationId,
         tooljetVersion: globalThis.TOOLJET_VERSION || null,
         createdBy: (RequestContext.currentContext?.req as any)?.user?.id ?? null,
@@ -334,7 +335,10 @@ export class TooljetDbMigrationRecorderService {
     });
     const schema = findTenantSchema(internalTable.organizationId);
     const columnNames = relation.configurations?.columns?.column_names ?? {};
-    const resultingSchema = await buildTableSchemaSnapshot(tjdbQueryRunner, schema, relation.id, columnNames);
+    const resultingSchema = await preferDefaultBranchParents(
+      appManager,
+      await buildTableSchemaSnapshot(tjdbQueryRunner, schema, relation.id, columnNames)
+    );
 
     const updated = await appManager.update(
       InternalTableMigration,
