@@ -12,7 +12,19 @@
 .docs-doc-id-getting-started\/platform-overview article h2 { scroll-margin-top: calc(var(--ifm-navbar-height, 60px) + 64px); }
 
 /* ---------- caption, as in the Quickstart ---------- */
-.po-cap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--ifm-color-emphasis-700); }
+.po-cap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 32px; margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--ifm-color-emphasis-700); }
+.po-cap__text { flex: 1 1 260px; }
+/* One bar per step: done bars are full, the current one fills while it plays and stops when the scene pauses. */
+@keyframes po-meter { from { transform: scaleX(0); } }
+.po-cap__meter { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
+.po-cap__meter small { margin-right: 4px; font-size: 12px; font-weight: 600; line-height: 1; color: var(--ifm-color-emphasis-600); visibility: hidden; }
+.po-cap__meter[data-paused] small { visibility: visible; }
+.po-cap__meter i { position: relative; width: 14px; height: 3px; overflow: hidden; border-radius: 2px; background: var(--ifm-color-emphasis-300); }
+.po-cap__meter i[data-done] { background: var(--ifm-color-primary); }
+.po-cap__meter b { position: absolute; inset: 0; background: var(--ifm-color-primary); transform-origin: 0 50%; animation: po-meter linear both; }
+
+/* Until a scene scrolls into view, its entrance animations wait, so they play when the reader gets there. */
+.po-scene[data-wait] :is(.po-fade, .po-drop, .po-code > span, .po-data__rows > span) { opacity: 0; animation-name: none; }
 
 /* ---------- the map: always dark, like ToolJet's own diagrams ---------- */
 .po-map { margin: 20px 0 28px; }
@@ -257,4 +269,5 @@ p.po-wf__idle { align-self: center; margin: auto 0; color: #687076; }
 }
 @media (prefers-reduced-motion: reduce) {
   .po-map *, .po-scene *, .po-map__edges path[data-on] { animation: none !important; transition: none !important; }
+  .po-cap__meter { display: none; }
 }

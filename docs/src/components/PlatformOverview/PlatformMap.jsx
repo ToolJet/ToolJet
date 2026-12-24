@@ -89,14 +89,14 @@ const TOUR = [
   { say: 'Users open the released application.', lit: ['app', 'users'], edges: 'users' },
   { say: 'Select any part of the map to read about it.', all: true },
 ];
-const HOLDS = [2600, 2600, 2600, 2400, 2800, 2800, 2400, 3200];
+const HOLDS = [2000, 2600, 2600, 2400, 2800, 2800, 2400, 3200];
 
 export default function PlatformMap() {
   const box = useRef(null);
   const [width, setWidth] = useState(0);
   const [hover, setHover] = useState(null);
-  // The tour loops, and holds while the reader points at the map.
-  const { ref, step, hold } = usePlay(TOUR.length - 1, HOLDS);
+  // The tour starts when the map scrolls into view, loops, and holds while the reader points at the map.
+  const { frame, step, meter, waiting } = usePlay(TOUR.length - 1, HOLDS);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
@@ -106,20 +106,22 @@ export default function PlatformMap() {
 
   const layout = width && width < 600 ? LAYOUTS.phone : LAYOUTS.wide;
   const tour = TOUR[step];
-  const lit = (id) => (hover ? hover === id : tour.all || tour.lit.includes(id));
-  const edgeOn = (stage) => !hover && (tour.all || tour.edges === stage);
-  const point = (id) => ({ onPointerEnter: () => setHover(id), onPointerLeave: () => setHover(null), onFocus: () => setHover(id), onBlur: () => setHover(null) });
+  // Nothing is lit until the map is on screen, so the first step lights up in front of the reader.
+  const lit = (id) => (hover ? hover === id : !waiting && (tour.all || tour.lit.includes(id)));
+  const edgeOn = (stage) => !hover && !waiting && (tour.all || tour.edges === stage);
+  // Moving the pointer onto a part selects it; the page scrolling under a resting pointer does not.
+  const point = (id) => ({ onPointerMove: () => hover !== id && setHover(id), onPointerLeave: () => setHover(null), onFocus: () => setHover(id), onBlur: () => setHover(null) });
   const sayFor = (id) => NODES[id]?.say ?? CHIPS.find((c) => c[0] === id)?.[3];
 
   return (
-    <figure ref={ref} {...hold} className="po-map" aria-label="Map of the ToolJet platform">
+    <figure {...frame} className="po-map" aria-label="Map of the ToolJet platform">
       <div ref={box} className="po-map__frame" style={{ aspectRatio: `${layout.w} / ${layout.h}` }}>
         <div className="po-map__world" data-ready={width ? '' : undefined} style={{ width: layout.w, height: layout.h, transform: `scale(${width / layout.w || 1})` }}>
           <svg className="po-map__edges" width={layout.w} height={layout.h} viewBox={`0 0 ${layout.w} ${layout.h}`} aria-hidden="true">
             {layout.edges.map(([d, stage]) => <path key={d} d={d} data-on={edgeOn(stage) || undefined} />)}
           </svg>
 
-          <div className="po-map__gov" data-on={(!hover && (tour.frame || tour.all)) || undefined} style={{ left: layout.frame.x, top: layout.frame.y, width: layout.frame.w, height: layout.frame.h }}>
+          <div className="po-map__gov" data-on={(!hover && !waiting && (tour.frame || tour.all)) || undefined} style={{ left: layout.frame.x, top: layout.frame.y, width: layout.frame.w, height: layout.frame.h }}>
             <span>Governance</span>
           </div>
 
@@ -153,7 +155,7 @@ export default function PlatformMap() {
           </div>
         </div>
       </div>
-      <Caption text={hover ? sayFor(hover) : tour.say} lines={TOUR.map((t) => t.say)} />
+      <Caption text={hover ? sayFor(hover) : tour.say} lines={TOUR.map((t) => t.say)} meter={meter} />
     </figure>
   );
 }
