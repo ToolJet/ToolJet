@@ -2,8 +2,10 @@ import config from 'config';
 import { create, zustandDevTools } from './utils';
 import { notificationsService } from '@/_services/notifications.service';
 import { detailAction } from '@/_components/NotificationCenter/detailAction';
-import { showNotificationToast } from '@/_components/NotificationCenter/NotificationToast';
+import { showActionToast, showNotificationToast } from '@/_components/NotificationCenter/NotificationToast';
 import { authenticationService } from '@/_services/authentication.service';
+import { getSubpath } from '@/_helpers/routes';
+import { jobToastFor, settleWaitingModal } from '@/_helpers/backgroundJobs';
 
 const PAGE_SIZE = 20;
 
@@ -23,6 +25,7 @@ let socket = null;
 let reconnectTimer = null;
 let manualClose = false;
 const RECONNECT_MS = 5000;
+const AUTH_FAILED_CLOSE_CODE = 4000;
 
 // Fired only for fresh WS deliveries — never REST backfill.
 const liveSubscribers = new Set();
@@ -119,6 +122,8 @@ export const useNotificationsStore = create(
           const action = detailAction(n);
           if (!action) return;
           if (action.kind === 'modal') set({ detailNotification: n });
+          // An app path (a review) opens in place, under the sub path; anything else in a new tab.
+          else if (action.href.startsWith('/')) window.location.assign(`${getSubpath() ?? ''}${action.href}`);
           else window.open(action.href, '_blank', 'noopener');
         },
         closeDetail() {
@@ -144,8 +149,9 @@ export const useNotificationsStore = create(
               /* ignore malformed frames */
             }
           });
-          socket.addEventListener('close', () => {
-            if (manualClose) return;
+          socket.addEventListener('close', (event) => {
+            // 4000 = the server refused the session; retrying cannot succeed until the user logs in again.
+            if (manualClose || event.code === AUTH_FAILED_CLOSE_CODE) return;
             clearTimeout(reconnectTimer);
             reconnectTimer = setTimeout(() => get().actions.connect(), RECONNECT_MS);
           });
@@ -167,9 +173,16 @@ export const useNotificationsStore = create(
             added = true;
             return { items: [n, ...s.items], unreadCount: s.unreadCount + 1 };
           });
-          if (added && withToast) {
-            const action = detailAction(n);
-            showNotificationToast(n, action ? { onViewDetails: (notif) => get().actions.openDetail(notif) } : {});
+          // the modal that started a background create, if still open, switches and toasts itself
+          const settledByModal = added && settleWaitingModal(n);
+          if (added && withToast && !settledByModal) {
+            const jobToast = jobToastFor(n);
+            if (jobToast) {
+              showActionToast({ type: 'success', ...jobToast });
+            } else {
+              const action = detailAction(n);
+              showNotificationToast(n, action ? { onViewDetails: (notif) => get().actions.openDetail(notif) } : {});
+            }
           }
           if (added) {
             liveSubscribers.forEach((cb) => {

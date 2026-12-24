@@ -58,6 +58,22 @@ describe('DataQueriesUtilService', () => {
   });
 
   describe('parseQueryOptions', () => {
+    describe('a viewer value that contains replacement patterns', () => {
+      // `$&`, `$'`, `$$` and `` $` `` are special in String.replace: they copy text from around the match.
+      it.each(["$'", '$&', '$$', '$`'])('is inserted as typed: %s', async (viewerValue) => {
+        // The secret is resolved first, so it sits next to the viewer variable when the viewer value goes in.
+        (dataSourceUtilService.resolveConstants as jest.Mock).mockResolvedValue('{{components.input.value}}|SECRET');
+
+        const result = await service.parseQueryOptions(
+          { url: '{{components.input.value}}|{{secrets.token}}' },
+          { '{{components.input.value}}': viewerValue },
+          'org-id'
+        );
+
+        expect(result).toEqual({ url: `${viewerValue}|SECRET` });
+      });
+    });
+
     it('should traverse objects and arrays properly', async () => {
       const object = {
         nestedObject: {
@@ -487,6 +503,86 @@ describe('DataQueriesUtilService', () => {
         // Mixed string should have the values converted to strings when interpolated
         mixedString: 'String with 42 and true values',
       });
+    });
+  });
+  describe('parseQueryOptions | SQL values', () => {
+    const injection = "x' OR '1'='1";
+    const parse = (query: object, kind: string) =>
+      service.parseQueryOptions(
+        query,
+        { '{{name}}': injection },
+        'org-id',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        kind
+      );
+    const select = "SELECT * FROM t WHERE name = '{{name}}'";
+    const doubled = "SELECT * FROM t WHERE name = 'x'' OR ''1''=''1'";
+    const backslashed = "SELECT * FROM t WHERE name = 'x\\' OR \\'1\\'=\\'1'";
+
+    // Each plugin keeps its SQL under its own option key and mode; sql-param-binding.spec covers the rules.
+    it.each([
+      ['postgresql', { mode: 'sql', query: select }, 'query', doubled],
+      ['mysql', { mode: 'sql', query: select }, 'query', doubled],
+      ['mssql', { mode: 'sql', query: select }, 'query', doubled],
+      ['oracledb', { mode: 'sql', query: select }, 'query', doubled],
+      ['ibmdb', { mode: 'sql', query: select }, 'query', doubled],
+      ['databricks', { sql_query: select }, 'sql_query', backslashed],
+      ['bigquery', { mode: 'sql', query: select }, 'query', backslashed],
+      ['bigquery', { mode: 'gui', operation: 'query', query: select }, 'query', backslashed],
+      ['spanner', { dialect: 'standard', sql: select }, 'sql', backslashed],
+      ['spanner', { dialect: 'postgresql', sql: select }, 'sql', doubled],
+      ['supabase', { operation: 'sql_query', query: select }, 'query', doubled],
+      ['snowflake', { mode: 'sql', query: select }, 'query', doubled],
+      ['athena', { query: select }, 'query', doubled],
+      ['saphana', { query: select }, 'query', doubled],
+      ['clickhouse', { operation: 'sql', query: select }, 'query', doubled],
+      ['awsredshift', { sql_query: select }, 'sql_query', doubled],
+      ['couchbase', { operation: 'query', query: select }, 'query', doubled],
+      ['cosmosdb', { operation: 'query_database', query: select }, 'query', backslashed],
+    ])('should keep a quoted value inside its string for %s', async (kind, query, field, expected) => {
+      const result = await parse(query, kind);
+
+      expect(result).toMatchObject({ [field]: expected, query_params: [] });
+    });
+
+    it('should bind what cannot be written as text, after the parameters the query already has', async () => {
+      const result = await service.parseQueryOptions(
+        { mode: 'sql', query: 'SELECT * FROM t WHERE id = :id AND flag = {{flag}}', query_params: [['id', '1']] },
+        { '{{flag}}': true },
+        'org-id',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        'mssql'
+      );
+
+      expect(result).toMatchObject({
+        query: 'SELECT * FROM t WHERE id = :id AND flag = :tj_param_1',
+        query_params: [
+          ['id', '1'],
+          ['tj_param_1', true],
+        ],
+      });
+    });
+
+    it.each([
+      ['databricks', { mode: 'gui', sql_query: 'name = {{name}}' }, 'sql_query'],
+      ['bigquery', { mode: 'gui', operation: 'insert_record', query: 'name = {{name}}' }, 'query'],
+      ['supabase', { operation: 'get_rows', query: 'name = {{name}}' }, 'query'],
+      ['snowflake', { mode: 'gui', query: 'name = {{name}}' }, 'query'],
+      ['clickhouse', { operation: 'insert', query: 'name = {{name}}' }, 'query'],
+      ['couchbase', { operation: 'get_document', query: 'name = {{name}}' }, 'query'],
+      ['cosmosdb', { operation: 'read_item', query: 'name = {{name}}' }, 'query'],
+      ['presto', { presto_sql_query: 'name = {{name}}' }, 'presto_sql_query'],
+    ])('should leave %s non-SQL or unsupported queries interpolated', async (kind, query, field) => {
+      const result = await parse(query, kind);
+
+      expect(result).toMatchObject({ [field]: `name = ${injection}` });
+      expect(result).not.toHaveProperty('query_params');
     });
   });
 });

@@ -125,6 +125,13 @@ export class AppModuleLoader {
               paths: [
                 'req.headers.authorization',
                 'req.headers.cookie',
+                // Second layer for log calls that pass raw headers under a top-level `headers` key.
+                'headers.authorization',
+                'headers.cookie',
+                'headers["x-api-key"]',
+                'headers["tj-admin-api-key"]',
+                'headers["x-tooljet-delegation"]',
+                'headers["proxy-authorization"]',
                 'res.headers.authorization',
                 'res.headers["set-cookie"]',
                 'req.headers["proxy-authorization"]',
@@ -200,6 +207,11 @@ export class AppModuleLoader {
               // ee/custom-component-libraries/controller.ts's allowSandboxedIframeOrigin.
               if (filePath.includes(`${sep}custom-components${sep}`)) {
                 res.setHeader('Access-Control-Allow-Origin', 'null');
+                // Sandbox the shell to an opaque origin, so a direct frame from another origin
+                // can't make a posted "load" bundle act on the ToolJet origin.
+                if (filePath.endsWith('shell.html')) {
+                  res.setHeader('Content-Security-Policy', 'sandbox allow-scripts');
+                }
               }
             },
           },

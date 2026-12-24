@@ -12,6 +12,7 @@ import { from, Observable } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
 import { DataSource } from 'typeorm';
 import { MODULES } from '@modules/app/constants/modules';
+import { APP_TYPES } from '@modules/apps/constants';
 import { User } from '@entities/user.entity';
 import { PersonalAccessTokenScope } from '@modules/external-apis/constants';
 import { AI_BUILDER_API_SOURCE, FEATURE_KEY as PAT_FEATURE } from '@modules/personal-access-tokens/constants';
@@ -67,12 +68,10 @@ export class PatScopeInterceptor implements NestInterceptor {
       return next.handle();
     }
 
-    if (user.patScope === PersonalAccessTokenScope.APP) {
-      return next.handle();
-    }
-
-    // TRANSITIONAL: pre-patScope embed JWTs; drop once sessions minted before deploy expire.
-    if (!user.patScope && user.patAppId) {
+    // TRANSITIONAL: `!patScope && patAppId` are pre-patScope embed JWTs; drop once sessions minted before deploy expire.
+    if (user.patScope === PersonalAccessTokenScope.APP || (!user.patScope && user.patAppId)) {
+      const denial = embedSessionDenial(user, request, module);
+      if (denial) throw new ForbiddenException(denial);
       return next.handle();
     }
 
@@ -138,6 +137,27 @@ export class PatScopeInterceptor implements NestInterceptor {
 
 function isSessionBootstrap(request: { method?: string }, module: MODULES | undefined, feature: string | undefined) {
   return request?.method === 'GET' && module === MODULES.SESSION && feature === SESSION_FEATURE.GET_USER_SESSION;
+}
+
+/** Routes an app embed session cannot use. */
+export function embedSessionDenial(
+  user: Pick<User, 'patAppId' | 'organizationId'>,
+  request: { originalUrl?: string; url?: string; tj_app?: { id: string; type?: string; organizationId?: string } },
+  module: MODULES | undefined
+): string | undefined {
+  if (module === MODULES.PERSONAL_ACCESS_TOKENS) {
+    return 'An embedded app session cannot manage personal access tokens.';
+  }
+
+  const requestedApp = request?.tj_app;
+  const requestedAppId: string | undefined =
+    requestedApp?.id ?? extractAppIdFromPath(request?.originalUrl || request?.url);
+  if (!requestedAppId || requestedAppId === user.patAppId) return undefined;
+
+  const isWorkspaceModule =
+    requestedApp?.type === APP_TYPES.MODULE && requestedApp.organizationId === user.organizationId;
+  if (isWorkspaceModule) return undefined;
+  return `This session is scoped to a single app and cannot access ${requestedAppId}.`;
 }
 
 /** Shared app-pinned render ceiling for workspace PAT and OAuth viewer credentials. */

@@ -36,7 +36,8 @@ export const workflowSelector = {
   queryRenameInput: '[data-cy="query-rename-input"]',
   workflowDropdown: '[data-cy="workflow-dropdown"]',
   workflowSelectInput: 'input[id*="react-select"]',
-  workflowSelectOption: '[class*="workflow-select"]',
+  workflowSelectControl: '[class*="__control"]',
+  workflowSelectOption: '[class*="__option"]',
   allWorkflowsLink: '[data-cy="all-workflows-link"]',
 
   nodeName: (nodeName) => `[data-cy="${cyParamName(nodeName)}-node"]`,

@@ -736,7 +736,7 @@ describe('FileInput: styling', () => {
 
     await waitFor(() => expect(invalidFeedback(container)).toBeInTheDocument());
     expect(invalidFeedback(container)).toHaveStyle({ color: '#ff00ff' });
-    expect(fieldBox(container)).toHaveStyle({ borderColor: '#ff00ff' });
+    expect(fieldBox(container)).toHaveStyle({ borderColor: '#ff00ff', borderStyle: 'dashed', borderWidth: '1px' });
   });
 
   test('[FileInput-STYLE-006] padding "none" has no effect on the field height (per D-03, characterized as-is)', async () => {
@@ -754,5 +754,159 @@ describe('FileInput: styling', () => {
     await screen.findByText('Attachment', { exact: false });
 
     expect(fieldBox(container)).toHaveStyle({ height: '100%' });
+  });
+});
+
+/*
+ * Drag and drop (contract D-05..D-08): the field itself takes dropped files, through the same
+ * validation as Browse, and its border shows whether a file dragged over it would be taken.
+ * Real dragenter/dragover/drop events with a DataTransfer reach react-dropzone's own handlers.
+ */
+const transferOf = (fileList) => {
+  const list = Array.isArray(fileList) ? fileList : [fileList];
+  // On a drop react-dropzone reads each item's getAsFile(); during a drag only kind and type exist.
+  const items = list.map((f) => ({ kind: 'file', type: f.type, getAsFile: () => f }));
+  return { files: list, items, types: ['Files'] };
+};
+const dragOver = (field, fileList) => {
+  const dataTransfer = transferOf(fileList);
+  fireEvent.dragEnter(field, { dataTransfer });
+  fireEvent.dragOver(field, { dataTransfer });
+};
+const dropOn = (field, fileList) => {
+  dragOver(field, fileList);
+  fireEvent.drop(field, { dataTransfer: transferOf(fileList) });
+};
+const textFile = (name = 'notes.txt') => new File(['hello'], name, { type: 'text/plain' });
+const pngFile = (name = 'photo.png') => new File(['png'], name, { type: 'image/png' });
+
+describe('FileInput: drag and drop', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  test('[FileInput-DND-001] dropping a file onto the field selects it, as Browse does', async () => {
+    const { container } = widget.render({ properties: { instructionText: binding('Select a file') } });
+
+    dropOn(fieldBox(container), textFile());
+
+    await waitFor(() => expect(files()).toHaveLength(1));
+    expect(files()[0].name).toBe('notes.txt');
+    expect(fieldBox(container)).toHaveTextContent('notes.txt');
+  });
+
+  test('[FileInput-DND-002] a drop fires onFileSelected', async () => {
+    const { container } = widget.render({ events: setVariableOn(ID, 'onFileSelected') });
+
+    dropOn(fieldBox(container), textFile());
+
+    await waitFor(() => expect(eventSeen()).toBe('YES'));
+  });
+
+  test('[FileInput-DND-003] a dropped file of a disallowed type is refused with the same error as Browse', async () => {
+    const { container } = widget.render({ validation: { fileType: binding('image/png') } });
+
+    dropOn(fieldBox(container), textFile());
+
+    await waitFor(() => expect(invalidFeedback(container)).toHaveTextContent(/unsupported file type/));
+    expect(files()).toHaveLength(0);
+  });
+
+  test('[FileInput-DND-004] a disabled field ignores a drop', async () => {
+    const { container } = widget.render({
+      properties: { disabledState: binding('{{true}}') },
+      events: setVariableOn(ID, 'onFileSelected'),
+    });
+
+    dropOn(fieldBox(container), textFile());
+
+    // Give react-dropzone's async file read the chance to land, had the drop been taken.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(files()).toHaveLength(0);
+    expect(eventSeen()).not.toBe('YES');
+  });
+
+  test('[FileInput-DND-005] at its file limit, the field ignores a further drop', async () => {
+    const { container } = widget.render({ properties: { enableMultiple: binding('{{false}}') } });
+    dropOn(fieldBox(container), textFile('first.txt'));
+    await waitFor(() => expect(files()).toHaveLength(1));
+
+    dropOn(fieldBox(container), textFile('second.txt'));
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(files().map((f) => f.name)).toEqual(['first.txt']);
+  });
+
+  test('[FileInput-DND-006] while an acceptable file is dragged over, the border takes the Accent colour, and goes back when the drag leaves', async () => {
+    // An explicit borderColor: jsdom ignores the default var(--borders-default), so a return to it can't be seen.
+    const { container } = widget.render({
+      styles: { accentColor: binding('#00aa55'), borderColor: binding('#123456') },
+    });
+    await screen.findByText('Attachment', { exact: false });
+    expect(fieldBox(container)).toHaveStyle({ borderColor: '#123456' });
+
+    dragOver(fieldBox(container), pngFile());
+    await waitFor(() => expect(fieldBox(container)).toHaveStyle({ borderColor: '#00aa55' }));
+    expect(fieldBox(container)).toHaveStyle({ borderStyle: 'dashed', borderWidth: '1px' });
+
+    fireEvent.dragLeave(fieldBox(container), { dataTransfer: transferOf(pngFile()) });
+    await waitFor(() => expect(fieldBox(container)).toHaveStyle({ borderColor: '#123456' }));
+    expect(fieldBox(container)).toHaveStyle({ borderStyle: 'solid', borderWidth: '1px' });
+  });
+
+  test('[FileInput-DND-007] while a file that would be refused is dragged over, the border takes the Error text colour', async () => {
+    const { container } = widget.render({
+      validation: { fileType: binding('image/png') },
+      styles: { accentColor: binding('#00aa55'), errTextColor: binding('#ff00ff') },
+    });
+    await screen.findByText('Attachment', { exact: false });
+
+    dragOver(fieldBox(container), textFile());
+
+    await waitFor(() => expect(fieldBox(container)).toHaveStyle({ borderColor: '#ff00ff' }));
+    expect(fieldBox(container)).toHaveStyle({ borderStyle: 'dashed', borderWidth: '1px' });
+  });
+
+  test('[FileInput-DND-008] a disabled field shows no drag-over border', async () => {
+    const { container } = widget.render({
+      properties: { disabledState: binding('{{true}}') },
+      styles: { accentColor: binding('#00aa55'), borderColor: binding('#123456') },
+    });
+    await screen.findByText('Attachment', { exact: false });
+
+    dragOver(fieldBox(container), pngFile());
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fieldBox(container)).toHaveStyle({ borderColor: '#123456', borderStyle: 'solid', borderWidth: '1px' });
+  });
+
+  test('[FileInput-DND-009] a drop while loading is accepted, like a click on the field (per D-08)', async () => {
+    const { container } = widget.render({ properties: { loadingState: binding('{{true}}') } });
+    await waitFor(() => expect(loaderEl(container)).toBeInTheDocument());
+
+    dropOn(fieldBox(container), textFile());
+
+    await waitFor(() => expect(files()).toHaveLength(1));
+  });
+});
+
+// The Inspector's Icon field offers its show/hide eye (IconField-EYE-001), which writes styles.iconVisibility.
+describe('FileInput: icon', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  test('[FileInput-ICON-001] with iconVisibility on, the configured icon renders in the configured iconColor', async () => {
+    const { container } = widget.render({
+      styles: { iconVisibility: { value: true }, icon: binding('IconHome2'), iconColor: binding('#ff00ff') },
+    });
+
+    await waitFor(() => expect(q(container, 'icon')).toBeInTheDocument());
+    expect(q(container, 'icon')).toHaveAttribute('stroke', '#ff00ff');
+  });
+
+  test('[FileInput-ICON-002] with iconVisibility off, no icon renders', async () => {
+    const { container } = widget.render({ styles: { iconVisibility: { value: false }, icon: binding('IconHome2') } });
+
+    await screen.findByText('Attachment', { exact: false });
+    expect(q(container, 'icon')).toBeNull();
   });
 });

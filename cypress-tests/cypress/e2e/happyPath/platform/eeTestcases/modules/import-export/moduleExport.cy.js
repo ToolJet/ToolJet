@@ -34,6 +34,7 @@ describe("Module Export", () => {
   });
 
   it("should export a module and verify the downloaded file", () => {
+    cy.apiDeleteAllModules();
     createModuleViaAPI(moduleName);
 
     openModulesList();

@@ -73,7 +73,9 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - Fail-closed: a uuid this workspace doesn't own is always 404. An owned-but-unpromoted uuid is 404
   in the URL path (doesn't exist here), 400 in an embedded querystring reference (malformed request).
 - **Five independent resolution seams**, each wireable to `environmentId` — a miss silently resolves
-  to development:
+  to development in the standard path. When `TOOLJET_DB_PROXY_LEGACY_COMPAT=true`, the HTTP proxy
+  admits signed-in workspace members (and the table list, limits and single-table schema reads) and uses the workspace default for omitted `environment_id`
+  when multi-environment is licensed. Unlicensed workspaces resolve to development.
 
   | Seam | Where | Reached by |
   |---|---|---|
@@ -88,8 +90,20 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   (`view_table`) independently — both must receive the same `environmentId`, always change together.
 - `joinTable` falls back to the `TOOLJET_DB_USER` admin role when SQL mode is disabled (Cloud) — an
   over-privileged DB role, not an unvalidated identifier (from/join tables are still workspace-checked).
+  Because of that role, nothing from the query options is pasted into join SQL unchecked: JSON paths
+  must fit `formatJoinsJSONBPath`'s grammar, column names may not contain `"` (`joinColumn`),
+  operators and AND/OR come from allowlists, and left-hand values are bound like right-hand ones.
+  The join names tables unqualified, so it relies on the role's `search_path`.
 - Every table reference reaching a query builder must be workspace-validated first — same-shape leak
   as the proxy path if skipped.
+- Column defaults reach DDL on the admin connection as raw SQL (TypeORM `default`), so every string
+  default is a `pg` `escapeLiteral` literal: `addQuotesIfString` (text) and the DTO's
+  `formatTimestamp`/`formatJSONB`. `view_table` reverses it (outer quotes off, `''` → `'`) — change
+  the two together. SQL mode's privilege checks bind their values, and refuse any schema that isn't
+  the workspace's before querying (`validateSchemaAndTablePrivileges`).
+- The DTO's `column_default` transform runs `sanitizeInput` on every default, and sanitize-html throws
+  on a boolean (since 2.18, htmlparser2 12). A JSON boolean is turned into `'true'` / `'false'` first
+  (`stringifyBoolean`), the strings `validateDefaultValue` and the boolean `Match` expect.
 - DDL ops (`create_table`, `drop_table`, `edit_table`, `add_column`, `drop_column`, `edit_column`)
   split `normalize*`/`apply*`: `normalize` resolves names→ids and mints every column uuid (the only
   place `uuidv4()` happens outside raw SQL); `apply` only writes DDL/`configurations` for the one
@@ -157,8 +171,13 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   environment. `promote` / `promote/preview` gate on licence only - never on the app's granular `environmentAccess`.
 - HTTP `/proxy/*` serves admins/builders (dashboard, App Builder editor). App queries reach
   PostgREST in-process (`.perform()`), never through this route, so anyone else needs a data query of
-  their own workspace to pass `FEATURE_KEY.PROXY_POSTGREST`, and is then checked against Restrict
+  their own workspace to pass `FEATURE_KEY.PROXY_POSTGREST`. That data query only opens its own
+  `table_id` (path, embeds and filter prefixes; no `${name}` placeholders) and its own operation's
+  method (`list_rows` GET/HEAD, `create_row` POST, `update_rows` PATCH, `delete_rows` DELETE);
+  any other operation never opens the proxy (`isProxyRequestWithinDataQuery` in `ability/index.ts`).
+  End users are then checked against Restrict
   (`tj_check_run_restrict` → controller `assertProxyRunAllowed`: resolves `${name}`, decodes, checks path + embeds).
+  `TOOLJET_DB_PROXY_LEGACY_COMPAT=true` drops the data query requirement, not Restrict, nor Edit for a builder's row change.
 - **Edit per table** (granular row "ToolJet Database", `UserPermissions[MODULES.TOOLJET_DATABASE]`) gates
   every change to one table on the Database page: schema (`TABLE_EDIT_FEATURES` in `ability/index.ts`), bulk
   upload, seed SQL and `/proxy` POST/PATCH/DELETE for builders. `ability/guard.ts` resolves the table into
@@ -268,6 +287,11 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - CSV upload has one implementation, `TooljetDbUtilService.bulkUploadCsv`; `TooljetDbBulkUploadService`
   delegates to it with the environment and remaining row capacity. Don't fork it again — the two
   copies drifted once (missing CSV fixes on one side).
+
+- `reconfigurePostgrest*` (`helper.ts`) rewrites the tjdb role's `statement_timeout` on every boot from
+  `TOOLJET_DB_STATEMENT_TIMEOUT`. It is written as a bare integer of milliseconds (`TO 60000`), never
+  `'60s'`: Postgres stores the text verbatim, and tools that manage the role (e.g. Terraform) parse ms only.
+  The value is overwritten each boot, so externally managed roles must set the env var to match.
 
 ## Related modules
 

@@ -6,13 +6,13 @@ import { openModulesList } from 'Support/utils/platform/modules';
 import { groupsText } from 'Texts/platform/manageGroups';
 
 describe('Modules — Coarse Permissions: Custom Group Create Override', () => {
-  const testId = Date.now();
-  const wsName = `modules-coarse-create-${testId}`;
-  const wsSlug = wsName;
-
+  let testId, wsName, wsSlug;
   let workspaceId, groupId1;
 
   beforeEach(() => {
+    testId = Date.now();
+    wsName = `modules-coarse-create-${testId}`;
+    wsSlug = wsName;
     cy.apiLogin();
     cy.apiCreateWorkspace(wsName, wsSlug).then((res) => {
       workspaceId = res.body.organization_id;

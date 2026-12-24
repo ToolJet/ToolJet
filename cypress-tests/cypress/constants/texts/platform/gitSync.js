@@ -18,7 +18,7 @@ export const gitSyncText = {
     "Branch name can only contain letters, numbers, hyphens, and underscores",
   branchNameDuplicate: "A branch with this name already exists",
   branchNameReserved: "This branch name is reserved",
-  branchCreating: "Creating branch. It will show up in the list once ready.",
+  branchCreated: "Branch created successfully!",
   branchImporting: "Importing branch. It will show up in the list once ready.",
 
   branchDeleting: (name) =>
@@ -42,7 +42,8 @@ export const gitSyncText = {
   oneProviderAtATime: "Only one git sync configuration can be active at a time",
 
   lifecycleSync: "Sync",
-  pushUnsyncedAppsTitle: "Push unsynced apps to git",
+  // The title names the git provider; the CI repo is on GitHub.
+  pushUnsyncedAppsTitle: "Push unsynced apps to GitHub",
   pushUnsyncedCommitMessage: (appName) => `Committed ${appName}`,
   pushUnsyncedSuccess: (defaultBranch) =>
     `Resource(s) pushed successfully. Merge this branch to ${defaultBranch} to complete sync`,

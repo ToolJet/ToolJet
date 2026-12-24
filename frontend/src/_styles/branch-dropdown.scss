@@ -1157,7 +1157,7 @@
     cursor: pointer;
     transition: all 0.15s ease;
 
-    &:hover {
+    &:hover:not(:disabled) {
       background: var(--indigo2);
       border-color: var(--indigo8);
     }
@@ -1185,9 +1185,15 @@
     cursor: pointer;
     transition: all 0.15s ease;
 
-    &:hover {
+    &:hover:not(:disabled) {
       background: var(--slate3);
       border-color: var(--slate8);
+    }
+
+    // Held in place (and disabled) while the branch list loads, so it doesn't pop in late.
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
     }
 
     svg {
@@ -1199,9 +1205,24 @@
       border: none;
       border-radius: 0;
 
-      &:hover {
+      &:hover:not(:disabled) {
         background: var(--slate3);
       }
+    }
+  }
+
+  // Holds Save version's reason tooltip, which a disabled button cannot show on its own.
+  .branch-action-anchor {
+    display: flex;
+    width: 100%;
+
+    // The hover lands on the wrapper, which shows the reason.
+    &:has(button:disabled) {
+      cursor: not-allowed;
+    }
+
+    button:disabled {
+      pointer-events: none;
     }
   }
 
@@ -1212,6 +1233,11 @@
     border: 1px solid var(--slate7);
     border-radius: 6px;
     overflow: hidden;
+
+    .save-version-anchor {
+      flex: 1;
+      width: auto;
+    }
 
     .save-version-btn {
       display: flex;
@@ -1230,8 +1256,14 @@
       cursor: pointer;
       transition: all 0.15s ease;
 
-      &:hover {
+      &:hover:not(:disabled) {
         background: var(--slate3);
+      }
+
+      // Waiting for the branch draft's approved review; the title says why.
+      &:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
       }
 
       svg {

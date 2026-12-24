@@ -54,6 +54,8 @@ const FileButton = (props) => {
     buttonType = 'solid',
     backgroundColor = 'var(--cc-primary-brand)',
     hoverBackgroundColor = 'auto',
+    accentColor = 'var(--cc-surface1-surface)',
+    errTextColor = 'var(--cc-error-systemStatus)',
     borderRadius = 6,
     boxShadow = '0px 0px 0px 0px #00000040',
     padding = 'default',
@@ -71,6 +73,11 @@ const FileButton = (props) => {
         ? labelColor
         : 'var(--cc-primary-text)'
       : labelColor;
+
+  // Left at its white default, Accent follows the button type like the label does: white on a solid
+  // fill, the brand colour on an outline button's transparent background.
+  const computedAccentColor =
+    DEFAULT_SURFACE_COLOR === accentColor && buttonType !== 'solid' ? 'var(--cc-primary-brand)' : accentColor;
 
   const computedIconColor =
     DEFAULT_SURFACE_COLOR === iconColor ? (buttonType === 'solid' ? iconColor : 'var(--cc-primary-text)') : iconColor;
@@ -90,7 +97,7 @@ const FileButton = (props) => {
   const mergedProperties = useMemo(
     () => ({
       ...properties,
-      enableDropzone: false,
+      enableDropzone: true,
       enablePicker: true,
     }),
     [properties]
@@ -126,6 +133,9 @@ const FileButton = (props) => {
     disablePicker,
     clearFiles,
     uiErrorMessage,
+    isDragActive,
+    isDragAccept,
+    isDragReject,
   } = useFilePicker({
     ...props,
     properties: mergedProperties,
@@ -138,7 +148,9 @@ const FileButton = (props) => {
     blurFn,
   });
 
-  const { onClick: openFilePicker } = getRootProps();
+  // The button keeps the click; its wrapper takes the drag handlers (not the root's onClick, which
+  // would open the file dialog a second time as the button's click bubbles up).
+  const { onClick: openFilePicker, onDragEnter, onDragOver, onDragLeave, onDrop, ref: dropzoneRef } = getRootProps();
   const inputProps = getInputProps();
 
   const buttonVariant = buttonType === 'outline' ? 'outline' : 'primary';
@@ -155,6 +167,13 @@ const FileButton = (props) => {
       : backgroundColor;
   const computedDisabledBgColor = tinycolor(resolvedBgColor).setAlpha(DISABLED_BG_ALPHA).toRgbString();
 
+  const dragColor = isDragActive ? (isDragReject ? errTextColor : isDragAccept ? computedAccentColor : null) : null;
+  // A 1px dashed line 4px inside the button's edge (just outside, the editor's selection box covers it).
+  // While a file is over the button: Accent if it would be taken, Error text if not (gone as soon as the
+  // file is let go); otherwise Error text while an error shows. The drag state counts only while
+  // isDragActive: react-dropzone keeps isDragReject after a rejected pick.
+  const feedbackColor = dragColor ?? (uiErrorMessage ? errTextColor : null);
+
   // Dynamic values that cannot be expressed as static Tailwind classes
   const buttonStyle = {
     borderRadius: `${borderRadius}px`,
@@ -169,6 +188,7 @@ const FileButton = (props) => {
       background: 'transparent',
       ...(hoverBackgroundColor !== 'auto' && { '--button-outline-hover': hoverBackgroundColor }),
     }),
+    ...(feedbackColor && { outline: `1px dashed ${feedbackColor}`, outlineOffset: '-4px' }),
   };
 
   // RenderWidget always hands us `widgetHeight - 4`, reserving 4px for its own 2px/side wrapper
@@ -195,7 +215,14 @@ const FileButton = (props) => {
           data-cy={`${cyBase}-input-field`}
           className="tw-hidden"
         />
-        <div className="tw-relative tw-w-full tw-h-full">
+        <div
+          className="tw-relative tw-w-full tw-h-full"
+          ref={dropzoneRef}
+          onDragEnter={onDragEnter}
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+        >
           <Button
             ref={browseButtonRef}
             variant={buttonVariant}
@@ -285,7 +312,8 @@ const FileButton = (props) => {
       </div>
       {uiErrorMessage && (
         <div
-          className="tw-text-[11px] tw-font-normal tw-leading-4 tw-mt-0.5 tw-text-[color:var(--cc-error-systemStatus)]"
+          className="tw-text-[11px] tw-font-normal tw-leading-4 tw-mt-0.5"
+          style={{ color: errTextColor }}
           data-cy={`${cyBase}-invalid-feedback`}
         >
           {uiErrorMessage}

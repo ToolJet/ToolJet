@@ -1,3 +1,4 @@
+import { QueryLibraryModule } from '@modules/query-library/module';
 import { DynamicModule, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { App } from '@entities/app.entity';
@@ -14,6 +15,7 @@ import { OrganizationRepository } from '@modules/organizations/repository';
 import { DataSourcesRepository } from '@modules/data-sources/repository';
 import { VersionRepository } from '@modules/versions/repository';
 import { AppsRepository } from './repository';
+import { UserAppVersionStateRepository } from './repositories/user-app-version-state.repository';
 import { FeatureAbilityFactory } from './ability';
 import { DataSourcesModule } from '@modules/data-sources/module';
 import { AiModule } from '@modules/ai/module';
@@ -65,6 +67,7 @@ export class AppsModule extends SubModule {
     return this.cacheModule(cacheKey, {
       module: AppsModule,
       imports: [
+        await QueryLibraryModule.register(configs),
         TypeOrmModule.forFeature([App, Page, EventHandler, Organization, Component]),
         await FolderAppsModule.register(configs),
         await ThemesModule.register(configs),
@@ -87,6 +90,7 @@ export class AppsModule extends SubModule {
         WorkflowService,
         VersionRepository,
         AppsRepository,
+        UserAppVersionStateRepository,
         OrganizationGitSyncRepository,
         PageService,
         EventsService,

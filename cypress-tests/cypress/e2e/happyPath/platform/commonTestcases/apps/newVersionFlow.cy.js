@@ -47,7 +47,7 @@ describe("New Version Creation Flow", () => {
     // Step 3: Save v1 with description
     openVersionSwitcher();
     saveVersionWithDescription("v1", data.firstVersionDescription);
-    cy.verifyToastMessage(".go3958317564", "Version Created successfully");
+    cy.verifyToastMessage(".go3958317564", "Version saved successfully");
 
     // Step 4: Verify v1 saved state (no draft tag, has promote button, description visible)
     openVersionSwitcher();
@@ -64,7 +64,8 @@ describe("New Version Creation Flow", () => {
     // Step 6: Create v2 draft from v1
     openVersionSwitcher();
     createDraftVersion("v2", "v1");
-    cy.verifyToastMessage(commonSelectors.toastMessage, "Version Created");
+    cy.verifyToastMessage(commonSelectors.toastMessage, "Draft version created successfully!", true, 30000);
+    waitForActiveVersion("v2");
 
     // Step 7: Verify v2 draft state
     openVersionSwitcher();
@@ -90,13 +91,15 @@ describe("New Version Creation Flow", () => {
     // Step 11: Create v3 draft from v2
     openVersionSwitcher();
     createDraftVersion("v3", "v2");
-    cy.verifyToastMessage(commonSelectors.toastMessage, "Version Created");
+    cy.verifyToastMessage(commonSelectors.toastMessage, "Draft version created successfully!", true, 30000);
+    waitForActiveVersion("v3");
 
     // Step 12: Verify v3 draft state and all versions exist
     openVersionSwitcher();
     cy.get(versionModalSelector.versionOptionsButton("v3")).click();
     cy.get(versionModalSelector.deleteVersionButton("v3")).click();
     cy.get('[data-cy="yes-button"]').click();
+    waitForActiveVersion("v2");
 
     openVersionSwitcher();
 
@@ -127,6 +130,7 @@ describe("New Version Creation Flow", () => {
     // Validate duplicate version names
     openVersionSwitcher();
     createDraftVersion("v2", "v1");
+    waitForActiveVersion("v2");
 
     openVersionSwitcher();
     openCreateDraftVersionModal();
@@ -154,6 +158,14 @@ describe("New Version Creation Flow", () => {
 });
 
 // Helper Methods
+
+// Draft create and delete run in the background; when they finish the editor switches
+// version and re-renders, closing a version switcher opened before that.
+const waitForActiveVersion = (versionName) => {
+  cy.get(versionSwitcherSelectors.versionName, { timeout: 30000 })
+    .eq(0)
+    .should("have.text", versionName);
+};
 
 const verifySaveVersionModal = (expectedVersionName) => {
   cy.get('[data-cy="save-version-title"]').verifyVisibleElement(
