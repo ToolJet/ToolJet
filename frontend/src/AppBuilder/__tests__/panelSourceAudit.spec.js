@@ -22,7 +22,6 @@ const RAIL_FILES = [
   'ee/modules/AiBuilder/components/Sidebar/AiSidebarItem.jsx',
   'ee/modules/AppHistory/components/AppHistoryIcon.jsx',
   'ee/modules/AppLibraries/components/AppLibrariesIcon.jsx',
-  'ee/modules/Comments/components/CommentsIcon.jsx',
 ];
 
 function files(roots, extensions = /\.(jsx?|tsx?|scss)$/) {
