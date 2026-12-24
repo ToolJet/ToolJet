@@ -5,14 +5,14 @@ const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Plays steps 0 to `last` in a loop. `holds` is how long each step stays, in ms.
+ * Plays the map's tour, steps 0 to `last`, in a loop. `holds` is how long each
+ * step stays, in ms. (The scenes use the Quickstart's Demo, which works the same way.)
  *
- * - Playback starts the moment the element scrolls into view, and the first
- *   step's entrance animations play then, not at page load while it is off screen.
+ * - Playback starts the moment the map scrolls into view. Until then `waiting`
+ *   is true, so the first step can light up in front of the reader.
  * - It pauses while the reader moves the pointer over it or moves keyboard focus
  *   into it, and resumes where it stopped. A page scrolling under a resting
  *   pointer is not a hover, so it does not pause.
- * - `go` jumps to a step, for scenes that readers can click through.
  * - Readers who prefer less motion get the last step, with no playback.
  *
  * Spread `frame` onto the figure and pass `meter` to its Caption.
@@ -59,7 +59,6 @@ export default function usePlay(last, holds) {
   const waiting = armed && !seen;
   const frame = {
     ref,
-    'data-wait': waiting || undefined,
     // Moving the pointer is a hover; a tap on a touch screen is not.
     onPointerMove: (e) => e.pointerType !== 'touch' && !pointer && setPointer(true),
     onPointerLeave: () => setPointer(false),
@@ -69,5 +68,5 @@ export default function usePlay(last, holds) {
   };
   const meter = still ? null : { step, ms, running, paused: visible && (pointer || focus) };
 
-  return { frame, step, ended: step >= last, go: setStep, meter, waiting };
+  return { frame, step, meter, waiting };
 }
