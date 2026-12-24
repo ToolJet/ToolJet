@@ -5,6 +5,7 @@
 
 | Sub-component | Prop | Type | Values | Default |
 |---|---|---|---|---|
+| DropdownMenuItem | `icon` | ReactNode | Decorative leading icon | none |
 | DropdownMenuItem | `inset` | boolean | — | false |
 | DropdownMenuItem | `destructive` | boolean | — | false |
 | DropdownMenuItem | `disabled` | boolean | — | false |

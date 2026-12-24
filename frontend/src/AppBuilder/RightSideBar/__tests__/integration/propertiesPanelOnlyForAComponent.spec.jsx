@@ -173,6 +173,26 @@ describe('pressing Escape', () => {
     }
   });
 
+  // Break this catches: Escape that closed a component menu also clears the selection and Properties.
+  // Radix's document capture listener dismisses the menu and prevents the default; in a browser the
+  // menu then unmounts before the keydown bubbles here, so no popover is left in the DOM to guard it.
+  test('keeps the selection and properties when a menu already consumed Escape', () => {
+    mountHotkeys();
+    act(() => state().setSelectedComponents(['btn1']));
+    openOn(RIGHT_SIDE_BAR_TAB.CONFIGURATION);
+    const dismissLayer = (e) => e.key === 'Escape' && e.preventDefault();
+    document.addEventListener('keydown', dismissLayer, true);
+    try {
+      pressEscape();
+    } finally {
+      document.removeEventListener('keydown', dismissLayer, true);
+    }
+
+    expect(state().selectedComponents).toEqual(['btn1']);
+    expect(state().isRightSidebarOpen).toBe(true);
+    expect(state().activeRightSideBarTab).toBe(RIGHT_SIDE_BAR_TAB.CONFIGURATION);
+  });
+
   // Break this catches: Escape closes right-panel content that has its own subject.
   test('leaves the query editor open', () => {
     mountHotkeys();
