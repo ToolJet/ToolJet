@@ -39,6 +39,10 @@ const ALLOWED_NAME_LOOKUPS: Record<string, { count: number; reason: string }> = 
     count: 1,
     reason: 'compares two names in a recorded request, looks nothing up',
   },
+  'src/modules/tooljet-db/services/tooljet-db-table-operations.service.ts': {
+    count: 1,
+    reason: 'a drop reads the registry name by id, to give it up',
+  },
   'src/modules/versions/util.service.ts': {
     count: 1,
     reason: 'display names in the promote-blocked response, a default-branch operation',

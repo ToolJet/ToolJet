@@ -21,7 +21,7 @@ import {
 } from 'typeorm';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
-import { resolveTjdbBranch } from '../helpers/branch-scope';
+import { resolveTjdbBranch, offDefaultTableName } from '../helpers/branch-scope';
 import { tablePlaceholderNames } from '../helpers/sql-placeholders';
 import { InternalTableRelation } from 'src/entities/internal_table_relation.entity';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
@@ -354,12 +354,6 @@ export class TooljetDbTableOperationsService {
       manager
     );
     return new Map(tables.map((table) => [table.id, names.get(table.id) ?? table.tableName]));
-  }
-
-  /** ponytail: drop still removes the registry row every branch shares; refused off the default branch. */
-  private async assertOnDefaultBranch(organizationId: string): Promise<void> {
-    const branch = await resolveTjdbBranch(this.manager, organizationId);
-    if (!branch.isDefault) throw new BadRequestException('A table can only be dropped on the default branch');
   }
 
   /** An older release drops a table without marking its relations, so their pins still hold names in the index. */
@@ -873,7 +867,7 @@ export class TooljetDbTableOperationsService {
       const tableId = uuidv4();
       const internalTable = queryRunner.manager.create(InternalTable, {
         id: tableId,
-        tableName: branch.isDefault ? tableName : `${tableName}_${tableId}`,
+        tableName: branch.isDefault ? tableName : offDefaultTableName(tableName, tableId),
         organizationId,
         co_relation_id: uuidv4(),
       });
@@ -977,7 +971,13 @@ export class TooljetDbTableOperationsService {
     const { appManager, tjdbManager } = connectionManagers;
     const tenantSchema = findTenantSchema(payload.organizationId);
 
-    await appManager.softDelete(InternalTable, { id: payload.internalTable.id });
+    // Held to commit: two branches dropping at once would each still see the other's relations live.
+    await appManager.query(`SELECT 1 FROM internal_tables WHERE id = $1 FOR NO KEY UPDATE`, [payload.internalTable.id]);
+    // Only the relations handed in: a replayed drop must leave the table's other environments and branches alone.
+    await appManager.query(`UPDATE internal_table_relations SET dropped_at = now() WHERE id = ANY($1::uuid[])`, [
+      relations.map((relation) => relation.id),
+    ]);
+
     for (const relation of relations) {
       // ifExist: a relation row can outlive its physical table (e.g. a failed baseline).
       await tjdbManager.queryRunner.dropTable(new Table({ schema: tenantSchema, name: relation.id }), true);
@@ -987,14 +987,50 @@ export class TooljetDbTableOperationsService {
       relation.configurations = { columns: { column_names: {}, configurations: {} } };
       await appManager.save(relation);
     }
+
+    await this.retireRegistryRow(payload.organizationId, payload.internalTable.id, appManager);
+  }
+
+  /**
+   * Run after relations are dropped. The registry row is shared: it goes only when no branch has a live relation
+   * left, and it gives up its name when the default branch no longer has one.
+   */
+  private async retireRegistryRow(organizationId: string, tableId: string, manager: EntityManager): Promise<void> {
+    const [table]: { table_name: string; default_branch_id: string; live: boolean; live_on_default: boolean }[] =
+      await manager.query(
+        `SELECT it.table_name, wb.id AS default_branch_id,
+                COUNT(r.id) > 0 AS live, COUNT(r.id) FILTER (WHERE r.branch_id = wb.id) > 0 AS live_on_default
+           FROM internal_tables it
+           JOIN organization_git_sync_branches wb ON wb.organization_id = it.organization_id AND wb.is_default
+           LEFT JOIN internal_table_relations r ON r.internal_table_id = it.id AND r.dropped_at IS NULL
+          WHERE it.id = $1
+          GROUP BY it.id, wb.id`,
+        [tableId]
+      );
+
+    if (!table.live) {
+      await manager.softDelete(InternalTable, { id: tableId });
+      return;
+    }
+
+    const suffix = offDefaultTableName('', tableId);
+    if (table.live_on_default || table.table_name.endsWith(suffix)) return;
+
+    const tableName = offDefaultTableName(table.table_name, tableId);
+    await this.keepOldNameElsewhere(
+      { id: tableId, organizationId, tableName: table.table_name },
+      tableName,
+      table.default_branch_id,
+      manager
+    );
+    await manager.update(InternalTable, { id: tableId }, { tableName });
   }
 
   protected async dropTable(organizationId: string, params) {
     const { table_name: tableName } = params;
     const { internalTable, relation } = await this.normalizeDropTable(organizationId, tableName);
-    await this.assertOnDefaultBranch(organizationId);
 
-    // A promoted table owns one physical table per environment; the drop removes all of them, so a
+    // A promoted table owns one physical table per environment; the drop removes all of this branch's, so a
     // foreign key into any of them blocks it. Same check the /dependents route reports as a soft
     // warning. The migration itself is still recorded against `relation` (development).
     const relationIds = await this.internalTableRepository.findRelationIds(organizationId, internalTable.id);
@@ -1047,7 +1083,8 @@ export class TooljetDbTableOperationsService {
       await this.migrationRecorderService.confirm(migration, relation, tjdbQueryRunner);
       await queryRunner.commitTransaction();
       await tjdbQueryRunner.commitTransaction();
-      return true;
+      // The id, not the name: the drop may have renamed the registry row.
+      return internalTable.id;
     } catch (err) {
       await this.migrationRecorderService.discard(migration, relation);
       await queryRunner.rollbackTransaction();
@@ -1303,11 +1340,15 @@ export class TooljetDbTableOperationsService {
   }
 
   /**
-   * Run before the default branch's registry name changes. Its higher environments keep the old name until the
-   * rename is promoted to them, and other branches that went by the registry name keep it as their own.
+   * Run before the registry name changes. The default branch's higher environments keep the old name until a rename
+   * is promoted to them, and other branches that went by the registry name keep it as their own.
    */
-  private async keepOldNameElsewhere(table: InternalTable, newName: string, manager: EntityManager): Promise<void> {
-    const branch = await resolveTjdbBranch(manager, table.organizationId);
+  private async keepOldNameElsewhere(
+    table: Pick<InternalTable, 'id' | 'organizationId' | 'tableName'>,
+    newName: string,
+    defaultBranchId: string,
+    manager: EntityManager
+  ): Promise<void> {
     await this.releaseStalePins(table.organizationId, [table.tableName, newName], manager);
     await manager.query(
       `UPDATE internal_table_relations r
@@ -1316,7 +1357,7 @@ export class TooljetDbTableOperationsService {
          FROM app_environments e
         WHERE e.id = r.environment_id AND r.internal_table_id = $1 AND r.dropped_at IS NULL
           AND (r.branch_id <> $4 OR e.priority > 1)`,
-      [table.id, table.tableName, newName, branch.id]
+      [table.id, table.tableName, newName, defaultBranchId]
     );
   }
 
@@ -1359,8 +1400,9 @@ export class TooljetDbTableOperationsService {
           throw new BadRequestException('Table name already exists: ' + newTableName);
         }
         // Off the default branch a rename is that branch's alone: the registry row is shared.
-        if ((await resolveTjdbBranch(queryRunner.manager, organizationId)).isDefault) {
-          await this.keepOldNameElsewhere(internalTable, newTableName, queryRunner.manager);
+        const branch = await resolveTjdbBranch(queryRunner.manager, organizationId);
+        if (branch.isDefault) {
+          await this.keepOldNameElsewhere(internalTable, newTableName, branch.id, queryRunner.manager);
           await queryRunner.manager.update(InternalTable, { id: internalTable.id }, { tableName: newTableName });
         } else {
           await this.setRelationTableName(organizationId, relation.id, newTableName, queryRunner.manager);

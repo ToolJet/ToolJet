@@ -40,7 +40,9 @@ export async function findForeignKeyParents(
          WHERE it.id = ANY($1::uuid[])
            AND NOT EXISTS (SELECT 1 FROM internal_table_relations r WHERE r.internal_table_id = it.id)
        )
-       SELECT p.key, it.id, it.co_relation_id, COALESCE(target.table_name, it.table_name) AS table_name,
+       SELECT p.key, it.id, it.co_relation_id,
+              -- A table dropped here but alive elsewhere gave up its name: report the one it had.
+              replace(COALESCE(target.table_name, it.table_name), '_' || it.id, '') AS table_name,
               (it.deleted_at IS NOT NULL
                 OR (target.id IS NULL AND EXISTS (
                       SELECT 1 FROM internal_table_relations gone

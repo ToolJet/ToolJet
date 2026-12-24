@@ -167,18 +167,18 @@ export class TooljetDbController {
     @Param('tableName') tableName,
     @Query() query: MigrationNameQueryDto
   ) {
-    const result = await this.tableOperationsService.perform(
+    const tableId = await this.tableOperationsService.perform(
       organizationId,
       'drop_table',
       { table_name: tableName, migration_name: query.migration_name },
       undefined
     );
-    await this.afterTableDropped(user, tableName);
-    return decamelizeKeys({ result });
+    await this.afterTableDropped(user, tableName, tableId);
+    return decamelizeKeys({ result: true });
   }
 
   // Edition seam: EE auto-commits the drop to git when git sync is on. CE does nothing.
-  protected async afterTableDropped(_user: UserEntity, _tableName: string): Promise<void> {}
+  protected async afterTableDropped(_user: UserEntity, _tableName: string, _tableId: string): Promise<void> {}
 
   @InitFeature(FEATURE_KEY.ADD_COLUMN)
   @Post('/organizations/:organizationId/table/:tableName/column')

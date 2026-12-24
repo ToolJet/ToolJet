@@ -37,6 +37,9 @@ async function assertUnscopedBranchAllowed(manager: EntityManager, organizationI
   logger.error(error.message, error.stack);
 }
 
+/** The registry name of a table the default branch doesn't have, which leaves the real name free there. */
+export const offDefaultTableName = (tableName: string, tableId: string) => `${tableName}_${tableId}`;
+
 /**
  * True when the `internal_tables` row aliased `it` exists on a branch: it has a live relation there, or - on the
  * default branch only - no relation anywhere yet (see the resolver's tablesWithoutRelations).
