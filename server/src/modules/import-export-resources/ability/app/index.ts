@@ -2,7 +2,7 @@ import { Ability, InferSubjects, AbilityBuilder } from '@casl/ability';
 import { Injectable } from '@nestjs/common';
 import { App } from '@entities/app.entity';
 import { FEATURE_KEY } from '../../constants';
-import { AbilityFactory } from '@modules/app/ability-factory';
+import { AbilityFactory, requestedAppIds } from '@modules/app/ability-factory';
 import { UserAllPermissions } from '@modules/app/types';
 import { MODULES } from '@modules/app/constants/modules';
 import { APP_TYPES } from '@modules/apps/constants';
@@ -38,12 +38,8 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     // Export matches the dashboard's Export option: create + edit on each resource, checked against
     // that resource type's own permissions. ToolJet Database tables need table create access (tjdbCRUD).
     const exportAppTypes: Record<string, string> = requestContext?.tj_export_app_types ?? {};
-    const exportAppEntries: { id?: string }[] = requestContext.body?.app ?? [];
-    const exportAppIds: string[] = exportAppEntries.map((app) => app?.id).filter(Boolean);
-    // An entry without an id used to drop out of the list, so a body of [{}] left nothing for
-    // every() to check and passed. An absent/empty app list stays allowed — a ToolJet Database
-    // only export sends no app key at all.
-    const everyEntryIdentified = exportAppIds.length === exportAppEntries.length;
+    // null = malformed body; [] = no app key, which a ToolJet Database only export sends.
+    const exportAppIds = requestedAppIds(requestContext.body?.app);
     const canExportResource = (id: string) => {
       switch (exportAppTypes[id]) {
         case APP_TYPES.WORKFLOW: {
@@ -66,7 +62,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       }
     };
     // Admins already export everything, so leave their malformed bodies to the DTO's 400.
-    const canExportApps = isAdmin || superAdmin || (everyEntryIdentified && exportAppIds.every(canExportResource));
+    const canExportApps = isAdmin || superAdmin || (!!exportAppIds && exportAppIds.every(canExportResource));
     const canExportTables =
       !requestContext.body?.tooljet_database?.length || isAdmin || superAdmin || !!userPermission?.tjdbCRUD;
 

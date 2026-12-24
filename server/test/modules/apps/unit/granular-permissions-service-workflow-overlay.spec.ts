@@ -6,6 +6,9 @@ jest.mock('../../../../src/helpers/database.helper', () => ({
 
 import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { User } from '@entities/user.entity';
+import { UpdateGranularPermissionDto } from '@modules/group-permissions/dto/granular-permissions';
+import { ResourceType } from '@modules/group-permissions/constants';
 import { GranularPermissionsService } from '@modules/group-permissions/services/granular-permissions.service';
 import { GroupPermissionsRepository } from '@modules/group-permissions/repository';
 import { GranularPermissionsUtilService } from '@modules/group-permissions/util-services/granular-permissions.util.service';
@@ -79,12 +82,14 @@ describe('GranularPermissionsService.overlayGranularPermissionAppMetadata — wo
   // getGranularPermission is workspace-scoped, so a permission id from another workspace comes
   // back null. update() read `.group` off it and crashed with a 500; delete() already guarded.
   describe('update — permission id outside the caller workspace', () => {
-    const user: any = { id: 'u1', organizationId: 'org-1' };
+    const user = Object.assign(new User(), { id: 'u1', organizationId: 'org-1' });
 
     it('should reject a permission id that does not resolve in the caller workspace', async () => {
       groupPermissionRepository.getGranularPermission.mockResolvedValue(null);
 
-      await expect(service.update('gp-elsewhere', user, {} as any)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.update('gp-elsewhere', user, new UpdateGranularPermissionDto<ResourceType.APP>())
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 });

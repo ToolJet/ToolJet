@@ -1,10 +1,10 @@
-import { IsUUID, IsOptional, IsString, Matches, ValidateNested } from 'class-validator';
+import { IsUUID, IsOptional, IsString, Matches, ValidateNested, IsArray, ArrayMinSize } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CloneResourcesDto {
-  @IsOptional()
-  // @Type is what turns each plain entry into CloneAppDto; without it @ValidateNested never
-  // sees a class instance and the per-entry @IsUUID silently does not run.
+  // service.clone() destructures app[0], so an empty list is a 500, not a clone.
+  @IsArray()
+  @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => CloneAppDto)
   app: CloneAppDto[];

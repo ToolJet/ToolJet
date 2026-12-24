@@ -183,6 +183,20 @@ describe('Export/clone app entry id gate', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
+    // service.clone() destructures app: [{ id, name }] — a missing list was "undefined is not
+    // iterable" (500) for anyone the clone ability let through.
+    it('should reject a body with no app list', async () => {
+      await expect(through(CloneResourcesDto, { organization_id: organizationId })).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+    });
+
+    it('should reject an empty app list', async () => {
+      await expect(through(CloneResourcesDto, { organization_id: organizationId, app: [] })).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+    });
+
     it('should accept an app entry with a uuid id and a name', async () => {
       await expect(
         through(CloneResourcesDto, { organization_id: organizationId, app: [{ id: appId, name: 'copy' }] })
