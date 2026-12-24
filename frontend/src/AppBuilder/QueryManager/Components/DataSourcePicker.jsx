@@ -21,6 +21,7 @@ import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
 import { isQueryLibraryEnabled } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
 import LibraryGitSyncWarning from '@/AppBuilder/QueryLibrary/LibraryGitSyncWarning';
 import { buildDataSourceFolderGroups } from './dataSourceFolderGrouping';
+import { SCRIPT_QUERY_KINDS, useScriptQueriesHidden } from '../_hooks/useScriptQueriesHidden';
 import { create } from 'zustand';
 
 // The Query library choice is staged here until a query and version are picked; the query panel's Plus menu
@@ -35,6 +36,7 @@ function DataSourcePicker({ darkMode }) {
   const sampleDataSource = useStore((state) => state.sampleDataSource);
   const createFolder = useStore((state) => state.queryFolders?.createFolder);
   const currentVersionId = useStore((state) => state.currentVersionId);
+  const scriptQueriesHidden = useScriptQueriesHidden();
   const isQueryLibrary = useStore((state) => isQueryLibraryMode(state));
   const isGitSyncConfigured = useStore((state) => state.isGitSyncConfigured);
 
@@ -67,7 +69,7 @@ function DataSourcePicker({ darkMode }) {
       if (source.kind === 'workflows') {
         return staticDataSourcesFullObject?.some((gds) => gds.kind === 'workflows');
       }
-      return true;
+      return !(scriptQueriesHidden && SCRIPT_QUERY_KINDS.has(source.kind));
     })
     .map((source) => {
       const matchingObject = staticDataSourcesFullObject?.find((gds) => gds.kind === source.kind);
