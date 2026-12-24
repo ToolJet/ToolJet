@@ -11,7 +11,11 @@ export class GitSyncService implements IGitSyncService {
     throw new Error('Method not implemented.');
   }
 
-  async toggleEnvProviderConfig(_userId: string, _organizationId: string, _configData: any): Promise<void> {
+  async toggleEnvProviderConfig(
+    _userId: string,
+    _organizationId: string,
+    _configData: any
+  ): Promise<{ defaultBranchWarning: string } | void> {
     throw new Error('Method not implemented.');
   }
 
