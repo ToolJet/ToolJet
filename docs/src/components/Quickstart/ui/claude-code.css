@@ -1,4 +1,4 @@
-/* The Claude Code desktop app, light theme. */
+/* The Claude Code desktop app: its light theme, and its dark theme when the docs are dark. */
 
 .cc { display: flex; background: #fff; font: 400 15px/24px Geist, system-ui, sans-serif; color: #1f1e1b; }
 .cc__side { display: flex; flex-direction: column; gap: 2px; width: 236px; padding: 14px 10px; border-right: 1px solid #e9e6dc; background: #f7f5ef; font-size: 13px; line-height: 20px; }
@@ -57,3 +57,23 @@
   .cc__done { width: auto; }
   .tj-ui .cc__done a:any-link { font-size: 14px; }
 }
+
+/* Dark theme, when the docs are dark. */
+[data-theme='dark'] .cc { background: #262624; color: #f5f4ee; }
+[data-theme='dark'] .cc__side { border-right-color: #3a3935; background: #1f1e1d; }
+[data-theme='dark'] .tj-ui .cc__side p { color: #c9c7bd; }
+[data-theme='dark'] .cc__side p[data-on] { background: #33322e; }
+[data-theme='dark'] .cc__side p > i { background: #57554e; }
+[data-theme='dark'] .tj-ui .cc__side small, [data-theme='dark'] .cc__lights, [data-theme='dark'] .cc__server span, [data-theme='dark'] .tj-ui .cc__call code { color: #9a978c; }
+[data-theme='dark'] .cc__modes { background: #33322e; color: #a8a59a; }
+[data-theme='dark'] .cc__modes [data-on] { background: #262624; color: #f5f4ee; box-shadow: none; }
+[data-theme='dark'] .cc__user b { background: #57554e; }
+[data-theme='dark'] .tj-ui .cc__ask { background: #141413; }
+[data-theme='dark'] :is(.cc__calls, .cc__server) { border-color: #3a3935; }
+[data-theme='dark'] .cc__call svg { color: #6fbf8a; }
+[data-theme='dark'] .cc__call svg:last-child { color: #6b6960; }
+[data-theme='dark'] .tj-ui .cc__done a:any-link { color: #8ab0ff !important; text-decoration-color: rgba(138, 176, 255, 0.4); }
+[data-theme='dark'] .cc__compose { border-color: #3a3935; background: #30302e; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3); }
+[data-theme='dark'] .cc__compose em { color: #8f8c81; }
+[data-theme='dark'] .cc__compose > div { color: #a8a59a; }
+[data-theme='dark'] .cc__compose > div i { background: #5a3d31; }

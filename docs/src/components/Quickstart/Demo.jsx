@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useInView } from 'motion/react';
-import { RotateCcw } from 'lucide-react';
 
 const SCREEN = { w: 1280, h: 760 };
 const PHONE = '(max-width: 640px)';
 const TRAVEL = 620; // cursor on its way to a target, ms
 const PRESS = 150;
+const END = 3200; // how long the last step stays before the demo starts again, ms
+const START = { x: SCREEN.w / 2, y: SCREEN.h * 0.7 };
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -19,9 +20,41 @@ function locate(screen, size, key) {
   return { x: (r.left - base.left + Math.min(r.width / 2, 220 * k)) / k, y: (r.top - base.top + r.height / 2) / k };
 }
 
+/** What happens during step `i`, in ms from its start: [time, what, argument]. The last entry ends the step. */
+function timeline(steps, i) {
+  const last = steps.length - 1;
+  if (i === last) return [[steps[i].hold ?? END, 'loop']];
+  const { hold = 900 } = steps[i];
+  const { click, drag } = steps[i + 1];
+  if (!click) return [[hold, 'next']];
+  const out = [[hold, 'move', click], [hold + TRAVEL, 'press']];
+  let end = hold + TRAVEL + PRESS;
+  if (drag) {
+    out.push([end, 'carry', drag]);
+    end += TRAVEL + PRESS;
+  }
+  out.push([end, 'next']);
+  return out;
+}
+
+/* Captions group the steps: one bar per caption, as long as its steps together. */
+function captions(steps) {
+  const groups = [];
+  steps.forEach((s, i) => {
+    if (s.say || !groups.length) groups.push({ first: i, ms: 0 });
+    const t = timeline(steps, i);
+    groups[groups.length - 1].ms += t[t.length - 1][0];
+  });
+  return groups;
+}
+
 /**
- * Demo: a product screen that plays its steps once when it scrolls into view,
- * stops on the last one, and can be replayed.
+ * Demo: a product screen that plays its steps in a loop.
+ *
+ * Playback starts when the demo scrolls into view and stops while it is off
+ * screen. It pauses while the reader moves the pointer over it or moves keyboard
+ * focus into it, and resumes where it stopped. Readers who prefer less motion
+ * get the last step, with no playback.
  *
  * Each step has:
  *   say    caption under the screen; carries over
@@ -39,11 +72,15 @@ export default function Demo({ label, steps, screen: Screen, screenProps, phoneS
   const box = useRef(null);
   const world = useRef(null);
   const last = steps.length - 1;
-  const seen = useInView(box, { once: true, amount: 0.5 });
+  const visible = useInView(box, { amount: 0.4 });
   const [{ width, small }, setSize] = useState({ width: 0, small: false });
   const [step, setStep] = useState(0);
-  const [run, setRun] = useState(0); // 0: not played yet
-  const [cursor, setCursor] = useState({ x: SCREEN.w / 2, y: SCREEN.h * 0.7 });
+  const [run, setRun] = useState(0); // each loop draws the screen afresh
+  const [still, setStill] = useState(false);
+  const [pointer, setPointer] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [cursor, setCursor] = useState(START);
+  const spent = useRef(null); // { key, ms }: time already played in a step when it paused
 
   useEffect(() => {
     const size = new ResizeObserver(([e]) => setSize({ width: e.contentRect.width, small: window.matchMedia(PHONE).matches }));
@@ -51,45 +88,45 @@ export default function Demo({ label, steps, screen: Screen, screenProps, phoneS
     return () => size.disconnect();
   }, []);
 
-  // Play once in view. Readers who prefer less motion get the result, and can still press Replay.
   useEffect(() => {
-    if (!seen) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setStep(last);
-    else setRun(1);
-  }, [seen, last]);
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setStill(true);
+    setStep(last);
+  }, [last]);
+
+  useEffect(() => {
+    if (!visible) setPointer(false);
+  }, [visible]);
 
   const size = small && phoneSize ? phoneSize : SCREEN;
+  const running = visible && !still && !pointer && !focus;
 
   useEffect(() => {
-    if (!run || step === last) {
-      setCursor((c) => ({ ...c, on: false, press: false, carry: null }));
-      return undefined;
-    }
-    const { hold = 900 } = steps[step];
-    const { click, drag } = steps[step + 1];
-    const timers = [];
-    const at = (ms, fn) => timers.push(setTimeout(fn, ms));
-    if (click) {
-      at(hold, () => setCursor((c) => ({ ...c, ...locate(world.current, size, click), on: true, press: false })));
-      at(hold + TRAVEL, () => setCursor((c) => ({ ...c, press: true })));
-      let end = hold + TRAVEL + PRESS;
-      if (drag) {
-        at(end, () => setCursor((c) => ({ ...c, ...locate(world.current, size, drag.to), press: false, carry: drag.label })));
-        end += TRAVEL + PRESS;
-      }
-      at(end, () => {
-        setCursor((c) => ({ ...c, press: false, carry: null }));
+    if (!running) return undefined;
+    const key = `${run}:${step}`;
+    const done = spent.current?.key === key ? spent.current.ms : 0;
+    const start = Date.now();
+    spent.current = null;
+    const fire = (what, arg) => {
+      if (what === 'move') setCursor((c) => ({ ...c, ...locate(world.current, size, arg), on: true, press: false }));
+      if (what === 'press') setCursor((c) => ({ ...c, press: true }));
+      if (what === 'carry') setCursor((c) => ({ ...c, ...locate(world.current, size, arg.to), press: false, carry: arg.label }));
+      if (what === 'next') {
+        setCursor((c) => ({ ...c, on: c.on && step + 1 < last, press: false, carry: null }));
         setStep(step + 1);
-      });
-    } else at(hold, () => setStep(step + 1));
-    return () => timers.forEach(clearTimeout);
-  }, [run, step, steps, last, size]);
-
-  const replay = () => {
-    setCursor({ x: SCREEN.w / 2, y: SCREEN.h * 0.7 });
-    setStep(0);
-    setRun((n) => n + 1);
-  };
+      }
+      if (what === 'loop') {
+        setCursor(START);
+        setStep(0);
+        setRun((n) => n + 1);
+      }
+    };
+    const timers = timeline(steps, step).filter(([t]) => t > done).map(([t, what, arg]) => setTimeout(() => fire(what, arg), t - done));
+    return () => {
+      timers.forEach(clearTimeout);
+      spent.current = { key, ms: done + Date.now() - start };
+    };
+  }, [running, run, step, steps, last, size]);
 
   const past = steps.slice(0, step + 1);
   const latest = (key) => past.reduce((found, s) => s[key] ?? found, undefined);
@@ -104,9 +141,19 @@ export default function Demo({ label, steps, screen: Screen, screenProps, phoneS
   const x = clamp(view.x, 0, size.w - view.w);
   const y = clamp(view.y, 0, Math.max(0, size.h - viewH));
 
+  const groups = captions(steps);
+  const group = groups.reduce((found, g, i) => (g.first <= step ? i : found), 0);
+
   const usable = live && ended;
   return (
-    <figure className="qs-demo" aria-label={label}>
+    <figure
+      className="qs-demo"
+      aria-label={label}
+      onPointerMove={(e) => e.pointerType !== 'touch' && !pointer && setPointer(true)}
+      onPointerLeave={() => setPointer(false)}
+      onFocus={(e) => e.target.matches(':focus-visible') && setFocus(true)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocus(false)}
+    >
       <div ref={box} className="qs-frame" style={{ '--ratio': ratio, '--ratio-phone': phoneRatio }} aria-hidden={usable ? undefined : true} inert={usable ? undefined : ''}>
         <div
           ref={world}
@@ -127,9 +174,17 @@ export default function Demo({ label, steps, screen: Screen, screenProps, phoneS
       <figcaption>
         <span aria-hidden="true">{latest('say')}</span>
         <span className="tj-sr">{[...new Set(steps.map((p) => p.say).filter(Boolean))].join(' ')}</span>
-        <button type="button" onClick={replay} data-on={ended || undefined} aria-label={`Replay: ${label}`}>
-          <RotateCcw size={14} aria-hidden="true" /> Replay
-        </button>
+        {!still && (
+          // One bar per caption: done bars are full, the current one fills while it plays and stops when the demo pauses.
+          <span className="qs-meter" data-paused={(visible && (pointer || focus)) || undefined} aria-hidden="true">
+            <small>Paused</small>
+            {groups.map((g, i) => (
+              <i key={g.first} data-done={i < group || undefined}>
+                {i === group && <b key={`${run}:${i}`} style={{ animationDuration: `${g.ms}ms`, animationPlayState: running ? 'running' : 'paused' }} />}
+              </i>
+            ))}
+          </span>
+        )}
       </figcaption>
     </figure>
   );
