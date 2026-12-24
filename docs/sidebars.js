@@ -413,7 +413,8 @@ const sidebars = {
                 'marketplace/plugins/marketplace-plugin-cohere',
                 'marketplace/plugins/marketplace-plugin-weaviate',
                 'marketplace/plugins/marketplace-plugin-qdrant',
-                'marketplace/plugins/marketplace-plugin-smartsheet'
+                'marketplace/plugins/marketplace-plugin-smartsheet',
+                'marketplace/plugins/marketplace-plugin-grades'
               ],
             },
           ],
