@@ -71,7 +71,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   rows as `data.results` and join rows as `data.result`; apps bind to these. `sqlExecution()`/`joinTables()`
   return raw rows for internal callers (dashboard). Change the app shape only by adding a key, never by moving one.
 - `run()` honours `context.signal`: PostgREST ops cancel their `got` request, SQL mode runs on one query runner and
-  `pg_cancel_backend`s it on abort. Join and bulk ops ignore it. No signal = old path, unchanged.
+  `pg_cancel_backend`s it on abort. Join and bulk ops ignore it. No signal: no cancel.
 - Fail-closed: a uuid this workspace doesn't own is always 404. An owned-but-unpromoted uuid is 404
   in the URL path (doesn't exist here), 400 in an embedded querystring reference (malformed request).
 - **Five independent resolution seams**, each wireable to `environmentId` — a miss silently resolves
@@ -103,6 +103,9 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   `formatTimestamp`/`formatJSONB`. `view_table` reverses it (outer quotes off, `''` → `'`) — change
   the two together. SQL mode's privilege checks bind their values, and refuse any schema that isn't
   the workspace's before querying (`validateSchemaAndTablePrivileges`).
+- The DTO's `column_default` transform runs `sanitizeInput` on every default, and sanitize-html throws
+  on a boolean (since 2.18, htmlparser2 12). A JSON boolean is turned into `'true'` / `'false'` first
+  (`stringifyBoolean`), the strings `validateDefaultValue` and the boolean `Match` expect.
 - DDL ops (`create_table`, `drop_table`, `edit_table`, `add_column`, `drop_column`, `edit_column`)
   split `normalize*`/`apply*`: `normalize` resolves names→ids and mints every column uuid (the only
   place `uuidv4()` happens outside raw SQL); `apply` only writes DDL/`configurations` for the one

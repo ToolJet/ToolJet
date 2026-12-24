@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { isUUID } from 'class-validator';
 
-/*
- * The webhook throttle, counted per workflow id or name as the route gives it (this runs before
- * WebhookGuard resolves the workflow), and per run on the run's own routes. Not per client IP:
- * behind a proxy every caller has the proxy's address.
- */
+// Keyed by workflow id (+ run), not IP: runs before WebhookGuard, and behind a proxy every IP is the proxy's.
+// Lower-cased: Postgres matches any case, so case variants would otherwise get their own buckets.
+// Non-ids share one bucket so junk paths can't mint keys; WebhookGuard 404s them.
 @Injectable()
 export class WorkflowWebhookThrottlerGuard extends ThrottlerGuard {
   protected async getTracker(req: { params?: { idOrName?: string; executionId?: string } }): Promise<string> {
-    return `wf:${req.params?.idOrName ?? 'unknown'}:run:${req.params?.executionId ?? ''}`;
+    const id = req.params?.idOrName;
+    return `wf:${isUUID(id) ? id.toLowerCase() : 'invalid'}:run:${req.params?.executionId?.toLowerCase() ?? ''}`;
   }
 }

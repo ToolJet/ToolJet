@@ -3,7 +3,7 @@
 const { Client } = require('pg');
 const postgresql = require('../lib');
 
-// Needs the local PostgreSQL the dev setup runs (PG_HOST etc. from the root .env)
+// Needs a local PostgreSQL; PG_HOST/PG_PORT/PG_USER/PG_PASS override the defaults
 const sourceOptions = {
   connection_type: 'manual',
   host: process.env.PG_HOST || 'localhost',

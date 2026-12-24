@@ -20,13 +20,11 @@ export class WebhookGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
-    const isUuid = isUUID(request?.params?.idOrName);
-    const workflowApp = await this.appsRepository.findOne({
-      where: {
-        [isUuid ? 'id' : 'name']: request?.params?.idOrName,
-        type: APP_TYPES.WORKFLOW,
-      },
-    });
+    // Id only: workflow apps.name is NULL, and names aren't unique across workspaces.
+    const id = request?.params?.idOrName;
+    const workflowApp = isUUID(id)
+      ? await this.appsRepository.findOne({ where: { id, type: APP_TYPES.WORKFLOW } })
+      : null;
 
     if (!workflowApp) throw new HttpException(`Workflow doesn't exists`, 404);
     request.tj_app = workflowApp;

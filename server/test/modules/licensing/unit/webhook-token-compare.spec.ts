@@ -1,17 +1,17 @@
 import * as crypto from 'crypto';
+import { ExecutionContext } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { secretsMatch } from '@helpers/secret-compare.helper';
 import { WebhookGuard } from '@modules/licensing/guards/webhook.guard';
 import { AppsRepository } from '@modules/apps/repository';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
+import { WorkflowWebhookThrottlerGuard } from '@modules/workflows/admission/workflow-webhook-throttler.guard';
 
 const WORKFLOW_TOKEN = 'wf-token-0123456789abcdef';
 const EXTERNAL_TOKEN = 'ext-token-fedcba9876543210';
 
-/**
- * @group workflows
- */
+/** @group workflows */
 describe('Webhook token comparison', () => {
   describe('secretsMatch', () => {
     it('should match an identical secret', () => {
@@ -101,6 +101,47 @@ describe('Webhook token comparison', () => {
 
       expect(timingSafeEqual).toHaveBeenCalledTimes(2);
       timingSafeEqual.mockRestore();
+    });
+  });
+
+  describe('Webhook routes | id-only workflow lookup', () => {
+    const WORKFLOW_ID = '3f2b8c1e-9a4d-4e7b-8c1a-2d5e6f7a8b9c';
+
+    it('should 404 a workflow name without looking it up', async () => {
+      const findOne = jest.fn();
+      const guard = new WebhookGuard(
+        {} as EntityManager,
+        { findOne } as unknown as AppsRepository,
+        {} as LicenseTermsService,
+        {} as ConfigService
+      );
+      const context = {
+        switchToHttp: () => ({ getRequest: () => ({ params: { idOrName: 'my-workflow' } }) }),
+      } as unknown as ExecutionContext;
+
+      await expect(guard.canActivate(context)).rejects.toMatchObject({
+        status: 404,
+        message: "Workflow doesn't exists",
+      });
+      expect(findOne).not.toHaveBeenCalled();
+    });
+
+    const tracker = (idOrName: string, executionId?: string) =>
+      (
+        Object.create(WorkflowWebhookThrottlerGuard.prototype) as {
+          getTracker(r: { params: { idOrName: string; executionId?: string } }): Promise<string>;
+        }
+      ).getTracker({ params: { idOrName, executionId } });
+
+    it('should count an upper-case id in the same throttle bucket as the lower-case id', async () => {
+      await expect(tracker(WORKFLOW_ID.toUpperCase())).resolves.toBe(await tracker(WORKFLOW_ID));
+      await expect(tracker(WORKFLOW_ID, WORKFLOW_ID.toUpperCase())).resolves.toBe(
+        await tracker(WORKFLOW_ID, WORKFLOW_ID)
+      );
+    });
+
+    it('should put every non-id in one throttle bucket', async () => {
+      await expect(tracker('name-a')).resolves.toBe(await tracker('name-b'));
     });
   });
 });

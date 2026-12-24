@@ -37,12 +37,8 @@ interface RunRequest {
   tj_workflow_query?: { options?: { workflowId?: string } };
 }
 
-/*
- *   1. Redis down: 503, except package builds;
- *   2. trigger payload size: the body becomes job data in Redis; previews exempt (large builder state);
- *   3. per-minute limits in Redis; a failed Redis call: per-pod counting, except anonymous app triggers, which are refused;
- *   4. workspace and instance backlog (QueueDepthTracker).
- */
+// Redis up (builds exempt) → payload size (previews exempt) → per-minute buckets → backlog;
+// on a Redis failure counts per pod, but anonymous app triggers are refused.
 @Injectable()
 export class RunRateLimitGuard implements CanActivate {
   private readonly limits: WorkflowLimits = resolveWorkflowLimits(process.env);

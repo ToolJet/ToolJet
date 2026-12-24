@@ -534,7 +534,7 @@ async function waitForWorkflowWorker(app: INestApplication, timeoutMs = 20_000):
   console.warn(`No workflow worker registered within ${timeoutMs} ms; sync runs in this suite will get 503`);
 }
 
-// Redis counters (tj:rl, tj:wfq, tj:wfdepth, tj:wfslots) outlive the app: clear per suite.
+// Redis counters outlive the app: clear per suite.
 async function clearRateLimitCounters(app: INestApplication): Promise<void> {
   try {
     const redis = app.get(RedisService, { strict: false }).getClient();

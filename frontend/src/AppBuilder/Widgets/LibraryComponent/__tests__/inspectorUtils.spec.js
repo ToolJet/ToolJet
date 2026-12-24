@@ -433,7 +433,7 @@ describe('inspector hints the panel does not know, and the icon set', () => {
     // Break this catches: a Tabler component handed lucide names, or the eye writing an unused iconVisibility style.
     const prop = { name: 'icon', type: 'string', inspector: 'icon' };
     expect(hint(prop)).toBeUndefined();
-    expect(meta(prop)).toMatchObject({ type: 'icon', visibility: false });
+    expect(meta(prop)).toMatchObject({ type: 'icon', hideVisibilityToggle: true });
   });
 
   it('gives a lucide icon prop the lucide picker', () => {

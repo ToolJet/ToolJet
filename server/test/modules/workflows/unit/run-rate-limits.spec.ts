@@ -49,7 +49,7 @@ describe('runRateBuckets', () => {
     expect(runRateBuckets('app', { workflowId: 'wf1' }, tight)[0]).toEqual({ key: 'anon:wf:wf1', limit: 5 });
   });
 
-  it('should limit the public approval link per link, without the token in the key, and package builds per user (R17)', () => {
+  it('should limit the public approval link per link, without the token in the key, and package builds per user', () => {
     const [first] = runRateBuckets('approval', { approvalToken: 'token-a' }, limits);
     expect(first).toEqual({ key: expect.stringMatching(/^approval:link:[0-9a-f]{32}$/), limit: 20 });
     expect(runRateBuckets('approval', { approvalToken: 'token-a' }, limits)).toEqual([first]);

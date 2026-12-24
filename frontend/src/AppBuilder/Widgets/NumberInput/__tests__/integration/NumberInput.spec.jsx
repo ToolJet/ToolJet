@@ -973,3 +973,27 @@ describe('read-only', () => {
     await waitFor(() => expect(document.querySelector('.number-input-arrow')).not.toBeNull());
   });
 });
+
+// The Inspector's Icon field offers its show/hide eye (IconField-EYE-001), which writes styles.iconVisibility.
+describe('NumberInput: icon', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  const icon = () => document.querySelector(`[data-cy="${NAME}-icon"]`);
+
+  test('[NumberInput-ICON-001] with iconVisibility on, the configured icon renders in the configured iconColor', async () => {
+    widget.render({
+      styles: { iconVisibility: { value: true }, icon: binding('IconHome2'), iconColor: binding('#ff00ff') },
+    });
+
+    await waitFor(() => expect(icon()).toBeInTheDocument());
+    expect(icon()).toHaveStyle({ color: '#ff00ff' });
+  });
+
+  test('[NumberInput-ICON-002] with iconVisibility off, no icon renders', async () => {
+    widget.render({ styles: { iconVisibility: { value: false }, icon: binding('IconHome2') } });
+
+    await waitFor(() => expect(input()).toBeInTheDocument());
+    expect(icon()).toBeNull();
+  });
+});

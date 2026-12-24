@@ -7,7 +7,7 @@ import { LicenseTermsService } from '../interfaces/IService';
 
 @Injectable()
 export class WorkflowGuard implements CanActivate {
-  // manager unused here; the EE WorkflowGuard passes it on
+  // manager: used by edition subclasses
   constructor(
     protected manager: EntityManager,
     @InjectRepository(AppVersion)

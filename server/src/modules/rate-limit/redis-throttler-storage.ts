@@ -6,6 +6,8 @@ const FALLBACK_WARNING_INTERVAL_MS = 60_000;
 
 // The record type isn't exported from the package root
 type ThrottlerStorageRecord = Awaited<ReturnType<ThrottlerStorage['increment']>>;
+/** blockedAtLimit: the limit that set a block; absent on the per-pod fallback. */
+export type RateLimitRecord = ThrottlerStorageRecord & { blockedAtLimit?: number };
 
 // Redis down: count per pod (library in-memory storage), warn at most once a minute.
 @Injectable()
@@ -22,7 +24,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShu
     limit: number,
     blockDuration: number,
     throttlerName: string
-  ): Promise<ThrottlerStorageRecord> {
+  ): Promise<RateLimitRecord> {
     try {
       const hit = await this.rateLimiter.hit(`${key}:${throttlerName}`, {
         windowMs: ttl,
@@ -35,6 +37,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShu
         timeToExpire: Math.ceil(hit.timeToExpireMs / 1000),
         isBlocked: hit.isBlocked,
         timeToBlockExpire: Math.ceil(hit.timeToBlockExpireMs / 1000),
+        blockedAtLimit: hit.blockedAtLimit,
       };
     } catch (error) {
       this.warnFallback(error as Error);

@@ -1,4 +1,4 @@
-import { resolveCodeModeIsolation } from '@helpers/code-mode-isolation.helper';
+import { codeAppsRefuseScripts, resolveCodeModeIsolation } from '@helpers/code-mode-isolation.helper';
 import { fetchAppWorkspaceDomainOrigins } from '@helpers/bootstrap.helper';
 
 const resolve = (env: Record<string, string | undefined>) => resolveCodeModeIsolation(env as NodeJS.ProcessEnv);
@@ -83,5 +83,26 @@ describe("a per-app frame's trusted parents", () => {
     const query = jest.fn().mockRejectedValue(new Error('down'));
     expect(await fetchAppWorkspaceDomainOrigins({ query } as any, APP, logger)).toEqual([]);
     expect(logger.error).toHaveBeenCalled();
+  });
+});
+
+describe('Whether code apps refuse RunJS, RunPy and transformations', () => {
+  const refuse = (env: Record<string, string | undefined>) => codeAppsRefuseScripts(env as NodeJS.ProcessEnv);
+
+  it('refuses them wherever the released view runs isolated with strict bindings: on (the default) and viewer', () => {
+    expect(refuse({})).toBe(true);
+    expect(refuse({ CODE_MODE_ISOLATION: 'on' })).toBe(true);
+    expect(refuse({ CODE_MODE_ISOLATION: 'viewer' })).toBe(true);
+  });
+
+  it('takes them where the released view runs them: isolation off, or strict bindings off', () => {
+    expect(refuse({ CODE_MODE_ISOLATION: 'off' })).toBe(false);
+    expect(refuse({ CODE_MODE_STRICT_BINDINGS: 'false' })).toBe(false);
+  });
+
+  it('always refuses them on cloud, whatever the variables say', () => {
+    expect(refuse({ TOOLJET_EDITION: 'cloud', CODE_MODE_ISOLATION: 'off', CODE_MODE_STRICT_BINDINGS: 'false' })).toBe(
+      true
+    );
   });
 });

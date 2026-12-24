@@ -1,4 +1,4 @@
-// Saved query decides, never the body: an anonymous caller could pin a web worker (WF-NEW-01).
+// Saved query decides, never the body: an anonymous caller could pin a web worker.
 export function triggerRunsSync(input: {
   savedQueryOptions?: { syncExecution?: boolean } | null;
   hasSavedQuery: boolean;

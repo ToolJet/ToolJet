@@ -413,15 +413,15 @@ describe('DataQueriesUtilService', () => {
 
       const result = await service.parseQueryOptions(object, options, 'org-id');
 
-      // TODO: spaces inside {{ }} are not resolved by the current implementation.
-      // When this is fixed, update the assertions below to expect resolved values.
+      // TODO: spaces inside {{ }} are not resolved for constants and secrets yet.
+      // Server globals are normalised first: workflows leave them to this resolver.
       expect(result).toEqual({
         secrets: 'correct-secret',
         secretsWithSpaces: undefined,
         constants: 'correct-constant',
         constantsWithSpaces: undefined,
         globals: 'correct-global',
-        globalsWithSpaces: undefined,
+        globalsWithSpaces: 'correct-global',
       });
     });
 

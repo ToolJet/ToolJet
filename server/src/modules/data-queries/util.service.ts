@@ -26,7 +26,7 @@ import { DataQueryStatus } from './services/status.service';
 import { recordQueryMetric } from '@otel/audit-metrics';
 import { getOrganizationNameCached, getEnvironmentNameCached } from '@otel/org-name-cache';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
-import { getQueryVariables } from 'lib/utils';
+import { getQueryVariables, normaliseServerGlobals } from 'lib/utils';
 import { DataQueryExecutionOptions } from './interfaces/IUtilService';
 import { AbortControllerHandler } from '@helpers/abortqueryhandler.helper';
 import { AppVersion } from '@entities/app_version.entity';
@@ -839,6 +839,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           }
         }
 
+        resolvedValue = normaliseServerGlobals(resolvedValue);
         // b: Handle {{constants.}} or {{secrets.}}
         if (
           (typeof resolvedValue === 'string' && resolvedValue.includes('{{constants.')) ||
