@@ -47,15 +47,18 @@ const addApprovalQueryToApp = (queryName, options) =>
 const addWorkflowsQuery = () => {
   openQueriesPanel();
   cy.get(workflowSelector.showDSPopoverButton).should("be.visible").click();
-  // Picking the data source creates the query; the query panel re-renders when that save
-  // returns, which can swallow a click on the Operation select made before it.
+  // Picking the data source creates the query under a temporary id. When that save returns, the
+  // query panel is rebuilt with the real id, which closes an Operation menu opened before it.
+  // The first autosave can only be sent with the real id, so wait for it as well.
   cy.intercept("POST", "/api/data-queries/data-sources/*/versions/*").as("workflowsQueryCreated");
+  cy.intercept("PATCH", "/api/data-queries/*/versions/*").as("workflowsQueryAutosaved");
   // The picker slides in; click once the option has settled in view.
   cy.get(workflowSelector.workflowDataSourceOption)
     .should("be.visible")
     .scrollIntoView()
     .click();
   cy.wait("@workflowsQueryCreated").its("response.statusCode").should("be.oneOf", [200, 201]);
+  cy.wait("@workflowsQueryAutosaved").its("response.statusCode").should("eq", 200);
   cy.get(approvalQuerySelector.operationControl).should("be.visible");
 };
 
