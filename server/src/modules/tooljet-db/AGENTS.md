@@ -286,6 +286,11 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   auto-sync pull does not set it while it is unset). A pull of a non-default branch with no `lastSyncedCommit`
   copies again; a table with any relation on the branch, dropped too, is skipped. There a failed copy is reported
   the same way and the rest of the pull goes on; a failure in git's tables still stops it.
+- Branches in use at upgrade (`created_by` set, or an app version on them) get the same empty copies from data
+  migration `TjdbCopyTablesToExistingBranches`, with nothing from git. A failed table or branch clears that branch's
+  `last_synced_commit`, so its next pull copies what is missing. It calls the copy without attach locks: they last
+  to the end of the run's transaction and would fill the shared lock table. Its `down()` removes every relation
+  whose id is `uuidv5(table id, branch id)`, later branches' copies included.
 - The create job gives each attempt its own branch id, saved in `branchIds` before the row is inserted, and saves
   `finished` as soon as the branch is complete (before last-branch, audit and cache), only as the newest attempt.
   Only a same-name row under one of the job's ids, in an unfinished job, may be purged; any other is "already
