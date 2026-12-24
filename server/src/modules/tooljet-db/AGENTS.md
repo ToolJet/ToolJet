@@ -268,7 +268,9 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   (`server/ee/tooljet-db/services/branch-tables.ts`) inside the app transaction, before the branch row is
   deleted; a delete that skips it leaks physical tables. It commits the `DROP TABLE` (no `CASCADE`) on the
   ToolJet Database first, so an app-DB failure leaves rows a retry can finish. It also repoints
-  `resulting_schema` foreign key parents away from the doomed relations.
+  `resulting_schema` foreign key parents away from the doomed relations. The same `DROP` names
+  `uuidv5(table id, branch id)` for every workspace table with no relation on the branch: a copy a lost app commit
+  left behind would otherwise hold a foreign key into one of the branch's tables and fail the drop on every retry.
 - Merging a branch into the default branch (`reconcileDefaultBranchName`, `server/ee/git-sync/default-branch.util.ts`)
   moves no table: it calls `dropBranchTables` with `keepRegistry`, and default gets the tables from git on its next
   pull. `keepRegistry` soft deletes a table only that branch had, so the pull revives it under the same id, which the
