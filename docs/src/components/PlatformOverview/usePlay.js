@@ -5,42 +5,43 @@ const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Steps from 0 to `last` once the element scrolls into view, then stops.
- * `holds` is how long each step stays, in ms. Readers who prefer less motion
- * get the last step at once. `go` jumps to a step and stops the playback,
- * for scenes that readers can also click through.
- * With `loop`, the last step is followed by step 0 again, and `paused` holds
- * the current step (for example while the reader hovers over part of it).
+ * Plays steps 0 to `last` in a loop while the element is on screen. `holds` is
+ * how long each step stays, in ms. Spread `hold` onto the element: the loop
+ * pauses while the reader points at it or moves keyboard focus into it, and
+ * carries on from the same step afterwards. `go` jumps to a step, for scenes
+ * that readers can click through. Readers who prefer less motion get the last
+ * step, with no playback.
  */
-export default function usePlay(last, holds, { loop = false, paused = false } = {}) {
+export default function usePlay(last, holds) {
   const ref = useRef(null);
-  const seen = useInView(ref, { once: true, amount: 0.45 });
+  const visible = useInView(ref, { amount: 0.3 });
   const [step, setStep] = useState(0);
-  const [run, setRun] = useState(0); // 0: not playing
-  const [still, setStill] = useState(false); // reduced motion: no playback at all
+  const [still, setStill] = useState(false);
+  const [pointer, setPointer] = useState(false);
+  const [focus, setFocus] = useState(false);
 
   useEffect(() => {
-    if (!seen) return;
-    if (reducedMotion()) {
-      setStill(true);
-      setStep(last);
-    } else setRun(1);
-  }, [seen, last]);
+    if (!reducedMotion()) return;
+    setStill(true);
+    setStep(last);
+  }, [last]);
+
+  const running = visible && !still && !pointer && !focus;
 
   useEffect(() => {
-    if (!run || paused || (step >= last && !loop)) return undefined;
+    if (!running) return undefined;
     const id = setTimeout(() => setStep((s) => (s >= last ? 0 : s + 1)), holds[step] ?? 1500);
     return () => clearTimeout(id);
-  }, [run, step, last, holds, loop, paused]);
+  }, [running, step, last, holds]);
 
-  const replay = () => {
-    setStep(0);
-    setRun((n) => n + 1);
-  };
-  const go = (s) => {
-    setRun(0);
-    setStep(s);
+  const hold = {
+    // A tap on a touch screen is not a hover: it should not stop the loop.
+    onPointerEnter: (e) => e.pointerType !== 'touch' && setPointer(true),
+    onPointerLeave: () => setPointer(false),
+    // Only keyboard focus holds; a mouse click on a tab should not keep it paused.
+    onFocus: (e) => e.target.matches(':focus-visible') && setFocus(true),
+    onBlur: (e) => !e.currentTarget.contains(e.relatedTarget) && setFocus(false),
   };
 
-  return { ref, step, ended: !loop && step >= last, still, replay, go };
+  return { ref, step, ended: step >= last, hold, go: setStep };
 }

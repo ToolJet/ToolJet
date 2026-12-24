@@ -95,9 +95,8 @@ export default function PlatformMap() {
   const box = useRef(null);
   const [width, setWidth] = useState(0);
   const [hover, setHover] = useState(null);
-  const [stopped, setStopped] = useState(false);
-  // The tour loops. It holds while the reader points at a part of the map, or after Pause.
-  const { ref, step, still } = usePlay(TOUR.length - 1, HOLDS, { loop: true, paused: stopped || !!hover });
+  // The tour loops, and holds while the reader points at the map.
+  const { ref, step, hold } = usePlay(TOUR.length - 1, HOLDS);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
@@ -113,7 +112,7 @@ export default function PlatformMap() {
   const sayFor = (id) => NODES[id]?.say ?? CHIPS.find((c) => c[0] === id)?.[3];
 
   return (
-    <figure ref={ref} className="po-map" aria-label="Map of the ToolJet platform">
+    <figure ref={ref} {...hold} className="po-map" aria-label="Map of the ToolJet platform">
       <div ref={box} className="po-map__frame" style={{ aspectRatio: `${layout.w} / ${layout.h}` }}>
         <div className="po-map__world" data-ready={width ? '' : undefined} style={{ width: layout.w, height: layout.h, transform: `scale(${width / layout.w || 1})` }}>
           <svg className="po-map__edges" width={layout.w} height={layout.h} viewBox={`0 0 ${layout.w} ${layout.h}`} aria-hidden="true">
@@ -154,13 +153,7 @@ export default function PlatformMap() {
           </div>
         </div>
       </div>
-      <Caption
-        text={hover ? sayFor(hover) : tour.say}
-        lines={TOUR.map((t) => t.say)}
-        label="Tour of the ToolJet platform"
-        playing={!stopped}
-        onToggle={still ? undefined : () => setStopped((v) => !v)}
-      />
+      <Caption text={hover ? sayFor(hover) : tour.say} lines={TOUR.map((t) => t.say)} />
     </figure>
   );
 }

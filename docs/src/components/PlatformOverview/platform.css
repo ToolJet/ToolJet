@@ -11,11 +11,8 @@
 
 .docs-doc-id-getting-started\/platform-overview article h2 { scroll-margin-top: calc(var(--ifm-navbar-height, 60px) + 64px); }
 
-/* ---------- caption and replay, as in the Quickstart ---------- */
+/* ---------- caption, as in the Quickstart ---------- */
 .po-cap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--ifm-color-emphasis-700); }
-.po-cap button { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--ifm-color-emphasis-300); border-radius: 8px; background: transparent; font: 500 13px/1 var(--ifm-font-family-base); color: var(--ifm-font-color-base); cursor: pointer; opacity: 0.55; transition: opacity 0.2s, background 0.2s; }
-.po-cap button[data-on], .po-cap button:is(:hover, :focus-visible) { opacity: 1; }
-.po-cap button:hover { background: var(--ifm-color-emphasis-100); }
 
 /* ---------- the map: always dark, like ToolJet's own diagrams ---------- */
 .po-map { margin: 20px 0 28px; }

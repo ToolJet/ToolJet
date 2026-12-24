@@ -67,12 +67,12 @@ const BUILD_SAY = [
   'Visual Builder: drag components onto the canvas and connect them to queries.',
   'React Builder: the same application, written in React and TypeScript.',
 ];
-const BUILD_HOLDS = [3800];
+const BUILD_HOLDS = [3800, 3800];
 
 export function BuildScene() {
-  const { ref, step, ended, replay, go } = usePlay(1, BUILD_HOLDS);
+  const { ref, step, hold, go } = usePlay(1, BUILD_HOLDS);
   return (
-    <figure ref={ref} className="po-scene" aria-label="One application in Visual Builder and in React Builder">
+    <figure ref={ref} {...hold} className="po-scene" aria-label="One application in Visual Builder and in React Builder">
       <Tabs items={['Visual Builder', 'React Builder']} step={step} go={go} label="Builder" />
       <Win title={step ? 'Support Desk · React Builder' : 'Support Desk · Visual Builder'}>
         {step === 0 ? (
@@ -95,7 +95,7 @@ export function BuildScene() {
           </div>
         )}
       </Win>
-      <Caption text={BUILD_SAY[step]} lines={BUILD_SAY} label="Build" ended={ended} onReplay={replay} />
+      <Caption text={BUILD_SAY[step]} lines={BUILD_SAY} />
     </figure>
   );
 }
@@ -108,13 +108,13 @@ const SOURCES = [
   { name: 'Google Sheets', icon: Sheet, query: ['Operation  Read data', 'Sheet  Tickets', 'Range  A1:C200'], say: 'From Google Sheets: the query reads a range of a sheet.' },
   { name: 'ToolJet Database', icon: Table, query: ['Table  tickets', 'Filter  status  is not  Resolved'], say: 'From ToolJet Database: the query picks a table and filters it, without any SQL.' },
 ];
-const DATA_HOLDS = [3000, 3000, 3000];
+const DATA_HOLDS = [3000, 3000, 3000, 3000];
 
 export function DataScene() {
-  const { ref, step, ended, replay, go } = usePlay(SOURCES.length - 1, DATA_HOLDS);
+  const { ref, step, hold, go } = usePlay(SOURCES.length - 1, DATA_HOLDS);
   const source = SOURCES[step];
   return (
-    <figure ref={ref} className="po-scene" aria-label="One query against different data sources">
+    <figure ref={ref} {...hold} className="po-scene" aria-label="One query against different data sources">
       <Win title="Support Desk · Queries">
         <div className="po-data">
           <div className="po-data__sources" role="group" aria-label="Data source">
@@ -142,7 +142,7 @@ export function DataScene() {
           </div>
         </div>
       </Win>
-      <Caption text={source.say} lines={SOURCES.map((s) => s.say)} label="Connect data" ended={ended} onReplay={replay} />
+      <Caption text={source.say} lines={SOURCES.map((s) => s.say)} />
     </figure>
   );
 }
@@ -179,7 +179,7 @@ const FLOW_SAY = [
   'A Slack node lets the team know.',
   'The run is complete. Every step is recorded in the logs.',
 ];
-const FLOW_HOLDS = [2400, 1200, 1400, 1600, 1700, 1400];
+const FLOW_HOLDS = [2400, 1200, 1400, 1600, 1700, 1400, 3200];
 const byId = Object.fromEntries(WF_NODES.map((n) => [n.id, n]));
 
 function edgePath([from, to, out]) {
@@ -207,7 +207,7 @@ function useFit(width, min) {
 }
 
 export function AutomateScene() {
-  const { ref, step, ended, replay } = usePlay(WF_ORDER.length + 1, FLOW_HOLDS);
+  const { ref, step, ended, hold } = usePlay(WF_ORDER.length + 1, FLOW_HOLDS);
   const [fitRef, scale] = useFit(WF_W, 0.62);
   const state = (id) => {
     const k = WF_ORDER.indexOf(id);
@@ -223,7 +223,7 @@ export function AutomateScene() {
   });
   if (ended) log.push({ id: 'resp', t: '09:00:05', who: 'response1', what: 'Skipped' });
   return (
-    <figure ref={ref} className="po-scene" aria-label="A scheduled workflow run, node by node">
+    <figure ref={ref} {...hold} className="po-scene" aria-label="A scheduled workflow run, node by node">
       <Win title="Workflows">
         <div className="po-wf">
           <div className="po-wf__head">
@@ -279,7 +279,7 @@ export function AutomateScene() {
           </div>
         </div>
       </Win>
-      <Caption text={FLOW_SAY[step]} lines={FLOW_SAY} label="Automate" ended={ended} onReplay={replay} />
+      <Caption text={FLOW_SAY[step]} lines={FLOW_SAY} />
     </figure>
   );
 }
@@ -293,14 +293,14 @@ const RELEASE_SAY = [
   'v4 is promoted to production.',
   'v4 is released to users. v3 stays available to roll back to.',
 ];
-const RELEASE_HOLDS = [2600, 2200, 2200];
+const RELEASE_HOLDS = [2600, 2200, 2200, 3000];
 
 export function ReleaseScene() {
-  const { ref, step, ended, replay } = usePlay(3, RELEASE_HOLDS);
+  const { ref, step, hold } = usePlay(3, RELEASE_HOLDS);
   const v4 = Math.min(step, 2);
   const released = step === 3;
   return (
-    <figure ref={ref} className="po-scene" aria-label="A version promoted from development to production and released">
+    <figure ref={ref} {...hold} className="po-scene" aria-label="A version promoted from development to production and released">
       <Win title="Support Desk · Versions">
         <div className="po-release">
           {ENVS.map((env, i) => (
@@ -322,7 +322,7 @@ export function ReleaseScene() {
         </div>
         <div className="po-release__git"><GitBranch size={13} aria-hidden="true" /> GitSync · connected to a GitHub repository</div>
       </Win>
-      <Caption text={RELEASE_SAY[step]} lines={RELEASE_SAY} label="Release" ended={ended} onReplay={replay} />
+      <Caption text={RELEASE_SAY[step]} lines={RELEASE_SAY} />
     </figure>
   );
 }
@@ -350,12 +350,12 @@ const ACCESS_SAY = [
   'Builders build applications. What they can do is set per group.',
   'End users use the released applications they are given access to.',
 ];
-const ACCESS_HOLDS = [2600, 2600];
+const ACCESS_HOLDS = [2600, 2600, 2600];
 
 export function AccessScene() {
-  const { ref, step, ended, replay, go } = usePlay(2, ACCESS_HOLDS);
+  const { ref, step, hold, go } = usePlay(2, ACCESS_HOLDS);
   return (
-    <figure ref={ref} className="po-scene" aria-label="Default permissions of each role, and the audit log">
+    <figure ref={ref} {...hold} className="po-scene" aria-label="Default permissions of each role, and the audit log">
       <Tabs items={ROLES} step={step} go={go} label="Role" />
       <Win title="Workspace settings">
         <div className="po-access">
@@ -378,7 +378,7 @@ export function AccessScene() {
           </div>
         </div>
       </Win>
-      <Caption text={ACCESS_SAY[step]} lines={ACCESS_SAY} label="Control access" ended={ended} onReplay={replay} />
+      <Caption text={ACCESS_SAY[step]} lines={ACCESS_SAY} />
     </figure>
   );
 }
