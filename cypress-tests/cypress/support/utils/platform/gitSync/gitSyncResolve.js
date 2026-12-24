@@ -64,11 +64,17 @@ export const getAppSyncStateViaAPI = (appId, branchId) =>
  * @tjType gitSyncUI.pushUnsyncedApp
  * @tjBlock gitSync
  * @tjUsage pushUnsyncedAppViaUI(appName, `${ctx.prefix}-push`)
- * @tjDom [data-cy="<app>-row"] → button "Click to push app to git" → [data-cy="push-apps-branch-input"] → [data-cy="push-apps-create-branch"] → [data-cy="push-apps-submit"]
+ * @tjDom [data-cy="<app>-row"] → button "Click to push app to git" (focused, then clicked once) → GET /api/app-git/validate-push → [data-cy="push-apps-branch-input"] → [data-cy="push-apps-create-branch"] → [data-cy="push-apps-submit"]
  */
 export const pushUnsyncedAppViaUI = (appName, branchName) => {
+  cy.intercept("GET", "**/api/app-git/validate-push/**").as("validatePush");
   cy.get(GS.appCard(appName), { timeout: 30000 }).should("be.visible");
+  // Focusing anything in a row reveals its hover-only action buttons and shifts the layout. Cypress
+  // can't hover, so without this the press itself shifts the row and the release lands on another
+  // button: no click on the icon, no modal. Focus first so the row is already in that layout.
+  cy.get(GS.appCard(appName)).find(GS.unsyncedBadge).should("be.visible").focus();
   cy.get(GS.appCard(appName)).find(GS.unsyncedBadge).should("be.visible").click();
+  cy.wait("@validatePush");
   cy.get(GS.pushAppsModalTitle, { timeout: 30000 })
     .should("be.visible")
     .and("contain.text", gitSyncText.pushUnsyncedAppsTitle);
