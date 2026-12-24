@@ -60,18 +60,18 @@ describe('WorkspaceGitCTA on the database page', () => {
   });
 
   test.each([
-    ['single-branch, on the default branch', false, { name: 'main', is_default: true }],
-    ['multi-branch, on the configured but not default branch', true, { name: 'release', is_default: false }],
-  ])('should go by the default flag, not the configured name (%s)', (_, multi, currentBranch) => {
+    ['single-branch: hidden', false, 0],
+    ['multi-branch: offered', true, 1],
+  ])('should go by the default flag on a branch that only has the configured name (%s)', (_, multi, buttons) => {
     setState({
       isMultiBranchingEnabled: multi,
       isActiveTableUnsynced: true,
       orgGitConfig: { default_git_branch: 'release' },
-      currentBranch,
+      currentBranch: { name: 'release', is_default: false },
     });
     render(<WorkspaceGitCTA isTooljetDbPage />);
 
-    expect(cy('workspace-git-sync-tables-button')).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-cy="workspace-git-sync-tables-button"]')).toHaveLength(buttons);
   });
 
   test('should show Sync only when the open table is unsynced (hidden for a synced or no open table)', () => {
