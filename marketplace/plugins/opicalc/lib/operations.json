@@ -1,0 +1,107 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ToolJet/ToolJet/develop/plugins/schemas/operations.schema.json",
+  "title": "OpiCalc datasource",
+  "description": "Clinical reference API operations",
+  "type": "api",
+  "defaults": {},
+  "properties": {
+    "operation": {
+      "label": "Operation",
+      "key": "operation",
+      "type": "dropdown-component-flip",
+      "description": "Select an operation",
+      "list": [
+        {
+          "value": "search_drugs",
+          "name": "Search drug references"
+        },
+        {
+          "value": "get_drug",
+          "name": "Get structured drug data"
+        },
+        {
+          "value": "check_interaction",
+          "name": "Look up a drug pair"
+        },
+        {
+          "value": "search_guidelines",
+          "name": "Search clinical guidelines"
+        },
+        {
+          "value": "list_calculators",
+          "name": "Search calculator catalog"
+        }
+      ]
+    },
+    "search_drugs": {
+      "query": {
+        "label": "Query",
+        "key": "query",
+        "type": "codehinter",
+        "description": "Reference search input",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "query"
+      }
+    },
+    "get_drug": {
+      "slug": {
+        "label": "Slug",
+        "key": "slug",
+        "type": "codehinter",
+        "description": "Reference search input",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "slug"
+      }
+    },
+    "check_interaction": {
+      "drug1": {
+        "label": "Drug1",
+        "key": "drug1",
+        "type": "codehinter",
+        "description": "Reference search input",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "drug1"
+      },
+      "drug2": {
+        "label": "Drug2",
+        "key": "drug2",
+        "type": "codehinter",
+        "description": "Reference search input",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "drug2"
+      }
+    },
+    "search_guidelines": {
+      "query": {
+        "label": "Query",
+        "key": "query",
+        "type": "codehinter",
+        "description": "Reference search input",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "query"
+      }
+    },
+    "list_calculators": {
+      "query": {
+        "label": "Query",
+        "key": "query",
+        "type": "codehinter",
+        "description": "Reference search input",
+        "className": "codehinter-plugins",
+        "lineNumbers": false,
+        "height": "36px",
+        "placeholder": "query"
+      }
+    }
+  }
+}
