@@ -168,25 +168,18 @@ export class DataSourcesBulkService {
     }
   }
 
-  // The data source's row on the branch: its active row there, else (no row at all there) the
-  // default branch's active row.
+  // The data source's active row on the branch. Callers pass listed ids only, never the sample one.
   private deleteTargets(scope: DataSourceDashboardScope, ids: string[]): Promise<DeleteTargetRow[]> {
     return this.dataSource.query(
       `SELECT ds.id, ds.type, dsv.is_synced, dsv.branch_id AS version_branch_id
        FROM data_sources ds
        LEFT JOIN LATERAL (
          SELECT v.is_synced, v.branch_id FROM data_source_versions v
-         WHERE v.data_source_id = ds.id AND v.is_active AND (
-           v.branch_id = $3
-           OR (v.branch_id = $4 AND NOT EXISTS (
-             SELECT 1 FROM data_source_versions v2 WHERE v2.data_source_id = ds.id AND v2.branch_id = $3
-           ))
-         )
-         ORDER BY (v.branch_id = $3) DESC
+         WHERE v.data_source_id = ds.id AND v.is_active AND v.branch_id = $3
          LIMIT 1
        ) dsv ON true
        WHERE ds.id = ANY($1::uuid[]) AND ds.organization_id = $2`,
-      [ids, scope.organizationId, scope.branchId, scope.defaultBranchId]
+      [ids, scope.organizationId, scope.branchId]
     );
   }
 

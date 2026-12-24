@@ -1,3 +1,4 @@
+import { DataSourceVersion } from '@entities/data_source_version.entity';
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { randomUUID } from 'crypto';
@@ -187,6 +188,12 @@ describe('DataSourcesPinsController', () => {
         name: 'feature-pin',
       } as WorkspaceBranch);
       const { dataSource } = await seedDashboardDataSource(nestApp, { organizationId: org, name: 'Branched' });
+      await saveEntity(DataSourceVersion, {
+        dataSourceId: dataSource.id,
+        name: 'Branched',
+        isActive: true,
+        branchId: feature.id,
+      } as DataSourceVersion);
 
       await http()
         .post('/api/v2/data-sources/pins')
