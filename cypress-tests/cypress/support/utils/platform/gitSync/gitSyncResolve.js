@@ -64,11 +64,24 @@ export const getAppSyncStateViaAPI = (appId, branchId) =>
  * @tjType gitSyncUI.pushUnsyncedApp
  * @tjBlock gitSync
  * @tjUsage pushUnsyncedAppViaUI(appName, `${ctx.prefix}-push`)
- * @tjDom [data-cy="<app>-row"] → button "Click to push app to git" → [data-cy="push-apps-branch-input"] → [data-cy="push-apps-create-branch"] → [data-cy="push-apps-submit"]
+ * @tjDom [data-cy="<app>-row"] → button "Click to push app to git" (clicked again until GET /api/app-git/validate-push goes out) → [data-cy="push-apps-branch-input"] → [data-cy="push-apps-create-branch"] → [data-cy="push-apps-submit"]
  */
-export const pushUnsyncedAppViaUI = (appName, branchName) => {
-  cy.get(GS.appCard(appName), { timeout: 30000 }).should("be.visible");
+// The dashboard can redraw its rows right after it loads, and a click that lands on the icon being
+// replaced is lost: no validate-push request, no modal. Click again until the request goes out.
+const clickUnsyncedBadgeUntilValidated = (appName, attempt = 1) => {
   cy.get(GS.appCard(appName)).find(GS.unsyncedBadge).should("be.visible").click();
+  cy.wait(1500, { log: false });
+  cy.get("@validatePush.all", { log: false }).then((calls) => {
+    if (calls.length > 0) return;
+    expect(attempt, `validate-push sent after clicking the unsynced icon of ${appName}`).to.be.lessThan(3);
+    clickUnsyncedBadgeUntilValidated(appName, attempt + 1);
+  });
+};
+
+export const pushUnsyncedAppViaUI = (appName, branchName) => {
+  cy.intercept("GET", "**/api/app-git/validate-push/**").as("validatePush");
+  cy.get(GS.appCard(appName), { timeout: 30000 }).should("be.visible");
+  clickUnsyncedBadgeUntilValidated(appName);
   cy.get(GS.pushAppsModalTitle, { timeout: 30000 })
     .should("be.visible")
     .and("contain.text", gitSyncText.pushUnsyncedAppsTitle);
