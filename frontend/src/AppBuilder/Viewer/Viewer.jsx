@@ -12,7 +12,6 @@ import AppCanvas from '@/AppBuilder/AppCanvas';
 import { shallow } from 'zustand/shallow';
 import Popups from '../Popups';
 import { ModuleProvider } from '@/AppBuilder/_contexts/ModuleContext';
-import { getPatToken, setPatToken } from '@/AppBuilder/EmbedApp';
 import Spinner from '@/_ui/Spinner';
 import TooljetBanner from './TooljetBanner';
 import PreviewHeader from './PreviewHeader';
@@ -120,17 +119,6 @@ export const Viewer = ({
 
   const showHeader = !globalSettings?.hideHeader && isAppLoaded;
   const isLicenseNotValid = checkIfLicenseNotValid();
-
-  useEffect(() => {
-    if (window.name && !getPatToken()) {
-      try {
-        const patToken = window.name;
-        setPatToken(patToken); // restore it in memory
-      } catch (e) {
-        console.error('Invalid PAT in window.name');
-      }
-    }
-  }, []);
 
   useEffect(() => {
     updateCanvasHeight(currentPageComponents, moduleId);
