@@ -719,6 +719,255 @@ describe('FileButton: saved-app compatibility', () => {
   });
 });
 
+/*
+ * Drag and drop and its feedback (contract D-04..D-08): the button takes dropped files through the
+ * same validation as Browse; while a file is over it, or while an
+ * error shows, a 1px dashed line 4px inside the button's edge says so (outside, the editor's selection box
+ * covers it).
+ * Real dragenter/dragover/drop events with a DataTransfer reach react-dropzone's own handlers.
+ */
+const transferOf = (fileList) => {
+  const list = Array.isArray(fileList) ? fileList : [fileList];
+  // On a drop react-dropzone reads each item's getAsFile(); during a drag only kind and type exist.
+  const items = list.map((f) => ({ kind: 'file', type: f.type, getAsFile: () => f }));
+  return { files: list, items, types: ['Files'] };
+};
+const dragOver = (target, fileList) => {
+  const dataTransfer = transferOf(fileList);
+  fireEvent.dragEnter(target, { dataTransfer });
+  fireEvent.dragOver(target, { dataTransfer });
+};
+const dropOn = (target, fileList) => {
+  dragOver(target, fileList);
+  fireEvent.drop(target, { dataTransfer: transferOf(fileList) });
+};
+const textFile = (name = 'notes.txt') => new File(['hello'], name, { type: 'text/plain' });
+const pngFile = (name = 'photo.png') => new File(['png'], name, { type: 'image/png' });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+const dashed = (color) => ({ outline: `1px dashed ${color}`, outlineOffset: '-4px' });
+const noFeedbackBorder = (el) => expect(el.style.outline).toBe('');
+
+describe('FileButton: drag and drop', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  test('[FileButton-DND-001] dropping a file onto the button selects it', async () => {
+    const { container } = widget.render();
+
+    dropOn(browseButton(container), textFile());
+
+    await waitFor(() => expect(files()).toHaveLength(1));
+    expect(files()[0].name).toBe('notes.txt');
+    expect(labelSpan(container)).toHaveTextContent('notes.txt');
+  });
+
+  test('[FileButton-DND-002] a drop fires onFileSelected', async () => {
+    const { container } = widget.render({ events: setVariableOn(ID, 'onFileSelected') });
+
+    dropOn(browseButton(container), textFile());
+
+    await waitFor(() => expect(eventSeen()).toBe('YES'));
+  });
+
+  test('[FileButton-DND-003] a dropped file of a disallowed type is refused with the same error as Browse', async () => {
+    const { container } = widget.render({ validation: { fileType: binding('image/png') } });
+
+    dropOn(browseButton(container), textFile());
+
+    await waitFor(() => expect(invalidFeedback(container)).toHaveTextContent(/unsupported file type/));
+    expect(files()).toHaveLength(0);
+  });
+
+  test('[FileButton-DND-004] a disabled button ignores a drop', async () => {
+    const { container } = widget.render({
+      properties: { disabledState: binding('{{true}}') },
+      events: setVariableOn(ID, 'onFileSelected'),
+    });
+
+    dropOn(browseButton(container), textFile());
+
+    await settle();
+    expect(files()).toHaveLength(0);
+    expect(eventSeen()).not.toBe('YES');
+  });
+
+  test('[FileButton-DND-005] at its file limit, the button ignores a further drop', async () => {
+    const { container } = widget.render({ properties: { enableMultiple: binding('{{false}}') } });
+    dropOn(browseButton(container), textFile('first.txt'));
+    await waitFor(() => expect(files()).toHaveLength(1));
+
+    dropOn(browseButton(container), textFile('second.txt'));
+
+    await settle();
+    expect(files().map((f) => f.name)).toEqual(['first.txt']);
+  });
+
+  test('[FileButton-DND-006] while an acceptable file is dragged over, the button has a 1px dashed Accent outline, gone when the drag leaves', async () => {
+    const { container } = widget.render({
+      styles: { accentColor: binding('#00aa55'), backgroundColor: binding('#123456') },
+    });
+    await screen.findByText('Upload file', { exact: false });
+    noFeedbackBorder(browseButton(container));
+
+    dragOver(browseButton(container), pngFile());
+    await waitFor(() => expect(browseButton(container)).toHaveStyle(dashed('#00aa55')));
+    expect(browseButton(container).style.background).toBe('');
+
+    fireEvent.dragLeave(browseButton(container), { dataTransfer: transferOf(pngFile()) });
+    await waitFor(() => noFeedbackBorder(browseButton(container)));
+    expect(browseButton(container).style.getPropertyValue('--button-primary')).toBe('#123456');
+  });
+
+  test('[FileButton-DND-007] while a file that would be refused is dragged over, the button has a 1px dashed Error text outline', async () => {
+    const { container } = widget.render({
+      validation: { fileType: binding('image/png') },
+      styles: { accentColor: binding('#00aa55'), errTextColor: binding('#ff00ff') },
+    });
+    await screen.findByText('Upload file', { exact: false });
+
+    dragOver(browseButton(container), textFile());
+
+    await waitFor(() => expect(browseButton(container)).toHaveStyle(dashed('#ff00ff')));
+  });
+
+  test('[FileButton-DND-008] a disabled button shows no drag feedback', async () => {
+    const { container } = widget.render({
+      properties: { disabledState: binding('{{true}}') },
+      styles: { accentColor: binding('#00aa55') },
+    });
+    await screen.findByText('Upload file', { exact: false });
+
+    dragOver(browseButton(container), pngFile());
+
+    await settle();
+    noFeedbackBorder(browseButton(container));
+  });
+
+  test('[FileButton-DND-009] a drop while loading is accepted (per D-08)', async () => {
+    const { container } = widget.render({ properties: { loadingState: binding('{{true}}') } });
+    await waitFor(() => expect(loaderEl(container)).toBeInTheDocument());
+
+    dropOn(browseButton(container), textFile());
+
+    await waitFor(() => expect(files()).toHaveLength(1));
+  });
+
+  test('[FileButton-DND-011] the dashed line goes as soon as the file is let go', async () => {
+    const { container } = widget.render({ styles: { accentColor: binding('#00aa55') } });
+    await screen.findByText('Upload file', { exact: false });
+    // As a person does: the file is over the button (line shown) before it is let go.
+    dragOver(browseButton(container), pngFile());
+    await waitFor(() => expect(browseButton(container)).toHaveStyle(dashed('#00aa55')));
+
+    fireEvent.drop(browseButton(container), { dataTransfer: transferOf(pngFile()) });
+
+    // Gone at once, while the file is still being read.
+    expect(files()).toHaveLength(0);
+    noFeedbackBorder(browseButton(container));
+    await waitFor(() => expect(files()).toHaveLength(1));
+    noFeedbackBorder(browseButton(container));
+  });
+
+  test('[FileButton-DND-012] left at its default, Accent is white on a solid button and the brand colour on an outline one', async () => {
+    const solid = widget.render();
+    await screen.findByText('Upload file', { exact: false });
+    dragOver(browseButton(solid.container), pngFile());
+    await waitFor(() =>
+      expect(browseButton(solid.container).style.outline).toBe('1px dashed var(--cc-surface1-surface)')
+    );
+    fireEvent.dragLeave(browseButton(solid.container), { dataTransfer: transferOf(pngFile()) });
+
+    // The harness renders the next configuration in place.
+    const outline = widget.render({ styles: { buttonType: binding('outline') } });
+    await screen.findByText('Upload file', { exact: false });
+    dragOver(browseButton(outline.container), pngFile());
+    await waitFor(() =>
+      expect(browseButton(outline.container).style.outline).toBe('1px dashed var(--cc-primary-brand)')
+    );
+  });
+
+  test('[FileButton-DND-010] a click on the button opens the file dialog once', async () => {
+    const { container } = widget.render();
+    await screen.findByText('Upload file', { exact: false });
+    const opened = jest.fn();
+    hiddenInput(container).addEventListener('click', opened);
+
+    fireEvent.click(browseButton(container));
+
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('FileButton: error feedback', () => {
+  beforeEach(widget.setup);
+  afterEach(widget.teardown);
+
+  test('[FileButton-STYLE-008] while an error shows, a solid button has a 1px dashed Error text outline', async () => {
+    const { container } = widget.render({
+      validation: { fileType: binding('image/png') },
+      styles: { errTextColor: binding('#ff00ff') },
+    });
+
+    dropFiles(hiddenInput(container), textFile());
+
+    await waitFor(() => expect(invalidFeedback(container)).toBeInTheDocument());
+    expect(browseButton(container)).toHaveStyle(dashed('#ff00ff'));
+  });
+
+  test('[FileButton-STYLE-009] an outline button also has a 1px dashed Error text outline while an error shows', async () => {
+    const { container } = widget.render({
+      validation: { fileType: binding('image/png') },
+      styles: { buttonType: binding('outline'), errTextColor: binding('#ff00ff') },
+    });
+
+    dropFiles(hiddenInput(container), textFile());
+
+    await waitFor(() => expect(invalidFeedback(container)).toBeInTheDocument());
+    expect(browseButton(container)).toHaveStyle(dashed('#ff00ff'));
+  });
+
+  test('[FileButton-STYLE-010] the error message uses the Error text colour', async () => {
+    const { container } = widget.render({
+      validation: { fileType: binding('image/png') },
+      styles: { errTextColor: binding('#ff00ff') },
+    });
+
+    dropFiles(hiddenInput(container), textFile());
+
+    await waitFor(() => expect(invalidFeedback(container)).toBeInTheDocument());
+    expect(invalidFeedback(container)).toHaveStyle({ color: '#ff00ff' });
+  });
+
+  test('[FileButton-STYLE-011] once the error clears, the dashed outline goes', async () => {
+    const { container } = widget.render({
+      validation: { fileType: binding('image/png') },
+      styles: { errTextColor: binding('#ff00ff'), backgroundColor: binding('#123456') },
+    });
+    dropFiles(hiddenInput(container), textFile());
+    await waitFor(() => expect(browseButton(container)).toHaveStyle(dashed('#ff00ff')));
+
+    dropFiles(hiddenInput(container), pngFile());
+
+    await waitFor(() => expect(files()).toHaveLength(1));
+    await waitFor(() => noFeedbackBorder(browseButton(container)));
+  });
+
+  // Disabling clears the message but not react-dropzone's leftover isDragReject from the refused pick.
+  test('[FileButton-STYLE-011] the dashed outline also goes when disabling the button clears the error', async () => {
+    const { container } = widget.render({
+      validation: { fileType: binding('image/png') },
+      styles: { errTextColor: binding('#ff00ff') },
+    });
+    dropFiles(hiddenInput(container), textFile());
+    await waitFor(() => expect(browseButton(container)).toHaveStyle(dashed('#ff00ff')));
+
+    await widget.act('setDisable', true);
+
+    await waitFor(() => expect(invalidFeedback(container)).toBeNull());
+    noFeedbackBorder(browseButton(container));
+  });
+});
+
 // The Inspector's Icon field offers its show/hide eye (IconField-EYE-001), which writes styles.iconVisibility.
 describe('FileButton: icon', () => {
   beforeEach(widget.setup);

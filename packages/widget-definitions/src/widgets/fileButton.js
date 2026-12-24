@@ -244,6 +244,18 @@ export const fileButtonConfig = {
       },
       accordian: 'button',
     },
+    accentColor: {
+      type: 'colorSwatches',
+      displayName: 'Accent',
+      validation: { schema: { type: 'string' }, defaultValue: 'var(--cc-surface1-surface)' },
+      accordian: 'button',
+    },
+    errTextColor: {
+      type: 'colorSwatches',
+      displayName: 'Error text',
+      validation: { schema: { type: 'string' }, defaultValue: 'var(--cc-error-systemStatus)' },
+      accordian: 'button',
+    },
     // hoverBackgroundColor: {
     //   type: 'colorSwatches',
     //   displayName: 'Hover background',
@@ -353,6 +365,8 @@ export const fileButtonConfig = {
       contentAlignment: { value: 'center' },
       buttonType: { value: 'solid' },
       backgroundColor: { value: 'var(--cc-primary-brand)' },
+      accentColor: { value: 'var(--cc-surface1-surface)' },
+      errTextColor: { value: 'var(--cc-error-systemStatus)' },
       // hoverBackgroundColor: { value: 'auto' },
       borderRadius: { value: '6' },
       boxShadow: { value: '0px 0px 0px 0px #00000040' },
