@@ -2270,9 +2270,7 @@ export class TooljetDbTableOperationsService {
    *
    * Branch-scoped to the editing request's own `branchId`, unlike the environment fan-out: a
    * column setting changed on one branch must not silently land on a relation belonging to a
-   * different branch. Branching isn't shipped for TJDB yet (every relation lives on the default
-   * branch today), so this is currently a no-op distinction - but it stops being one the moment
-   * it isn't, matching every other branch-aware read/write in this module.
+   * different branch.
    */
   protected async writeThroughColumnConfigurations(
     internalTableId: string,

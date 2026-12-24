@@ -94,9 +94,8 @@ export class TooljetDbEnvironmentAssignmentService {
     });
     if (!internalTable) throw new NotFoundException('Table not found');
 
-    // Branching is not shipped for TJDB yet, but scope to the default branch anyway rather than
-    // reduce across every branch this table happens to have relations on — matches how promote's
-    // own resolveSourceAndTarget pins branch_id before doing anything else.
+    // Only the default branch has a baseline to repair. Matches how promote's own
+    // resolveSourceAndTarget pins branch_id before doing anything else.
     const defaultBranch = await this.manager.findOne(WorkspaceBranch, { where: { organizationId, isDefault: true } });
     if (!defaultBranch) throw new NotFoundException('Workspace has no default branch');
 
@@ -205,10 +204,8 @@ export class TooljetDbEnvironmentAssignmentService {
           // Every relation on this branch, not just the one just repaired — a baseline_error on the
           // migration-B twin (copied verbatim from the relation this just re-baselined) describes the
           // same table, and is equally stale now that the chain exists. Branch-scoped to match the
-          // read at the top of this method: branching isn't shipped for TJDB yet, so today every
-          // relation this table has lives on the default branch anyway, but a stale relation left
-          // behind under a non-default branch (e.g. after a default-branch switch) must never have
-          // its error cleared by a repair that never looked at it.
+          // read at the top of this method: a relation on another branch must never have its error
+          // cleared by a repair that never looked at it.
           await transactionManager.update(
             InternalTableRelation,
             { internalTableId, branchId: dataRelation.branchId },
