@@ -4,6 +4,8 @@
 
 jest.mock('config', () => ({ apiUrl: 'http://localhost:3000' }), { virtual: true });
 jest.mock('query-string', () => ({}), { virtual: true });
+// authRequestOptions imports authHeader directly instead of through the barrel.
+jest.mock('@/_helpers/auth-header', () => ({ authHeader: () => ({ Authorization: 'Bearer test' }) }));
 jest.mock('@/_helpers', () => ({
   authHeader: () => ({ Authorization: 'Bearer test' }),
   handleResponse: (res) => Promise.resolve(res),
