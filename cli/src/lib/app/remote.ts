@@ -13,8 +13,11 @@ export interface RemoteApp {
   versionId: string;
   versionStatus?: string;
   versionName?: string;
+  homePageId?: string;
   globalSettings: Record<string, any>;
   pages: any[];
+  /** The version's event handlers (page, component and query events), as the server sends them. */
+  events: any[];
   queries: any[];
 }
 
@@ -50,8 +53,11 @@ export async function readApp(session: Session, appId: string, versionId?: strin
     versionId: version.id,
     versionStatus: version.status,
     versionName: version.name,
+    // `/apps/:id` sends it on the editing version; `/v2/apps/:id/versions/:id` at the top level.
+    homePageId: app.homePageId ?? version.home_page_id ?? version.homePageId,
     globalSettings: version.global_settings ?? version.globalSettings ?? {},
     pages: app.pages ?? [],
+    events: app.events ?? [],
     queries: app.data_queries ?? [],
   };
 }
@@ -146,6 +152,10 @@ export interface SyncResult {
   codePageId: string;
   rootComponentId: string;
   createdPages: string[];
+  /** The code page was made the app's home page in this sync. */
+  madeHome: boolean;
+  /** The home page is another page, kept as it is: the app opens there, not on the code. `empty` when it has no components. */
+  otherHome?: { handle: string; name: string; empty: boolean };
   pin: string;
   editorUrl: (base: string) => string;
 }
@@ -206,6 +216,7 @@ export async function syncApp(
     routes: { value: routesValue },
   };
   let rootComponentId = rootId;
+  const firstLink = !rootId;
   if (!rootId) {
     rootComponentId = randomUUID();
     const layout = { top: 0, left: 0, width: 43, height: 100 };
@@ -242,15 +253,47 @@ export async function syncApp(
   const pins = { ...existingPins, [library.correlationId.replace(/-/g, '')]: pin };
   await session.api(base, { method: 'PUT', body: { globalSettings: { customComponentLibraries: pins } } });
 
+  // A new app opens on the empty page it was created with. The code page takes its place only on the sync that first
+  // puts the code on it, and only after the code page is ready, so a failure above never leaves the app opening on an
+  // empty page. Later syncs leave the home page alone, so a page chosen on purpose stays.
+  let madeHome = false;
+  let otherHome: SyncResult['otherHome'];
+  if (remote.homePageId && remote.homePageId !== codePageId) {
+    const home = remote.pages.find((p) => p.id === remote.homePageId);
+    // A page with no components can still hold startup logic (on-load events), so it is only empty without those too.
+    const hasEvents = (remote.events ?? []).some((e) => (e.sourceId ?? e.source_id) === remote.homePageId);
+    const empty = !home || (Object.keys(home.components ?? {}).length === 0 && !hasEvents);
+    if (firstLink && empty) {
+      await session.api(base, { method: 'PUT', body: { homePageId: codePageId } });
+      madeHome = true;
+    } else if (home) {
+      otherHome = { handle: home.handle, name: home.name, empty };
+    }
+  }
+
   return {
     appId: remote.id,
     versionId: remote.versionId,
     codePageId,
     rootComponentId: rootComponentId!,
     createdPages: created,
+    madeHome,
+    ...(otherHome ? { otherHome } : {}),
     pin,
     editorUrl: (appUrl: string) => `${appUrl}/${session.organizationSlug ?? session.organizationId}/apps/${remote.id}/${app.codePage.handle}`,
   };
+}
+
+/** What the sync did to the app's home page, for the user; undefined when there is nothing to say. */
+export function homePageLine(sync: Pick<SyncResult, 'madeHome' | 'otherHome'>, codeHandle: string): string | undefined {
+  if (sync.madeHome) return `Made the code page "${codeHandle}" the app's home page.`;
+  if (sync.otherHome) {
+    return (
+      `The app opens on the page "${sync.otherHome.handle}", not on the code page "${codeHandle}": ` +
+      `${sync.otherHome.empty ? 'the code was already linked, so' : 'that page has content (components or events), so'} it was kept as the home page. The code page stays reachable at "/${codeHandle}".`
+    );
+  }
+  return undefined;
 }
 
 export interface AppLibrary {
