@@ -273,8 +273,16 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   moves no table: it calls `dropBranchTables` with `keepRegistry`, and default gets the tables from git on its next
   pull. `keepRegistry` soft deletes a table only that branch had, so the pull revives it under the same id, which the
   apps moved onto default still name. The merge is refused, before any write, while a live relation of the branch is
-  not `is_synced` and holds an applied migration default's relation lacks. A drop on the branch that never reached
-  git does not refuse it: the database does not record whether git's copy still has the table.
+  not `is_synced` and has a change that would be lost. With no live relation on default, any migration on it counts.
+  With one, only a migration the branch authored that default's relation lacks: not a baseline and not one authored on
+  default, which default may have swapped for git's history under an untouched copy. Unconfirmed applications count.
+  A drop on the branch that never reached git does not refuse it: the database does not record whether git's copy
+  still has the table. The restart and env config save paths log a refusal; a save that hits a lock says "try again".
+- `lockBranch` (`branch-tables.ts`) is taken before anything is read to destroy a branch: it holds off new relations
+  and migrations on it, and sets `lock_timeout` for the transaction. The timeout is required: `edit_table` and
+  `drop_column` hold the registry row on one connection while `record()` inserts on another, so they and a
+  transaction that holds the branch and wants that row wait on each other with nothing for Postgres to detect. The
+  branch transaction gives up and is retried; the edit goes through.
 - Creating a git branch brings tables in this order: git's chains, then `cloneDefaultTablesToBranch`
   (same file) for default branch tables git has no folder for, then the legacy per-app files - which would
   otherwise record a second `create_table` for a table default already has. A copy has no rows, shares default's
@@ -283,6 +291,9 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   a table default has not placed: its first relation anywhere hides it on default. The copies are added and removed
   inside one uncommitted app transaction, under `pg_try_advisory_xact_lock` on the attach key; ToolJet Database
   commits first under relation ids `uuidv5(table id, branch id)`, so a rerun drops what a lost app commit left.
+  It looks for leftovers under every table of the workspace with no relation on the branch, deleted ones included,
+  because a leftover's foreign key can hold another in place. If they can't be dropped, the tables are reported as
+  not copied and the pull goes on.
 - The copy takes `SHARE UPDATE EXCLUSIVE` on a source table before reading its configurations and history, and
   fails that table if a migration on it is unconfirmed. That covers edits committing the app database first. An
   edit committing ToolJet Database first (`edit_table`, `drop_column`, `edit_column`) must take `lockRegistryRow`
