@@ -52,7 +52,7 @@ export const AppCanvas = ({ appId, switchDarkMode, darkMode }) => {
   const currentMode = useStore((state) => state.modeStore.modules[moduleId].currentMode, shallow);
   // In preview the comment overlays mount while the side panel is open, or while the pins are kept showing.
   const isPreviewCommentsActive = useStore(
-    (state) => !!state.comments?.isPreviewPanelOpen || state.comments?.showOnCanvas === true
+    (state) => !!state.comments?.isPanelOpen || state.comments?.showOnCanvas === true
   );
   const pageSidebarStyle = useStore((state) => state?.pageSettings?.definition?.properties?.style, shallow);
   const currentLayout = useStore((state) => state.currentLayout, shallow);

@@ -13,6 +13,7 @@ import QueryCodeEditorTabs from '@/AppBuilder/QueryManager/CodeEditorTab/QueryCo
 import RealtimeCursors from '@/AppBuilder/RealtimeCursors';
 import EditorHeader from '@/AppBuilder/Header';
 import LeftSidebar from '@/AppBuilder/LeftSidebar';
+import { CommentsSidePanel } from '@/AppBuilder/Comments';
 import { DeletePageConfirmationModal } from '@/AppBuilder/RightSideBar/PageSettingsTab/PageMenu/DeletePageConfirmationModal';
 import { QueryPermissionModal } from '@/AppBuilder/QueryPanel/QueryPermissionModal';
 import QueryDeleteConfirmation from '@/AppBuilder/QueryPanel/QueryDeleteConfirmation';
@@ -122,6 +123,7 @@ export const Editor = ({ id: appId, darkMode, moduleId = 'canvas', switchDarkMod
               <QueryPanel darkMode={darkMode} />
               <QueryCodeEditorTabs darkMode={darkMode} />
               <RightSideBar darkMode={darkMode} />
+              {!isModuleEditor && <CommentsSidePanel darkMode={darkMode} />}
             </DndProvider>
             <DeletePageConfirmationModal darkMode={darkMode} />
             <QueryPermissionModal darkMode={darkMode} />

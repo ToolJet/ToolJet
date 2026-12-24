@@ -9,7 +9,7 @@ import useStore from '@/AppBuilder/_stores/store';
 import { shallow } from 'zustand/shallow';
 import { useAppType } from '@/AppBuilder/_contexts/ModuleContext';
 import Loader from '@/ToolJetUI/Loader/Loader';
-import { PreviewCommentsButton } from '@/AppBuilder/Comments';
+import { CommentsButton } from '@/AppBuilder/Comments';
 // import { AppEnvironments } from '@/modules/Appbuilder/components';
 // import { AppVersionsManager } from '@/AppBuilder/Header/AppVersionsManager';
 // Lazy load editor-only components to reduce viewer bundle size
@@ -83,7 +83,6 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
         <span style={{ marginLeft: appType === 'module' && '10px' }}>
           <HeaderActions showToggleLayoutBtn darkMode={darkMode} showPreviewBtn={false} />
         </span>
-        <PreviewCommentsButton />
       </div>
     </div>
   );
@@ -112,6 +111,10 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
                 data-cy="preview-settings"
               >
                 <Icon name="settings" height={12} width={12} fill="var(--icon-weak)" />
+              </span>
+              <span className="preview-comments-divider" aria-hidden="true" />
+              <span onClick={(event) => event.stopPropagation()}>
+                <CommentsButton plain />
               </span>
             </div>
           )}
@@ -146,10 +149,6 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
                 <span style={{ marginRight: '24px' }}>Layout</span>
                 <HeaderActions showToggleLayoutBtn showFullWidth={true} darkMode={darkMode} showPreviewBtn={false} />
               </div>
-              <div className="d-flex px-2 pb-2 align-items-center">
-                <span style={{ marginRight: '24px' }}>Comments</span>
-                <PreviewCommentsButton />
-              </div>
             </Offcanvas.Body>
           )}
         </Navbar.Offcanvas>
@@ -177,6 +176,8 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
           <Icon name="settings" height={12} width={12} fill="var(--icon-weak)" />
         </span>
       </OverlayTrigger>
+      <span className="preview-comments-divider" aria-hidden="true" />
+      <CommentsButton plain />
     </div>
   );
 };
