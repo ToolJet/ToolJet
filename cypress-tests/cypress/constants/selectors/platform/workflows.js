@@ -38,6 +38,10 @@ export const workflowSelector = {
   workflowSelectInput: 'input[id*="react-select"]',
   workflowSelectControl: '[class*="__control"]',
   workflowSelectOption: '[class*="__option"]',
+  // The Workflows query now also has an Operation select next to the Workflow select,
+  // so the generic __control / __option selectors match both. These match only the Workflow select.
+  workflowQuerySelectControl: '.workflow-select[class*="__control"]',
+  workflowQuerySelectOption: '.workflow-select[class*="__option"]',
   allWorkflowsLink: '[data-cy="all-workflows-link"]',
 
   nodeName: (nodeName) => `[data-cy="${cyParamName(nodeName)}-node"]`,
@@ -152,6 +156,21 @@ export const approvalSelector = {
   cancel: '[data-cy="approval-cancel"]',
   cancelConfirm: '[data-cy="approval-cancel-confirm"]',
   pageIndicator: '[data-cy="approvals-page-indicator"]',
+};
+
+// App Builder Workflows query: List approvals / Resolve request operations.
+// The operation and workflow data-cy hooks are empty siblings of their Select.
+// Select's classNamePrefix is "<prefix> <theme> react-select", so its parts are separate classes.
+export const approvalQuerySelector = {
+  operationDropdown: '[data-cy="workflow-operation-dropdown"]',
+  operationControl: ".workflow-operation-select.react-select__control",
+  operationOption: ".workflow-operation-select.react-select__option",
+  workflowField: '[data-cy="workflow-approvals-workflow"]',
+  workflowControl: ".workflow-approvals-workflow-select.react-select__control",
+  workflowOption: ".workflow-approvals-workflow-select.react-select__option",
+  statusField: '[data-cy="workflow-approvals-status"]',
+  field: (key) => `[data-cy="workflow-${key}-field"]`,
+  resolveInput: '[data-cy="workflow-resolve-input"]',
 };
 
 export const executionsSelector = {
