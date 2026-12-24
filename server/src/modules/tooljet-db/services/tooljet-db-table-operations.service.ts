@@ -143,6 +143,18 @@ SelectQueryBuilder.prototype.fullOuterJoin = function (entityOrProperty, alias, 
 
 type ConnectionManagerKey = 'appManager' | 'tjdbManager';
 
+// Registry names are unique per workspace; relation names per (branch, environment).
+const TABLE_NAME_INDEXES = ['organization_id_table_name_unique', 'internal_table_relations_branch_env_name_uniq'];
+
+/** A concurrent create or rename took the name after the duplicate check passed. */
+function isTableNameViolation(error: { driverError?: { constraint?: string } }): boolean {
+  return TABLE_NAME_INDEXES.includes(error.driverError?.constraint);
+}
+
+function tableNameTaken(tableName: string): ConflictException {
+  return new ConflictException(`Table with name "${tableName}" already exists`);
+}
+
 // Join operators and combinators allowed into SQL (the query editor's options).
 const JOIN_CONDITION_OPERATORS = new Set([
   '=',
@@ -344,10 +356,32 @@ export class TooljetDbTableOperationsService {
     return new Map(tables.map((table) => [table.id, names.get(table.id) ?? table.tableName]));
   }
 
-  /** ponytail: rename and drop still write the registry row every branch shares; refused off the default branch. */
-  private async assertOnDefaultBranch(organizationId: string, action: 'renamed' | 'dropped'): Promise<void> {
+  /** ponytail: drop still removes the registry row every branch shares; refused off the default branch. */
+  private async assertOnDefaultBranch(organizationId: string): Promise<void> {
     const branch = await resolveTjdbBranch(this.manager, organizationId);
-    if (!branch.isDefault) throw new BadRequestException(`A table can only be ${action} on the default branch`);
+    if (!branch.isDefault) throw new BadRequestException('A table can only be dropped on the default branch');
+  }
+
+  /** An older release drops a table without marking its relations, so their pins still hold names in the index. */
+  private async releaseStalePins(organizationId: string, names: string[], manager: EntityManager): Promise<void> {
+    await manager.query(
+      `UPDATE internal_table_relations r SET dropped_at = it.deleted_at
+         FROM internal_tables it
+        WHERE it.id = r.internal_table_id AND it.organization_id = $1 AND it.deleted_at IS NOT NULL
+          AND r.dropped_at IS NULL AND r.table_name = ANY($2::text[])`,
+      [organizationId, names]
+    );
+  }
+
+  /** Gives one relation its own name. Raw SQL: the column is never written by entity saves. */
+  private async setRelationTableName(
+    organizationId: string,
+    relationId: string,
+    tableName: string,
+    manager: EntityManager
+  ): Promise<void> {
+    await this.releaseStalePins(organizationId, [tableName], manager);
+    await manager.query(`UPDATE internal_table_relations SET table_name = $2 WHERE id = $1`, [relationId, tableName]);
   }
 
   /**
@@ -797,14 +831,8 @@ export class TooljetDbTableOperationsService {
 
     const { table_name: tableName, foreign_keys = [] } = params;
     const { appManager, tjdbManager } = connectionManagers;
-    const tableWithSameName = await appManager.findOne(InternalTable, {
-      where: {
-        tableName,
-        organizationId,
-      },
-    });
-
-    if (!isEmpty(tableWithSameName)) throw new ConflictException(`Table with name "${tableName}" already exists`);
+    // Per branch: the scoped branch's development names, plus (default branch) names of its tables not yet placed.
+    if (await this.findTableByName(organizationId, tableName, undefined, appManager)) throw tableNameTaken(tableName);
 
     let referenced_tables_info = {};
     if (foreign_keys.length) {
@@ -839,16 +867,21 @@ export class TooljetDbTableOperationsService {
     try {
       const payload = await this.normalizeCreateTable(organizationId, params, queryRunner.manager);
 
+      // A table made off the default branch holds its name on its relation; the suffix leaves the registry
+      // name free for the default branch.
+      const branch = await resolveTjdbBranch(queryRunner.manager, organizationId);
+      const tableId = uuidv4();
       const internalTable = queryRunner.manager.create(InternalTable, {
-        tableName,
+        id: tableId,
+        tableName: branch.isDefault ? tableName : `${tableName}_${tableId}`,
         organizationId,
         co_relation_id: uuidv4(),
       });
 
       await queryRunner.manager.save(internalTable);
 
-      // The relation id is the physical Postgres table name. The first relation reuses the logical table
-      // id, the shape migration A gives existing tables, so a release without relations - one rolled
+      // The relation id is the physical Postgres table name. A default-branch table's first relation reuses
+      // the logical table id, the shape migration A gives existing tables, so a release without relations - one rolled
       // back to - still finds the table by internal_tables.id. Other relations (a promote, migration B's
       // development twin) mint their own id, so never assume either shape holds generally. create_table
       // only creates the development-environment relation; higher environments get their own relation
@@ -857,16 +890,18 @@ export class TooljetDbTableOperationsService {
         organizationId,
         queryRunner.manager
       );
-      const branchId = await this.relationResolverService.resolveBranchIdFor(organizationId, queryRunner.manager);
 
       const relation = await queryRunner.manager.save(
         queryRunner.manager.create(InternalTableRelation, {
-          id: internalTable.id,
+          id: branch.isDefault ? internalTable.id : uuidv4(),
           internalTableId: internalTable.id,
           environmentId,
-          branchId,
+          branchId: branch.id,
         })
       );
+      if (!branch.isDefault) {
+        await this.setRelationTableName(organizationId, relation.id, tableName, queryRunner.manager);
+      }
 
       // Folded into this same app-DB transaction: if it rolls back, nothing was created and
       // nothing was recorded either. Every other structured op records after its own DDL has
@@ -907,6 +942,7 @@ export class TooljetDbTableOperationsService {
       await tjdbQueryRunner.rollbackTransaction();
       await queryRunner.release();
       await tjdbQueryRunner.release();
+      if (isTableNameViolation(err)) throw tableNameTaken(tableName);
       const referencedColumnInfoForError = Object.entries(referenced_tables_info).map(
         ([tableName, tableId]): { id: string; tableName: string } => {
           return {
@@ -956,7 +992,7 @@ export class TooljetDbTableOperationsService {
   protected async dropTable(organizationId: string, params) {
     const { table_name: tableName } = params;
     const { internalTable, relation } = await this.normalizeDropTable(organizationId, tableName);
-    await this.assertOnDefaultBranch(organizationId, 'dropped');
+    await this.assertOnDefaultBranch(organizationId);
 
     // A promoted table owns one physical table per environment; the drop removes all of them, so a
     // foreign key into any of them blocks it. Same check the /dependents route reports as a soft
@@ -1266,14 +1302,21 @@ export class TooljetDbTableOperationsService {
       await tjdbQueryRunner.changeColumns(physicalName, payload.columnstoBeUpdated);
   }
 
-  /** Higher environments keep the name they have until the rename is promoted to them. */
-  private async pinNameAboveDevelopment(table: InternalTable, newName: string, manager: EntityManager): Promise<void> {
+  /**
+   * Run before the default branch's registry name changes. Its higher environments keep the old name until the
+   * rename is promoted to them, and other branches that went by the registry name keep it as their own.
+   */
+  private async keepOldNameElsewhere(table: InternalTable, newName: string, manager: EntityManager): Promise<void> {
+    const branch = await resolveTjdbBranch(manager, table.organizationId);
+    await this.releaseStalePins(table.organizationId, [table.tableName, newName], manager);
     await manager.query(
       `UPDATE internal_table_relations r
-          SET table_name = NULLIF(COALESCE(r.table_name, $2), $3)
+          SET table_name = CASE WHEN r.branch_id = $4 THEN NULLIF(COALESCE(r.table_name, $2), $3)
+                                ELSE COALESCE(r.table_name, $2) END
          FROM app_environments e
-        WHERE e.id = r.environment_id AND e.priority > 1 AND r.internal_table_id = $1`,
-      [table.id, table.tableName, newName]
+        WHERE e.id = r.environment_id AND r.internal_table_id = $1 AND r.dropped_at IS NULL
+          AND (r.branch_id <> $4 OR e.priority > 1)`,
+      [table.id, table.tableName, newName, branch.id]
     );
   }
 
@@ -1296,8 +1339,6 @@ export class TooljetDbTableOperationsService {
       const payload = await this.normalizeEditTable(organizationId, params, queryRunner.manager);
       internalTable = payload.internalTable;
       relation = payload.relation;
-      if (payload.newTableName) await this.assertOnDefaultBranch(organizationId, 'renamed');
-
       if (isEmpty(payload.updatedPrimaryKeys)) throw new BadRequestException('Primary key is mandatory');
 
       await this.migrationRecorderService.adjudicatePending(internalTable, relation);
@@ -1313,13 +1354,17 @@ export class TooljetDbTableOperationsService {
       });
 
       if (payload.newTableName) {
-        const newInternalTable = await queryRunner.manager.findOne(InternalTable, {
-          where: { organizationId, tableName: payload.newTableName },
-        });
-
-        if (newInternalTable) throw new BadRequestException('Table name already exists: ' + payload.newTableName);
-        await this.pinNameAboveDevelopment(internalTable, payload.newTableName, queryRunner.manager);
-        await queryRunner.manager.update(InternalTable, { id: internalTable.id }, { tableName: payload.newTableName });
+        const { newTableName } = payload;
+        if (await this.findTableByName(organizationId, newTableName, undefined, queryRunner.manager)) {
+          throw new BadRequestException('Table name already exists: ' + newTableName);
+        }
+        // Off the default branch a rename is that branch's alone: the registry row is shared.
+        if ((await resolveTjdbBranch(queryRunner.manager, organizationId)).isDefault) {
+          await this.keepOldNameElsewhere(internalTable, newTableName, queryRunner.manager);
+          await queryRunner.manager.update(InternalTable, { id: internalTable.id }, { tableName: newTableName });
+        } else {
+          await this.setRelationTableName(organizationId, relation.id, newTableName, queryRunner.manager);
+        }
       }
 
       // confirm() runs BEFORE commit - see the identical comment in create_table above.
@@ -1340,6 +1385,7 @@ export class TooljetDbTableOperationsService {
       // assumes one (it indexes error.driverError) and would crash on the wrap instead of
       // surfacing the real "not found" message.
       if (error instanceof NotFoundException) throw error;
+      if (isTableNameViolation(error)) throw tableNameTaken(params.new_table_name);
 
       // Raw Postgres error text names the physical relation, not the logical table - key on
       // relation.id so the translation actually matches what the driver reported.

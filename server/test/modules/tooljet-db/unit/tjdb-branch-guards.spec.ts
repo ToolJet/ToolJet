@@ -33,15 +33,11 @@ const ALLOWED_NAME_LOOKUPS: Record<string, { count: number; reason: string }> = 
   },
   'src/modules/tooljet-db/services/tooljet-db-import-export.service.ts': {
     count: 1,
-    reason: 'registry clash check after the branch lookup: create refuses a taken name',
+    reason: 'default branch only: the registry name may be held by a table it does not have',
   },
   'src/modules/tooljet-db/services/tooljet-db-migration-sql-compiler.service.ts': {
     count: 1,
     reason: 'compares two names in a recorded request, looks nothing up',
-  },
-  'src/modules/tooljet-db/services/tooljet-db-table-operations.service.ts': {
-    count: 2,
-    reason: 'duplicate checks on create and rename, workspace-wide until names are per branch',
   },
   'src/modules/versions/util.service.ts': {
     count: 1,

@@ -7,6 +7,7 @@ import { transformTjdbImportDto } from '@dto/transformers/tjdb-dto-transforms';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
 import { v4 as uuidv4 } from 'uuid';
+import { resolveTjdbBranch } from '../helpers/branch-scope';
 
 @Injectable()
 export class TooljetDbImportExportService {
@@ -175,7 +176,7 @@ export class TooljetDbImportExportService {
       }
     }
 
-    // Only a table this branch has can be reused. The registry name may still be taken by one it doesn't have.
+    // Only a table this branch has can be reused.
     const tableOnBranch = await this.tableOperationsService.findInternalTableByName(
       organizationId,
       tjDbDto.table_name,
@@ -185,9 +186,11 @@ export class TooljetDbImportExportService {
     if (cloning && tableOnBranch && (await this.isTableColumnsSubset(tableOnBranch, tjDbDto)))
       return { id: tableOnBranch.id, table_name: tableOnBranch.tableName };
 
+    // Only the default branch names a new table in the registry, where a table it doesn't have may hold the name.
     const isNameTaken =
       !!tableOnBranch ||
-      !!(await appManager.findOne(InternalTable, { where: { tableName: tjDbDto.table_name, organizationId } }));
+      ((await resolveTjdbBranch(appManager, organizationId)).isDefault &&
+        !!(await appManager.findOne(InternalTable, { where: { tableName: tjDbDto.table_name, organizationId } })));
 
     const tableName = isNameTaken ? `${tjDbDto.table_name.slice(0, 86)}_${new Date().getTime()}` : tjDbDto.table_name;
 
