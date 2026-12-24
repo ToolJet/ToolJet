@@ -560,6 +560,49 @@ describe('DataQueriesUtilService', () => {
       expect(parsedQueryOptions).toMatchObject({ query: doubled });
     });
 
+    it('should write current user details as values and constants as SQL', async () => {
+      jest
+        .spyOn(dataSourceUtilService, 'resolveConstants')
+        .mockImplementation(async (text) =>
+          text.replace('{{constants.table}}', 'leads').replace('{{globals.server.currentUser.firstName}}', "O'Brien")
+        );
+      const collected: string[] = [];
+
+      const result = await service.parseQueryOptions(
+        {
+          mode: 'sql',
+          query: "SELECT * FROM {{constants.table}} WHERE a = '{{globals.server.currentUser.firstName}}'",
+        },
+        {},
+        'org-id',
+        undefined,
+        undefined,
+        undefined,
+        collected,
+        'postgresql'
+      );
+
+      expect(result).toMatchObject({ query: "SELECT * FROM leads WHERE a = 'O''Brien'" });
+      expect(collected).toContain("O''Brien");
+    });
+
+    it('should write NULL for current user details when there is no user', async () => {
+      jest.spyOn(dataSourceUtilService, 'resolveConstants').mockImplementation(async (text) => text);
+
+      const result = await service.parseQueryOptions(
+        { mode: 'sql', query: "INSERT INTO log VALUES ('{{globals.server.currentUser.email}}')" },
+        {},
+        'org-id',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        'postgresql'
+      );
+
+      expect(result).toMatchObject({ query: 'INSERT INTO log VALUES (NULL)' });
+    });
+
     it('should bind what cannot be written as text, after the parameters the query already has', async () => {
       const result = await service.parseQueryOptions(
         { mode: 'sql', query: 'SELECT * FROM t WHERE id = :id AND flag = {{flag}}', query_params: [['id', '1']] },
