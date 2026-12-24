@@ -351,6 +351,12 @@ describe('DataSourcesDashboardController bulk routes', () => {
       const source = await dataSourceFolder(org, 'Source');
       const target = await dataSourceFolder(org, 'Target');
       const dataSource = await seed(org, 'Foldered', source);
+      await saveEntity(DataSourceVersion, {
+        dataSourceId: dataSource.id,
+        name: 'Foldered',
+        isActive: true,
+        branchId: feature.id,
+      } as DataSourceVersion);
 
       await post('bulk-move', admin.cookie, org, {
         data_source_ids: [dataSource.id],

@@ -452,7 +452,7 @@ describe('DataSourcesDashboardController', () => {
       expect(res.body).toMatchObject({ total: 1, items: [{ id: own.id }] });
     });
 
-    it('should hide a data source deleted on a feature branch there but keep it on the default branch', async () => {
+    it('should list only the data sources that have an active row on the selected branch, plus the sample one', async () => {
       const admin = await createAdmin(nestApp, 'data-source-dash-vis-branch@tooljet.io');
       const org = admin.workspace.id;
       const feature = await saveEntity(WorkspaceBranch, { organizationId: org, name: 'feature-x' } as WorkspaceBranch);
@@ -473,27 +473,34 @@ describe('DataSourcesDashboardController', () => {
         isActive: true,
         branchId: feature.id,
       } as DataSourceVersion);
-      const { dataSource: inherited } = await seedDashboardDataSource(nestApp, {
+      const { dataSource: defaultOnly } = await seedDashboardDataSource(nestApp, {
         organizationId: org,
-        name: 'Inherited',
+        name: 'Default only',
       });
+      const { dataSource: sample } = await seedDashboardDataSource(nestApp, {
+        organizationId: org,
+        name: 'Sample data source',
+      });
+      await updateEntity(DataSource, sample.id, { type: 'sample' });
 
       const onDefault = await list(nestApp, admin.cookie, org);
       const onFeature = await list(nestApp, admin.cookie, org, { branch_id: feature.id });
 
       expect(onDefault.body.items.map((i: { name: string }) => i.name)).toEqual([
+        'Default only',
         'Deleted there',
-        'Inherited',
         'Old name',
+        'Sample data source',
       ]);
       expect(onFeature.body).toMatchObject({
         total: 2,
         items: [
-          { id: inherited.id, name: 'Inherited' },
           { id: renamed.id, name: 'New name' },
+          { id: sample.id, name: 'Sample data source' },
         ],
       });
       expect(ids(onFeature.body)).not.toContain(deleted.id);
+      expect(ids(onFeature.body)).not.toContain(defaultOnly.id);
     });
 
     it("should take the folder, last editor and caller's activity from the listed branch and the caller's own row", async () => {
@@ -518,6 +525,14 @@ describe('DataSourcesDashboardController', () => {
         organizationId: org,
         name: 'C own edit',
       });
+      for (const { id, name } of [defaultOnly, othersActivity, ownEdit]) {
+        await saveEntity(DataSourceVersion, {
+          dataSourceId: id,
+          name: name,
+          isActive: true,
+          branchId: feature.id,
+        } as DataSourceVersion);
+      }
       await seedDataSourceActivity(nestApp, {
         userId: other.user.id,
         dataSourceId: defaultOnly.id,

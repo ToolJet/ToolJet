@@ -74,9 +74,8 @@ function dashboardCtes(s: DataSourceDashboardScope, p: SqlParams): string {
       FROM data_source_versions v
       WHERE v.data_source_id = ds.id AND v.is_active AND (
         v.branch_id = ${branch}
-        OR (v.branch_id = ${defaultBranch} AND NOT EXISTS (
-          SELECT 1 FROM data_source_versions v2 WHERE v2.data_source_id = ds.id AND v2.branch_id = ${branch}
-        ))
+        -- The sample data source is listed on every branch, though only the default branch has a row for it.
+        OR (v.branch_id = ${defaultBranch} AND ds.type = ${p.add(DataSourceTypes.SAMPLE)})
       )
       ORDER BY (v.branch_id = ${branch}) DESC
       LIMIT 1
