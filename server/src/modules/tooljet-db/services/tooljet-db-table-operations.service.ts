@@ -4,7 +4,6 @@ import {
   InternalServerErrorException,
   NotFoundException,
   ConflictException,
-  Logger,
 } from '@nestjs/common';
 import {
   Connection,
@@ -222,8 +221,6 @@ async function countRelationRows(
 
 @Injectable()
 export class TooljetDbTableOperationsService {
-  protected readonly logger = new Logger(TooljetDbTableOperationsService.name);
-
   constructor(
     protected readonly manager: EntityManager,
     @InjectEntityManager('tooljetDb')
@@ -398,22 +395,10 @@ export class TooljetDbTableOperationsService {
     await manager.update(InternalTable, { id: table.id }, { tableName: newName });
   }
 
-  /** Runs attach undos newest first. One failing is logged, so it hides neither the others nor the original error. */
-  async undoAttached(undos: Array<() => Promise<void>>): Promise<void> {
-    for (const undo of [...undos].reverse()) {
-      await undo().catch((error: Error) =>
-        this.logger.error(`Could not take a table off the branch: ${error.message}`, error.stack)
-      );
-    }
-  }
-
   /**
-   * Puts a table the scoped branch lacks onto it, returning how to take it off again. Only the enterprise
-   * edition has branches; see the override.
+   * Puts a table the scoped branch lacks onto it. Only the enterprise edition has branches; see the override.
    */
-  async attachExistingTable(_organizationId: string, _tableId: string): Promise<Array<() => Promise<void>>> {
-    return [];
-  }
+  async attachExistingTable(_organizationId: string, _tableId: string): Promise<void> {}
 
   /**
    * Id-based sibling to resolveTable, for callers that already have the internal table's logical

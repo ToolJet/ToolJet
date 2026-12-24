@@ -80,18 +80,7 @@ export class TooljetDbImportExportService {
     };
   }
 
-  /** Takes off the branch what an import added to it, when the caller fails afterwards. */
-  async undoAttached(attached: Array<() => Promise<void>>): Promise<void> {
-    await this.tableOperationsService.undoAttached(attached);
-  }
-
-  /** `attached` collects how to take off the tables this import added to the branch, for a caller that fails later. */
-  async bulkImport(
-    importResourcesDto: ImportResourcesDto,
-    importingVersion: string,
-    cloning: boolean,
-    attached: Array<() => Promise<void>> = []
-  ) {
+  async bulkImport(importResourcesDto: ImportResourcesDto, importingVersion: string, cloning: boolean) {
     const tableNameMapping = {};
     const tjdbDatabase = [];
     const tableNameForeignKeyMapping = {};
@@ -107,7 +96,8 @@ export class TooljetDbImportExportService {
 
     try {
       // Tables this branch lacks are added first, each committed on its own: replaying their history opens
-      // connections that could not see, or would wait on, anything this transaction has written.
+      // connections that could not see, or would wait on, anything this transaction has written. They stay if the
+      // import fails: once added, another request may be using them.
       for (const { id } of importResourcesDto.tooljet_database) {
         const existing =
           id &&
@@ -115,9 +105,7 @@ export class TooljetDbImportExportService {
             where: { co_relation_id: id, organizationId: importResourcesDto.organization_id },
           }));
         if (!existing) continue;
-        attached.push(
-          ...(await this.tableOperationsService.attachExistingTable(importResourcesDto.organization_id, existing.id))
-        );
+        await this.tableOperationsService.attachExistingTable(importResourcesDto.organization_id, existing.id);
       }
 
       for (const tjdbImportDto of importResourcesDto.tooljet_database) {
@@ -127,8 +115,7 @@ export class TooljetDbImportExportService {
           importResourcesDto.organization_id,
           transformedDto,
           cloning,
-          connectionManagers,
-          attached
+          connectionManagers
         );
         transformedTableNameMapping[tjdbImportDto.table_name] = createdTable.table_name;
         transformedTableIdMapping[tjdbImportDto.id] = createdTable.id;
@@ -174,7 +161,6 @@ export class TooljetDbImportExportService {
       for (const runner of [tjdbQueryRunner, queryRunner]) {
         if (runner.isTransactionActive) await runner.rollbackTransaction().catch(() => undefined);
       }
-      await this.tableOperationsService.undoAttached(attached.splice(0));
       throw err;
     } finally {
       await tjdbQueryRunner.release();
@@ -190,8 +176,7 @@ export class TooljetDbImportExportService {
     connectionManagers: Record<string, EntityManager> = {
       appManager: this.manager,
       tjdbManager: this.tooljetDbManager,
-    },
-    attached: Array<() => Promise<void>> = []
+    }
   ) {
     const { appManager } = connectionManagers;
 
@@ -203,9 +188,7 @@ export class TooljetDbImportExportService {
       });
       if (existingByCoRelationId) {
         // The same table, so it keeps this workspace's history and columns, not the file's.
-        attached.push(
-          ...(await this.tableOperationsService.attachExistingTable(organizationId, existingByCoRelationId.id))
-        );
+        await this.tableOperationsService.attachExistingTable(organizationId, existingByCoRelationId.id);
         const name = await this.tableOperationsService.findTableNameOnBranch(organizationId, existingByCoRelationId.id);
         return { id: existingByCoRelationId.id, table_name: name ?? existingByCoRelationId.tableName };
       }
