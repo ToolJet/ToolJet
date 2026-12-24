@@ -15,6 +15,7 @@ import {
   closeTestApp,
   getDefaultDataSource,
   getTooljetDbDataSource,
+  resetDB,
   withRealTransactions,
 } from 'test-helper';
 import { TooljetDbTableOperationsService } from '@modules/tooljet-db/services/tooljet-db-table-operations.service';
@@ -139,6 +140,11 @@ describe('TooljetDb column definition validation', () => {
   });
 
   afterAll(async () => {
+    // The tables were committed for real; remove them so later suites don't see this workspace.
+    await withRealTransactions(async () => {
+      await app.get(TooljetDbTableOperationsService).deleteTooljetDbTenantSchemaAndRole(orgId);
+      await resetDB();
+    });
     await closeTestApp(app);
   }, 60_000);
 
