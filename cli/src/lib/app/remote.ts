@@ -290,7 +290,7 @@ export function homePageLine(sync: Pick<SyncResult, 'madeHome' | 'otherHome'>, c
   if (sync.otherHome) {
     return (
       `The app opens on the page "${sync.otherHome.handle}", not on the code page "${codeHandle}": ` +
-      `${sync.otherHome.empty ? 'the code was already linked, so' : 'that page has content (components or events), so'} it was kept as the home page. To open on the code, mark "${codeHandle}" as the home page in ToolJet's page settings.`
+      `${sync.otherHome.empty ? 'the code was already linked, so' : 'that page has content (components or events), so'} it was kept as the home page. The code page stays reachable at "/${codeHandle}".`
     );
   }
   return undefined;
