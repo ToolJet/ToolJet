@@ -27,6 +27,17 @@ export default class Fedex implements QueryService {
         }
       }
 
+      // Path is user-supplied: the resolved URL must stay on the configured base host.
+      if (fullUrl.host !== new URL(base_url).host) {
+        throw new QueryError(
+          'Query could not be completed',
+          'Invalid path, resolved URL host does not match base URL',
+          {
+            path,
+          }
+        );
+      }
+
       const method = operation.toUpperCase();
       const hasBody = ['POST', 'PUT', 'PATCH'].includes(method);
 

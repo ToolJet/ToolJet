@@ -74,4 +74,40 @@ describe('zendesk', () => {
     const { status } = await Zendesk.run(sourceOptions, queryOptions, 'zendesk-test');
     expect(status).toBe('ok');
   });
+
+  describe('subdomain validation', () => {
+    const badSubdomains = [
+      'tooljet/evil.com',
+      'tooljet#@evil.com',
+      'tooljet@evil.com',
+      'tooljet:8080',
+      'tooljet.evil.com',
+      '',
+      undefined,
+    ];
+
+    it.each(badSubdomains)('should reject subdomain %p on run', async (subdomain) => {
+      await expect(
+        Zendesk.run({ ...sourceOptions, subdomain }, { operation: 'read_tickets' }, 'zendesk-test')
+      ).rejects.toThrow('Query could not be completed');
+    });
+
+    it.each(badSubdomains)('should reject subdomain %p on authUrl', (subdomain) => {
+      expect(() => Zendesk.authUrl({ subdomain })).toThrow('Query could not be completed');
+    });
+
+    it.each(badSubdomains)('should reject subdomain %p on accessDetailsFrom', async (subdomain) => {
+      const options = [
+        { key: 'client_id', value: 'id' },
+        { key: 'client_secret', value: 'secret' },
+        { key: 'subdomain', value: subdomain },
+        { key: 'access_type', value: 'read' },
+      ];
+      await expect(Zendesk.accessDetailsFrom('code', options)).rejects.toThrow('Query could not be completed');
+    });
+
+    it('should accept a plain DNS label', () => {
+      expect(Zendesk.authUrl({ subdomain: 'tooljet-eu-1' })).toContain('https://tooljet-eu-1.zendesk.com/');
+    });
+  });
 });
