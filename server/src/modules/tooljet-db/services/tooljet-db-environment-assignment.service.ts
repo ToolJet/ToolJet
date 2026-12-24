@@ -4,19 +4,14 @@ import { liveOnBranchSql, resolveTjdbBranch } from '../helpers/branch-scope';
 import { findForeignKeyParents } from '../helpers/foreign-key-parent-lookup';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { v4 as uuidv4 } from 'uuid';
-import {
-  findTenantSchema,
-  isSQLModeDisabled,
-  transferSequenceOwnershipToTenant,
-  transferTableOwnershipToTenant,
-} from 'src/helpers/tooljet_db.helper';
+import { findTenantSchema } from 'src/helpers/tooljet_db.helper';
+import { cloneTable } from '../helpers/clone-table';
 import { InternalTable } from '@entities/internal_table.entity';
 import { InternalTableRelation } from '@entities/internal_table_relation.entity';
 import { AppEnvironment } from '@entities/app_environments.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { InternalTableMigration, InternalTableMigrationKind } from '@entities/internal_table_migration.entity';
-import { buildTableSchemaSnapshot } from '../helpers/table-schema-snapshot';
-import { BaselineMigration, rewriteSerialDefaults, synthesizeBaseline } from '../helpers/baseline-synthesis';
+import { BaselineMigration, synthesizeBaseline } from '../helpers/baseline-synthesis';
 import { TooljetDbMigrationRecorderService } from './tooljet-db-migration-recorder.service';
 import { TooljetDbMigrationSqlCompilerService } from './tooljet-db-migration-sql-compiler.service';
 import { computeMissingMigrations, findBranchMigrations } from './tooljet-db-promote.service';
@@ -463,7 +458,6 @@ export class TooljetDbEnvironmentAssignmentService {
     if (!development || !production || production.id === development.id) return null;
 
     const schema = findTenantSchema(organizationId);
-    const columnNames: Record<string, string> = relation.configurations?.columns?.column_names ?? {};
     const productionRelationId: string = relation.id;
 
     // 3. Repoint the existing relation to production (skipped if a prior run already did it).
@@ -478,7 +472,6 @@ export class TooljetDbEnvironmentAssignmentService {
       relation,
       development.id,
       schema,
-      columnNames,
       organizationId,
       appManager,
       tjdbQueryRunner
@@ -525,8 +518,6 @@ export class TooljetDbEnvironmentAssignmentService {
     if (!productionRelation) return null;
 
     const schema = findTenantSchema(organizationId);
-    const columnNames: Record<string, string> = productionRelation.configurations?.columns?.column_names ?? {};
-
     const twinRelationIds: string[] = [];
     for (const environment of environments.slice(0, -1)) {
       // An environment already holding a relation with its physical table (migration B's development
@@ -551,7 +542,6 @@ export class TooljetDbEnvironmentAssignmentService {
         productionRelation,
         environment.id,
         schema,
-        columnNames,
         organizationId,
         appManager,
         tjdbQueryRunner
@@ -576,7 +566,6 @@ export class TooljetDbEnvironmentAssignmentService {
     },
     environmentId: string,
     schema: string,
-    columnNames: Record<string, string>,
     organizationId: string,
     appManager: EntityManager,
     tjdbQueryRunner: QueryRunner
@@ -611,29 +600,11 @@ export class TooljetDbEnvironmentAssignmentService {
     const twinRelationId: string = twinRelation.id;
 
     // 5. Materialize the physical twin from the production table's shape. LIKE needs no portability
-    // (same schema), so it is not gated on the portable baseline. IF NOT EXISTS: a prior run may
-    // have created it before crashing. A crash between this CREATE TABLE and the caller's SAVEPOINT
+    // (same schema), so it is not gated on the portable baseline. A crash between this and the caller's SAVEPOINT
     // release orphans a uuid-named physical table with no relation row - garbage to be swept, never
-    // corruption; the relation writes are already committed and the re-run repairs from there.
-    await tjdbQueryRunner.query(
-      `CREATE TABLE IF NOT EXISTS "${schema}"."${twinRelationId}" (LIKE "${schema}"."${productionRelationId}" INCLUDING ALL)`
-    );
-
-    if (!isSQLModeDisabled()) {
-      await transferTableOwnershipToTenant(tjdbQueryRunner, schema, twinRelationId, `user_${organizationId}`);
-    }
-
-    // 6. LIKE INCLUDING ALL copies serial columns' DEFAULT verbatim - still pointing at the
-    // production table's sequence. Rewrite each to a fresh sequence owned by the twin, or a
-    // development insert would advance production's counter.
-    await this.rewriteTwinSerialDefaults(
-      tjdbQueryRunner,
-      schema,
-      productionRelationId,
-      twinRelationId,
-      columnNames,
-      organizationId
-    );
+    // corruption; the relation writes are already committed and the re-run repairs from there. Its serial
+    // columns get sequences of their own, or a development insert would advance production's counter.
+    await cloneTable(tjdbQueryRunner, schema, productionRelationId, twinRelationId, organizationId);
 
     // 7. Tick the baseline create migration against the twin so a later dev->production promote sees
     // a non-empty confirmed set. Raw insert on `appManager` (not the recorder, which writes through
@@ -654,53 +625,5 @@ export class TooljetDbEnvironmentAssignmentService {
     }
 
     return twinRelationId;
-  }
-
-  private async rewriteTwinSerialDefaults(
-    tjdbQueryRunner: QueryRunner,
-    schema: string,
-    productionRelationId: string,
-    developmentRelationId: string,
-    columnNames: Record<string, string>,
-    organizationId: string
-  ): Promise<void> {
-    const snapshot = await buildTableSchemaSnapshot(tjdbQueryRunner, schema, developmentRelationId, columnNames);
-    // Match against the production relation id - that is the sequence name LIKE copied in. On a
-    // re-run the defaults already point at the twin, so nothing matches and this is a no-op.
-    const { columns, sequenceDdl, ownershipDdl } = rewriteSerialDefaults(
-      schema,
-      productionRelationId,
-      snapshot.columns
-    );
-
-    const substitute = (ddl: string) => ddl.replace(/\{\{self\}\}/g, developmentRelationId);
-
-    for (const statement of sequenceDdl) {
-      const createStatement = substitute(statement.replace('CREATE SEQUENCE ', 'CREATE SEQUENCE IF NOT EXISTS '));
-      await tjdbQueryRunner.query(createStatement);
-
-      // The sequence is created as the TJDB admin (this connection), never the twin table's new
-      // owner - `ALTER SEQUENCE ... OWNED BY` below requires both to match, or Postgres
-      // refuses with "sequence must have same owner as table it is linked to". Skipped, same as
-      // the table, when the tenant role doesn't exist (pre-per-tenant-role workspace) - the twin
-      // table's own transfer above already left it admin-owned in that case, so leaving the
-      // sequence admin-owned too keeps them matching.
-      if (!isSQLModeDisabled()) {
-        const sequenceName = createStatement.replace('CREATE SEQUENCE IF NOT EXISTS ', '');
-        await transferSequenceOwnershipToTenant(tjdbQueryRunner, schema, sequenceName, `user_${organizationId}`);
-      }
-    }
-    for (let index = 0; index < columns.length; index++) {
-      const rewritten = columns[index];
-      if (rewritten.default === snapshot.columns[index].default) continue;
-      await tjdbQueryRunner.query(
-        `ALTER TABLE "${schema}"."${developmentRelationId}" ALTER COLUMN "${rewritten.name}" SET DEFAULT ${substitute(
-          rewritten.default
-        )}`
-      );
-    }
-    for (const statement of ownershipDdl) {
-      await tjdbQueryRunner.query(substitute(statement));
-    }
   }
 }

@@ -5,6 +5,7 @@ import {
   TableSchemaSnapshotConstraint,
   TableSchemaSnapshotForeignKey,
 } from '@modules/tooljet-db/helpers/table-schema-snapshot';
+import { quoteIdentifier } from './row-default';
 
 export interface BaselineMigration {
   sequence: number;
@@ -107,16 +108,16 @@ export function buildCreateTableDdl(
   const columnDdl = rewrittenColumns.map((col) => {
     const notNull = col.is_nullable ? '' : ' NOT NULL';
     const withDefault = col.default ? ` DEFAULT ${col.default}` : '';
-    return `  "${col.name}" ${col.data_type}${notNull}${withDefault}`;
+    return `  ${quoteIdentifier(col.name)} ${col.data_type}${notNull}${withDefault}`;
   });
   if (primaryKeyColumns.length) {
-    columnDdl.push(`  PRIMARY KEY (${primaryKeyColumns.map((c) => `"${c}"`).join(', ')})`);
+    columnDdl.push(`  PRIMARY KEY (${primaryKeyColumns.map(quoteIdentifier).join(', ')})`);
   }
   // Constraint name is not preserved - Postgres would auto-generate a different one for this
   // relation's id anyway, and every snapshot comparison in this codebase already treats
   // constraint/index names as non-portable. Only the column set has to match.
   for (const constraint of uniqueConstraints) {
-    columnDdl.push(`  UNIQUE (${constraint.column_names.map((c) => `"${c}"`).join(', ')})`);
+    columnDdl.push(`  UNIQUE (${constraint.column_names.map(quoteIdentifier).join(', ')})`);
   }
   const createTable = `CREATE TABLE "${schema}"."{{self}}" (\n${columnDdl.join(',\n')}\n)`;
   return [...sequenceDdl, createTable, ...ownershipDdl].join(';\n');
@@ -147,10 +148,10 @@ export function rewriteSerialDefaults(
   const rewritten = columns.map((col) => {
     const suffix = ownSequenceSuffix(schema, tableId, col.default);
     if (!suffix) return col;
-    const sequenceRef = `"${schema}"."{{self}}${suffix}"`;
+    const sequenceRef = `${quoteIdentifier(schema)}.${quoteIdentifier(`{{self}}${suffix}`)}`;
     sequenceDdl.push(`CREATE SEQUENCE ${sequenceRef}`);
-    ownershipDdl.push(`ALTER SEQUENCE ${sequenceRef} OWNED BY "${schema}"."{{self}}"."${col.name}"`);
-    return { ...col, default: `nextval('${sequenceRef}'::regclass)` };
+    ownershipDdl.push(`ALTER SEQUENCE ${sequenceRef} OWNED BY "${schema}"."{{self}}".${quoteIdentifier(col.name)}`);
+    return { ...col, default: `nextval('${sequenceRef.replace(/'/g, "''")}'::regclass)` };
   });
 
   return { columns: rewritten, sequenceDdl, ownershipDdl };
@@ -166,10 +167,11 @@ export function rewriteSerialDefaults(
  */
 function ownSequenceSuffix(schema: string, tableId: string, columnDefault: string | null): string | null {
   if (!columnDefault) return null;
+  // Inside the literal a quote in the name is doubled, `"` for the identifier and `'` for the string.
   const match = columnDefault.match(
-    new RegExp(`^nextval\\('(?:"${schema}"\\.)?"${tableId}(_[a-zA-Z0-9_]+)"'::regclass\\)$`)
+    new RegExp(`^nextval\\('(?:"${schema}"\\.)?"${tableId}(_(?:[^"']|""|'')+)"'::regclass\\)$`)
   );
-  return match ? match[1] : null;
+  return match ? match[1].replace(/""/g, '"').replace(/''/g, "'") : null;
 }
 
 /**
@@ -204,10 +206,10 @@ export async function buildForeignKeyDdl(
     }
 
     statements.push(
-      `ALTER TABLE "${schema}"."{{self}}" ADD CONSTRAINT "${fk.name}" FOREIGN KEY (${fk.column_names
-        .map((c) => `"${c}"`)
+      `ALTER TABLE "${schema}"."{{self}}" ADD CONSTRAINT ${quoteIdentifier(fk.name)} FOREIGN KEY (${fk.column_names
+        .map(quoteIdentifier)
         .join(', ')}) REFERENCES "${schema}"."{{${placeholder}}}" (${fk.referenced_column_names
-        .map((c) => `"${c}"`)
+        .map(quoteIdentifier)
         .join(', ')})`
     );
   }

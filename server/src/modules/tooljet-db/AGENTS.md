@@ -172,7 +172,8 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   on B's output shape (`id === internal_table_id` at the highest-priority environment). B is shipped and never edited, so B2 runs
   after it: in the same run for a workspace not yet upgraded, alone as a backfill for one B already ran for. Re-run safe (an
   environment already holding a relation with its physical table is skipped untouched); `down()` drops every relation strictly between development and production of a B-shaped
-  table (including one promoted into before B2 ran - indistinguishable), never a post-rollout table's, and runs before B's `down()`. `materializeTwin` is the one place a twin is built -
+  table (including one promoted into before B2 ran - indistinguishable), never a post-rollout table's, and runs before B's `down()`. `materializeTwin` is the one place a twin is built (the
+  physical copy itself is `helpers/clone-table.ts`, shared with branch creation) -
   B calls it for development only, so B's own `down()` still removes everything B created. Tables created after the rollout stay
   development-only until promoted (promote's `computeMissingMigrations` then replays only what the twin lacks).
 - Licence lapse and migration-B tables: when an unlicensed table resolves to development while its
@@ -268,6 +269,30 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   deleted; a delete that skips it leaks physical tables. It commits the `DROP TABLE` (no `CASCADE`) on the
   ToolJet Database first, so an app-DB failure leaves rows a retry can finish. It also repoints
   `resulting_schema` foreign key parents away from the doomed relations.
+- Creating a git branch brings tables in this order: git's chains, then `cloneDefaultTablesToBranch`
+  (same file) for default branch tables git has no folder for, then the legacy per-app files - which would
+  otherwise record a second `create_table` for a table default already has. A copy has no rows, shares default's
+  migration ids (so a later merge replays nothing), has sequences of its own (`<id>_<column number>_seq`, the rest
+  of the default unchanged) and gets its foreign keys from the source's constraints, not from snapshots. Never copy
+  a table default has not placed: its first relation anywhere hides it on default. The copies are added and removed
+  inside one uncommitted app transaction, under `pg_try_advisory_xact_lock` on the attach key; ToolJet Database
+  commits first under relation ids `uuidv5(table id, branch id)`, so a rerun drops what a lost app commit left.
+- The copy takes `SHARE UPDATE EXCLUSIVE` on a source table before reading its configurations and history, and
+  fails that table if a migration on it is unconfirmed. That covers edits committing the app database first. An
+  edit committing ToolJet Database first (`edit_table`, `drop_column`, `edit_column`) must take `lockRegistryRow`
+  before its DDL; a new one has to do the same.
+- A table failing to pull or copy does not fail branch creation: the job data keeps the list for the
+  notification, and `lastSyncedCommit` stays unset so a pull is not skipped as up to date (a push or an
+  auto-sync pull does not set it while it is unset). A pull of a non-default branch with no `lastSyncedCommit`
+  copies again; a table with any relation on the branch, dropped too, is skipped. There a failed copy is reported
+  the same way and the rest of the pull goes on; a failure in git's tables still stops it.
+- The create job gives each attempt its own branch id, saved in `branchIds` before the row is inserted, and saves
+  `finished` as soon as the branch is complete (before last-branch, audit and cache), only as the newest attempt.
+  Only a same-name row under one of the job's ids, in an unfinished job, may be purged; any other is "already
+  exists". The processor re-reads the job data after it gets the workspace lease, and renews the lease while the
+  job runs.
+- Column, key and constraint names can hold anything (raw SQL renames them): every identifier built into admin DDL
+  goes through `quoteIdentifier`.
 - `internal_table_migrations.branch_id` means "authored on" and is `ON DELETE SET NULL`: a migration
   outlives the branch it was authored on.
 - `internal_table_migrations.co_relation_id` has a `gen_random_uuid()` DB default. The upgrade backfills

@@ -1435,9 +1435,10 @@ export class TooljetDbTableOperationsService {
       relation = payload.relation;
       if (isEmpty(payload.updatedPrimaryKeys)) throw new BadRequestException('Primary key is mandatory');
 
-      // A rename writes the registry name and relations a drop writes too: wait for it before any of that.
+      // ToolJet Database commits before the app database here: a copy of the table must not read in between.
+      await this.lockRegistryRow(internalTable.id, queryRunner.manager);
+      // A rename writes the registry name and relations a drop writes too: it may have gone while we waited.
       if (payload.newTableName) {
-        await this.lockRegistryRow(internalTable.id, queryRunner.manager);
         const live = await queryRunner.manager.findOneBy(InternalTableRelation, {
           id: relation.id,
           droppedAt: IsNull(),
@@ -1718,6 +1719,8 @@ export class TooljetDbTableOperationsService {
       const payload = await this.normalizeDropColumn(organizationId, params, queryRunner.manager);
       internalTable = payload.internalTable;
       relation = payload.relation;
+      // ToolJet Database commits before the app database here: a copy of the table must not read in between.
+      await this.lockRegistryRow(internalTable.id, queryRunner.manager);
 
       await this.migrationRecorderService.adjudicatePending(internalTable, relation);
       migration = await this.migrationRecorderService.record(
@@ -2422,6 +2425,8 @@ export class TooljetDbTableOperationsService {
     await queryRunner.startTransaction();
 
     try {
+      // ToolJet Database commits before the app database here: a copy of the table must not read in between.
+      await this.lockRegistryRow(internalTable.id, queryRunner.manager);
       await this.writeThroughColumnConfigurations(
         internalTable.id,
         relation.branchId,
