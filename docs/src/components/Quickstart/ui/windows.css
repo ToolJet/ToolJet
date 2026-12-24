@@ -32,3 +32,6 @@
 .suite > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .suite span { font-size: 11px; line-height: 20px; text-align: center; white-space: nowrap; }
 .suite i { display: grid; place-items: center; height: 46px; border-radius: 7px; background: #f4f6f9; }
+
+[data-theme='dark'] .suite { background: #1e2226; box-shadow: 0 0 0 1px #2b3036, 0 24px 50px -12px rgba(0, 0, 0, 0.7); }
+[data-theme='dark'] .suite i { background: #2b3036; }
