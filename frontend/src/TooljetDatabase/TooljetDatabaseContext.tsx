@@ -5,9 +5,15 @@ import React, { useContext, ReactNode, Dispatch, SetStateAction } from 'react';
 // the same provider.
 import { TooljetDatabaseContext } from './context';
 
+type TableActionState = { enabled: boolean; blockedByEnvironment: boolean };
+
 export type TooljetDatabaseContextValue = {
+  // Ignores environment.
+  canEditTable: (tableId?: string) => boolean;
   canEditTjdb: boolean;
   canEditSchema: boolean;
+  createTableAction: TableActionState;
+  deleteTableAction: TableActionState;
   organizationId: string | null;
   setOrganizationId: Dispatch<SetStateAction<string | null>>;
   selectedTable: string;

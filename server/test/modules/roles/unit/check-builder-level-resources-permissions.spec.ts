@@ -69,6 +69,18 @@ describe('RolesUtilService.checkIfBuilderLevelResourcesPermissions', () => {
     await expect(service.checkIfBuilderLevelResourcesPermissions(groupId, organizationId)).resolves.toBeTruthy();
   });
 
+  it.each([
+    ['Edit', { canEdit: true, canUse: false, canRunQuery: true }, true],
+    ['Build with', { canEdit: false, canUse: true, canRunQuery: true }, true],
+    ['Restrict query run only', { canEdit: false, canUse: false, canRunQuery: false }, false],
+  ])('treats ToolJet Database %s as builder-level: %s', async (_label, access, builderLevel) => {
+    const service = makeService(
+      jest.fn().mockResolvedValue([{ type: ResourceType.TOOLJET_DB_TABLE, tooljetDbTablesGroupPermission: access }])
+    );
+
+    expect(!!(await service.checkIfBuilderLevelResourcesPermissions(groupId, organizationId))).toBe(builderLevel);
+  });
+
   it('returns truthy for a group with DATA_SOURCE canConfigure/canUse permission', async () => {
     const service = makeService(
       jest

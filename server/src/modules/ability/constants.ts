@@ -36,6 +36,8 @@ export const DEFAULT_USER_PERMISSIONS: UserPermissions = {
   dataSourceFolderDelete: false,
   orgConstantCRUD: false,
   tjdbCRUD: false,
+  tjdbCreate: false,
+  tjdbDelete: false,
   orgVariableCRUD: false,
   [MODULES.APP]: {
     editableAppsId: [],

@@ -37,10 +37,16 @@ describe('TooljetDb proxy access', () => {
     });
     orgId = admin.user.defaultOrganizationId;
     organization = admin.organization;
+    // So a request past the guard reaches the table lookup and gets its 404.
     await ensureAppEnvironments(app, orgId);
     await createUser(app, {
       email: 'proxy-access-end-user@tooljet.io',
       groups: ['end-user'],
+      organization,
+    });
+    await createUser(app, {
+      email: 'proxy-access-builder@tooljet.io',
+      groups: ['builder'],
       organization,
     });
 
@@ -92,6 +98,21 @@ describe('TooljetDb proxy access', () => {
         .agent(app.getHttpServer())
         .get(`/api/tooljet-db/proxy/${uuidv4()}`)
         .set({ Cookie: tokenCookie, 'tj-workspace-id': orgId });
+
+      expect(res.statusCode).toBe(404);
+      expect(res.body.message).toBe('Table not found');
+    });
+  });
+
+  describe('PATCH /api/tooljet-db/proxy/:tableId | row change', () => {
+    it('should let a builder of the default group past the guard, which edits every table', async () => {
+      const { tokenCookie } = await login(app, 'proxy-access-builder@tooljet.io');
+
+      const res = await request
+        .agent(app.getHttpServer())
+        .patch(`/api/tooljet-db/proxy/${uuidv4()}?id=eq.1`)
+        .set({ Cookie: tokenCookie, 'tj-workspace-id': orgId })
+        .send({ id: 1 });
 
       expect(res.statusCode).toBe(404);
       expect(res.body.message).toBe('Table not found');

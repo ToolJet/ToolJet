@@ -1,3 +1,5 @@
+import { maybeSetSubPath } from '@helpers/utils.helper';
+
 // Pure calculations over a PostgREST URL. No I/O, no entity access — the effects live in
 // PostgrestProxyService, which decides what a missing resolution means.
 //
@@ -9,15 +11,20 @@
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
-// `<uuid>(` — an embedded resource, optionally behind an alias (`alias:`) or a hint (`!hint`).
+// `<uuid>(` — an embedded resource, optionally behind an alias (`alias:`) or a hint chain (`!fk-name!inner`).
 // Depth is irrelevant: a nested embed matches the same shape.
-const EMBEDDED_RESOURCE = new RegExp(`(${UUID})(?=!?[A-Za-z0-9_]*\\()`, 'g');
+const EMBEDDED_RESOURCE = new RegExp(`(${UUID})(?=(?:![A-Za-z0-9_-]+)*\\()`, 'g');
 
 // `<uuid>.` at the start of a query-string KEY — the `<rel>.` filter prefix. Anchored on `?`/`&`
 // so it can never match inside a value.
 const FILTER_KEY_PREFIX = new RegExp(`(?<=[?&])(${UUID})(?=\\.)`, 'g');
 
 const PATH_SEGMENT = new RegExp(`^/(${UUID})$`);
+
+// A stored table_id is sent into the proxy URL as is, so "<uuid>?" still reads that table.
+export function tableIdsIn(value: unknown): string[] {
+  return typeof value === 'string' ? (value.match(new RegExp(UUID, 'g')) ?? []) : [];
+}
 
 export function extractTableRefs(url: string): { path: string | null; embedded: string[] } {
   const [pathPart, queryString = ''] = splitUrl(url);
@@ -31,6 +38,33 @@ export function extractTableRefs(url: string): { path: string | null; embedded: 
   }
 
   return { path: pathMatch ? pathMatch[1] : null, embedded };
+}
+
+const PATH_NAME_PLACEHOLDER = /^\/\$\{([^}]+)\}$/;
+const NAME_PLACEHOLDER = /\$\{.+\}/;
+
+export type ProxiedTableRef = { id: string } | { name: string };
+
+// Must read the URL exactly as PostgrestProxyService.proxy does (decoded only when it holds a ${name}
+// placeholder), or the guard checks one table while the proxy changes another.
+export function proxiedTableRef(rawUrl: string): ProxiedTableRef | undefined {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawUrl);
+  } catch {
+    return undefined;
+  }
+  const [pathPart] = splitUrl(replaceUrlForPostgrest(NAME_PLACEHOLDER.test(decoded) ? decoded : rawUrl));
+  const id = extractTableRefs(pathPart).path;
+  if (id) return { id };
+  const name = pathPart.match(PATH_NAME_PLACEHOLDER)?.[1];
+  return name ? { name } : undefined;
+}
+
+export function replaceUrlForPostgrest(url: string): string {
+  const pathRegex = new RegExp(`${maybeSetSubPath('/api/tooljet-db')}/proxy`);
+  const [pathPart, queryString] = url.split('?');
+  return pathPart.replace(pathRegex, '') + (queryString ? '?' + queryString : '');
 }
 
 export function rewriteTableRefs(url: string, relationIdByLogicalId: Map<string, string>): string {

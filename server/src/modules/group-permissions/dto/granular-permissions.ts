@@ -43,7 +43,8 @@ export class UpdateGranularPermissionDto<
     | ResourceType.FOLDER
     | ResourceType.WORKFLOW_FOLDER
     | ResourceType.MODULE_FOLDER
-    | ResourceType.DATA_SOURCE_FOLDER,
+    | ResourceType.DATA_SOURCE_FOLDER
+    | ResourceType.TOOLJET_DB_TABLE,
 > {
   @IsString()
   @IsOptional()

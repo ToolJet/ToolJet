@@ -18,6 +18,7 @@ import {
   UseFilters,
   Put,
   ParseUUIDPipe,
+  ForbiddenException,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { OrganizationValidateGuard } from '@modules/app/guards/organization-validate.guard';
@@ -43,7 +44,8 @@ import { SqlExecutionDto } from './dto/sql-execution.dto';
 import { TooljetDbPromoteService } from './services/tooljet-db-promote.service';
 import { TooljetDbEnvironmentAssignmentService } from './services/tooljet-db-environment-assignment.service';
 import { TooljetDbRawSqlMigrationService } from './services/tooljet-db-raw-sql-migration.service';
-import { TooljetDbDataOperationsService } from './services/tooljet-db-data-operations.service';
+import { TooljetDbDataOperationsService, restrictedTableMessage } from './services/tooljet-db-data-operations.service';
+import { extractTableRefs, replaceUrlForPostgrest } from './helpers/postgrest-url-refs';
 import { User } from '@modules/app/decorators/user.decorator';
 import { User as UserEntity } from '@entities/user.entity';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -88,6 +90,7 @@ export class TooljetDbController {
   @All('/proxy/*')
   @UseGuards(OrganizationAuthGuard, FeatureAbilityGuard)
   async proxy(@Req() req, @Res() res, @Next() next) {
+    if (req.tj_check_run_restrict) await this.assertProxyRunAllowed(req);
     return this.postgrestProxyService.proxy(req, res, next);
   }
 
@@ -137,8 +140,17 @@ export class TooljetDbController {
   @InitFeature(FEATURE_KEY.CREATE_TABLE)
   @Post('/organizations/:organizationId/table')
   @UseGuards(JwtAuthGuard, OrganizationValidateGuard, TableCountGuard, FeatureAbilityGuard)
-  async createTable(@Body() createTableDto: CreatePostgrestTableDto, @Param('organizationId') organizationId) {
-    const result = await this.tableOperationsService.perform(organizationId, 'create_table', createTableDto, undefined);
+  async createTable(
+    @User() user: UserEntity,
+    @Body() createTableDto: CreatePostgrestTableDto,
+    @Param('organizationId') organizationId
+  ) {
+    const result = await this.tableOperationsService.perform(
+      organizationId,
+      'create_table',
+      { ...createTableDto, createdBy: user.id },
+      undefined
+    );
     return decamelizeKeys({ result });
   }
 
@@ -414,5 +426,27 @@ export class TooljetDbController {
       sqlExecutionDto.sql
     );
     return decamelizeKeys({ result });
+  }
+
+  private async assertProxyRunAllowed(req): Promise<void> {
+    // Resolve ${name} the way the proxy does, then decode, so every table PostgREST reads is checked.
+    const resolved = await this.postgrestProxyService.replaceTableNamesAtPlaceholder(
+      req.url,
+      req.headers['tj-workspace-id']
+    );
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(resolved);
+    } catch {
+      throw new BadRequestException('Invalid request URL');
+    }
+    const { path, embedded } = extractTableRefs(replaceUrlForPostgrest(decoded));
+    const refs = { ids: [...(path ? [path] : []), ...embedded], names: [] };
+    const blocked = await this.dataOperationsService.restrictedTableName(
+      req.user.id,
+      req.headers['tj-workspace-id'],
+      refs
+    );
+    if (blocked) throw new ForbiddenException(restrictedTableMessage(blocked));
   }
 }

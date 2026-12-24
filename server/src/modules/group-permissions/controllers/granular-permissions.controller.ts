@@ -9,7 +9,7 @@ import { GroupExistenceGuard } from '../guards/group-existance.guard';
 import { InitModule } from '@modules/app/decorators/init-module';
 import { MODULES } from '@modules/app/constants/modules';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
-import { FEATURE_KEY } from '../constants';
+import { FEATURE_KEY, ResourceType } from '../constants';
 import { FeatureAbilityGuard } from '../ability/guard';
 import { IGranularPermissionsController } from '../interfaces/IController';
 import { AddableResourceItem } from '../types/granular_permissions';
@@ -36,6 +36,13 @@ export class GranularPermissionsController implements IGranularPermissionsContro
   @Get('granular-permissions/addable-data-sources')
   async getAddableDs(@User() user: UserEntity): Promise<AddableResourceItem[]> {
     return await this.granularPermissionsService.getAddableDataSources(user.organizationId);
+  }
+
+  @InitFeature(FEATURE_KEY.GET_ADDABLE_TOOLJET_DB_TABLES)
+  @UseGuards(GroupExistenceGuard, FeatureAbilityGuard)
+  @Get('granular-permissions/addable-tooljet-db-tables')
+  async getAddableTooljetDbTables(@User() user: UserEntity): Promise<AddableResourceItem[]> {
+    return await this.granularPermissionsService.getAddableTooljetDbTables(user.organizationId);
   }
 
   @InitFeature(FEATURE_KEY.GET_ADDABLE_FOLDERS)
@@ -82,6 +89,18 @@ export class GranularPermissionsController implements IGranularPermissionsContro
   @UseGuards(GroupExistenceGuard, FeatureAbilityGuard)
   @Post(':id/granular-permissions/data-source')
   async createGranularDataPermissions(
+    @User() user: UserEntity,
+    @Param('id') groupId: string,
+    @Body() createGranularPermissionsDto: CreateGranularPermissionDto
+  ) {
+    createGranularPermissionsDto.groupId = groupId;
+    return await this.granularPermissionsService.create(user, createGranularPermissionsDto);
+  }
+
+  @InitFeature(FEATURE_KEY.CREATE_GRANULAR_TOOLJET_DB_PERMISSIONS)
+  @UseGuards(GroupExistenceGuard, FeatureAbilityGuard)
+  @Post(':id/granular-permissions/tooljet-db')
+  async createGranularTooljetDbPermissions(
     @User() user: UserEntity,
     @Param('id') groupId: string,
     @Body() createGranularPermissionsDto: CreateGranularPermissionDto
@@ -168,6 +187,27 @@ export class GranularPermissionsController implements IGranularPermissionsContro
     @Body() updateGranularPermissionDto: UpdateGranularPermissionDto<any>
   ) {
     await this.granularPermissionsService.update(granularPermissionsId, user, updateGranularPermissionDto);
+  }
+
+  @InitFeature(FEATURE_KEY.UPDATE_GRANULAR_TOOLJET_DB_PERMISSIONS)
+  @UseGuards(FeatureAbilityGuard)
+  @Put('granular-permissions/tooljet-db/:id')
+  async updateGranularTooljetDbPermissions(
+    @User() user: UserEntity,
+    @Param('id') granularPermissionsId: string,
+    @Body() updateGranularPermissionDto: UpdateGranularPermissionDto<ResourceType.TOOLJET_DB_TABLE>
+  ) {
+    await this.granularPermissionsService.update(granularPermissionsId, user, updateGranularPermissionDto);
+  }
+
+  @InitFeature(FEATURE_KEY.DELETE_GRANULAR_TOOLJET_DB_PERMISSIONS)
+  @UseGuards(FeatureAbilityGuard)
+  @Delete('granular-permissions/tooljet-db/:id')
+  async deleteGranularTooljetDbPermissions(
+    @User() user: UserEntity,
+    @Param('id') granularPermissionsId: string
+  ): Promise<void> {
+    await this.granularPermissionsService.delete(granularPermissionsId, user);
   }
 
   @InitFeature(FEATURE_KEY.UPDATE_GRANULAR_FOLDER_PERMISSIONS)

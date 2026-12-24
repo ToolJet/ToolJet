@@ -37,6 +37,7 @@ import { User } from '@entities/user.entity';
 import { LicenseUserService } from '@modules/licensing/services/user.service';
 import { RequestContext } from '@modules/request-context/service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
+import { isTooljetDbBuilderLevel, syncTjdbWorkspaceFlags } from './helpers/tooljet-db-actions';
 
 @Injectable()
 export class GroupPermissionsUtilService implements IGroupPermissionsUtilService {
@@ -88,6 +89,11 @@ export class GroupPermissionsUtilService implements IGroupPermissionsUtilService
         const fp = granularPerm.foldersGroupPermissions;
         if (fp?.canEditFolder || fp?.canEditApps || fp?.canViewApps) return true;
       }
+      if (
+        granularPerm.type === ResourceType.TOOLJET_DB_TABLE &&
+        isTooljetDbBuilderLevel(granularPerm.tooljetDbTablesGroupPermission)
+      )
+        return true;
     }
     return false;
   }
@@ -439,6 +445,7 @@ export class GroupPermissionsUtilService implements IGroupPermissionsUtilService
 
       const { allowRoleChange } = updateGroupPermissionDto;
       delete updateGroupPermissionDto.allowRoleChange;
+      Object.assign(updateGroupPermissionDto, syncTjdbWorkspaceFlags(group, updateGroupPermissionDto));
 
       // Some permission are enabled
       const editPermissionsPresent = Object.keys(updateGroupPermissionDto).some(

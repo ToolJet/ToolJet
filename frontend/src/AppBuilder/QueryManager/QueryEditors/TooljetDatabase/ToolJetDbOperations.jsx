@@ -18,6 +18,7 @@ import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import { BulkUploadPrimaryKey } from './BulkUploadPrimaryKey';
 import BulkUpsertPrimaryKey from './BulkUpsertPrimaryKey';
 import { isSqlModeDisabled } from '@/TooljetDatabase/constants';
+import { canUseTooljetDbTable } from '@/TooljetDatabase/tableActionState';
 
 import './styles.scss';
 import CodeHinter from '@/AppBuilder/CodeEditor';
@@ -451,6 +452,11 @@ const ToolJetDbOperations = ({
     }
   };
 
+  // `tables` stays complete so saved queries on other tables still show their names.
+  const usableTables = tables.filter((table) =>
+    canUseTooljetDbTable(authenticationService.currentSessionValue, table.table_id)
+  );
+
   const generateListForDropdown = (tableList) => {
     return tableList.map((tableMap) =>
       Object.fromEntries([
@@ -596,7 +602,7 @@ const ToolJetDbOperations = ({
                 <DropDownSelect
                   customBorder={false}
                   showPlaceHolder
-                  options={generateListForDropdown(tables)}
+                  options={generateListForDropdown(usableTables)}
                   darkMode={darkMode}
                   onChange={(value) => {
                     value?.value && handleTableNameSelect(value?.value);

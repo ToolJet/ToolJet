@@ -78,6 +78,8 @@ export class AbilityService extends IAbilityService {
           dataSourceFolderDelete: acc.dataSourceFolderDelete || group.dataSourceFolderDelete,
           orgConstantCRUD: acc.orgConstantCRUD || group.orgConstantCRUD,
           tjdbCRUD: acc.tjdbCRUD || group.tjdbCRUD,
+          tjdbCreate: acc.tjdbCreate || group.tjdbCreate,
+          tjdbDelete: acc.tjdbDelete || group.tjdbDelete,
           orgVariableCRUD: acc.orgVariableCRUD,
           workflowCreate: acc.workflowCreate || group.workflowCreate,
           workflowDelete: acc.workflowDelete || group.workflowDelete,
@@ -133,6 +135,15 @@ export class AbilityService extends IAbilityService {
             /* in community edition. builder can use the datasources */
             userPermissions[MODULES.GLOBAL_DATA_SOURCE].isAllUsable = true;
           }
+        }
+        if (resources.some((item) => item.resource === MODULES.TOOLJET_DATABASE)) {
+          userPermissions[MODULES.TOOLJET_DATABASE] = await this.abilityUtilService.createUserTooljetDbPermissions(
+            allGranularPermissions,
+            user,
+            resourcePermissionsObject.organizationId,
+            m,
+            userPermissions.isEndUser
+          );
         }
         if (resources.some((item) => item.resource === MODULES.FOLDER)) {
           userPermissions[MODULES.FOLDER] = this.createUserContainerFolderPermissions(

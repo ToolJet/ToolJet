@@ -13,7 +13,7 @@ jest.mock('react-bootstrap/OverlayTrigger', () => ({
 
 describe('ListItemPopover placement', () => {
   it('enables flip so the menu opens upward when there is no room below', () => {
-    render(<ListItemPopover canEditTjdb canEditSchema onMenuToggle={() => {}} />);
+    render(<ListItemPopover onMenuToggle={() => {}} />);
 
     const props = mockOverlayTrigger.mock.calls[0][0];
     expect(props.placement).toBe('bottom');

@@ -18,6 +18,7 @@ const EditRowDrawer = ({
   isDirectRowExpand,
   referencedColumnDetails,
   setReferencedColumnDetails,
+  disabled = false,
 }) => {
   const {
     organizationId,
@@ -46,6 +47,7 @@ const EditRowDrawer = ({
         <ButtonSolid
           variant="tertiary"
           size="sm"
+          disabled={disabled}
           onClick={() => {
             setIsEditRowDrawerOpen(!isEditRowDrawerOpen);
           }}

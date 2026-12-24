@@ -88,6 +88,7 @@ describe('TJDB environment selection', () => {
 
     render(
       <MigrationHistoryDrawer
+        canEditTable
         isOpen
         onClose={() => {}}
         migrations={[{ id: 'm1', migration_number: 1, sql: '', created_at: '2026-10-12T00:00:00Z' }]}
@@ -110,10 +111,11 @@ describe('TJDB environment selection', () => {
   });
 
   describe('promote button', () => {
-    function renderHistory(developmentApplied, stagingApplied) {
+    function renderHistory(developmentApplied, stagingApplied, canEditTable = true) {
       serveTable();
       render(
         <MigrationHistoryDrawer
+          canEditTable={canEditTable}
           isOpen
           onClose={() => {}}
           migrations={['m1', 'm2', 'm3'].map((id, index) => ({
@@ -140,6 +142,14 @@ describe('TJDB environment selection', () => {
       renderHistory(['m1', 'm2'], ['m2', 'm3']);
 
       expect(await screen.findByRole('button', { name: 'Run in staging' })).toBeInTheDocument();
+    });
+
+    test('should offer neither promotion nor a new migration without Edit on the table', async () => {
+      renderHistory(['m1', 'm2'], ['m2'], false);
+
+      await screen.findByText('Migration history');
+      expect(screen.queryByRole('button', { name: 'Run in staging' })).not.toBeInTheDocument();
+      expect(document.querySelector('[data-cy="new-migration-button"]')).toBeNull();
     });
 
     test('should not offer promotion when the next environment has every migration the active one has', async () => {
@@ -175,6 +185,7 @@ describe('TJDB environment selection', () => {
 
       render(
         <MigrationHistoryDrawer
+          canEditTable
           isOpen
           onClose={() => {}}
           migrations={[{ id: 'm1', migration_number: 1, sql: '', created_at: '2026-10-12T00:00:00Z' }]}

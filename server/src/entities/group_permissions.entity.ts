@@ -79,6 +79,12 @@ export class GroupPermissions extends BaseEntity {
   @Column({ name: 'tjdb_crud', default: false })
   tjdbCRUD: boolean;
 
+  @Column({ name: 'tjdb_create', default: false })
+  tjdbCreate: boolean;
+
+  @Column({ name: 'tjdb_delete', default: false })
+  tjdbDelete: boolean;
+
   @Column({ name: 'data_source_create', default: false })
   dataSourceCreate: boolean;
 

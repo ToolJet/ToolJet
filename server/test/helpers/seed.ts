@@ -17,6 +17,7 @@ import { GroupPermissions } from '@entities/group_permissions.entity';
 import { GroupUsers } from '@entities/group_users.entity';
 import { GROUP_PERMISSIONS_TYPE, ResourceType } from '@modules/group-permissions/constants';
 import { GranularPermissions } from '@entities/granular_permissions.entity';
+import { TooljetDbTablesGroupPermissions } from '@entities/tooljet_db_tables_group_permissions.entity';
 import { AppsGroupPermissions } from '@entities/apps_group_permissions.entity';
 import { DataSourcesGroupPermissions } from '@entities/data_sources_group_permissions.entity';
 import { GroupApps } from '@entities/group_apps.entity';
@@ -336,6 +337,23 @@ async function maybeCreateDefaultGroupPermissions(nestApp: INestApplication, org
           });
           await appsGroupRepo.save(workflowsPerm);
         }
+      }
+
+      if (isAdmin) {
+        const tooljetDbGranular = await granularRepo.save(
+          granularRepo.create({
+            groupId: savedGroup.id,
+            name: 'ToolJet Database',
+            type: ResourceType.TOOLJET_DB_TABLE,
+            isAll: true,
+          })
+        );
+        await ds.getRepository(TooljetDbTablesGroupPermissions).save({
+          granularPermissionId: tooljetDbGranular.id,
+          canEdit: true,
+          canUse: false,
+          canRunQuery: true,
+        });
       }
     }
   }

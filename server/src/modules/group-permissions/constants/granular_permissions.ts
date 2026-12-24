@@ -9,4 +9,5 @@ export const DEFAULT_GRANULAR_PERMISSIONS_NAME = {
   [ResourceType.WORKFLOW_FOLDER]: 'Workflow folders',
   [ResourceType.MODULE_FOLDER]: 'Module folders',
   [ResourceType.DATA_SOURCE_FOLDER]: 'Data source folders',
+  [ResourceType.TOOLJET_DB_TABLE]: 'ToolJet Database',
 };

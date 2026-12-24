@@ -16,6 +16,7 @@ export interface IGranularPermissionsService {
   create(user: User, createGranularPermissionsDto: CreateGranularPermissionDto): Promise<void>;
   getAddableApps(organizationId: string): Promise<AddableResourceItem[]>;
   getAddableDataSources(organizationId: string): Promise<AddableResourceItem[]>;
+  getAddableTooljetDbTables(organizationId: string): Promise<AddableResourceItem[]>;
   getAll(
     groupId: string,
     organizationId: string,

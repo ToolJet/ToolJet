@@ -10,7 +10,8 @@ import Drawer from '@/_ui/Drawer';
 import EditTableForm from '../Forms/TableForm';
 import CreateColumnDrawer from '../Drawers/CreateColumnDrawer';
 import { dataTypes } from '../constants';
-import { useTjdbStore, useTjdbActions } from '../_stores/tjdbStore';
+import { useTjdbStore, useTjdbActions, useIsDevelopmentEnvironment } from '../_stores/tjdbStore';
+import { tableActionState } from '../tableActionState';
 import DeleteTableModal from '../DeleteTableModal';
 import ExportCsvModal from '../ExportCsvModal';
 import generateFile from '@/_lib/generate-file';
@@ -27,10 +28,12 @@ export const ListItem = ({ active, onClick, text = '', tableId, onDeleteCallback
     setColumns,
     setForeignKeys,
     setConfigurations,
-    canEditTjdb,
-    canEditSchema,
+    canEditTable,
+    deleteTableAction,
     tables,
   } = useTooljetDatabaseContext();
+  const isDevelopmentEnvironment = useIsDevelopmentEnvironment();
+  const editTableAction = tableActionState(canEditTable(tableId), isDevelopmentEnvironment);
   const pageSize = useTjdbStore((state) => state.pageSize);
   const environments = useTjdbStore((state) => state.environments);
   const { fetchTableMetadata, setPageCount, bumpMigrations } = useTjdbActions();
@@ -209,8 +212,8 @@ export const ListItem = ({ active, onClick, text = '', tableId, onDeleteCallback
               setShowDropDownMenu(false);
               setIsAddNewColumnDrawerOpen(true);
             }}
-            canEditTjdb={canEditTjdb}
-            canEditSchema={canEditSchema}
+            editTableAction={editTableAction}
+            deleteTableAction={deleteTableAction}
           />
         </div>
       )}

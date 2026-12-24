@@ -53,6 +53,7 @@ describe('New migration from the history drawer', () => {
     render(
       <TooljetDatabaseContext.Provider value={{ organizationId: 'org-1', tables: [] }}>
         <MigrationHistoryDrawer
+          canEditTable
           isOpen
           onClose={() => {}}
           migrations={[]}
