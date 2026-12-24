@@ -53,20 +53,31 @@ Search every file for each pattern below, never a sample, and record each match 
 | Per-user backend | the backend reads who is calling (user id from a token, server-side role checks such as `requireAdmin`, `createdBy`/`author` set by the server) | ✋ (a data source holds one credential: see the identity question below) |
 | Real-time | `WebSocket`, `EventSource`, `socket.io`, `pusher`, `onSnapshot`, `.subscribe(` | ✋ |
 | Env vars | `import.meta.env.`, `process.env.` | 🤖 (sort into secret / config) |
-| Hard-coded secrets | API keys, tokens, connection strings in code | ✋ |
+| Hard-coded secrets | API keys, tokens, connection strings in code, also inside page text and example snippets. Search for `sk_live_`, `sk-`, `AKIA`, `AIza`, `ghp_`, `Bearer `, `://user:pass@`, and for values given to names like `apiKey`, `API_KEY`, `appid`, `token`, `secret`, `password`. List every match | ✋ |
 | External hosts | remote image/font/script URLs (`index.html` too), analytics, maps, chat widgets | ✋ (admin allowlist). Hosts reached only through ToolJet queries need none: queries run on the server |
-| Document-level code | `document.documentElement`, `document.body`, `document.title`, `html`/`body` CSS rules, dark mode toggled on `<html>` | 🤖 (moves to the app root, or dropped and reported) |
-| Browser features | `window.location` (reload, href), `window.confirm`/`alert`/`print`, `window.open`, Blob downloads, file inputs, `localStorage`/`sessionStorage`, `navigate(-1)`/`history.back()` (history lives inside the app, so going back from a deep link does nothing) | 🤖 (check in the builder) |
+| Document-level code | `document.documentElement`, `document.body`, `document.title`, `html`/`body` CSS rules, dark mode toggled on `<html>`, the app's mount element (`getElementById('root')`, `#root` in CSS, a portal into it): ToolJet has no `#root` | 🤖 (moves to the app root, or dropped and reported; dark mode stays on `<html>`, see step 8) |
+| Browser features | `navigator.clipboard` (blocked in ToolJet: needs a fallback with `document.execCommand('copy')`), `document.cookie` and `indexedDB` (neither works in ToolJet: move to `localStorage`), `window.location` (reload, href), `window.confirm`/`alert`/`print`, `window.open` (the tab opens, but the app gets no window back that it can check or write to), Blob downloads, file inputs, `localStorage`/`sessionStorage`, `navigate(-1)`/`history.back()` (history lives inside the app, so going back from a deep link does nothing) | 🤖 (check in the builder) |
 | CommonJS React deps | packages that `require('react')` from CommonJS: `zustand@<5`, anything depending on `use-sync-external-store` (check the lockfile) | 🤖 (upgrade or replace) |
-| Server code | `getServerSideProps`, `getStaticProps`, `"use server"`, server components, `app/api`, `pages/api`, loaders/actions | ⛔ |
-| React 19 APIs | `use(`, `useActionState`, `useOptimistic`, `useFormStatus`, form `action={fn}`; deps whose peer is `react@^19` | ⛔ (or downgrade) |
+| Server code | `getServerSideProps`, `getStaticProps`, `"use server"`, server components, loaders/actions, and Next.js `app/api` / `pages/api` routes (they ship with the framework the migration drops) | ⛔ unless the same routes are also deployed on their own: then they are a backend below |
+| Backend next to the app | folders that serve HTTP: `api/`, `netlify/functions`, `supabase/functions`, `functions/`, `server/`, `backend/`; `rewrites` and `crons` in `vercel.json` or `netlify.toml`; a dev proxy in the Vite config or `package.json` | 🤖, not ⛔: it stays where it runs today, secrets included, and the app calls it through queries. Ask for its address |
+| React 19 APIs | `use(`, `useActionState`, `useOptimistic`, `useFormStatus`, `useEffectEvent`, `<Context value={…}>` as a provider, `ref` passed as an ordinary prop, `inert={true}`/`inert={flag}` (React 18 drops it: write `inert=""`), form `action={fn}`; deps whose peer is `react@^19` | ⛔ (or downgrade) |
 | Runtime code | `eval(`, `new Function(` | ⛔ |
 | Offline | service worker registration, PWA plugins | ⛔ (drop) |
 | Outside imports | imports that leave the app folder (monorepo packages) | ✋ |
+| Build features | `import.meta.glob`, web workers (`new URL(…, import.meta.url)`), Sass/Less files, a Tailwind 4 stylesheet (`@import "tailwindcss"`, `@theme`), CSS modules (`*.module.css`: the build keeps no class names), JSX inside `.js` files | 🤖 (explicit imports; drop or inline the worker; compile Sass/Less to CSS; Tailwind 3 syntax; plain CSS with unique class names; rename to `.jsx`) |
+| Embedded HTML | `srcDoc` frames with `<script>` or inline `onclick` handlers | 🤖 (ToolJet's frame blocks them: the buttons do nothing; report it) |
 
 Then run the checks the agent must not guess:
 - `tooljet app vet <every runtime dependency>`: dependencies that fail are ⛔ until upgraded or replaced.
 - Estimate the bundle: the source app's production build size, or the sum of its JS, CSS and imported assets. The limit is 10 MB of JS and 5 MB of CSS. Images are base64-inlined, which adds about a third.
+- Check the other ToolJet limits and report each one the project breaks: 1,000 stored files, 512 KB per stored file, about 1 MB of source (the build also embeds a copy of the source in the manifest; if the project is larger, set `"includeSource": false` in `frontend/.tooljet/config.json`), 30 MB per upload (a development build is 2 to 11 times bigger than the published one), and about 1 MB per query call (a file over about 750 KB can't be sent to a backend).
+- ToolJet stores only `.ts/.tsx/.js/.jsx/.css/.json/.md/.svg/.txt` files. Pictures and fonts are not stored, so an app that uses them can't be edited in ToolJet's Code panel and a clone of it doesn't build. Say so in the report.
+- **If the backend's code is here, read every endpoint that the app calls.** A query calls it from ToolJet's server, not from the user's browser. Report with `file:line` what depends on the caller:
+  - `Origin` or `Referer` check: a query sends neither, so the call is refused. Set the header on the data source.
+  - The caller's address (limits, logs): it is the same for all ToolJet users, so they share one limit. The user's own address is in the header `tj-x-forwarded-for`.
+  - Country or language: it is the server's. Take it from the browser, or drop it.
+  - Cookies: none are sent or kept. A function that knows its visitors by a cookie sees a new visitor on every call, so what it stores is lost. Use the ToolJet user or `localStorage`.
+  - Streamed answers: they arrive in one piece.
 
 **Bucket rule:** an item is ✅ only when this skill's mechanical steps fully cover it. Anything that needs judgement is 🤖; anything the user or an admin must do is ✋. When unsure, choose the lower bucket.
 
@@ -93,7 +104,7 @@ Stop here if anything is ⛔ and unresolved.
    Always pass `--url` with the API origin the user approved: without it the CLI may use another instance's stored login. Commands run inside the project afterwards use the instance the project recorded.
 
    **Keep `codePage.handle` as `home`.** It is the page's URL, and the app's default home page has that handle. If the user wants another handle, change it before the first `tooljet app dev`; renaming it later leaves the old page behind in ToolJet.
-2. **Copy source:** the target must be a fresh app, so anything already in it is replaced. First delete the template's starter `<target>/frontend/src/App/` folder, so the app's own `src/App/` (if it has one) is copied in and kept. Then copy the app's `src/` into `<target>/frontend/src/`, keeping its structure. On name clashes, keep the app's file. Never overwrite `tooljet.gen.ts`, `lib/router.tsx` or `global.d.ts`. Copy the `public/` assets the app's code or data uses into `frontend/src/assets/`; skip files only `index.html` referenced (favicon, manifest), since ToolJet serves the page.
+2. **Copy source:** the target must be a fresh app, so anything already in it is replaced. First delete the template's starter `<target>/frontend/src/App/` folder, so the app's own `src/App/` (if it has one) is copied in and kept. Then copy the app's `src/` into `<target>/frontend/src/`, keeping its structure. On name clashes, keep the app's file. Never overwrite `tooljet.gen.ts`, `lib/router.tsx` or `global.d.ts`. Leave out test files (`*.test.*`, `*.spec.*`, `__tests__/`) and their setup: every file in `src/` is type-checked, and the test packages aren't installed. Copy the `public/` assets the app's code or data uses into `frontend/src/assets/`; skip files only `index.html` referenced (favicon, manifest), since ToolJet serves the page.
 3. **Entry point:** write the wrapper at `src/tooljet-app/index.tsx`, exporting `App` (a path the source doesn't use; pick another name if the source has `src/tooljet-app/`). It must:
    - render the app's providers (state, query client, theme), imported global CSS and root layout inside one wrapper element with the class `app-root`;
    - wrap them in `AppRouter` from `../lib/router` in place of `BrowserRouter`/`HashRouter`;
@@ -102,27 +113,31 @@ Stop here if anything is ⛔ and unresolved.
    Change `src/index.ts` to `export { App } from './tooljet-app';`. Don't edit or delete the source's own `App` files.
 4. **Routing:**
    - Change `react-router-dom` imports to `react-router` (v7, the same API). Rewrite other routers to react-router.
-   - **Every `<Route path>` must be the absolute path listed in `app.json`** (`/recipes/:id`, not `:id`). Layout routes without a `path` are fine. Remove catch-all `path="*"` routes: ToolJet sends unknown routes to the first allowed one.
+   - **Every top-level `<Route path>` must be the absolute path listed in `app.json`** (`/recipes/:id`, not `:id`). Layout routes without a `path` are fine. A page's own nested `<Routes>` read their paths relative to that page, so an absolute path never matches there: move them into the main table, under a layout route without a path.
+   - **`path="*"` routes:** remove one only when it shows a "not found" page (ToolJet sends unknown routes to the first allowed one; if the app needs its own error page, give it an address and ask). A `path="*"` route that holds other routes becomes a layout route without a path.
    - Query strings work: ToolJet ignores `?…` when it matches a route, so keep `useSearchParams` and URL-synced filters as they are.
    - List every route in `app.json` `routes`: lowercase `id`, absolute `path`, `title`. Next.js-style `pages/` routes become explicit `<Route>`s.
 5. **Dependencies:**
-   - Merge the app's runtime dependencies into `frontend/package.json`. Keep `react`/`react-dom` at `^18.2.0`.
+   - Merge the app's runtime dependencies into `frontend/package.json`. Keep `react`/`react-dom` at `^18.2.0`. For any other package both sides list, keep the app's version (the template's `lucide-react` 1.x has no brand icons such as `Github`).
+   - Prefer versions at least 7 days old: a package-cooldown check (7 days in the QA runs) can refuse publishing newer ones. `npm view <package> time` shows the date, and `tooljet app vet` prints the rule. If a version is newer, say in the report until when publishing has to wait.
    - Upgrade or replace CommonJS React packages found in the scan (`zustand` → `^5`).
    - Drop the bundler, framework, router-dom, auth SDKs and anything the approved plan removes.
    - Run `tooljet app vet` on what you add, then `tooljet app install`. Never run plain `npm install`; add packages with `npm install --ignore-scripts`.
 6. **Config:**
-   - Copy path aliases into `frontend/tsconfig.json` (`baseUrl`, `paths`).
-   - For `.js`/`.jsx` sources, set `"allowJs": true` and add `src/**/*.js` and `src/**/*.jsx` to `include`.
-   - Tailwind: keep the template config and add `js,jsx` to `content` if needed. If the user chose to keep the app's look, merge the app's `theme.extend` and CSS variables, and leave `styles/theme.css` untouched.
+   - Copy path aliases into `frontend/tsconfig.json` (`baseUrl`, `paths`), and set `strict`, `noImplicitAny` and `noImplicitReturns` to the app's own values. Replace `NodeJS.Timeout` with `ReturnType<typeof setTimeout>`: the template has no Node types.
+   - For `.js`/`.jsx` sources, set `"allowJs": true` and add `src/**/*.js` and `src/**/*.jsx` to `include`. Rename every `.js` file that contains JSX to `.jsx`: the build refuses JSX in a `.js` file.
+   - Tailwind: keep the template config and add `js,jsx` to `content` if needed. If the user chose to keep the app's look, merge the app's `theme.extend` and CSS variables, and leave `styles/theme.css` untouched. Put the app's colour variables on `:root, .app-root`, and the dark ones on `:root.dark, .dark .app-root, .app-root.dark`, in the app's own CSS loaded after `styles/theme.css` (which already uses these selectors): popups are drawn outside `.app-root`, so colours on `.app-root` alone leave them empty. In the QA runs, builds made through the MCP server ignored `tailwind.config.cjs`: if the app will also be changed that way, give its own colours a class in its CSS instead (`@layer utilities { .bg-brand { … } }`).
 7. **Assets:**
    - Add `declare module '*.png'` (and `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`) to `src/global.d.ts`, each exporting a `string`.
    - Replace `public/` path strings in code with imports.
    - For paths stored in data files, keep the data and resolve it through a map module (`'/images/pasta.png'` → the imported asset).
    - Turn SVG-as-component imports into `<img src={…}>` or inline JSX components.
-   - Leave remote URLs only for hosts the user agreed to allowlist. Move font `<link>`s from `index.html` to a CSS `@import`, or drop them.
+   - Leave remote URLs only for hosts the user agreed to allowlist. Load fonts with a `<link>` rendered by the app's wrapper, or drop them: a CSS `@import` ends up after ToolJet's own rules, and browsers ignore it there.
 8. **Document-level code:**
    - Apply `html`/`body` styles to `.app-root` instead.
-   - Toggle dark mode (and other root classes) on the `.app-root` element, not `document.documentElement`.
+   - Toggle dark mode on `document.documentElement` **and** on `.app-root`, with the dark colours from step 6: dialogs and menus are drawn outside `.app-root` and only follow `<html>`, while the app itself follows `.app-root`. Move other root classes to `.app-root`.
+   - The app's mount element (`#root`) doesn't exist: replace `getElementById('root')` and portals into it with `.app-root`, and `#root` in CSS with `.app-root`.
+   - Replace `navigator.clipboard.writeText` with a helper that falls back to `document.execCommand('copy')`, and `document.cookie` with `localStorage`.
 9. **Env vars:** nothing reads `import.meta.env` or `process.env` at runtime.
    - Non-secret config that is the same everywhere goes into a `src/config.ts` of literal values.
    - Hosts and URLs that differ between environments (API origin, file host) never go into code: keep them in the data source, or use URLs the API returns, so they follow ToolJet's environments.
@@ -147,16 +162,19 @@ Stop here if anything is ⛔ and unresolved.
       - tables are per environment: they are created in development. Tell the user to **promote** them to staging and production from ToolJet's Database page before promoting the app.
     - **Run one read query with the MCP server (`run_query`) before rewriting code.** Pick one that takes no parameters: `run_query` sends none, so a parameterised read gets `undefined` values and can return no rows without being broken. If it fails, stop and fix the cause, or ask the user to; don't continue on an assumption. `Cannot read properties of undefined (reading 'rawBody')` on a ToolJet Database query means ToolJet can't reach its database service (PostgREST): ask the user to start it.
     - Run `tooljet app pull`, read `frontend/src/tooljet.gen.ts`, and rewrite the calls:
-      - reads: `const orders = useAppQuery('orders')` → `{ data, loading, error, run }`;
+      - reads: `const orders = useAppQuery('orders')` → `{ data, loading, error, run }`. A read only starts by itself when its query has `runOnPageLoad: true`; otherwise call `run()` when the screen opens, or the screen shows an empty list with no error;
       - writes: `await updateOrder.run({ id, status })`, then `await orders.run()`;
       - React Query/SWR hooks over a fetcher become `useAppQuery`.
     - **Before a query's first run, `data` is not `undefined`.** It is ToolJet's stored state for the query, which may be an empty value of the wrong shape. Render from `data` only once `loading` is false and there is no `error`, or keep the value `run()` resolves to. Guard nested fields (`data?.totals?.tickets`).
+    - **Files:** a query can't send a `File` or raw bytes. If the backend takes a form, give the query the header `Content-Type: multipart/form-data` and one body row per field, and pass each file as `{ name: file.name, type: file.type, base64Data }`. If it only takes raw bytes, it has to accept a form or base64 first. **One call holds about 1 MB, so a file over about 750 KB is refused (`The value is too large`).** Shrink pictures in the browser first, or let the browser send the file straight to the backend (that needs an allowed host and a backend that accepts calls from any origin: the app's own is `null`). Answers can be much bigger. `image/*`, `application/pdf` and `application/zip` arrive as base64 text, so show the backend's own pictures with `data:<type>;base64,<text>` instead of asking for an allowed host.
+    - **Errors:** a failed query only tells the app `Query could not be completed`. The status and the backend's own message (`error`, field errors) don't reach it, not in `error.result` either. So check in the app what the backend would refuse, write a message for each action, and list in the report which backend messages are lost.
     - Read a query once per screen and pass the result down. A hook that runs the query in every component that calls it sends one request per component.
     - Use only names and fields listed in `tooljet.gen.ts`.
 11. **Auth:**
     - Remove login pages, auth providers, token storage and auth guards.
     - Read the user from `ToolJet.useGlobals().currentUser` (`name`, `groups`).
     - Replace role checks with group checks, and record which groups and route permissions the user must set up.
+    - Filter the app's own menus and links with `useAllowedRoutes()` from `lib/router.tsx`: a screen the user may not open otherwise stays in the menu, and clicking it does nothing.
 12. **Remove:**
     - service worker registration, unapproved third-party scripts, and code left unused by the steps above;
     - template files the app doesn't use (`components/ui/*`, `styles/globals.css`, starter screens). Keep `lib/router.tsx`, `tooljet.gen.ts`, `global.d.ts` and `styles/theme.css`/`global.css`;
@@ -170,7 +188,7 @@ Loop until both pass, fixing the code, never the checks:
 - `tooljet app dev --once` (a real build plus upload).
 
 Read what `dev --once` prints:
-- If it says the app opens on another page, tell the user to mark the code page as the home page in ToolJet's page settings.
+- If it says the app opens on another page, tell the user: the code page is still reachable at its own address (`/<handle>`). A React builder app's editor has no page list or page settings, so don't send them there; list it in the report.
 - Its "Open:" link uses the API origin unless `TOOLJET_APP_URL` is set. Locally, if the link shows the API port, give the user the builder URL instead (the UI port, e.g. `http://localhost:8082/...`).
 
 **A passing build is not a working app.** Ask the user to open the app in the builder and confirm:
@@ -186,11 +204,11 @@ Then write `<target>/MIGRATION_REPORT.md`: the approved report, what was done, w
 - groups and route permissions to set;
 - features dropped or still to rebuild.
 
-Run `tooljet app publish` only when the user asks.
+Run `tooljet app publish` only when the user asks, and then add the version and the scan result to `MIGRATION_REPORT.md`.
 
 ## Rules
 
-- The source folder is read-only. All writes go to the target folder.
+- The source folder is read-only. All writes go to the target folder, scratch files included (no `/tmp`).
 - No secrets in code. No `fetch` to hosts that weren't approved for the allowlist.
 - Never invent query, route or page names; they come from `tooljet.gen.ts` and `app.json`.
 - Ask before any decision the approved plan doesn't cover. Don't guess.
