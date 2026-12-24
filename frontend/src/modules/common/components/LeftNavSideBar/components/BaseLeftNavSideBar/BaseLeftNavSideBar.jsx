@@ -8,6 +8,7 @@ import { NotificationCenter } from '@/_components/NotificationCenter';
 import { getPrivateRoute } from '@/_helpers/routes';
 import { canAccessTooljetDbDashboard } from '@/_helpers/utils';
 import { appendBranchName } from '@/_helpers/active-branch';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { authenticationService } from '@/_services/authentication.service';
 import { canAccessModules } from '@/modules/common/helpers/utils';
 import { SettingsMenu } from '@/modules/dashboard/components';
@@ -27,6 +28,10 @@ const BaseLeftNavSideBar = ({
   canCreateVariableOrConstant,
   featureAccess,
 }) => {
+  // Subscribed so links re-render on a branch switch; the URL changes via replaceState, which never re-renders the sidebar.
+  // null (not undefined) skips appendBranchName's URL/tab fallback, so links carry a branch only once the store resolves one.
+  const activeBranchName = useWorkspaceBranchesStore((state) => state.currentBranch?.name ?? null);
+
   const hasModuleAccess = canAccessModules(authenticationService.currentSessionValue);
   // Prefix match: dashboard tabs keep the icon active.
   const workflowsRoute = getPrivateRoute('workflows');
@@ -55,7 +60,7 @@ const BaseLeftNavSideBar = ({
         <li className="text-center">
           <ToolTip delay={HOVER_TOOLTIP_DELAY} message="Apps" placement="right">
             <Link
-              to={appendBranchName(getPrivateRoute('dashboard'))}
+              to={appendBranchName(getPrivateRoute('dashboard'), activeBranchName)}
               onClick={(event) => checkForUnsavedChanges(getPrivateRoute('dashboard'), event)}
               className={routeLinkClassName(
                 router.pathname === '/:workspaceId' || router.pathname === getPrivateRoute('dashboard')
@@ -72,7 +77,7 @@ const BaseLeftNavSideBar = ({
           <li className="text-center">
             <ToolTip delay={HOVER_TOOLTIP_DELAY} message="Modules" placement="right">
               <Link
-                to={appendBranchName(getPrivateRoute('modules'))}
+                to={appendBranchName(getPrivateRoute('modules'), activeBranchName)}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('modules'), event)}
                 className={routeLinkClassName(router.pathname === getPrivateRoute('modules'))}
                 data-cy="icon-modules"
@@ -88,7 +93,7 @@ const BaseLeftNavSideBar = ({
           <li className="text-center">
             <ToolTip delay={HOVER_TOOLTIP_DELAY} message="Workflows" placement="right">
               <Link
-                to={appendBranchName(getPrivateRoute('workflows'))}
+                to={appendBranchName(getPrivateRoute('workflows'), activeBranchName)}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('workflows'), event)}
                 className={routeLinkClassName(isWorkflowsRoute)}
                 aria-label="Workflows"
@@ -104,7 +109,7 @@ const BaseLeftNavSideBar = ({
           <li className="text-center">
             <ToolTip delay={HOVER_TOOLTIP_DELAY} message="Query library" placement="right">
               <Link
-                to={appendBranchName(getPrivateRoute('query_library'))}
+                to={appendBranchName(getPrivateRoute('query_library'), activeBranchName)}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('query_library'), event)}
                 className={routeLinkClassName(router.pathname === getPrivateRoute('query_library'))}
                 aria-label="Query library"
@@ -137,7 +142,7 @@ const BaseLeftNavSideBar = ({
           <li className="text-center">
             <ToolTip delay={HOVER_TOOLTIP_DELAY} message="Data sources" placement="right">
               <Link
-                to={appendBranchName(getPrivateRoute('data_sources'))}
+                to={appendBranchName(getPrivateRoute('data_sources'), activeBranchName)}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('data_sources'), event)}
                 className={routeLinkClassName(router.pathname === getPrivateRoute('data_sources'))}
                 data-cy="icon-global-datasources"
