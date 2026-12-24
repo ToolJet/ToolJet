@@ -95,6 +95,7 @@ export const commonSelectors = {
   acceptInviteButton: '[data-cy="accept-invite-button"]',
   homePageIcon: '[data-cy="icon-home"]',
   databaseIcon: '[data-cy="icon-database"]',
+  profileMenuTrigger: '[data-cy="profile-menu-trigger"]',
   profileSettings: '[data-cy="profile-settings"]',
   workspaceSettings: '[data-cy="workspace-settings"]',
   manageUsersOption: '[data-cy="users-list-item"]',

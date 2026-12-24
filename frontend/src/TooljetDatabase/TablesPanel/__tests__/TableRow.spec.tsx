@@ -95,13 +95,20 @@ describe('TableRow git push icon', () => {
     expect(screen.getByRole('button', { name: 'Push orders to git' })).toBeInTheDocument();
   });
 
+  test('should show the icon on a feature branch with multi-branching', () => {
+    configure({ isMultiBranchingEnabled: true, currentBranch: { is_default: false } });
+    renderRow({ is_synced: false });
+
+    expect(screen.getByRole('button', { name: 'Push orders to git' })).toBeInTheDocument();
+  });
+
   test.each([
     ['the table is synced', {}, { is_synced: true }],
     ['the server sent no status', {}, {}],
-    ['multi-branching is enabled', { isMultiBranchingEnabled: true }, { is_synced: false }],
+    ['on the default branch with multi-branching', { isMultiBranchingEnabled: true }, { is_synced: false }],
     ['git sync is not configured', { isGitSyncConfigured: false }, { is_synced: false }],
     ['no workspace branch is loaded', { currentBranch: null }, { is_synced: false }],
-    ['the workspace is not on the default branch', { currentBranch: { is_default: false } }, { is_synced: false }],
+    ['not on the default branch in single-branch mode', { currentBranch: { is_default: false } }, { is_synced: false }],
   ])('should hide the icon when %s', (_name, state, table) => {
     configure(state);
     renderRow(table);

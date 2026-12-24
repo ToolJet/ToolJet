@@ -10,6 +10,10 @@ import TooljetDatabase from '@/TooljetDatabase';
 import { BreadCrumbContext } from '@/App/BreadCrumbContext';
 import { useTjdbStore } from '@/TooljetDatabase/_stores/tjdbStore';
 import { authenticationService } from '@/_services/authentication.service';
+import ReactQueryClientProvider from '@/App/ReactQueryClientProvider';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { setActiveBranch } from '@/_helpers/active-branch';
+import { useLicenseStore } from '@/_stores/licenseStore';
 
 // jsdom has no layout, so focus-trap finds no tabbable node and throws. External adapter, not product logic.
 jest.mock(
@@ -60,27 +64,31 @@ function serveTable(rows: () => Response | Promise<Response>) {
   return requests;
 }
 
-const renderPage = () =>
-  render(
-    <Routes>
-      <Route
-        element={
-          <Outlet
-            context={{ collapseSidebar: false, setCollapseSidebar: () => {}, setEnableCollapsibleSidebar: () => {} }}
-          />
-        }
-      >
-        <Route
-          path="*"
-          element={
-            <BreadCrumbContext.Provider value={{ updateSidebarNAV: () => {} }}>
-              <TooljetDatabase />
-            </BreadCrumbContext.Provider>
-          }
+const pageRoutes = () => (
+  <Routes>
+    <Route
+      element={
+        <Outlet
+          context={{ collapseSidebar: false, setCollapseSidebar: () => {}, setEnableCollapsibleSidebar: () => {} }}
         />
-      </Route>
-    </Routes>
-  );
+      }
+    >
+      <Route
+        path="*"
+        element={
+          <BreadCrumbContext.Provider value={{ updateSidebarNAV: () => {} }}>
+            <TooljetDatabase />
+          </BreadCrumbContext.Provider>
+        }
+      />
+    </Route>
+  </Routes>
+);
+
+const renderPage = () => render(pageRoutes());
+
+const MAIN = { id: 'branch-main', name: 'main', is_default: true };
+const FEATURE = { id: 'branch-feature', name: 'feature', is_default: false };
 
 describe('TJDB | opening a table', () => {
   beforeEach(() => {
@@ -116,5 +124,94 @@ describe('TJDB | opening a table', () => {
     await waitFor(() => expect(errorToast).toHaveBeenCalledWith('read failed'));
     await waitFor(() => expect(document.querySelector('table.loading-table')).not.toBeInTheDocument());
     errorToast.mockRestore();
+  });
+
+  const table = (id: string, name: string) => ({
+    id,
+    table_name: name,
+    environments: [{ environment_id: DEVELOPMENT.id, has_relation: true }],
+  });
+  const tab = (name: string) => document.querySelector(`[data-cy="${name}-tab"]`);
+  const storeTabs = (key: string, ids: string[]) =>
+    window.localStorage.setItem(key, JSON.stringify({ ids, activeId: ids[0] }));
+  const onBranch = (branch: typeof MAIN) => {
+    setActiveBranch(branch);
+    useWorkspaceBranchesStore.setState({
+      branches: [MAIN, FEATURE],
+      activeBranchId: branch.id,
+      currentBranch: branch,
+    } as never);
+  };
+  // `orders` exists on main only, `audit` on the feature branch only.
+  function serveBranches() {
+    const requests = serveTable(() => HttpResponse.json([], { headers: EMPTY_PAGE }));
+    const listed: Array<string | null> = [];
+    server.use(
+      http.put('*/workspace-branches/:id/activate', () => HttpResponse.json({})),
+      http.get('*/tooljet-db/organizations/:org/tables', ({ request }) => {
+        const branchId = new URL(request.url).searchParams.get('branch_id');
+        listed.push(branchId);
+        return HttpResponse.json({
+          result: [
+            branchId === FEATURE.id ? table('table-3', 'audit') : table('table-1', 'orders'),
+            table('table-2', 'users'),
+          ],
+        });
+      })
+    );
+    return { requests, listed };
+  }
+  // The app's client, which a branch switch empties, in place of the harness's throwaway one.
+  const renderOnAppClient = () => render(<ReactQueryClientProvider>{pageRoutes()}</ReactQueryClientProvider>);
+  const switchTo = (branch: typeof MAIN) =>
+    act(() => useWorkspaceBranchesStore.getState().actions.switchBranch(branch.id));
+
+  afterEach(() => {
+    setActiveBranch(null);
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('should keep the open tabs of each branch', async () => {
+    const { requests } = serveBranches();
+    storeTabs(`tjdb-open-tabs:${ORG_ID}`, ['table-1', 'table-2']);
+    act(() => onBranch(MAIN));
+    renderOnAppClient();
+    await waitFor(() => expect(tab('orders')).toHaveAttribute('aria-selected', 'true'));
+    await waitFor(() => expect(requests.filter((path) => path.includes('/proxy/table-1'))).toHaveLength(1));
+    requests.length = 0;
+
+    // The feature branch has nothing saved, so it starts from the workspace's tabs, without the table it lacks.
+    await switchTo(FEATURE);
+    await waitFor(() => expect(tab('users')).toHaveAttribute('aria-selected', 'true'));
+    expect(tab('orders')).not.toBeInTheDocument();
+    await waitFor(() => expect(requests.some((path) => path.includes('/proxy/table-2'))).toBe(true));
+    expect(requests.some((path) => path.includes('orders') || path.includes('table-1'))).toBe(false);
+
+    await switchTo(MAIN);
+    await waitFor(() => expect(tab('orders')).toHaveAttribute('aria-selected', 'true'));
+    expect(tab('users')).toBeInTheDocument();
+  });
+
+  it('should not list tables until the branch in the address resolves, keeping its tabs over a reload', async () => {
+    const { listed } = serveBranches();
+    storeTabs(`tjdb-open-tabs:${ORG_ID}`, ['table-3']);
+    window.history.replaceState(null, '', `/?branch=${FEATURE.name}`);
+    renderOnAppClient();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(listed).toEqual([]);
+
+    act(() => onBranch(FEATURE));
+
+    await waitFor(() => expect(tab('audit')).toBeInTheDocument());
+    expect(listed).not.toContain(null);
+  });
+
+  it('should save no tabs while git sync is still loading the branch', async () => {
+    serveBranches();
+    useLicenseStore.setState({ featureAccessWorkspaceId: ORG_ID, featuresLoaded: false } as never);
+    renderOnAppClient();
+
+    await waitFor(() => expect(tab('orders')).toBeInTheDocument());
+    expect(window.localStorage.getItem(`tjdb-open-tabs:${ORG_ID}`)).toBeNull();
   });
 });

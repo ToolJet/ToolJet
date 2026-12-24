@@ -1,4 +1,4 @@
-import { branchJobKey, settleWaitingModal, waitForJob } from '@/_helpers/backgroundJobs';
+import { branchJobKey, jobToastFor, settleWaitingModal, waitForJob } from '@/_helpers/backgroundJobs';
 
 const failure = (extra = {}) => ({
   type: 'error',
@@ -23,5 +23,20 @@ describe('settleWaitingModal', () => {
     waitForJob(branchJobKey('feature-x'), () => undefined);
 
     expect(settleWaitingModal({ ...failure(), type: 'success' })).toBe(true);
+  });
+});
+
+describe('jobToastFor', () => {
+  const created = (extra = {}) => ({ ...failure(extra), type: 'success' });
+
+  test('names the tables a created branch is missing', () => {
+    const safeMessage = "Couldn't add these ToolJet Database tables: orders.";
+    const toast = jobToastFor(created({ error: { code: 'TJDB_PULL_FAILED', safeMessage } }));
+
+    expect(toast?.message).toBe(`Branch created successfully! ${safeMessage}`);
+  });
+
+  test('keeps the plain copy when nothing is missing', () => {
+    expect(jobToastFor(created())?.message).toBe('Branch created successfully!');
   });
 });

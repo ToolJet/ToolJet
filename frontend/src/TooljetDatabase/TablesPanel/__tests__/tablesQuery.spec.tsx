@@ -60,13 +60,22 @@ describe('tables list', () => {
     await waitFor(() => expect(result.current.data).toHaveLength(2));
 
     act(() => {
-      patchCachedTables(queryClient, 'org-1', (list) =>
+      patchCachedTables(queryClient, { organizationId: 'org-1', branchId: null }, (list) =>
         list.map((table) => (table.id === ORDERS.id ? { ...table, table_name: 'sales' } : table))
       );
     });
 
     await waitFor(() => expect(result.current.data?.[0].table_name).toBe('sales'));
     expect(calls.tables).toBe(1);
+  });
+
+  it('writes nothing for a change that started on another branch', () => {
+    const queryClient = newClient();
+    queryClient.setQueryData(tablesKey('org-1'), [ORDERS]);
+
+    patchCachedTables(queryClient, { organizationId: 'org-1', branchId: 'branch-before' }, () => []);
+
+    expect(queryClient.getQueryData(tablesKey('org-1'))).toHaveLength(1);
   });
 
   it('reads the list again after a refresh, and the quota only when asked', async () => {

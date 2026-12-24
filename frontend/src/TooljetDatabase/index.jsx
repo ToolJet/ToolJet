@@ -1,5 +1,5 @@
 import { BreadCrumbContext } from '@/App/BreadCrumbContext';
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useRef } from 'react';
 import TooljetDatabasePage from './TooljetDatabasePage';
 import { useTableRows, useInvalidateTableRows } from './rows/useTableRows';
 import { isTableMissingFromEnvironment } from './constants';
@@ -17,11 +17,12 @@ import { EMPTY_TABLES, useApplyTablesToTabs, useTablesGitSyncState, useTablesQue
 import { useEnvironmentUrl } from './HeaderEnvironment/useEnvironmentUrl';
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
 import { useTjdbStore, useTjdbActions, useIsDevelopmentEnvironment, tableNameInEnvironment } from './_stores/tjdbStore';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import './styles/styles.scss';
 
 export { TooljetDatabaseContext };
 
-const TooljetDatabase = () => {
+const TooljetDatabase = ({ isBranchSwitch }) => {
   const [organizationId, setOrganizationId] = useState(
     authenticationService?.currentSessionValue?.current_organization_id
   );
@@ -38,6 +39,7 @@ const TooljetDatabase = () => {
     tables,
     selectedTable,
     setSelectedTable,
+    ignoreLinkedTable: isBranchSwitch,
   });
   useApplyTablesToTabs(tablesQuery.data, applyTables);
   useTablesGitSyncState(organizationId, tables, selectedTable.id);
@@ -151,4 +153,16 @@ const TooljetDatabase = () => {
   );
 };
 
-export default TooljetDatabase;
+// Remounted per branch: the open table, columns and drawers all belong to the branch they were read on. The saved tabs
+// are then restored against the new branch's tables.
+const TooljetDatabaseForBranch = () => {
+  const activeBranchId = useWorkspaceBranchesStore((state) => state.activeBranchId);
+  // A switch leaves one branch for another; the first resolution after a reload (none, then an id) does not.
+  const lastBranchId = useRef(activeBranchId);
+  const isBranchSwitch = useRef(false);
+  if (lastBranchId.current && lastBranchId.current !== activeBranchId) isBranchSwitch.current = true;
+  lastBranchId.current = activeBranchId;
+  return <TooljetDatabase key={activeBranchId ?? ''} isBranchSwitch={isBranchSwitch.current} />;
+};
+
+export default TooljetDatabaseForBranch;

@@ -13,7 +13,8 @@ import { PushAppsModal } from '@/pages/shared/components/GitSyncModals';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 
 // Pull and Commit are separate buttons on the data-sources page (single-branch OR feature branch).
-// The database page shows Pull, plus Sync in single-branch mode. All other pages show only Pull. The multi-branch default branch datasource page is pull-only.
+// The database page shows Pull, plus Sync on the default branch (single-branch) or a feature branch (multi-branch). All
+// other pages show only Pull. The multi-branch default branch datasource and database pages are pull-only.
 interface WorkspaceGitCTAProps {
   isDataSourcesPage?: boolean;
   isTooljetDbPage?: boolean;
@@ -89,9 +90,11 @@ export function WorkspaceGitCTA({ isDataSourcesPage = false, isTooljetDbPage = f
   // Data sources are pushable everywhere except the multi-branch default branch. Commit (an app-scoped push) is
   // never shown on the database page: tables are pushed only through Sync and the row icon.
   const allowPush = isDataSourcesPage && (!isMultiBranchingEnabled || !isOnDefaultBranch);
-  // Tables have no feature-branch relations, so their push is single-branch only.
+  // Tables are pushed from the default branch in single-branch mode, and only from feature branches in multi-branch mode.
+  // Tables go by the default flag alone, as the table rows do: the configured name can differ after a refused switch.
+  const isDefaultFlagged = !!(currentBranch?.is_default || currentBranch?.isDefault);
   const showTableSyncButton =
-    isTooljetDbPage && !isMultiBranchingEnabled && !!currentBranch && isOnDefaultBranch && isActiveTableUnsynced;
+    isTooljetDbPage && !!currentBranch && isDefaultFlagged !== isMultiBranchingEnabled && isActiveTableUnsynced;
   // Data sources pushed locally but never committed to git — only surfaces on the default branch,
   // where "unsynced" is a meaningful state (feature-branch DSVs are always in sync by definition).
   const showSyncButton = isDataSourcesPage && isOnDefaultBranch && hasUnsyncedDatasources;

@@ -5,6 +5,7 @@ import { http, HttpResponse, delay } from 'msw';
 import { server } from '@/test/msw/server';
 import { useWorkspaceBranchesStore as store } from '@/_stores/workspaceBranchesStore';
 import { commitFromBranch } from '@/_helpers/gitCommitInfo';
+import { authenticationService } from '@/_services/authentication.service';
 
 const MAIN = { id: 'branch-main', name: 'main', is_default: true };
 const FEATURE = { id: 'branch-feature', name: 'feat-branch-1', is_default: false };
@@ -108,4 +109,31 @@ describe('workspace branch uncommitted status', () => {
       expect(commitFromBranch(store.getState().currentBranch)).toBeNull();
     });
   });
+});
+
+describe('deleting a workspace branch', () => {
+  const keys = (branchId) => [`tjdb-open-tabs:org-1:${branchId}`, `tjdb-views:org-1:${branchId}`];
+
+  beforeEach(() => {
+    jest
+      .spyOn(authenticationService, 'currentSessionValue', 'get')
+      .mockReturnValue({ current_organization_id: 'org-1' });
+    [...keys(FEATURE.id), ...keys(MAIN.id)].forEach((key) => localStorage.setItem(key, '{}'));
+    server.use(http.delete('*/workspace-branches/:id', () => HttpResponse.json({})));
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it.each(['deleteWorkspaceBranch', 'deleteBranch'])(
+    'should drop its saved table tabs and views (%s)',
+    async (name) => {
+      server.use(http.get('*/workspace-branches', () => HttpResponse.json({ branches: [MAIN] })));
+      await store.getState().actions[name](FEATURE.id);
+
+      keys(FEATURE.id).forEach((key) => expect(localStorage.getItem(key)).toBeNull());
+      keys(MAIN.id).forEach((key) => expect(localStorage.getItem(key)).toBe('{}'));
+    }
+  );
 });

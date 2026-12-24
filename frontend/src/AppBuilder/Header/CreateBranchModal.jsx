@@ -13,7 +13,7 @@ import { PullConflictModal } from '@/_ui/WorkspaceBranchDropdown/WorkspacePullCo
 import { ImportBranchModal } from '@/_ui/WorkspaceBranchDropdown/ImportBranchModal';
 import { setActiveBranch, appendBranchName } from '@/_helpers/active-branch';
 import { v4 as uuidv4 } from 'uuid';
-import { branchJobKey, JOB_COPY, waitForJob } from '@/_helpers/backgroundJobs';
+import { branchJobKey, branchJobMessage, JOB_COPY, waitForJob } from '@/_helpers/backgroundJobs';
 import { showActionToast } from '@/_components/NotificationCenter/NotificationToast';
 import '@/_styles/create-branch-modal.scss';
 
@@ -230,7 +230,7 @@ export function CreateBranchModal({ onClose, onSuccess, appId, organizationId })
       switchEditorToBranch(
         { id: notification.metadata.branchId, name },
         appId,
-        confirmImport ? JOB_COPY.branchImported : JOB_COPY.branchCreated
+        branchJobMessage(notification.metadata, confirmImport ? JOB_COPY.branchImported : JOB_COPY.branchCreated)
       ).catch(() => toast.error(`Branch ${name} was created but switching to it failed`));
     });
     try {

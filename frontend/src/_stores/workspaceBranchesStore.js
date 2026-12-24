@@ -3,6 +3,15 @@ import { workspaceBranchesService } from '@/_services/workspace_branches.service
 import { gitSyncService } from '@/_services/git_sync.service';
 import { getBranchNameFromUrl, getTabBranch, setActiveBranch } from '@/_helpers/active-branch';
 import { getGitRepoUrl, getGitDefaultBranch } from '@/_helpers/gitProviderConfig';
+import { queryClient } from '@/_helpers/queryClient';
+import { authenticationService } from '@/_services/authentication.service';
+
+// The ToolJet Database page saves its open tabs and views per branch.
+function forgetBranchTableState(branchId) {
+  const organizationId = authenticationService.currentSessionValue?.current_organization_id;
+  localStorage.removeItem(`tjdb-open-tabs:${organizationId}:${branchId}`);
+  localStorage.removeItem(`tjdb-views:${organizationId}:${branchId}`);
+}
 
 const initialState = {
   branches: [],
@@ -257,6 +266,7 @@ export const useWorkspaceBranchesStore = create(
 
         async deleteBranch(branchId) {
           await workspaceBranchesService.deleteBranch(branchId);
+          forgetBranchTableState(branchId);
           await get().actions.fetchBranches();
         },
 
@@ -264,6 +274,7 @@ export const useWorkspaceBranchesStore = create(
           set({ isDeletingBranch: true, deleteBranchError: null });
           try {
             await workspaceBranchesService.deleteBranch(branchId);
+            forgetBranchTableState(branchId);
             set({ isDeletingBranch: false });
             return { success: true };
           } catch (err) {
@@ -467,3 +478,9 @@ export const useWorkspaceBranchesStore = create(
     { name: 'Workspace Branches' }
   )
 );
+
+// ToolJet Database tables, rows and schema are separate per branch, but cached by table id, which branches share.
+// Dropped here so a switch made on any page leaves nothing of the old branch behind.
+useWorkspaceBranchesStore.subscribe((state, previous) => {
+  if (state.activeBranchId !== previous.activeBranchId) queryClient.removeQueries({ queryKey: ['tjdb'] });
+});

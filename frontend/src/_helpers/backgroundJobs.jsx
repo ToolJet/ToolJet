@@ -31,6 +31,12 @@ function jobOf(metadata) {
   return null;
 }
 
+// A branch can be created with some tables missing. The notification says which; the toast has to as well.
+export function branchJobMessage(metadata, message) {
+  const { code, safeMessage } = metadata.error ?? {};
+  return code === 'TJDB_PULL_FAILED' ? `${message} ${safeMessage}` : message;
+}
+
 // Editor route at the version's name — the editor resolves `?version=` on load.
 export function versionLink(metadata) {
   const workspace = window.location.pathname.split('/')[1];
@@ -101,7 +107,7 @@ export function jobToastFor(notification) {
   const switcher = switchers.get(job.kind) ?? defaultSwitchers[job.kind];
   if (job.kind === BRANCH) {
     return {
-      message: metadata.isImport ? JOB_COPY.branchImported : JOB_COPY.branchCreated,
+      message: branchJobMessage(metadata, metadata.isImport ? JOB_COPY.branchImported : JOB_COPY.branchCreated),
       action: metadata.branchId && {
         label: 'Switch branch',
         icon: <GitBranch className="tw-size-4 tw-text-icon-brand" />,

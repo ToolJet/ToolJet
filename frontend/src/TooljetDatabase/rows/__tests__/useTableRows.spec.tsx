@@ -160,7 +160,8 @@ describe('patchCachedRow', () => {
     seed('env-staging', 'table-2');
     seed('env-development', 'table-1');
 
-    patchCachedRow(client, { environmentId: 'env-staging', tableId: 'table-1' }, (row) => row.id === 5, { tag: 'new' });
+    const scope = { environmentId: 'env-staging', tableId: 'table-1', branchId: null };
+    patchCachedRow(client, scope, (row) => row.id === 5, { tag: 'new' });
 
     const tagIn = (environmentId: string, tableId: string) =>
       client.getQueryData<{ rows: { tag: string }[] }>(['tjdb', 'rows', environmentId, tableId, 'limit=50&offset=0'])
@@ -168,5 +169,18 @@ describe('patchCachedRow', () => {
     expect(tagIn('env-staging', 'table-1')).toBe('new');
     expect(tagIn('env-staging', 'table-2')).toBe('old');
     expect(tagIn('env-development', 'table-1')).toBe('old');
+  });
+});
+
+describe('patchCachedRow after a branch switch', () => {
+  it('writes nothing for a save that started on another branch', () => {
+    const client = newClient();
+    const key = ['tjdb', 'rows', 'env-1', 'table-1', 'limit=50&offset=0'];
+    client.setQueryData(key, { rows: [{ id: 5, tag: 'old' }], total: 1 });
+
+    const scope = { environmentId: 'env-1', tableId: 'table-1', branchId: 'branch-before' };
+    patchCachedRow(client, scope, (row) => row.id === 5, { tag: 'new' });
+
+    expect(client.getQueryData<{ rows: { tag: string }[] }>(key)?.rows[0].tag).toBe('old');
   });
 });

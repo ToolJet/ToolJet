@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import Drawer from '@/_ui/Drawer';
 import { authenticationService } from '@/_services/authentication.service';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import posthogHelper from '@/modules/common/helpers/posthogHelper';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import { useTooljetDatabaseContext, type TjdbTable } from '../../TooljetDatabaseContext';
@@ -25,7 +26,7 @@ export interface CreateTableDrawerProps {
 }
 
 type CreateTableFormProps = {
-  onCreated: (table: TjdbTable) => void;
+  onCreated: (table: TjdbTable, branchId: string | null) => void;
   onCancel: () => void;
 };
 
@@ -43,6 +44,7 @@ function CreateTableForm({ onCreated, onCancel }: CreateTableFormProps) {
   const submit = async () => {
     const { tableName, columns, foreignKeyDetails, checkingValues } = draft.toPayload();
     setIsSubmitting(true);
+    const { activeBranchId } = useWorkspaceBranchesStore.getState();
     const { error, data } = await tooljetDatabaseService.createTable(
       organizationId,
       tableName,
@@ -59,7 +61,7 @@ function CreateTableForm({ onCreated, onCancel }: CreateTableFormProps) {
     // `openTable` below asks about unsaved input synchronously; the state above only clears the flag after a render.
     setUnsaved('createTable', false);
     toast.success(`${tableName} created successfully`);
-    onCreated({ id: data.result.id, table_name: tableName });
+    onCreated({ id: data.result.id, table_name: tableName }, activeBranchId);
     posthogHelper?.captureEvent('click_create_tooljet_table', {
       workspace_id: authenticationService.currentSessionValue?.current_organization_id,
       datasource: 'tooljet_db',
@@ -114,10 +116,10 @@ export default function CreateTableDrawer({ isOpen, onClose }: CreateTableDrawer
   const [session, setSession] = useState({ open: false, count: 0 });
   if (isOpen !== session.open) setSession({ open: isOpen, count: session.count + (isOpen ? 1 : 0) });
 
-  const handleCreated = (tableInfo: TjdbTable) => {
+  const handleCreated = (tableInfo: TjdbTable, branchId: string | null) => {
     // The new table joins the cached list at once, so it can open before the refetch lands; the refetch brings its
     // status and the quota.
-    patchCachedTables(queryClient, organizationId, (list) => [
+    patchCachedTables(queryClient, { organizationId, branchId }, (list) => [
       ...list.filter((table) => table.id !== tableInfo.id),
       { id: tableInfo.id, table_name: tableInfo.table_name },
     ]);

@@ -3,6 +3,7 @@ import { toast } from 'react-hot-toast';
 import { Plus } from 'lucide-react';
 import Drawer from '@/_ui/Drawer';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import { Skeleton } from '@/components/ui/Rocket/Skeleton/Skeleton';
 import ChangesComponent from '../../ChangesComponent';
@@ -30,7 +31,7 @@ export interface EditTableDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   /** Called with the table as it is named now, once the edit is saved. */
-  onRenamed: (table: TjdbTable) => void;
+  onRenamed: (table: TjdbTable, branchId: string | null) => void;
 }
 
 type RunMigration = (options: {
@@ -59,7 +60,7 @@ const DrawerLoading = ({ onClose }: { onClose: () => void }) => (
 
 type EditTableFormProps = {
   table: TjdbTable;
-  onRenamed: (table: TjdbTable) => void;
+  onRenamed: (table: TjdbTable, branchId: string | null) => void;
   /** Closes without asking: the edit is saved. */
   onClose: () => void;
   /** Closes, asking about unsaved input first. */
@@ -110,7 +111,7 @@ function EditTableForm({ table, onRenamed, onClose, onCancel }: EditTableFormPro
   useReportUnsaved('editTable', draft.isDirty && !isSaved);
 
   // The scope's context is this table's own: the page sees these writes only when the table is the open one.
-  const handleSaved = (tableName: string) => {
+  const handleSaved = (tableName: string, branchId: string | null) => {
     fetchTableMetadata(organizationId, tableName, table.id).then((metadata) => {
       if (!metadata) return;
       context.setConfigurations(metadata.configurations);
@@ -120,13 +121,14 @@ function EditTableForm({ table, onRenamed, onClose, onCancel }: EditTableFormPro
     // The edit can rename or drop columns, so the saved filters and sort of this table may name one that is gone.
     resetView(table.id);
     context.handleRefetchQuery();
-    onRenamed({ ...table, table_name: tableName });
+    onRenamed({ ...table, table_name: tableName }, branchId);
     onClose();
   };
 
   const submit = () => {
     const entries = draft.toEditPayload();
     const { primaryKeyChange } = draft;
+    let branchId: string | null = null;
     runMigration({
       defaultTitle: `Edit table "${table.table_name}"`,
       changes: [
@@ -151,12 +153,20 @@ function EditTableForm({ table, onRenamed, onClose, onCancel }: EditTableFormPro
           />
         </div>
       ) : null,
-      run: (migrationName) =>
-        tooljetDatabaseService.renameTable(organizationId, table.table_name, draft.tableName, entries, migrationName),
+      run: (migrationName) => {
+        ({ activeBranchId: branchId } = useWorkspaceBranchesStore.getState());
+        return tooljetDatabaseService.renameTable(
+          organizationId,
+          table.table_name,
+          draft.tableName,
+          entries,
+          migrationName
+        );
+      },
       onSuccess: () => {
         setIsSaved(true);
         toast.success(`${draft.tableName} updated successfully`);
-        handleSaved(draft.tableName);
+        handleSaved(draft.tableName, branchId);
       },
     });
   };

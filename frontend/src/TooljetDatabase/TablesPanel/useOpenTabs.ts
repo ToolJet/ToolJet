@@ -2,6 +2,10 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { useSearchParams } from 'react-router-dom';
 import { useTjdbActions, useTjdbStore } from '../_stores/tjdbStore';
 import { runUnlessDirty } from '../_stores/unsavedChanges';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { useLicenseStore } from '@/_stores/licenseStore';
+import { shouldInitializeBranchStore } from '@/_helpers/gitSyncLicense';
+import { authenticationService } from '@/_services/authentication.service';
 import type { TjdbTable } from '../TooljetDatabaseContext';
 import {
   closeAllTabs,
@@ -15,30 +19,47 @@ import {
 } from './openTabs';
 
 const TABLE_PARAM = 'table';
-const storageKey = (organizationId: string) => `tjdb-open-tabs:${organizationId}`;
+// Saved per branch; without git sync there is no branch and the key names the workspace alone.
+const scoped = (key: string, branchId: string | null) => (branchId ? `${key}:${branchId}` : key);
+const storageKey = (organizationId: string, branchId: string | null) =>
+  scoped(`tjdb-open-tabs:${organizationId}`, branchId);
 
-function readStored(organizationId: string | null): TabsState | null {
+// A branch with nothing saved starts from what the workspace has.
+const readItem = (key: (branchId: string | null) => string, branchId: string | null) =>
+  localStorage.getItem(key(branchId)) ?? localStorage.getItem(key(null));
+
+// Git sync sets the branch a moment after the page opens. Until then the workspace key is not ours to write.
+function isBranchPending() {
+  if (useWorkspaceBranchesStore.getState().isInitialized) return false;
+  const { featureAccess, featuresLoaded, featureAccessWorkspaceId } = useLicenseStore.getState();
+  if (featureAccessWorkspaceId && !featuresLoaded) return true;
+  return shouldInitializeBranchStore(featureAccess, authenticationService.currentSessionValue);
+}
+
+function readStored(organizationId: string | null, branchId: string | null): TabsState | null {
   try {
-    return parseStoredTabs(organizationId ? localStorage.getItem(storageKey(organizationId)) : null);
+    if (!organizationId) return null;
+    return parseStoredTabs(readItem((id) => storageKey(organizationId, id), branchId));
   } catch {
     return null;
   }
 }
 
-function writeStored(organizationId: string, state: TabsState) {
+function writeStored(organizationId: string, branchId: string | null, state: TabsState) {
+  if (isBranchPending()) return;
   try {
-    localStorage.setItem(storageKey(organizationId), JSON.stringify(state));
+    localStorage.setItem(storageKey(organizationId, branchId), JSON.stringify(state));
   } catch {
     // Private mode or a full quota: tabs just stop surviving a reload.
   }
 }
 
 type SavedViews = Record<string, { queryFilters: Record<string, unknown>; sortFilters: Record<string, unknown> }>;
-const viewsKey = (organizationId: string) => `tjdb-views:${organizationId}`;
+const viewsKey = (organizationId: string, branchId: string | null) => scoped(`tjdb-views:${organizationId}`, branchId);
 
-function readStoredViews(organizationId: string | null): SavedViews {
+function readStoredViews(organizationId: string | null, branchId: string | null): SavedViews {
   try {
-    const parsed = JSON.parse((organizationId && localStorage.getItem(viewsKey(organizationId))) || '{}');
+    const parsed = JSON.parse((organizationId && readItem((id) => viewsKey(organizationId, id), branchId)) || '{}');
     if (typeof parsed !== 'object' || parsed === null) return {};
     // A hand-edited or older entry is skipped rather than trusted: the rules go straight into a query.
     return Object.fromEntries(
@@ -53,9 +74,10 @@ function readStoredViews(organizationId: string | null): SavedViews {
   }
 }
 
-function writeStoredViews(organizationId: string, saved: SavedViews) {
+function writeStoredViews(organizationId: string, branchId: string | null, saved: SavedViews) {
+  if (isBranchPending()) return;
   try {
-    localStorage.setItem(viewsKey(organizationId), JSON.stringify(saved));
+    localStorage.setItem(viewsKey(organizationId, branchId), JSON.stringify(saved));
   } catch {
     // Private mode or a full quota: filters and sort just stop surviving a reload.
   }
@@ -67,6 +89,8 @@ export interface UseOpenTabsArgs {
   tables: TjdbTable[];
   selectedTable: Partial<TjdbTable>;
   setSelectedTable: Dispatch<SetStateAction<Partial<TjdbTable>>>;
+  /** After a branch switch `?table=` still names the old branch's open table: the new branch's saved tabs win. */
+  ignoreLinkedTable?: boolean;
 }
 
 export interface OpenTabs {
@@ -84,7 +108,15 @@ export interface OpenTabs {
 }
 
 // Owns which tables are open in tabs. The active tab is `selectedTable`; there is no second copy of it.
-export function useOpenTabs({ organizationId, tables, selectedTable, setSelectedTable }: UseOpenTabsArgs): OpenTabs {
+export function useOpenTabs({
+  organizationId,
+  tables,
+  selectedTable,
+  setSelectedTable,
+  ignoreLinkedTable = false,
+}: UseOpenTabsArgs): OpenTabs {
+  // Fixed for this instance (the page remounts per branch), so a late write cannot land under the next branch's key.
+  const [branchId] = useState<string | null>(() => useWorkspaceBranchesStore.getState().activeBranchId);
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const { pruneViews, hydrateViews } = useTjdbActions();
@@ -95,7 +127,7 @@ export function useOpenTabs({ organizationId, tables, selectedTable, setSelected
   const tablesRef = useRef<TjdbTable[]>(tables);
   tablesRef.current = tables;
   const restoredRef = useRef(false);
-  const urlTableRef = useRef(searchParams.get(TABLE_PARAM));
+  const urlTableRef = useRef(ignoreLinkedTable ? null : searchParams.get(TABLE_PARAM));
 
   const show = useCallback(
     (next: TabsState) => {
@@ -146,15 +178,15 @@ export function useOpenTabs({ organizationId, tables, selectedTable, setSelected
         next = settleTabs(stateRef.current, existing);
       } else {
         restoredRef.current = true;
-        next = settleTabs(readStored(organizationId), existing);
-        hydrateViews(readStoredViews(organizationId));
+        next = settleTabs(readStored(organizationId, branchId), existing);
+        hydrateViews(readStoredViews(organizationId, branchId));
         const linked = urlTableRef.current;
         if (linked && existing.includes(linked)) next = openTab(next, linked);
       }
       if (opened && existing.includes(opened.id)) next = openTab(next, opened.id);
       show(next);
     },
-    [organizationId, show, hydrateViews]
+    [organizationId, branchId, show, hydrateViews]
   );
 
   // A table's view (filters, sort, page, scroll) lasts as long as its tab.
@@ -175,20 +207,20 @@ export function useOpenTabs({ organizationId, tables, selectedTable, setSelected
       const serialised = JSON.stringify(saved);
       if (serialised === last) return;
       last = serialised;
-      writeStoredViews(organizationId, saved);
+      writeStoredViews(organizationId, branchId, saved);
     });
-  }, [organizationId]);
+  }, [organizationId, branchId]);
 
   // Persist, and keep the address bar pointing at the open table. Nothing is written until the first restore, or the
   // empty initial state would overwrite what was saved.
   useEffect(() => {
     if (!restoredRef.current) return;
-    if (organizationId) writeStored(organizationId, { ids: openTabIds, activeId: selectedTable.id ?? null });
+    if (organizationId) writeStored(organizationId, branchId, { ids: openTabIds, activeId: selectedTable.id ?? null });
     // Another hook's write queued in the same commit can still be overwritten. `searchParams` is a dependency: the next
     // render sees the lost write and corrects it.
     if (searchParams.get(TABLE_PARAM) === (selectedTable.id ?? null)) return;
     setSearchParams(withTableParam(window.location.search, selectedTable.id ?? null), { replace: true });
-  }, [openTabIds, selectedTable.id, organizationId, searchParams, setSearchParams]);
+  }, [openTabIds, selectedTable.id, organizationId, branchId, searchParams, setSearchParams]);
 
   return {
     openTabIds,

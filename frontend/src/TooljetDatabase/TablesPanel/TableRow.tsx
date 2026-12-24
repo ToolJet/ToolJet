@@ -49,8 +49,8 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
   const isUnsynced =
     isGitSyncConfigured &&
     !!currentBranch &&
-    isOnDefaultBranch &&
-    !isMultiBranchingEnabled &&
+    // Single-branch mode pushes from the default branch, multi-branch mode only from the others.
+    isOnDefaultBranch !== isMultiBranchingEnabled &&
     table.is_synced === false;
   const slug = String(table.table_name).toLowerCase().replace(/\s+/g, '-');
   // A schema action is blocked either for lack of the TJDB permission (no tooltip) or because the user is not on

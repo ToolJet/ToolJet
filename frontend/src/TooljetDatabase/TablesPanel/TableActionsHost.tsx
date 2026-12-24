@@ -144,9 +144,9 @@ export function useTableActions({ refetchTables }: { refetchTables: () => void }
   };
 
   // A renamed table updates the list. It becomes the open table only if it already was.
-  const handleRenamed = (renamed: TjdbTable) => {
+  const handleRenamed = (renamed: TjdbTable, branchId: string | null) => {
     if (selectedTable.id === renamed.id) setSelectedTable(renamed);
-    patchCachedTables(queryClient, organizationId, (list) =>
+    patchCachedTables(queryClient, { organizationId, branchId }, (list) =>
       list.map((table) => (table.id === renamed.id ? { ...table, table_name: renamed.table_name } : table))
     );
   };

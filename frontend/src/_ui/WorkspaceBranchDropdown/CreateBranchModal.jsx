@@ -9,7 +9,7 @@ import cx from 'classnames';
 import { v4 as uuidv4 } from 'uuid';
 import { PullConflictModal } from '@/_ui/WorkspaceBranchDropdown/WorkspacePullConflictModal';
 import { ImportBranchModal } from '@/_ui/WorkspaceBranchDropdown/ImportBranchModal';
-import { branchJobKey, JOB_COPY, waitForJob } from '@/_helpers/backgroundJobs';
+import { branchJobKey, branchJobMessage, JOB_COPY, waitForJob } from '@/_helpers/backgroundJobs';
 import { showActionToast } from '@/_components/NotificationCenter/NotificationToast';
 import '@/_styles/create-branch-modal.scss';
 
@@ -108,7 +108,10 @@ export function WorkspaceCreateBranchModal({ onClose, onSuccess }) {
         await actions.switchBranch(notification.metadata.branchId);
         showActionToast({
           type: 'success',
-          message: confirmImport ? JOB_COPY.branchImported : JOB_COPY.branchCreated,
+          message: branchJobMessage(
+            notification.metadata,
+            confirmImport ? JOB_COPY.branchImported : JOB_COPY.branchCreated
+          ),
         });
         onSuccess?.();
         onClose();

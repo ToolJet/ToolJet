@@ -10,7 +10,7 @@ import { appPromote } from "Support/utils/platform/multiEnv";
 import { commonText, path } from "Texts/common";
 
 export const navigateToProfile = () => {
-  cy.get(commonSelectors.settingsIcon).click();
+  cy.get(commonSelectors.profileMenuTrigger).click();
   cy.get(commonSelectors.profileSettings).click();
   cy.url().should("include", "settings");
 };
@@ -20,7 +20,7 @@ export const navigateToProfile = () => {
  * @tjUsage  logout()
  */
 export const logout = () => {
-  cy.get(commonSelectors.settingsIcon).click();
+  cy.get(commonSelectors.profileMenuTrigger).click();
   cy.get(commonSelectors.logoutLink).click();
   cy.wait(1000);
 };

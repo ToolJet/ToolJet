@@ -1,3 +1,4 @@
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { useEffect } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
@@ -102,14 +103,17 @@ export const useInvalidateTableRows = () => {
 };
 
 // Writes a saved cell into the cached pages of one table in one environment, so a cell save needs no refetch.
-// Scoped by key: another table (or environment) can hold a row with the same primary key.
+// Scoped by key: another table (or environment) can hold a row with the same primary key. The key names no branch, so
+// nothing is written once the branch is no longer the one the save started on.
 export const patchCachedRow = (
   queryClient: QueryClient,
-  { environmentId, tableId }: { environmentId: string | null; tableId: string },
+  { environmentId, tableId, branchId }: { environmentId: string | null; tableId: string; branchId: string | null },
   isRow: (row: TableRow) => boolean,
   patch: Partial<TableRow>
-) =>
+) => {
+  if (useWorkspaceBranchesStore.getState().activeBranchId !== branchId) return;
   queryClient.setQueriesData<RowsPage>(
     { queryKey: [...ROWS_KEY, environmentId, tableId] },
     (page) => page && { ...page, rows: page.rows.map((row) => (isRow(row) ? { ...row, ...patch } : row)) }
   );
+};

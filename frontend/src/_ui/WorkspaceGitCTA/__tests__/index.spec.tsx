@@ -39,12 +39,39 @@ describe('WorkspaceGitCTA on the database page', () => {
     expect(cy('workspace-git-sync-tables-button')).toBeInTheDocument();
   });
 
-  test('should hide Commit and Sync when multi-branching is enabled', () => {
+  test('should offer Sync but not Commit on a feature branch with multi-branching', () => {
+    setState({
+      isMultiBranchingEnabled: true,
+      isActiveTableUnsynced: true,
+      currentBranch: { name: 'feature', is_default: false },
+    });
+    render(<WorkspaceGitCTA isTooljetDbPage />);
+
+    expect(cy('workspace-git-commit-button')).toBeNull();
+    expect(cy('workspace-git-sync-tables-button')).toBeInTheDocument();
+  });
+
+  test('should hide Commit and Sync on the default branch with multi-branching', () => {
     setState({ isMultiBranchingEnabled: true, isActiveTableUnsynced: true });
     render(<WorkspaceGitCTA isTooljetDbPage />);
 
     expect(cy('workspace-git-commit-button')).toBeNull();
     expect(cy('workspace-git-sync-tables-button')).toBeNull();
+  });
+
+  test.each([
+    ['single-branch, on the default branch', false, { name: 'main', is_default: true }],
+    ['multi-branch, on the configured but not default branch', true, { name: 'release', is_default: false }],
+  ])('should go by the default flag, not the configured name (%s)', (_, multi, currentBranch) => {
+    setState({
+      isMultiBranchingEnabled: multi,
+      isActiveTableUnsynced: true,
+      orgGitConfig: { default_git_branch: 'release' },
+      currentBranch,
+    });
+    render(<WorkspaceGitCTA isTooljetDbPage />);
+
+    expect(cy('workspace-git-sync-tables-button')).toBeInTheDocument();
   });
 
   test('should show Sync only when the open table is unsynced (hidden for a synced or no open table)', () => {
@@ -67,7 +94,7 @@ describe('WorkspaceGitCTA on the database page', () => {
     expect(button).not.toHaveAttribute('style');
   });
 
-  test('should hide Sync when the workspace is not on the default branch or has no branch', () => {
+  test('should hide Sync in single-branch mode when not on the default branch or with no branch', () => {
     setState({ isActiveTableUnsynced: true, currentBranch: { name: 'feature', is_default: false } });
     const { unmount } = render(<WorkspaceGitCTA isTooljetDbPage />);
     expect(cy('workspace-git-sync-tables-button')).toBeNull();

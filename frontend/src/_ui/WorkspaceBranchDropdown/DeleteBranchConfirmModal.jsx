@@ -42,8 +42,8 @@ export function DeleteBranchConfirmModal({ branchToDelete, onCancel, onDelete, o
       <div className="delete-branch-title">Delete branch &ldquo;{branchToDelete.name}&rdquo;</div>
 
       <div className="delete-branch-description">
-        The branch will be deleted in ToolJet and in your git repository. Are you sure you want to delete{' '}
-        {branchToDelete.name}?
+        The branch will be deleted in ToolJet and in your git repository. Its ToolJet Database tables and their rows are
+        deleted with it. Are you sure you want to delete {branchToDelete.name}?
       </div>
 
       {deleteBranchError && (

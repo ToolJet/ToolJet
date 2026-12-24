@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
+import { whenBranchResolved } from '@/_helpers/active-branch';
 import type { TjdbTable } from '../TooljetDatabaseContext';
 
 // The workspace's tables: ['tjdb', 'tables', organizationId]. One list, read by the page and patched or invalidated by
@@ -18,6 +19,10 @@ export const useTablesQuery = (organizationId: string | null) =>
   useQuery<TjdbTable[], Error>({
     queryKey: tablesKey(organizationId),
     queryFn: async () => {
+      // After a reload the branch id is resolved a moment later; read before that and the server lists the default
+      // branch's tables, and the tabs of tables only this branch has would be dropped.
+      await whenBranchResolved();
+
       const { error, data } = await tooljetDatabaseService.findAll(organizationId);
       if (error) throw new Error(error?.message ?? 'Failed to fetch tables');
       return data?.result ?? [];
@@ -39,11 +44,15 @@ export const useRefreshTables = (organizationId: string | null) => {
 };
 
 // Writes into the cached list, for a rename or a table the page already knows (a create) before the refetch lands.
+// `branchId` is the branch the change was made on: the key names no branch, so after a switch nothing is written.
 export const patchCachedTables = (
   queryClient: QueryClient,
-  organizationId: string | null,
+  { organizationId, branchId }: { organizationId: string | null; branchId: string | null },
   update: (tables: TjdbTable[]) => TjdbTable[]
-) => queryClient.setQueryData<TjdbTable[]>(tablesKey(organizationId), (tables) => tables && update(tables));
+) => {
+  if (useWorkspaceBranchesStore.getState().activeBranchId !== branchId) return;
+  queryClient.setQueryData<TjdbTable[]>(tablesKey(organizationId), (tables) => tables && update(tables));
+};
 
 // The App Builder query editor opens this page in a new tab with the table to show left in localStorage.
 function takeTableDetailsHandoff(): TjdbTable | null {
@@ -75,8 +84,7 @@ export function useApplyTablesToTabs(
 }
 
 // Feeds the header's Sync button from the same list the panel shows: it follows the open table, as the App Builder's
-// follows the open app. A table push ends with a workspace pull (which sets `lastPullAt`) and marks tables synced on
-// the server, so the list is read again then.
+// follows the open app. A workspace pull sets `lastPullAt` and can change the tables, so the list is read again then.
 export function useTablesGitSyncState(organizationId: string | null, tables: TjdbTable[], selectedTableId?: string) {
   const setIsActiveTableUnsynced = useWorkspaceBranchesStore(
     (state: IWorkspaceBranchesStore) => state.actions.setIsActiveTableUnsynced
