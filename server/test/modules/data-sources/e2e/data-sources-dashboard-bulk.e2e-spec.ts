@@ -456,6 +456,54 @@ describe('DataSourcesDashboardController bulk routes', () => {
     });
   });
 
+  describe('Folder rename and delete with single-branch git sync', () => {
+    const setup = async (email: string) => {
+      const admin = await createAdmin(nestApp, email);
+      const org = admin.workspace.id;
+      const branch = await resolveOrSeedDefaultBranch(org);
+      const folder = await dataSourceFolder(org, 'Before');
+      const moved = await seed(org, 'pushed', folder);
+      await getEntityRepository(DataSourceVersion).update({ dataSourceId: moved.id }, { isSynced: true });
+      singleBranchGit(branch);
+      const dirty = async () =>
+        (await findEntity(DataSourceVersion, { dataSourceId: moved.id, branchId: branch.id }))!.hasUncommittedChanges;
+      const as = (req: request.Test) => req.set('Cookie', admin.cookie).set('tj-workspace-id', org);
+      return { admin, org, folder, dirty, as };
+    };
+
+    it('should mark the folder data sources uncommitted on rename, but not when the name is unchanged', async () => {
+      const { folder, dirty, as } = await setup('ds-folder-rename@tooljet.io');
+      const rename = (name: string) =>
+        as(request(nestApp.getHttpServer()).put(`/api/folders/${folder.id}`))
+          .send({ name })
+          .expect(200);
+
+      await rename('Before');
+      expect(await dirty()).toBe(false);
+
+      await rename('After');
+      expect(await dirty()).toBe(true);
+    });
+
+    it('should mark the folder data sources uncommitted when the folder is deleted', async () => {
+      const { folder, dirty, as } = await setup('ds-folder-delete@tooljet.io');
+
+      await as(request(nestApp.getHttpServer()).delete(`/api/folders/${folder.id}`)).expect(200);
+
+      expect(await dirty()).toBe(true);
+    });
+
+    it('should mark them uncommitted on bulk folder delete in folder_only mode', async () => {
+      const { admin, org, folder, dirty } = await setup('ds-folder-bulk-dirty@tooljet.io');
+
+      await post('folders/bulk-delete', admin.cookie, org, { folder_ids: [folder.id], mode: 'folder_only' }).expect(
+        200
+      );
+
+      expect(await dirty()).toBe(true);
+    });
+  });
+
   describe('POST /api/v2/data-sources/folders/bulk-delete | Bulk folder delete', () => {
     it('should delete folders and move their data sources to root in folder_only mode', async () => {
       const admin = await createAdmin(nestApp, 'ds-bulk-fdel-only@tooljet.io');
