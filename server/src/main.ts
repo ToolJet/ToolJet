@@ -10,6 +10,8 @@ import { AllExceptionsFilter } from '@modules/app/filters/all-exceptions-filter'
 import { RequestMethod, ValidationPipe, VersioningType, VERSION_NEUTRAL } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { custom } from 'openid-client';
+import { lookup as dnsLookup } from 'dns';
+import { createSSRFSafeLookup } from '@helpers/ssrf-protection.helper';
 import { join } from 'path';
 import * as express from 'express';
 import { AppModule } from '@modules/app/module';
@@ -109,7 +111,16 @@ async function bootstrap() {
     // Configure OIDC timeout
     appLogger.log('Configuring OIDC connection timeout...');
     const oidcTimeout = parseInt(process.env.OIDC_CONNECTION_TIMEOUT || '3500');
-    custom.setHttpOptionsDefaults({ timeout: oidcTimeout });
+    custom.setHttpOptionsDefaults({
+      timeout: oidcTimeout,
+      // Pins the address every openid-client request dials — discovery plus the token/userinfo/jwks
+      // endpoints the discovery document names. Resolved per call: the SSRF toggle changes at runtime,
+      // this default is set once at boot.
+      lookup: (hostname, options, callback) => {
+        const safeLookup = createSSRFSafeLookup() as unknown as typeof dnsLookup | undefined;
+        (safeLookup ?? dnsLookup)(hostname, options, callback);
+      },
+    });
     appLogger.log(`✅ OIDC timeout set to ${oidcTimeout}ms`);
 
     // Setup application middleware and pipes
