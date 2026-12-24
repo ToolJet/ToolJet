@@ -266,7 +266,7 @@ async function getTableRowCount(tableId, environmentId) {
 // tj-workspace-id header, so it has to go through an authenticated request either way. Accept:
 // text/csv is allowlisted on the proxy (Task 5) and makes PostgREST render CSV instead of JSON.
 async function exportTableCsv(tableId, environmentId) {
-  const response = await fetch(`${config.apiUrl}${proxyUrl(tableId, '', environmentId)}`, {
+  const response = await fetch(`${config.apiUrl}${appendBranchParam(proxyUrl(tableId, '', environmentId))}`, {
     method: 'GET',
     headers: { ...authHeader(), Accept: 'text/csv' },
     credentials: 'include',

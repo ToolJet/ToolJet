@@ -42,6 +42,18 @@ describe('tooljetDatabaseService branch param', () => {
     expect(body).toMatchObject({ table_name: 'orders' });
   });
 
+  test('should export the rows of the active branch', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, blob: async () => 'csv' });
+
+    await tooljetDatabaseService.exportTableCsv('table-1', 'env-1');
+
+    expect(global.fetch.mock.calls[0][0]).toMatch(
+      /\/tooljet-db\/proxy\/table-1\?environment_id=env-1&branch_id=branch-1$/
+    );
+    global.fetch = originalFetch;
+  });
+
   test('should leave the URL alone when there is no active branch', async () => {
     mockBranchId = null;
 
