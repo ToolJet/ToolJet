@@ -21,6 +21,9 @@ For every changed path:
 - Failure path: rollback, partial write, retry, stale cache?
 - Concurrency: two builders, two requests, a queue worker and a request at once.
 - Migrations: see the Migrations lens.
+- Sibling paths: a fix in one place leaves the same bug in its copies. Search for the pattern the PR
+  fixes; every remaining match is a finding or a stated follow-up. For security fixes, section 11 of
+  `.agents/context/security.md` applies instead.
 
 Phrase as the consequence for a user or operator, then the trace that gets there.
 
@@ -149,6 +152,11 @@ Phrase as what an upgrading instance sees: the phase, the lock or the read, and 
 - **Settings.** An env var or setting the diff adds, changes or removes that is missing from the
   Configuration table is a finding.
 - **Stated Reach vs the diff:** editions, tenants, modules, contract consumers, existing saved apps.
+- **Reaches the release.** A fix whose base is not `main` needs a named way there: a forward-port, a
+  back-merge, or for a `release/*` branch its open PR into `main`. A fix for `main` says which
+  maintained release lines also need it. Merged into a branch is not shipped: check with
+  `git merge-base --is-ancestor <commit> <branch or tag>`, or search the target for the change when it
+  was squashed or cherry-picked.
 - **Irreversible PR with no Rollback plan or no Evidence section** (before → after proof) is a
   finding.
 - **Runtime change whose only evidence is "it should work"** is unverified. Ask for the test run or
@@ -156,17 +164,26 @@ Phrase as what an upgrading instance sees: the phase, the lock or the read, and 
 
 ## Security
 
-Authority: `server/AGENTS.md` "Security" (parameterized queries only), `frontend/AGENTS.md`
-"Security" (no secrets client-side, `resolveCode` evaluates what reaches it), root `AGENTS.md`
-"Public/private boundary". Also check:
+Authority: `.agents/context/security.md`. Match its table against every diff, small ones included,
+and judge by what the code does, not by the PR title: a connector option, a widget link and an error
+message are security changes too. For each section that matches:
 
-- Authorization: every new controller route carries the guard and CASL ability its sibling routes
-  carry (`server/AGENTS.md` "Authorization (CASL)"). A route resolving a resource by id without a
-  workspace scope is an IDOR.
-- Secrets and tokens in logs, error messages, fixtures, or the PR description.
-- Private paths or private source quoted in public files or public comments.
+1. Trace the value from where it enters (request, saved record, import file, query result, another
+   service's response) to where it acts. Open the code on that path, even outside the diff.
+2. Record one line in the report, as a finding, a Question or under "checked and clean":
+   `<section>: <entry file:line> → <check file:line> → <sink file:line>`. Sections 7 and 11 cite the
+   lines checked instead.
 
-Security findings are Blocker by default. State the exploit path, not a generic warning.
+Not proof: a check in the browser, a comment or PR description, a helper's name, a check this path
+does not call, a test that mocks the check or the library it depends on. When a path cannot be proved
+safe, report a Question with the missing step.
+
+Also root `AGENTS.md` "Public/private boundary": private paths or private source quoted in public
+files or public comments, and public text that explains an unreleased security fix.
+
+Security findings are Blocker by default. State the exploit path (who, with what access, sends what,
+gets what), not a generic warning. If that path needs access the attacker would not have, or only
+adds depth to a check that already holds, lower the severity and say why.
 
 ## Severity
 

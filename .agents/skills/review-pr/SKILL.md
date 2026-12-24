@@ -90,7 +90,7 @@ Cite the repo's authority in the finding instead of restating the rule. Read
 | API contract | `.agents/skills/api-design/SKILL.md`. Only when `server/src/modules/**/controller*.ts`, `dto/`, or `external-apis/` are touched.                                                                       |
 | Migrations   | `server/AGENTS.md` Migrations, `server/docs/MIGRATION_FLOW.md`. Phase placement, `beforeCommit()` steps, rerunnable steps, reads during the data phase, rollback. Only when migrations or their runner are touched.          |
 | Impact       | Honest Regression and Merge verdicts, stated Reach vs the diff, Rollback plan and Evidence on 🔴 PRs. A changed setting missing from Configuration.                                                                                                          |
-| Security     | `server/AGENTS.md` Security, `frontend/AGENTS.md` Security, root `AGENTS.md` Public/private boundary.                                                                                                  |
+| Security     | `.agents/context/security.md`: match its table against every diff, then prove each matched section. `frontend/AGENTS.md` Security, root `AGENTS.md` Public/private boundary. |
 
 ## Submodules
 
