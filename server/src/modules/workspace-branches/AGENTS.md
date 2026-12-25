@@ -30,6 +30,8 @@ Owns git-branch operations for a workspace: list/create/switch/delete branches, 
 
 - `POST /workspace-branches` accepts an optional `Idempotency-Key` header (`server/src/modules/idempotency/AGENTS.md`), scoped per user — a retried request with the same key replays the first response instead of creating a second branch/job.
 - CE stubs throw `NotFoundException` (404) for every method, not 501/403 per api-design rule 4 — pre-existing, tracked as follow-up, not changed here (`ce-service.spec.ts` asserts 404 for all methods).
+- A pull drops a live ToolJet Database table only by a drop line the user approved. `POST /pull` answers 409 with `{"tableDrops": [...]}` in `message`; the client repeats the request with those `dropId`s in `approvedTableDrops`, which the job payload carries. The job checks every planned drop itself, because git can move in between. No approval means no drop: webhook and auto-sync pulls never drop.
+- `last_synced_commit` means "nothing left to pull": auto-sync leaves it alone while git's tables differ from the tree this branch pulled last, and a push moves it only from the commit it was built on. Otherwise the next pull is skipped as up to date and never asks about a dropped table.
 - Deterministic BullMQ `jobId` per job type dedupes double submits; `removeOnComplete`/`removeOnFail` frees the id for the next real request.
 - `GET /workspace-branches/:id/uncommitted-status` is the dashboard git status tag's only source: one answer for the whole branch (apps/modules/workflows as the app list stamps them, data sources as the pull guard counts them), so every dashboard page shows the same tag. Not filtered by the viewer's app permissions.
 

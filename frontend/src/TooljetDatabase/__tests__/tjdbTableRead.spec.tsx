@@ -214,4 +214,26 @@ describe('TJDB | opening a table', () => {
     await waitFor(() => expect(tab('orders')).toBeInTheDocument());
     expect(window.localStorage.getItem(`tjdb-open-tabs:${ORG_ID}`)).toBeNull();
   });
+
+  it('should read nothing for a table that git dropped and development no longer has', async () => {
+    const requests = serveTable(() => HttpResponse.json([], { headers: EMPTY_PAGE }));
+    server.use(
+      http.get('*/tooljet-db/organizations/:org/tables', () =>
+        HttpResponse.json({
+          result: [
+            {
+              id: 'table-1',
+              table_name: 'orders',
+              dropped_in_git: true,
+              environments: [{ environment_id: DEVELOPMENT.id, environment_name: 'development', has_relation: false }],
+            },
+          ],
+        })
+      )
+    );
+    renderPage();
+
+    expect(await screen.findByText('This table was dropped in git')).toBeInTheDocument();
+    expect(requests).toEqual([]);
+  });
 });

@@ -246,6 +246,11 @@ function deleteTable(organizationId, tableName, migrationName = '') {
   return getTooljetAdapter().delete(`/tooljet-db/organizations/${organizationId}/table/${tableName}${query}`);
 }
 
+// Deletes what a drop made in git left above development.
+function deleteLeftoverTable(organizationId, tableId) {
+  return getTooljetAdapter().delete(`/tooljet-db/organizations/${organizationId}/tables/${tableId}/leftover`);
+}
+
 function getTableDependents(organizationId, tableId) {
   return getTooljetAdapter().get(`/tooljet-db/organizations/${organizationId}/table/${tableId}/dependents`);
 }
@@ -297,6 +302,7 @@ export const tooljetDatabaseService = {
   deleteRows,
   deleteColumn,
   deleteTable,
+  deleteLeftoverTable,
   renameTable,
   getTablesLimit,
   getRowsLimit,

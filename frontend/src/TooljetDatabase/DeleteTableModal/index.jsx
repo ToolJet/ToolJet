@@ -13,6 +13,7 @@ import MigrationDependents from '../_components/MigrationDependents';
 export default function DeleteTableModal({
   show,
   tableName,
+  keptIn,
   loading,
   blocked,
   dependents,
@@ -79,7 +80,7 @@ export default function DeleteTableModal({
           ) : (
             <DialogDescription className="tw-mb-0 tw-font-body-default tw-text-text-default">
               The table <b>{tableName}</b> and its associated data will be permanently deleted{' '}
-              <b>across all environments</b>, do you want to continue?
+              <b>{keptIn ? `from ${keptIn.join(' and ')}` : 'across all environments'}</b>, do you want to continue?
             </DialogDescription>
           )}
         </div>

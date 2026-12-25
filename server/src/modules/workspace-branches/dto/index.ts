@@ -123,6 +123,12 @@ export class WorkspacePullDto {
   @IsOptional()
   @IsUUID()
   branchId?: string;
+
+  /** The drop lines in git the user agreed to, from the 409 that asked. */
+  @IsOptional()
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  approvedTableDrops?: string[];
 }
 
 @Exclude()

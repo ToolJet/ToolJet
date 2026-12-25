@@ -66,22 +66,24 @@ function useDeleteTable(organizationId: string | null, onDeleted: () => void) {
     const table = state.table;
     if (!table) return;
     setState((previous) => ({ ...previous, submitting: true, error: null }));
-    tooljetDatabaseService
-      .deleteTable(organizationId, table.table_name, `Drop table "${table.table_name}"`)
-      .then(({ error }: { error?: { message?: string } }) => {
-        if (error) {
-          setState((previous) => ({
-            ...previous,
-            submitting: false,
-            error: error?.message ?? 'Failed to delete table',
-          }));
-          return;
-        }
-        toast.success(`Table "${table.table_name}" deleted successfully`);
-        bumpMigrations();
-        close();
-        onDeleted();
-      });
+    // Git already records a drop it made, so that one is deleted without a migration of its own.
+    const request = table.dropped_in_git
+      ? tooljetDatabaseService.deleteLeftoverTable(organizationId, table.id)
+      : tooljetDatabaseService.deleteTable(organizationId, table.table_name, `Drop table "${table.table_name}"`);
+    request.then(({ error }: { error?: { message?: string } }) => {
+      if (error) {
+        setState((previous) => ({
+          ...previous,
+          submitting: false,
+          error: error?.message ?? 'Failed to delete table',
+        }));
+        return;
+      }
+      toast.success(`Table "${table.table_name}" deleted successfully`);
+      bumpMigrations();
+      close();
+      onDeleted();
+    });
   };
 
   const blocked =
@@ -181,6 +183,11 @@ export function useTableActions({ refetchTables }: { refetchTables: () => void }
         <DeleteTableModal
           show={deleting.isOpen}
           tableName={deleting.table.table_name}
+          keptIn={
+            deleting.table.dropped_in_git
+              ? deleting.table.environments?.filter((env) => env.has_relation).map((env) => env.environment_name)
+              : undefined
+          }
           loading={deleting.loading}
           blocked={deletion.blocked}
           dependents={deleting.dependents}

@@ -2,6 +2,7 @@ import { ReviewStatusError, WorkspaceBranch } from '@entities/workspace_branch.e
 import { User } from '@entities/user.entity';
 import { CreateBranchDto, WorkspacePushDto, PullConflictResolutionDto } from '../dto';
 import { PullDiagnostics } from '../types';
+import { GitSyncSource, GitSyncTrigger } from '@modules/git-sync-audit/types';
 
 export interface WorkspaceBranchListResponse {
   branches: WorkspaceBranch[];
@@ -80,6 +81,13 @@ export interface PullWorkspaceResponse {
   diagnostics?: PullDiagnostics;
 }
 
+export interface PullWorkspaceOptions {
+  source?: 'auto-sync';
+  audit?: { trigger: GitSyncTrigger; source?: Partial<GitSyncSource> };
+  /** Git's drop lines the user agreed to. */
+  approvedTableDrops?: string[];
+}
+
 export interface IWorkspaceBranchService {
   list(organizationId: string, userId?: string): Promise<WorkspaceBranchListResponse>;
   createBranch(
@@ -100,7 +108,8 @@ export interface IWorkspaceBranchService {
     organizationId: string,
     user?: User,
     sourceBranch?: string,
-    branchId?: string
+    branchId?: string,
+    options?: PullWorkspaceOptions
   ): Promise<PullWorkspaceResponse>;
   resolveConflicts(
     organizationId: string,

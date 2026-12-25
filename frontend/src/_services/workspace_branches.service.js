@@ -80,10 +80,11 @@ function pushWorkspace(commitMessage, targetBranch, branchId, { deletionOnly, sc
   return fetch(`${config.apiUrl}/workspace-branches/push`, requestOptions).then(handleResponse);
 }
 
-function pullWorkspace(sourceBranch, branchId) {
+function pullWorkspace(sourceBranch, branchId, approvedTableDrops) {
   const body = {
     ...(sourceBranch && { sourceBranch }),
     ...(branchId && { branchId }),
+    ...(approvedTableDrops?.length && { approvedTableDrops }),
   };
   const requestOptions = {
     method: 'POST',

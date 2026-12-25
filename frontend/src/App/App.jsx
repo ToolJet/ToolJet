@@ -43,6 +43,7 @@ import LayoutRouteWrapper from '@/_ui/Layout/LayoutRouteWrapper';
 import SwitchWorkspacePage from '@/HomePage/SwitchWorkspacePage';
 import { lt } from 'semver';
 import Toast from '@/_ui/Toast';
+import { TableDropsDialog } from '@/_ui/TableDropsDialog';
 import { toast } from 'react-hot-toast';
 import '@/_styles/theme.scss';
 import { BreadCrumbContext } from './BreadCrumbContext';
@@ -573,6 +574,7 @@ class AppComponent extends React.Component {
             </BreadCrumbContext.Provider>
             <div id="modal-div" />
             <UpgradePlanModal />
+            <TableDropsDialog />
           </div>
 
           <Toast toastOptions={toastOptions} groupErrors={!!this.isEditorOrViewerFromPath()} />

@@ -109,7 +109,8 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
       user.organizationId,
       user,
       dto?.sourceBranch,
-      dto?.branchId
+      dto?.branchId,
+      { approvedTableDrops: dto?.approvedTableDrops }
     );
     return plainToInstance(WorkspacePullResponseDto, result);
   }

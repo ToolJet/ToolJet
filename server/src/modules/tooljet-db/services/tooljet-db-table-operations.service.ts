@@ -26,6 +26,7 @@ import { resolveTjdbBranch, offDefaultTableName } from '../helpers/branch-scope'
 import { tablePlaceholderNames } from '../helpers/sql-placeholders';
 import { InternalTableRelation } from 'src/entities/internal_table_relation.entity';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
+import { WorkspaceBranch } from 'src/entities/workspace_branch.entity';
 import { TooljetDbRelationResolverService, tableNotInEnvironmentMessage } from './relation-resolver.service';
 import { formatJoinsJSONBPath, formatJSONB, getTooljetEdition, isTimestampExpression } from 'src/helpers/utils.helper';
 import { isString, isEmpty, camelCase } from 'lodash';
@@ -209,6 +210,8 @@ async function countRelationRows(
   );
   return result[0]?.total ?? 0;
 }
+
+export const droppedMeanwhile = () => new ConflictException('The table was dropped while it was being changed');
 
 @Injectable()
 export class TooljetDbTableOperationsService {
@@ -681,6 +684,21 @@ export class TooljetDbTableOperationsService {
     }
 
     const developmentEnvironmentId = allEnvironments.find((environment) => environment.priority === 1)?.id;
+    // Dropped in development yet still listed: git dropped it, and a higher environment keeps its copy.
+    const droppedInGit = new Set(
+      (
+        await this.manager.find(InternalTableRelation, {
+          where: {
+            internalTableId: In([...relationsByTable.keys()]),
+            environmentId: developmentEnvironmentId,
+            branchId,
+            droppedAt: Not(IsNull()),
+            droppedInGit: true,
+          },
+          select: ['internalTableId'],
+        })
+      ).map((relation) => relation.internalTableId)
+    );
 
     // null = nothing a push would write: no development relation, a failed baseline, or no applied migration.
     const syncStateFor = (tableId: string): boolean | null => {
@@ -699,6 +717,7 @@ export class TooljetDbTableOperationsService {
       id: table.id,
       tableName: displayNameFor(table),
       isSynced: syncStateFor(table.id),
+      ...(droppedInGit.has(table.id) && { droppedInGit: true }),
       // Environments are in priority order; one without a relation has applied nothing.
       migrationSync: computeMigrationSync(
         environments.map((environment) => {
@@ -1148,6 +1167,50 @@ export class TooljetDbTableOperationsService {
       await queryRunner.release();
       await tjdbQueryRunner.release();
     }
+  }
+
+  /**
+   * Deletes what a pulled drop left above development on this branch. Git already has the drop, so nothing is
+   * recorded or pushed. Every check reads under the registry lock: a pull may be bringing the table back.
+   */
+  async dropLeftoverTable(organizationId: string, tableId: string): Promise<void> {
+    // Nested so the app database commits first, as a drop does: a live relation never outlives its physical table.
+    const inBothDatabases = (run: (managers: Record<string, EntityManager>) => Promise<void>) =>
+      this.tooljetDbManager.transaction((tjdbManager) =>
+        this.manager.transaction((appManager) => run({ appManager, tjdbManager }))
+      );
+
+    await inBothDatabases(async ({ appManager, tjdbManager }) => {
+      await this.lockRegistryRow(tableId, appManager);
+      const internalTable = await appManager.findOne(InternalTable, { where: { id: tableId, organizationId } });
+      if (!internalTable) throw new NotFoundException('Table not found');
+
+      const branch = await resolveTjdbBranch(appManager, organizationId);
+      const development = await appManager.findOneOrFail(AppEnvironment, { where: { organizationId, priority: 1 } });
+      const all = await appManager.findBy(InternalTableRelation, { internalTableId: tableId, branchId: branch.id });
+      const live = all.filter((relation) => !relation.droppedAt);
+      const isDroppedInGit = all.some(
+        (relation) => relation.environmentId === development.id && relation.droppedAt && relation.droppedInGit
+      );
+      if (!isDroppedInGit || !live.length) {
+        throw new BadRequestException('Only a table that was dropped in git can be deleted this way');
+      }
+
+      const { count } = await this.internalTableRepository.findDependents(tableId, organizationId);
+      if (count) {
+        throw new BadRequestException(
+          `Table can't be deleted, ${count} resource${count === 1 ? ' depends' : 's depend'} on this table. ` +
+            'Remove those references first.'
+        );
+      }
+      await this.assertNoForeignKeyDependents(
+        organizationId,
+        live.map((relation) => relation.id)
+      );
+
+      await this.applyDropTable({ organizationId, internalTable }, live, { appManager, tjdbManager });
+    });
+    await this.tooljetDbManager.query("NOTIFY pgrst, 'reload schema'");
   }
 
   /**
@@ -3405,6 +3468,11 @@ export class TooljetDbTableOperationsService {
         await queryRunner.startTransaction();
         await tjdbQueryRunner.startTransaction();
         try {
+          const { action: replayed } = (sourceMigration.payload ?? {}) as Partial<StructuredMigrationPayload>;
+          // Ahead of the DDL: a key to the table itself resolves only through a live relation.
+          if (sourceMigration.kind === 'baseline' || replayed === 'create_table') {
+            await this.restoreDroppedRelation(organizationId, targetRelation, history, queryRunner.manager);
+          }
           if (sourceMigration.kind === 'baseline') {
             await this.replayBaselineMigration(
               sourceMigration,
@@ -3477,6 +3545,100 @@ export class TooljetDbTableOperationsService {
       //@ts-expect-error queryRunner has property transactionDepth which is not defined in type EntityManager
       if (!tjdbQueryRunner?.transactionDepth || tjdbQueryRunner.transactionDepth < 1) await tjdbQueryRunner.release();
     }
+  }
+
+  /**
+   * A history can create a table again after dropping it. The drop marked the relation and retired or renamed the
+   * registry row, so both come back under the table's name; the applications recorded so far stay. A name taken
+   * meanwhile gives a temporary one, in the shape a pull renames.
+   */
+  private async restoreDroppedRelation(
+    organizationId: string,
+    target: InternalTableRelation,
+    history: string[],
+    manager: EntityManager
+  ): Promise<void> {
+    await this.lockRegistryRow(target.internalTableId, manager);
+    const relation = await manager.findOne(InternalTableRelation, {
+      where: { id: target.id, droppedAt: Not(IsNull()) },
+    });
+    if (!relation) return;
+
+    const table = await manager.findOneOrFail(InternalTable, {
+      where: { id: relation.internalTableId, organizationId },
+      withDeleted: true,
+    });
+    const environment = await manager.findOneByOrFail(AppEnvironment, { id: relation.environmentId });
+    await this.assertDroppedByThisHistory(environment, relation, history, manager);
+    const branch = await manager.findOneByOrFail(WorkspaceBranch, { id: relation.branchId });
+    const suffix = offDefaultTableName('', table.id);
+    let name = relation.tableName ?? table.tableName;
+    if (name.endsWith(suffix)) name = name.slice(0, -suffix.length);
+
+    const takesRegistryName = environment.priority === 1 && branch.isDefault && relation.tableName === null;
+    const holders: unknown[] = await manager.query(
+      `SELECT 1 FROM internal_tables it
+         LEFT JOIN internal_table_relations r
+           ON r.internal_table_id = it.id AND r.environment_id = $3 AND r.branch_id = $4 AND r.dropped_at IS NULL
+        WHERE it.organization_id = $1 AND it.id <> $2 AND it.deleted_at IS NULL
+          AND (COALESCE(r.table_name, it.table_name) = $5 AND r.id IS NOT NULL OR $6 AND it.table_name = $5)`,
+      // The registry name counts only for a relation that takes its name from it.
+      [organizationId, table.id, relation.environmentId, relation.branchId, name, takesRegistryName]
+    );
+    if (holders.length) name = `${name.slice(0, 86)}_${uuidv4().slice(0, 8)}`;
+
+    // The default branch's development name lives on the registry row, every other name on the relation.
+    const pin = takesRegistryName ? null : name;
+    let registryName = table.tableName;
+    if (pin === null) registryName = name;
+    else if (table.deletedAt && !branch.isDefault) registryName = offDefaultTableName(name, table.id);
+
+    await this.releaseStalePins(organizationId, [name], manager);
+    await manager.query(
+      `UPDATE internal_table_relations SET dropped_at = NULL, dropped_in_git = false, table_name = $2 WHERE id = $1`,
+      [relation.id, pin]
+    );
+    await manager.query(`UPDATE internal_tables SET deleted_at = NULL, table_name = $2 WHERE id = $1`, [
+      table.id,
+      registryName,
+    ]);
+  }
+
+  /**
+   * A table someone dropped meanwhile stays dropped: the change applied last to the relation has to be a drop of the
+   * history being replayed. A user's drop is recorded on development only and takes every environment's relation, so
+   * above it the development relation tells.
+   */
+  private async assertDroppedByThisHistory(
+    environment: AppEnvironment,
+    relation: InternalTableRelation,
+    history: string[],
+    manager: EntityManager
+  ): Promise<void> {
+    if (environment.priority > 1) {
+      const inDevelopment: unknown[] = await manager.query(
+        `SELECT 1 FROM internal_table_relations r JOIN app_environments e ON e.id = r.environment_id
+          WHERE r.internal_table_id = $1 AND r.branch_id = $2 AND r.dropped_at IS NULL AND e.priority = 1`,
+        [relation.internalTableId, relation.branchId]
+      );
+      if (!inDevelopment.length) throw droppedMeanwhile();
+    }
+
+    // By when they were applied: a pull can run a drop that sorts before lines the relation already has. Lines
+    // recorded together keep their history order.
+    const applied = await manager
+      .createQueryBuilder(InternalTableMigration, 'm')
+      .innerJoin(InternalTableMigrationApplication, 'a', 'a.migration_id = m.id')
+      .where('a.relation_id = :relationId AND a.applied_at IS NOT NULL', { relationId: relation.id })
+      .orderBy('a.appliedAt')
+      .addOrderBy('m.sequence')
+      .addOrderBy('m.createdAt')
+      .getMany();
+    // A revert pair runs nothing, so it says nothing about the table.
+    const reverted = new Set(applied.map((migration) => migration.revertsMigrationId));
+    const last = applied.filter((migration) => !migration.revertsMigrationId && !reverted.has(migration.id)).pop();
+    const action = (last?.payload as Partial<StructuredMigrationPayload> | undefined)?.action;
+    if (action !== 'drop_table' || !history.includes(last.id)) throw droppedMeanwhile();
   }
 
   /** Until the transaction ends no other change can be recorded for the relation: that updates or references its row. */

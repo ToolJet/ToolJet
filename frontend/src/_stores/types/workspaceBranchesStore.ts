@@ -26,6 +26,20 @@ interface ICurrentBranch {
   updatedAt: string;
 }
 
+export interface ITableDrop {
+  dropId: string;
+  tableId: string;
+  name: string;
+  usedBy: Array<{ id: string; name: string; type: string }>;
+  /** Environments above development that keep the table. */
+  keptIn: string[];
+}
+
+export interface ITableDropRequest {
+  drops: ITableDrop[];
+  answer: (confirmed: boolean) => void;
+}
+
 // Server responses of the git calls are not typed yet, hence `unknown`; narrow at the call site.
 interface IPushOptions {
   deletionOnly?: boolean;
@@ -56,7 +70,10 @@ export interface IWorkspaceBranchesActions {
     scope?: string
   ) => Promise<unknown>;
   /** Pulls into `targetBranchId`, or the active branch when omitted. */
-  pullWorkspace: (sourceBranch?: string, targetBranchId?: string) => Promise<{ upToDate?: boolean } | undefined>;
+  pullWorkspace: (
+    sourceBranch?: string,
+    targetBranchId?: string
+  ) => Promise<{ upToDate?: boolean; cancelled?: boolean } | undefined>;
   resolveConflicts: (resolutions: unknown, targetBranchId?: string) => Promise<unknown>;
   pullApp: (appId: string, tagSha?: string, tagName?: string, tagDescription?: string) => Promise<unknown>;
   pullModule: (moduleId: string, tagSha?: string, tagName?: string, tagDescription?: string) => Promise<unknown>;
@@ -79,6 +96,7 @@ export interface IWorkspaceBranchesActions {
 // Partial: only the state read from TypeScript files is typed so far (the store is still JS).
 // Add fields here as TS code needs them, and use this type for selectors in TS files.
 export interface IWorkspaceBranchesStore {
+  tableDropRequest: ITableDropRequest | null;
   branches: ICurrentBranch[];
   remoteBranches: { name: string }[];
   isPushing: boolean;

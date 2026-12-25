@@ -201,9 +201,12 @@ export function WorkspaceGitSyncModal({ initialTab = 'push', allowPush = false, 
       });
 
       // Pull from that branch (now active) — creates stubs for all apps
-      await actions.pullWorkspace();
-
-      toast.success(`Imported ${selectedBranch} successfully`);
+      const pulled = await actions.pullWorkspace();
+      // The page reloads below, which would take a toast with it: App shows this one on the next page.
+      sessionStorage.setItem(
+        'sync_success_toast',
+        pulled?.cancelled ? 'Nothing was pulled' : `Imported ${selectedBranch} successfully`
+      );
       onClose();
 
       // Navigate based on whether the current app exists in the target branch
@@ -294,6 +297,7 @@ export function WorkspaceGitSyncModal({ initialTab = 'push', allowPush = false, 
     try {
       // Pull hydrates in the background — reloading now would only show stale data
       const result = await actions.pullWorkspace();
+      if (result?.cancelled) return;
       // Server skips the pull when the remote HEAD hasn't moved since the last full pull
       if (result?.upToDate) {
         toast.success(`Already up to date. There are no new commits on ${currentBranchName} to pull.`);

@@ -46,6 +46,7 @@ type Requests = {
   deleted: Array<{ name: string; migration: string | null }>;
   exported: object[];
   metadata: string[];
+  leftoversDeleted: string[];
 };
 
 function serve({
@@ -53,13 +54,17 @@ function serve({
   list = [ORDERS, USERS, INVOICES],
 }: { tablesLimit?: { current: number; total: number }; list?: TjdbTable[] } = {}) {
   const tables = [...list];
-  const requests: Requests = { deleted: [], exported: [], metadata: [] };
+  const requests: Requests = { deleted: [], exported: [], metadata: [], leftoversDeleted: [] };
   server.use(
     http.get('*/tooljet-db/organizations/:organizationId/tables', () => HttpResponse.json({ result: [...tables] })),
     http.get('*/tooljet-db/tables/limits/:organizationId', () => HttpResponse.json({ tablesCount: tablesLimit })),
     http.get('*/tooljet-db/organizations/:organizationId/table/:tableId/dependents', () =>
       HttpResponse.json({ result: { count: 0, foreignKeyTables: [] } })
     ),
+    http.delete('*/tooljet-db/organizations/:organizationId/tables/:tableId/leftover', ({ params }) => {
+      requests.leftoversDeleted.push(params.tableId as string);
+      return HttpResponse.json({});
+    }),
     http.delete('*/tooljet-db/organizations/:organizationId/table/:tableName', ({ params, request }) => {
       requests.deleted.push({
         name: params.tableName as string,
@@ -514,5 +519,31 @@ describe('TablesPanel | git sync lock', () => {
 
     expect(within(menu).getByRole('menuitem', { name: 'Edit table' })).not.toHaveAttribute('aria-disabled');
     expect(within(menu).getByRole('menuitem', { name: 'Delete table' })).not.toHaveAttribute('aria-disabled');
+  });
+});
+
+describe('TablesPanel | delete a table git dropped', () => {
+  it('names the environments that have it and uses the leftover route', async () => {
+    const leftover = {
+      ...USERS,
+      dropped_in_git: true,
+      environments: [
+        { environment_id: 'dev', environment_name: 'development', has_relation: false },
+        { environment_id: 'stg', environment_name: 'staging', has_relation: true },
+        { environment_id: 'prd', environment_name: 'production', has_relation: true },
+      ],
+    };
+    const requests = serve({ list: [ORDERS, leftover] });
+    render(<Harness />);
+    await screen.findByRole('button', { name: 'users' });
+
+    const menu = await openMenuOf('users');
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Delete table' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(dialog).toHaveTextContent('permanently deleted from staging and production'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete table' }));
+
+    await waitFor(() => expect(requests.leftoversDeleted).toEqual([USERS.id]));
+    expect(requests.deleted).toEqual([]);
   });
 });

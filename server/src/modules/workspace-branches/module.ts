@@ -15,6 +15,7 @@ import { WebhookSkipFlagModule } from '@modules/git-sync-webhooks/webhook-skip-f
 import { GitSyncConfigsModule } from '@modules/git-sync-configs/module';
 import { NotificationsModule } from '@modules/notifications/module';
 import { TooljetDbModule } from '@modules/tooljet-db/module';
+import { InternalTableRepository } from '@modules/tooljet-db/repository';
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { TOOLJET_EDITIONS } from '@modules/app/constants';
 
@@ -79,6 +80,7 @@ export class WorkspaceBranchesModule extends SubModule {
         GitSyncQueueService,
         FeatureAbilityFactory,
         PlatformGitPullService,
+        InternalTableRepository,
         GitConflictDetectionService,
         ...(isMainImport
           ? [

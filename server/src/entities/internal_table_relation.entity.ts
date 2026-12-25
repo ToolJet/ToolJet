@@ -42,6 +42,10 @@ export class InternalTableRelation extends BaseEntity {
   @Column({ name: 'dropped_at', type: 'timestamptz', nullable: true, insert: false, update: false })
   droppedAt: Date | null;
 
+  // Set by a pull that finished a history ending in the drop; false means git may still have the table. Raw SQL only.
+  @Column({ name: 'dropped_in_git', type: 'boolean', default: false, insert: false, update: false })
+  droppedInGit: boolean;
+
   @CreateDateColumn({ default: () => 'now()', name: 'created_at' })
   createdAt: Date;
 

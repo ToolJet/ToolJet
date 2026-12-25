@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'react-hot-toast';
 import { WorkspaceGitSyncModal } from '../index';
 
 let mockBranchState: Record<string, unknown>;
@@ -78,6 +79,20 @@ describe('WorkspaceGitSyncModal', () => {
       expect(button).toBeDisabled();
     }
   );
+
+  test('keeps the dialog open and reports no success when a pull that drops tables is cancelled', async () => {
+    const pullWorkspace = jest.fn().mockResolvedValue({ cancelled: true });
+    mockBranchState.actions = { fetchRemoteBranches: jest.fn().mockResolvedValue([]), pullWorkspace };
+    const onClose = jest.fn();
+    render(<WorkspaceGitSyncModal allowPush onClose={onClose} />);
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Pull' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pull commit' }));
+
+    expect(pullWorkspace).toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
 
   test('hides the tab strip in push-only mode', () => {
     render(<WorkspaceGitSyncModal allowPush pushOnly onClose={jest.fn()} />);

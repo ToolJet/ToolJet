@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Rocket/Button/Button';
 import DropdownMenu, { type DropdownMenuItem, type DropdownMenuSection } from '@/components/ui/Rocket/DropdownMenu';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import { TruncatingText } from '@/components/ui/Rocket/TruncatingText/TruncatingText';
+import { Tag } from '@/components/ui/Rocket/Tag/Tag';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { PushAppsModal } from '@/pages/shared/components/GitSyncModals';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
@@ -74,6 +75,25 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
       : undefined,
   });
 
+  const exportCsv: DropdownMenuItem = {
+    id: 'exportCsv',
+    label: 'Export data as CSV',
+    icon: <FileSpreadsheet />,
+    onSelect: () => onAction('exportCsv', table),
+    'data-cy': 'export-csv-option',
+  };
+  const deleteTable: Omit<DropdownMenuItem, 'disabled' | 'wrapper'> = {
+    id: 'delete',
+    label: 'Delete table',
+    icon: <Trash2 />,
+    destructive: true,
+    onSelect: () => onAction('delete', table),
+    'data-cy': 'delete-table-option',
+  };
+  // Git already has the drop, so deleting what is left is no schema change: neither Development nor the default branch
+  // is required. A lapsed licence still locks it.
+  const leftoverLockReason = editLockReason({ is_synced: false });
+
   const sections: DropdownMenuSection[] = [
     {
       id: 'table',
@@ -99,28 +119,18 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
           onSelect: () => onAction('exportSchema', table),
           'data-cy': 'export-schema-option',
         },
-        {
-          id: 'exportCsv',
-          label: 'Export data as CSV',
-          icon: <FileSpreadsheet />,
-          onSelect: () => onAction('exportCsv', table),
-          'data-cy': 'export-csv-option',
-        },
+        exportCsv,
       ],
     },
     {
       id: 'danger',
-      items: [
-        schemaItem({
-          id: 'delete',
-          label: 'Delete table',
-          icon: <Trash2 />,
-          destructive: true,
-          onSelect: () => onAction('delete', table),
-          'data-cy': 'delete-table-option',
-        }),
-      ],
+      items: [schemaItem(deleteTable)],
     },
+  ];
+  // Its schema is gone from development, so only the rows left above it can be read or deleted.
+  const leftoverSections: DropdownMenuSection[] = [
+    { id: 'table', items: [exportCsv] },
+    { id: 'danger', items: [{ ...deleteTable, disabled: !canEditTjdb || !!leftoverLockReason }] },
   ];
 
   return (
@@ -152,6 +162,7 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
         )}
         <TruncatingText text={name} data-cy={`${slug}-table-name`} />
       </button>
+      {table.dropped_in_git && <Tag variant="warning">Dropped in git</Tag>}
       {isUnsynced && (
         // The apps dashboard's row icon, sized down to the data sources list's 24px to fit the 32px row.
         <Tooltip content={syncIconHovered ? 'Click to push table to git' : 'Table not synced in remote git'}>
@@ -175,7 +186,7 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
         side="bottom"
         align="start"
         classes={MENU_CLASSES}
-        sections={sections}
+        sections={table.dropped_in_git ? leftoverSections : sections}
         trigger={
           <Button
             variant="ghost"

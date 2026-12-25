@@ -127,8 +127,8 @@ logic is in `server/ee/git-sync/`.
   push or explicit pull records its commit. When a kept draft is known to be behind X, the open response carries `workspace_pull_skipped`
   (the builder's AppBehindWorkspacePullModal). Push, pull and hydration write `synced_commit_sha`/`_message`/`synced_at`; the export
   blacklist keeps them out of git. A push (workspace push of data sources or deletions, or a
-  single-app push from the builder) becomes X, and the branch's `last_synced_commit`, only when its
-  commit's parent is X (`advanceWorkspacePullCommitAfterPush`, one conditional UPDATE): otherwise it
+  single-app push from the builder) becomes X only when its commit's parent is X, and the branch's
+  `last_synced_commit` only when that was the parent too (`advanceWorkspacePullCommitAfterPush`, one conditional UPDATE): otherwise it
   includes commits this workspace never pulled, so both stay put and the next pull, not skipped by
   the HEAD check, brings them in. A workspace push then stamps the pushed data sources' `git_tree_sha`.
   A workspace push onto another branch (data source Sync from the default branch) moves the target

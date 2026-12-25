@@ -4,6 +4,7 @@ import {
   IWorkspaceBranchService,
   WorkspaceBranchListResponse,
   CheckUpdatesResponse,
+  PullWorkspaceOptions,
   PullWorkspaceResponse,
   BranchReviewStatusResponse,
   BranchUncommittedStatus,
@@ -45,7 +46,8 @@ export class WorkspaceBranchService implements IWorkspaceBranchService {
     organizationId: string,
     user?: User,
     sourceBranch?: string,
-    branchId?: string
+    branchId?: string,
+    options?: PullWorkspaceOptions
   ): Promise<PullWorkspaceResponse> {
     throw new NotFoundException();
   }

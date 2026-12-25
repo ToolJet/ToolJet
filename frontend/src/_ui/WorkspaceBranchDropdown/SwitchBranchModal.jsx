@@ -146,7 +146,11 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
       if (isSeededBranch) {
         setIsLoading(true);
         try {
-          await actions.pullWorkspace(branch.name, branch.id);
+          const pulled = await actions.pullWorkspace(branch.name, branch.id);
+          if (pulled?.cancelled) {
+            setIsLoading(false);
+            return;
+          }
         } catch (pullError) {
           setIsLoading(false);
           if (pullError?.statusCode === 409) {

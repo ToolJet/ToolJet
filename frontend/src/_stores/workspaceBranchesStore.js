@@ -13,7 +13,20 @@ function forgetBranchTableState(branchId) {
   localStorage.removeItem(`tjdb-views:${organizationId}:${branchId}`);
 }
 
+// The tables a refused pull would drop, or null for any other failure.
+function readTableDrops(error) {
+  if (error?.statusCode !== 409) return null;
+  try {
+    const drops = JSON.parse(error?.data?.message)?.tableDrops;
+    return drops?.length ? drops : null;
+  } catch {
+    return null;
+  }
+}
+
 const initialState = {
+  // { drops, answer(confirmed) } while a pull waits for the user to agree to the tables it would drop.
+  tableDropRequest: null,
   branches: [],
   activeBranchId: null,
   currentBranch: null,
@@ -306,14 +319,38 @@ export const useWorkspaceBranchesStore = create(
           }
         },
 
+        // Resolves `{ cancelled: true }` when the user keeps the tables: nothing was pulled then.
         async pullWorkspace(sourceBranch, targetBranchId) {
           set({ isPulling: true });
+          const branchId = targetBranchId || get().activeBranchId;
+          const askToDrop = (drops) =>
+            new Promise((resolve) => {
+              get().tableDropRequest?.answer(false);
+              const answer = (confirmed) => {
+                set({ tableDropRequest: null });
+                resolve(confirmed);
+              };
+              set({ tableDropRequest: { drops, answer } });
+            });
           try {
-            const branchId = targetBranchId || get().activeBranchId;
-            const result = await workspaceBranchesService.pullWorkspace(sourceBranch, branchId);
-            set({ isPulling: false });
-            get().actions.refreshUncommittedStatus();
-            return result;
+            let approved = [];
+            for (;;) {
+              try {
+                const result = await workspaceBranchesService.pullWorkspace(sourceBranch, branchId, approved);
+                set({ isPulling: false });
+                get().actions.refreshUncommittedStatus();
+                return result;
+              } catch (error) {
+                const drops = readTableDrops(error);
+                if (!drops) throw error;
+                if (!(await askToDrop(drops))) {
+                  set({ isPulling: false });
+                  return { cancelled: true };
+                }
+                approved = [...new Set([...approved, ...drops.map((drop) => drop.dropId)])];
+                set({ isPulling: true });
+              }
+            }
           } catch (error) {
             set({ isPulling: false });
             throw error;
@@ -439,11 +476,13 @@ export const useWorkspaceBranchesStore = create(
         },
 
         reset() {
+          get().tableDropRequest?.answer(false);
           setActiveBranch(null);
           set(initialState);
         },
 
         async reinitialize(workspaceId) {
+          get().tableDropRequest?.answer(false);
           set({ ...initialState, isLoading: true });
           try {
             const { branchData, gitStatus, effectiveGitConfig, isGitSyncConfigured } = await fetchGitState(workspaceId);

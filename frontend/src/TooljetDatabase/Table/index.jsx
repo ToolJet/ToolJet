@@ -109,8 +109,12 @@ const Table = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTable]);
 
+  // Development itself lacks a table that git dropped: there is nowhere further to fall back to.
+  const droppedInDevelopment = selectedTableMissingFromEnvironment && selectedEnvironment?.priority === 1;
+
   useEffect(() => {
-    if (selectedTableMissingFromEnvironment && developmentEnvironment) switchEnvironment(developmentEnvironment);
+    if (selectedTableMissingFromEnvironment && !droppedInDevelopment && developmentEnvironment)
+      switchEnvironment(developmentEnvironment);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTableMissingFromEnvironment, selectedTable.id]);
 
@@ -139,6 +143,18 @@ const Table = () => {
   const gridRows = selectedTableData;
 
   if (!selectedTable) return null;
+
+  if (droppedInDevelopment) {
+    return (
+      <div className="tw-flex tw-justify-center tw-py-16">
+        <EmptyAndNoResultsState
+          variant="empty"
+          title="This table was dropped in git"
+          description="Development no longer has it. Switch environments to see the copy that is left, or delete it."
+        />
+      </div>
+    );
+  }
 
   // Until this table's columns are read, the rows are not shown: they would sit under another table's columns.
   const metadataFailed = metadata.isError && !metadata.data;

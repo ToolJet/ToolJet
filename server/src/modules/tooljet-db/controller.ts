@@ -177,6 +177,16 @@ export class TooljetDbController {
     return decamelizeKeys({ result: true });
   }
 
+  // For a table git dropped that higher environments still hold. A leftover has no live development relation, so
+  // the edit guard leaves it through on a synced default branch.
+  @InitFeature(FEATURE_KEY.DROP_TABLE)
+  @Delete('/organizations/:organizationId/tables/:tableId/leftover')
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
+  async dropLeftoverTable(@Param('organizationId') organizationId, @Param('tableId', ParseUUIDPipe) tableId: string) {
+    await this.tableOperationsService.dropLeftoverTable(organizationId, tableId);
+    return decamelizeKeys({ result: true });
+  }
+
   // Edition seam: EE auto-commits the drop to git when git sync is on. CE does nothing.
   protected async afterTableDropped(_user: UserEntity, _tableName: string, _tableId: string): Promise<void> {}
 

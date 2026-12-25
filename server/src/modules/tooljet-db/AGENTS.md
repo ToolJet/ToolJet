@@ -129,6 +129,19 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   The resolver's raw joins add `deleted_at IS NULL` by hand since raw SQL skips TypeORM's automatic
   filter. The `(organization_id, table_name)` unique index is partial, so a dropped name is
   immediately reusable.
+- A **leftover** is a table git dropped that higher environments still hold: its development relation is dropped and
+  has `dropped_in_git`, set only by a pull that finished a history ending in the drop, and cleared by the next pull
+  whose history no longer does or can't be read (the request's preflight too, so also when it refuses) and by every
+  revive. `viewTables` marks it `dropped_in_git`; `DELETE .../tables/:tableId/leftover` (`dropLeftoverTable`) rechecks
+  under the registry lock and drops the live relations, recording and pushing nothing. The edit guard lets it through
+  on a synced default branch because it has no live development relation.
+- Promote first runs `reviveDroppedRelation` (EE) on its target: under the registry lock, a relation marked dropped
+  loses its leftover physical table and applications so the chain replays from the start. A live one is not touched.
+  A dropped table or source relation is a 409.
+- A history can drop a table and create it again. Replaying the create or baseline first brings the relation and
+  registry row back (`restoreDroppedRelation`), in the DDL's transaction, keeping the applications; a name taken
+  meanwhile becomes a temporary one. Only if the change applied last to the relation is a drop of that history (and, above
+  development, the table is live in development on the branch): otherwise someone dropped it, and it is a 409.
 - `viewTables` (the table list, `GET .../tables`) returns `migrationSync` per table, for the dots in the frontend list: `pending_in_development` when development holds migrations the next environment lacks, `pending_in_staging` when it does not but production lacks what development or staging hold, else `null` (also `null` with fewer than two licensed environments). The rule is `computeMigrationSync` (`helpers/migration-sync.ts`, pure, unit-tested): sets of confirmed migration ids per environment in priority order, never counts, and an environment with no relation counts as having applied nothing, so a table never promoted is `pending_in_development`. The ids come from one query over `internal_table_migration_applications` for every relation (not `computeMissingMigrations` per table and environment), counted only for the table the migration belongs to.
 - Git sync (EE) works per branch. Push writes the branch's own name and `dropped_at`, never the registry's
   `_<table id>` suffix. Pull and import put a table onto a branch with `attachToBranch`, which also revives a

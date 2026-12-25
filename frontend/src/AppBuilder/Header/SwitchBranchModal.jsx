@@ -199,7 +199,11 @@ export function SwitchBranchModal({ show, onClose, appId, organizationId }) {
           const isSeededBranch = !targetWsBranch.createdBy && !targetWsBranch.isDefault;
           if (isSeededBranch) {
             try {
-              await wsActions.pullWorkspace(branch.name, targetWsBranch.id);
+              const pulled = await wsActions.pullWorkspace(branch.name, targetWsBranch.id);
+              if (pulled?.cancelled) {
+                setSwitchingBranchName(null);
+                return;
+              }
             } catch (pullError) {
               if (pullError?.statusCode === 409) {
                 try {

@@ -1,6 +1,7 @@
 // One row of the tables panel. The sync dot replaces the table icon at the start of the row.
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { TableRow } from '../TableRow';
 
 let mockBranchState: {
@@ -159,5 +160,46 @@ describe('TableRow git push icon', () => {
 
     expect(screen.getByTestId('push-modal')).toHaveTextContent('tooljetdb');
     expect(onSelect).not.toHaveBeenCalled();
+  });
+});
+
+describe('TableRow for a table git dropped', () => {
+  const openMenu = async (props: { canEditSchema?: boolean } = {}) => {
+    const onAction = jest.fn();
+    render(
+      <TableRow
+        table={{ id: 't1', table_name: 'orders', dropped_in_git: true }}
+        onSelect={() => {}}
+        onAction={onAction}
+        canEditTjdb
+        canEditSchema={props.canEditSchema ?? true}
+      />
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'orders actions' }));
+    await screen.findByRole('menu');
+    return onAction;
+  };
+
+  test('should say it was dropped in git', () => {
+    renderRow({ dropped_in_git: true });
+
+    expect(screen.getByText('Dropped in git')).toBeInTheDocument();
+  });
+
+  test('should offer no schema actions', async () => {
+    await openMenu();
+
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Export data as CSV',
+      'Delete table',
+    ]);
+  });
+
+  test('should still delete outside development', async () => {
+    const onAction = await openMenu({ canEditSchema: false });
+
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete table' }));
+
+    expect(onAction).toHaveBeenCalledWith('delete', expect.objectContaining({ id: 't1' }));
   });
 });
