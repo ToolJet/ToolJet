@@ -22,7 +22,6 @@ const initialState = {
   orgGitConfig: null,
   isPushing: false,
   isPulling: false,
-  lastPullAt: null,
   lastDatasourcePushAt: null,
   pullingModuleComponentId: null,
   remoteBranches: [],
@@ -312,7 +311,7 @@ export const useWorkspaceBranchesStore = create(
           try {
             const branchId = targetBranchId || get().activeBranchId;
             const result = await workspaceBranchesService.pullWorkspace(sourceBranch, branchId);
-            set({ isPulling: false, lastPullAt: Date.now() });
+            set({ isPulling: false });
             get().actions.refreshUncommittedStatus();
             return result;
           } catch (error) {

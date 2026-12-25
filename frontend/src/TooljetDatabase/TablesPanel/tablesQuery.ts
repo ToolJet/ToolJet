@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
+import { subscribeLiveNotifications } from '@/_stores/notificationsStore';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
 import { whenBranchResolved } from '@/_helpers/active-branch';
 import type { TjdbTable } from '../TooljetDatabaseContext';
@@ -84,13 +85,11 @@ export function useApplyTablesToTabs(
 }
 
 // Feeds the header's Sync button from the same list the panel shows: it follows the open table, as the App Builder's
-// follows the open app. A workspace pull sets `lastPullAt` and can change the tables, so the list is read again then.
-export function useTablesGitSyncState(organizationId: string | null, tables: TjdbTable[], selectedTableId?: string) {
+// follows the open app.
+export function useTablesGitSyncState(tables: TjdbTable[], selectedTableId?: string) {
   const setIsActiveTableUnsynced = useWorkspaceBranchesStore(
     (state: IWorkspaceBranchesStore) => state.actions.setIsActiveTableUnsynced
   );
-  const lastPullAt = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.lastPullAt);
-  const refreshTables = useRefreshTables(organizationId);
 
   useEffect(() => {
     const open = tables.find((table) => table.id === selectedTableId);
@@ -99,11 +98,37 @@ export function useTablesGitSyncState(organizationId: string | null, tables: Tjd
 
   // Leaving the page must not leave a Sync button in the header.
   useEffect(() => () => setIsActiveTableUnsynced(false), [setIsActiveTableUnsynced]);
+}
 
-  const seenPullAt = useRef(lastPullAt);
+type LiveNotification = { type?: string; metadata?: { source?: string; action?: string } };
+
+// A pull only queues a job, so the tables are read again when its notification arrives. A failed pull counts too: it
+// can have changed some of them.
+export function useRefreshAfterPull(organizationId: string | null) {
+  const queryClient = useQueryClient();
+  const refreshTables = useRefreshTables(organizationId);
+
   useEffect(() => {
-    if (seenPullAt.current === lastPullAt) return;
-    seenPullAt.current = lastPullAt;
-    refreshTables();
-  }, [lastPullAt, refreshTables]);
+    const refresh = async () => {
+      const tableIds = () =>
+        (queryClient.getQueryData<TjdbTable[]>(tablesKey(organizationId)) ?? []).map(({ id }) => id);
+      const before = tableIds();
+      await refreshTables({ limit: true });
+      const after = new Set(tableIds());
+      const dropped = new Set<unknown>(before.filter((id) => !after.has(id)));
+      // The open table's columns, rows and history. A dropped table's tab is about to close; reading it would only fail.
+      await queryClient.invalidateQueries({
+        queryKey: ['tjdb'],
+        predicate: ({ queryKey }) =>
+          queryKey[1] !== 'tables' && queryKey[1] !== 'tables-limit' && !queryKey.some((part) => dropped.has(part)),
+      });
+    };
+    const unsubscribe = subscribeLiveNotifications(({ type, metadata }: LiveNotification) => {
+      if (metadata?.source !== 'git-sync' || metadata.action !== 'git-pull-branch') return;
+      if (type === 'success' || type === 'error') refresh();
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [organizationId, queryClient, refreshTables]);
 }

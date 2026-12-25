@@ -93,7 +93,6 @@ export interface IWorkspaceBranchesStore {
   isActiveTableUnsynced: boolean;
   branchHasUncommittedChanges: boolean;
   appOpenPullSkipped: unknown;
-  lastPullAt: number | null;
   orgGitConfig: IOrgGitConfig | null;
   currentBranch: ICurrentBranch | null;
   actions: IWorkspaceBranchesActions;

@@ -13,7 +13,13 @@ import TjdbHeaderEnvironment from './HeaderEnvironment';
 import { UnsavedChangesGuard } from './_components/UnsavedChangesGuard';
 import { useOpenTabs } from './TablesPanel/useOpenTabs';
 import { useTablesLimit } from './TablesPanel/useTablesLimit';
-import { EMPTY_TABLES, useApplyTablesToTabs, useTablesGitSyncState, useTablesQuery } from './TablesPanel/tablesQuery';
+import {
+  EMPTY_TABLES,
+  useApplyTablesToTabs,
+  useRefreshAfterPull,
+  useTablesGitSyncState,
+  useTablesQuery,
+} from './TablesPanel/tablesQuery';
 import { useEnvironmentUrl } from './HeaderEnvironment/useEnvironmentUrl';
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
 import { useTjdbStore, useTjdbActions, useIsDevelopmentEnvironment, tableNameInEnvironment } from './_stores/tjdbStore';
@@ -42,7 +48,8 @@ const TooljetDatabase = ({ isBranchSwitch }) => {
     ignoreLinkedTable: isBranchSwitch,
   });
   useApplyTablesToTabs(tablesQuery.data, applyTables);
-  useTablesGitSyncState(organizationId, tables, selectedTable.id);
+  useTablesGitSyncState(tables, selectedTable.id);
+  useRefreshAfterPull(organizationId);
   // The tables list is being read. Rows have their own loading state (rowsLoading).
   const loadingState = tablesQuery.isFetching;
 
