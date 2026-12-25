@@ -9,7 +9,13 @@ import { InternalTableMigrationApplication } from '@entities/internal_table_migr
 import { RequestContext } from '@modules/request-context/service';
 import { findTenantSchema } from 'src/helpers/tooljet_db.helper';
 import { buildTableSchemaSnapshot, TableSchemaSnapshot } from '../helpers/table-schema-snapshot';
-import { preferDefaultBranchParents } from '../helpers/foreign-key-parent-lookup';
+import {
+  findForeignKeyParents,
+  parentCoRelationId,
+  preferDefaultBranchParents,
+} from '../helpers/foreign-key-parent-lookup';
+import { foreignKeyHistory, keyHistoryLine, RemovedKey } from '../helpers/foreign-key-history';
+import { compareMigrationOrder } from '../helpers/migration-sync';
 import { TooljetDbRelationResolverService } from './relation-resolver.service';
 import { TooljetDbActions } from '../types';
 
@@ -21,6 +27,8 @@ import { TooljetDbActions } from '../types';
 export interface StructuredMigrationPayload<TRequest = any> {
   action: TooljetDbActions;
   request: TRequest;
+  /** The foreign keys the line takes away. */
+  removes?: RemovedKey[];
 }
 
 /**
@@ -81,7 +89,7 @@ function foreignKeyMatches(
 
 /**
  * One predicate per structured op, keyed the same way TooljetDbTableOperationsService.getActionHandler
- * is. Each asks the recorded request's own question of a live introspection snapshot: "does the
+ * is, bar the two that only take keys away: keyRemovalHasRun answers for those. Each asks the recorded request's own question of a live introspection snapshot: "does the
  * table now look like this request was applied?" Sound only while the migration being adjudicated
  * is the most recent thing that happened to this relation - the same contiguity assumption every
  * other snapshot use in this module relies on.
@@ -124,13 +132,11 @@ export const ADJUDICATION_PREDICATES: Partial<
 
   create_foreign_key: (request, snapshot) =>
     (request.foreign_keys as any[]).every((fk) => foreignKeyMatches(snapshot, fk)),
-
-  update_foreign_key: (request, snapshot) =>
-    !snapshot.foreign_keys.some((fk) => fk.name === request.foreign_key_id) &&
-    (request.foreign_keys as any[]).every((fk) => foreignKeyMatches(snapshot, fk)),
-
-  delete_foreign_key: (request, snapshot) => !snapshot.foreign_keys.some((fk) => fk.name === request.foreign_key_id),
 };
+
+/** A baseline is recorded as the table and, in a second row, all its keys. Replay may leave out a key whose parent is gone. */
+const baselineHasRun = ({ foreign_keys: keys }: TableSchemaSnapshot, snapshot: TableSchemaSnapshot) =>
+  keys.length ? keys.some((key) => foreignKeyMatches(snapshot, key)) : snapshot.columns.length > 0;
 
 /**
  * Owns the two-table bookkeeping around a structured migration: the migration row itself and its
@@ -276,15 +282,14 @@ export class TooljetDbMigrationRecorderService {
   }
 
   /**
-   * The two facts every insert needs about this table's chain: the next `sequence` and the chain tip to
+   * The two facts every insert needs: the next `sequence` and the chain tip to
    * stamp as `parent_migration_id`. `sequence` is a timestamp, not a counter - `now()` wins whenever it is
-   * already past the table's highest recorded sequence, which is always true for the first real migration
-   * after the rollout baselines (sequence 1/2). The `max + 1` fallback only matters for several migrations
-   * recorded within the same request, where `Date.now()` would otherwise repeat. Scoped per table, not per
-   * workspace - two different tables recording at the same millisecond is not a collision.
+   * already past the workspace's highest recorded sequence, `max + 1` when it isn't: several migrations in one
+   * request, or lines pulled from an instance whose clock runs ahead. The highest is taken over every table,
+   * dropped ones included, because a pull replays tables in one common order: a new change has to come after
+   * everything it was made on top of, another table's changes too.
    *
-   * The sequence is table-wide (every branch shares the rows), the parent is not: it is the latest
-   * migration run, or still running, on the relation being authored on.
+   * The parent is the latest migration run, or still running, on the relation being authored on.
    */
   private async chainTail(
     internalTableId: string,
@@ -292,7 +297,11 @@ export class TooljetDbMigrationRecorderService {
     entityManager: EntityManager
   ): Promise<Pick<InternalTableMigration, 'sequence' | 'parentMigrationId'>> {
     const [highestRow] = await entityManager.query(
-      `SELECT sequence FROM internal_table_migrations WHERE internal_table_id = $1 ORDER BY sequence DESC LIMIT 1`,
+      `SELECT m.sequence
+         FROM internal_table_migrations m
+         JOIN internal_tables it ON it.id = m.internal_table_id
+        WHERE it.organization_id = (SELECT organization_id FROM internal_tables WHERE id = $1)
+        ORDER BY m.sequence DESC LIMIT 1`,
       [internalTableId]
     );
     const [tip] = await entityManager.query(
@@ -402,7 +411,8 @@ export class TooljetDbMigrationRecorderService {
   }
 
   /**
-   * Flips the rows recorded by recordApplications to applied. Never touches `resulting_schema` -
+   * Records migrations whose changes are committed as applied, also when another request discarded the
+   * row recordApplications made: the change is there either way. Never touches `resulting_schema` -
    * that is authoring-time truth, written once when a migration is first confirmed against the
    * relation it was authored on, and a replay is not an authoring event.
    */
@@ -412,10 +422,11 @@ export class TooljetDbMigrationRecorderService {
     manager?: EntityManager
   ): Promise<void> {
     if (!migrationIds.length) return;
-    await (manager ?? this.manager).update(
-      InternalTableMigrationApplication,
-      { migrationId: In(migrationIds), relationId: relation.id },
-      { appliedAt: new Date() }
+    await (manager ?? this.manager).query(
+      `INSERT INTO internal_table_migration_applications (migration_id, relation_id, applied_at)
+       SELECT unnest($1::uuid[]), $2, $3
+       ON CONFLICT (migration_id, relation_id) DO UPDATE SET applied_at = EXCLUDED.applied_at`,
+      [migrationIds, relation.id, new Date()]
     );
   }
 
@@ -495,11 +506,28 @@ export class TooljetDbMigrationRecorderService {
     await tjdbQueryRunner.connect();
     try {
       const snapshot = await buildTableSchemaSnapshot(tjdbQueryRunner, schema, relation.id, columnNames);
+      // A replayed removal can't be told from one that had nothing to remove yet while an earlier line hasn't run.
+      let allEarlierRan = eligibleIds.length === pendingApplications.length;
 
       for (const migration of pendingMigrations) {
         const payload = migration.payload as StructuredMigrationPayload;
         const predicate = ADJUDICATION_PREDICATES[payload?.action];
-        const matches = predicate ? predicate(payload.request, snapshot) : false;
+        const removesKey =
+          payload?.action === 'delete_foreign_key' ||
+          payload?.action === 'update_foreign_key' ||
+          !!(payload?.action === 'edit_column' && payload.request.foreign_key_id_to_delete);
+        let matches: boolean | undefined;
+        if (migration.kind === 'baseline') {
+          matches = baselineHasRun(migration.resultingSchema as TableSchemaSnapshot, snapshot);
+        } else if (removesKey) {
+          matches = await this.keyRemovalHasRun(migration, snapshot, internalTable, relation, appManager);
+          if (matches && migration.resultingSchema !== null && !allEarlierRan) matches = undefined;
+        } else {
+          matches = !!predicate?.(payload.request, snapshot);
+        }
+        if (!matches) allEarlierRan = false;
+        // The table can't say whether a change made here ran. A replayed one is discarded below and runs again.
+        if (matches === undefined && migration.resultingSchema === null) continue;
 
         // A non-null resulting_schema means this migration was already confirmed once (or, for a
         // baseline row, never pending in the first place) - so the pending row in front of us is a
@@ -508,7 +536,12 @@ export class TooljetDbMigrationRecorderService {
         // which is authoring-time truth a replay must never write.
         if (migration.resultingSchema !== null) {
           if (matches) {
-            await this.confirmApplications([migration.id], relation, manager);
+            // A guess from the table's shape: whoever ran the change may have discarded the row since, because it failed.
+            await appManager.update(
+              InternalTableMigrationApplication,
+              { migrationId: migration.id, relationId: relation.id, appliedAt: IsNull() },
+              { appliedAt: new Date() }
+            );
           } else {
             await this.discardApplications([migration.id], relation, manager);
           }
@@ -536,5 +569,53 @@ export class TooljetDbMigrationRecorderService {
     } finally {
       await tjdbQueryRunner.release();
     }
+  }
+
+  /**
+   * Whether a line that removes or changes a key has run, judged by the key's parent and columns: the constraint name
+   * it was recorded with is not this table's. Undefined when the table can't say.
+   */
+  private async keyRemovalHasRun(
+    migration: InternalTableMigration,
+    snapshot: TableSchemaSnapshot,
+    internalTable: InternalTable,
+    relation: InternalTableRelation,
+    appManager: EntityManager
+  ): Promise<boolean | undefined> {
+    const earlier = (await appManager.find(InternalTableMigration, { where: { internalTableId: internalTable.id } }))
+      .filter((line) => line.resultingSchema !== null && compareMigrationOrder(line, migration) < 0)
+      .sort(compareMigrationOrder);
+    const lines = [...earlier, migration];
+    const parents = await findForeignKeyParents(
+      appManager,
+      internalTable.organizationId,
+      [...lines.map((line) => line.resultingSchema as TableSchemaSnapshot | null), snapshot].flatMap(
+        (schema) => schema?.foreign_keys?.map((key) => key.referenced_table) ?? []
+      ),
+      relation.branchId
+    );
+    const coRelationIdOf = (id: string) => parentCoRelationId(id, parents);
+    const [removed] = foreignKeyHistory(lines.map((line) => keyHistoryLine(line, coRelationIdOf))).get(
+      migration.id
+    ).removed;
+    if (!removed) return undefined;
+
+    const { action, request, removes } = migration.payload as StructuredMigrationPayload;
+    const replacements: RemovedKey[] = action === 'update_foreign_key' ? request.foreign_keys : [];
+    const onColumnsOf = (keys: RemovedKey[], key: RemovedKey) =>
+      keys.some((other) => sameColumnSet(other.column_names, key.column_names));
+    const toParent = snapshot.foreign_keys.filter(
+      (key) => coRelationIdOf(key.referenced_table) === removed.referenced_table
+    );
+    // Recorded on this table by the request still pending, so the columns it names are this table's.
+    const ownLine = migration.resultingSchema === null;
+
+    if (onColumnsOf(toParent, removed)) {
+      // A change on the same columns reads the same either way. Its own line is confirmed before the change commits.
+      return !ownLine && onColumnsOf(replacements, removed) ? undefined : false;
+    }
+    if (!(ownLine && removes) && toParent.some((key) => !onColumnsOf(replacements, key))) return undefined;
+    if (action === 'update_foreign_key') return replacements.every((key) => foreignKeyMatches(snapshot, key));
+    return action === 'edit_column' ? ADJUDICATION_PREDICATES.edit_column(request, snapshot) : true;
   }
 }

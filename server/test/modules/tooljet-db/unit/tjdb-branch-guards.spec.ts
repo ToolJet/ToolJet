@@ -40,8 +40,8 @@ const ALLOWED_NAME_LOOKUPS: Record<string, { count: number; reason: string }> = 
     reason: 'compares two names in a recorded request, looks nothing up',
   },
   'src/modules/tooljet-db/services/tooljet-db-table-operations.service.ts': {
-    count: 1,
-    reason: 'a drop reads the registry name by id, to give it up',
+    count: 2,
+    reason: 'a drop reads the registry name by id, to give it up; a refused drop names the tables by their relations',
   },
   'src/modules/versions/util.service.ts': {
     count: 1,
@@ -64,8 +64,8 @@ const ALLOWED_UNTOMBSTONED_READS: Record<string, { count: number; reason: string
     reason: 'rollout migrations: run before any table can be dropped on a branch',
   },
   'src/modules/tooljet-db/services/tooljet-db-table-operations.service.ts': {
-    count: 2,
-    reason: 'by ids of relations already read live',
+    count: 3,
+    reason: 'by ids of relations already read live, or a row lock by id',
   },
   'src/modules/versions/util.service.ts': {
     count: 2,

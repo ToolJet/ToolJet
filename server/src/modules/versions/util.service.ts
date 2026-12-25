@@ -23,6 +23,7 @@ import { DataQueryFolderMapping } from '@entities/data_query_folder_mapping.enti
 import { EntityManager, IsNull, Not, In } from 'typeorm';
 import { VersionsCreateService } from './services/create.service';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
+import { findTablesLiveOnDefault } from '@modules/tooljet-db/helpers/branch-scope';
 import { RequestContext, DEFAULT_BRANCH } from '@modules/request-context/service';
 import { VersionCreateDto } from './dto';
 import { MODULE_VERSION_AUDIT_KEYS } from '@modules/modules/constants';
@@ -1040,7 +1041,11 @@ export class VersionUtilService implements IVersionUtilService {
     const resolved = await RequestContext.runWithTjdbBranch(DEFAULT_BRANCH, () =>
       this.relationResolverService.resolve(organizationId, tableIds, targetEnvironmentId, manager)
     );
-    const offenderIds = tableIds.filter((id) => !resolved.has(id));
+    const offenderIds = await findTablesLiveOnDefault(
+      manager,
+      organizationId,
+      tableIds.filter((id) => !resolved.has(id))
+    );
     const offenders = offenderIds.length ? await manager.find(InternalTable, { where: { id: In(offenderIds) } }) : [];
     let promotable: PromotableTable[];
     try {
@@ -1126,8 +1131,8 @@ export class VersionUtilService implements IVersionUtilService {
    * Second dependency type promote must validate, same shape as checkModulesPromotableToEnvironment:
    * a query against a ToolJet DB table that hasn't reached the target environment yet would 404 at
    * runtime, so promote blocks instead. Offender lookup is one query (relationResolverService.resolve
-   * batches on IN), not one per table. A soft-deleted table is invisible to findTooljetDbTables
-   * already, so it never blocks. `versionId` scopes findTooljetDbTables to the version being
+   * batches on IN), not one per table. A table the default branch no longer has (dropped, or only
+   * ever on another branch) never blocks. `versionId` scopes findTooljetDbTables to the version being
    * promoted, same as checkModulesPromotableToEnvironment scopes on it — an abandoned draft's stale
    * table reference must never block a different version's promote.
    *

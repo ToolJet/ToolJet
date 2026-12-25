@@ -50,8 +50,11 @@ describe('VersionUtilService.checkTablesPromotableToEnvironment', () => {
           ? ids.map((id) => tableRows[id])
           : ids.map((id) => ({ id, branchId: 'branch-1' }));
       }),
-      // The library pin probe (versionHasLibraryQueries): this version pins no library queries.
-      query: jest.fn().mockResolvedValue([]),
+      // Every table is live on the default branch. The other query is the library pin probe
+      // (versionHasLibraryQueries): this version pins no library queries.
+      query: jest.fn(async (sql: string, params: [string, string[]]) =>
+        sql.includes('FROM internal_tables') ? params[1].map((id) => ({ id })) : []
+      ),
     };
     return { service, manager };
   };

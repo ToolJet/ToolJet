@@ -51,6 +51,24 @@ export const liveOnBranchSql = (branchParam: string, isDefaultParam: string) =>
         AND NOT EXISTS (SELECT 1 FROM internal_table_relations any_relation
                          WHERE any_relation.internal_table_id = it.id)))`;
 
+/** Which of `ids` the default branch still has: the only tables a promote can ask for. */
+export async function findTablesLiveOnDefault(
+  manager: EntityManager,
+  organizationId: string,
+  ids: string[]
+): Promise<string[]> {
+  if (!ids.length) return [];
+  const rows: { id: string }[] = await manager.query(
+    `SELECT it.id
+       FROM internal_tables it
+       JOIN organization_git_sync_branches wb ON wb.organization_id = it.organization_id AND wb.is_default
+      WHERE it.organization_id = $1 AND it.deleted_at IS NULL AND it.id::text = ANY($2::text[])
+        AND ${liveOnBranchSql('wb.id', 'wb.is_default')}`,
+    [organizationId, ids]
+  );
+  return rows.map((row) => row.id);
+}
+
 /**
  * Table ids by the development name each goes by on a branch (`null` = the default branch), for callers that hold
  * a saved query's own branch rather than a request scope.

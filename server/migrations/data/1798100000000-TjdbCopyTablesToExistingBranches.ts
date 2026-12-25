@@ -54,9 +54,9 @@ export class TjdbCopyTablesToExistingBranches1798100000000 implements DataMigrat
         const where = `workspace=${organizationId} branch=${branchId}`;
         let complete = false;
         try {
-          // A savepoint per branch. No attach locks: nothing else adds tables during an upgrade.
+          // A savepoint per branch.
           const { failures }: CopyResult = await queryRunner.manager.transaction((manager) =>
-            cloneDefaultTablesToBranch(manager, tjdb.runner.manager, organizationId, branchId, new Set(), [], false)
+            cloneDefaultTablesToBranch(manager, tjdb.runner.manager, organizationId, branchId, new Set(), [], true)
           );
           for (const { tableName, message } of failures) {
             console.warn(`${MIGRATION_NAME}: ${where} table=${tableName} not copied: ${message}`);
