@@ -5,6 +5,7 @@ import {
   User,
   App,
   validateAndSetRequestOptionsBasedOnAuthType,
+  assertSameApiHost,
 } from '@tooljet-marketplace/common';
 import { SourceOptions, ConvertedFormat, AuthSourceDetails } from './types';
 import got, { Headers, OptionsOfTextResponseBody } from 'got';
@@ -34,6 +35,8 @@ export default class Hubspot implements QueryService {
     for (const param of Object.keys(pathParams)) {
       url = url.replace(`{${param}}`, pathParams[param]);
     }
+
+    assertSameApiHost(url, baseUrl);
 
     let requestOptions;
     if (sourceOptions['multiple_auth_enabled']) {

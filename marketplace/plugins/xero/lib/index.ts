@@ -6,6 +6,7 @@ import {
   validateAndSetRequestOptionsBasedOnAuthType,
   OAuthUnauthorizedClientError,
   getCurrentToken,
+  assertSameApiHost,
 } from '@tooljet-marketplace/common';
 import { SourceOptions, ConvertedFormat, QueryResult } from './types';
 import got, { OptionsOfTextResponseBody } from 'got';
@@ -332,6 +333,8 @@ export default class Xero implements QueryService {
     for (const param in pathParams) {
       url = url.replace(`{${param}}`, encodeURIComponent(pathParams[param]));
     }
+
+    assertSameApiHost(url, baseUrl);
 
     let requestOptions;
     if (sourceOptions['multiple_auth_enabled']) {
