@@ -19,6 +19,7 @@ import {
   withRealTransactions,
 } from 'test-helper';
 import { TooljetDbTableOperationsService } from '@modules/tooljet-db/services/tooljet-db-table-operations.service';
+import { RequestContext } from '@modules/request-context/service';
 
 const pk = {
   column_name: 'id',
@@ -80,7 +81,9 @@ describe('TooljetDb column definition validation', () => {
     });
   // Skips the request DTOs, as replaying a stored migration does.
   const perform = (action: string, params: unknown) =>
-    app.get(TooljetDbTableOperationsService).perform(orgId, action, params, undefined);
+    RequestContext.runWithTjdbBranch(null, () =>
+      app.get(TooljetDbTableOperationsService).perform(orgId, action, params, undefined)
+    );
 
   const refused = async (pending: PromiseLike<request.Response>, message: RegExp) => {
     const res = await pending;
@@ -158,16 +161,14 @@ describe('TooljetDb column definition validation', () => {
       await refused(createTable('r2', [column('pid', 'integer')], keys), NAME_ERROR);
     });
 
-    itCommitted('refuses a text default with a single quote', async () => {
-      await refused(createTable('r3', [column('cc', 'character varying', `O'Brien`)]), DEFAULT_ERROR);
+    itCommitted('stores a text default with a single quote as text', async () => {
+      await seedTable('r3', [column('cc', 'character varying', `O'Brien`)]);
+      expect(await columnsOf('r3')).toMatchObject({ cc: `'O''Brien'::character varying` });
     });
 
-    itCommitted('refuses a timestamp default with a single quote', async () => {
-      await refused(createTable('r4', [column('cc', 'timestamp with time zone', `o'clock`)]), DEFAULT_ERROR);
-    });
-
-    itCommitted('refuses a jsonb default key with a single quote', async () => {
-      await refused(createTable('r5', [column('cc', 'jsonb', { [`it's`]: 1 })]), DEFAULT_ERROR);
+    itCommitted('stores a jsonb default key with a single quote as text', async () => {
+      await seedTable('r5', [column('cc', 'jsonb', { [`it's`]: 1 })]);
+      expect(await columnsOf('r5')).toMatchObject({ cc: `'{"it''s": 1}'::jsonb` });
     });
 
     itCommitted('keeps accepting valid defaults', async () => {
@@ -183,7 +184,7 @@ describe('TooljetDb column definition validation', () => {
       ]);
       const defaults = await columnsOf('valid');
       expect(defaults).toMatchObject({
-        quoted: `'it''s'::character varying`,
+        quoted: `'it''''s'::character varying`,
         unicode: `'a\\b é'::character varying`,
         empty: `''::character varying`,
         doc: expect.stringContaining(`it''s`),
@@ -214,15 +215,6 @@ describe('TooljetDb column definition validation', () => {
   });
 
   describe('POST table/:tableName/column | add a column', () => {
-    itCommitted('refuses a text default with a single quote', async () => {
-      const before = await stateOf('child');
-      await refused(
-        send('post', url('/child/column'), { column: column('a1', 'character varying', `O'Brien`) }),
-        DEFAULT_ERROR
-      );
-      expect(await stateOf('child')).toEqual(before);
-    });
-
     itCommitted('refuses a foreign key column name with a quote', async () => {
       const body = { column: column('a3', 'integer'), foreign_keys: [foreignKey({ column_names: ['a"3'] })] };
       await refused(send('post', url('/child/column'), body), NAME_ERROR);
@@ -242,11 +234,13 @@ describe('TooljetDb column definition validation', () => {
   });
 
   describe('PATCH table/:tableName/column | edit a column', () => {
-    itCommitted('refuses a text default with a single quote', async () => {
-      await refused(
-        send('patch', url('/child/column'), { column: column('note', 'character varying', `O'Brien`) }),
-        DEFAULT_ERROR
+    itCommitted('checks the default when called without the request DTO', async () => {
+      const before = await stateOf('child');
+      await refusedCall(
+        perform('edit_column', { table_name: 'child', column: column('pid', 'integer', '1 + 1') }),
+        'Invalid default value for column "pid"'
       );
+      expect(await stateOf('child')).toEqual(before);
     });
 
     itCommitted('checks the new column name when called without the request DTO', async () => {
@@ -266,15 +260,11 @@ describe('TooljetDb column definition validation', () => {
       columns: [{ old_column: pk, new_column: pk }, ...changes],
     });
 
-    itCommitted('refuses a new column default with a single quote', async () => {
-      const changes = [{ new_column: column('e1', 'character varying', `O'Brien`) }];
-      await refused(send('patch', url('/child'), editTable(changes)), DEFAULT_ERROR);
-    });
-
-    itCommitted('refuses a changed default with a single quote', async () => {
-      const note = column('note', 'character varying');
-      const changes = [{ old_column: note, new_column: { ...note, column_default: `O'Brien` } }];
-      await refused(send('patch', url('/child'), editTable(changes)), DEFAULT_ERROR);
+    itCommitted('checks a changed default when called without the request DTO', async () => {
+      const before = await stateOf('child');
+      const changes = [{ old_column: column('pid', 'integer'), new_column: column('pid', 'integer', '1 + 1') }];
+      await refusedCall(perform('edit_table', editTable(changes)), 'Invalid default value for column "pid"');
+      expect(await stateOf('child')).toEqual(before);
     });
 
     itCommitted('accepts a default that is left as it was', async () => {

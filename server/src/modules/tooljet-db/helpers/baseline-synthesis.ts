@@ -1,11 +1,14 @@
+import { isUUID } from 'class-validator';
 import { QueryRunner } from 'typeorm';
 import {
   buildTableSchemaSnapshot,
+  TableSchemaSnapshot,
   TableSchemaSnapshotColumn,
   TableSchemaSnapshotConstraint,
   TableSchemaSnapshotForeignKey,
 } from '@modules/tooljet-db/helpers/table-schema-snapshot';
 import { quoteIdentifier } from './row-default';
+import { assertColumnDefinition, assertColumnName, InvalidColumnDefinitionException } from './column-definition';
 
 export interface BaselineMigration {
   sequence: number;
@@ -188,21 +191,38 @@ export async function buildForeignKeyDdl(
   foreignKeys: TableSchemaSnapshotForeignKey[],
   refs: Record<string, string>
 ): Promise<string> {
-  const placeholderByRelationId = new Map<string, string>();
+  const coRelationIds = new Map<string, string>();
+
+  for (const fk of foreignKeys) {
+    if (coRelationIds.has(fk.referenced_table)) continue;
+    const [row] = await queryRunner.query(
+      `SELECT co_relation_id FROM internal_tables
+       WHERE id = COALESCE((SELECT internal_table_id FROM internal_table_relations WHERE id = $1), $1)`,
+      [fk.referenced_table]
+    );
+    if (!row) throw new Error(`foreign key "${fk.name}" references unknown internal table "${fk.referenced_table}"`);
+    coRelationIds.set(fk.referenced_table, row.co_relation_id);
+  }
+
+  return buildForeignKeyStatements(schema, foreignKeys, (fk) => coRelationIds.get(fk.referenced_table), refs);
+}
+
+/** One statement per key. `refs` is filled with `ref_0..`, one per referenced table in order of first use. */
+export function buildForeignKeyStatements(
+  schema: string,
+  foreignKeys: TableSchemaSnapshotForeignKey[],
+  coRelationIdOf: (foreignKey: TableSchemaSnapshotForeignKey) => string,
+  refs: Record<string, string>
+): string {
+  const placeholderByTable = new Map<string, string>();
   const statements: string[] = [];
 
   for (const fk of foreignKeys) {
-    let placeholder = placeholderByRelationId.get(fk.referenced_table);
+    let placeholder = placeholderByTable.get(fk.referenced_table);
     if (!placeholder) {
-      const [row] = await queryRunner.query(
-        `SELECT co_relation_id FROM internal_tables
-         WHERE id = COALESCE((SELECT internal_table_id FROM internal_table_relations WHERE id = $1), $1)`,
-        [fk.referenced_table]
-      );
-      if (!row) throw new Error(`foreign key "${fk.name}" references unknown internal table "${fk.referenced_table}"`);
-      placeholder = `ref_${placeholderByRelationId.size}`;
-      placeholderByRelationId.set(fk.referenced_table, placeholder);
-      refs[placeholder] = row.co_relation_id;
+      placeholder = `ref_${placeholderByTable.size}`;
+      placeholderByTable.set(fk.referenced_table, placeholder);
+      refs[placeholder] = coRelationIdOf(fk);
     }
 
     statements.push(
@@ -215,4 +235,105 @@ export async function buildForeignKeyDdl(
   }
 
   return statements.join(';\n');
+}
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const AUTHORING_SCHEMA = new RegExp(`(?:CREATE|ALTER) TABLE "(workspace_${UUID})"\\."\\{\\{self\\}\\}"`);
+// What replay rewrites by text wherever it finds it: a placeholder, a workspace schema.
+const REPLAY_MARKUP = /\{\{[\w.-]+\}\}|"workspace_[0-9a-f-]{36}"/;
+
+/**
+ * The payload of a baseline line written elsewhere, rebuilt from the recorded schema (foreign key targets as
+ * co_relation_id). The line's ddl only tells the authoring schema and whether the table has a sequence of its own.
+ * A line synthesis wrote comes back byte for byte.
+ */
+export function rebuildBaselinePayload(
+  payload: unknown,
+  resultingSchema: unknown
+): { ddl: string; refs: Record<string, string>; column_uuids?: Record<string, string> } {
+  const { ddl, column_uuids: columnUuids } = (payload ?? {}) as { ddl?: unknown; column_uuids?: unknown };
+  const snapshot = (resultingSchema ?? {}) as TableSchemaSnapshot;
+  const { columns, primary_key, unique_constraints, foreign_keys } = snapshot;
+  const schema = typeof ddl === 'string' ? ddl.match(AUTHORING_SCHEMA)?.[1] : undefined;
+  const isShaped = [columns, primary_key, unique_constraints, foreign_keys].every(Array.isArray);
+  // The create line carries the column ids, the foreign key line the keys.
+  if (!schema || !isShaped || (columnUuids !== undefined) === foreign_keys.length > 0) {
+    throw new InvalidColumnDefinitionException('this line is not a baseline of its recorded schema');
+  }
+
+  if (foreign_keys.length) {
+    for (const fk of foreign_keys) {
+      for (const name of [fk.name, ...fk.column_names, ...fk.referenced_column_names]) {
+        assertPlainName(name);
+        // Replay splits the key statements on this to leave some out.
+        if (name.includes(';\n')) {
+          throw new InvalidColumnDefinitionException(`Invalid name "${name}": it holds the statement separator`);
+        }
+      }
+    }
+    const refs: Record<string, string> = {};
+    return { ddl: buildForeignKeyStatements(schema, foreign_keys, (fk) => fk.referenced_table, refs), refs };
+  }
+
+  for (const column of columns) {
+    assertPlainName(column.name);
+    assertColumnDefinition({ name: column.name, type: column.data_type, default: column.default }, schema);
+    // A sequence default names its schema, which replay is meant to retarget.
+    const value = String(column.default ?? '').replace(new RegExp(`^nextval\\('"${schema}"\\.`), '');
+    if (REPLAY_MARKUP.test(value)) {
+      throw new InvalidColumnDefinitionException(`Invalid default value for column "${column.name}"`);
+    }
+  }
+  [...primary_key, ...unique_constraints.flatMap((constraint) => constraint.column_names)].forEach(assertPlainName);
+
+  // An id can outlive its column: synthesis writes every one the table's settings hold.
+  const isColumnMap =
+    !!columnUuids &&
+    typeof columnUuids === 'object' &&
+    !Array.isArray(columnUuids) &&
+    Object.values(columnUuids).every((uuid) => isUUID(uuid));
+  if (!isColumnMap) {
+    throw new InvalidColumnDefinitionException('column_uuids must map column names to uuids');
+  }
+
+  const build = (relationId: string) =>
+    buildCreateTableDdl(schema, relationId, columns, primary_key, unique_constraints);
+  // Another table's sequence can read like an own one, so the relation that gives back the line's text goes first.
+  const sameText = columns
+    .map((column) => sequenceRelationId(schema, column.default))
+    .filter(Boolean)
+    .map(build)
+    .find((rebuilt) => rebuilt === ddl);
+
+  return {
+    ddl: sameText ?? build(ownSequenceRelationId(schema, ddl as string, columns)),
+    refs: {},
+    column_uuids: columnUuids as Record<string, string>,
+  };
+}
+
+function assertPlainName(name: string): void {
+  assertColumnName(name);
+  if (REPLAY_MARKUP.test(quoteIdentifier(name))) {
+    throw new InvalidColumnDefinitionException(`Invalid name "${name}": it holds text that replay would rewrite`);
+  }
+}
+
+// The relation id in the name of the sequence a default reads, when the name carries one.
+function sequenceRelationId(schema: string, columnDefault: string | null): string | undefined {
+  return String(columnDefault ?? '').match(new RegExp(`^nextval\\('(?:"${schema}"\\.)?"(${UUID})_`))?.[1];
+}
+
+// The relation the table was recorded from is only named by its sequence defaults, and another table's sequence reads
+// the same: it is the table's own when the ddl creates it.
+function ownSequenceRelationId(schema: string, ddl: string, columns: TableSchemaSnapshotColumn[]): string {
+  for (const column of columns) {
+    const relationId = sequenceRelationId(schema, column.default);
+    const suffix = relationId && ownSequenceSuffix(schema, relationId, column.default);
+    if (suffix && ddl.includes(`CREATE SEQUENCE ${quoteIdentifier(schema)}.${quoteIdentifier(`{{self}}${suffix}`)};`)) {
+      return relationId;
+    }
+  }
+  // No relation has this id, so every sequence default stays as recorded.
+  return '00000000-0000-0000-0000-000000000000';
 }

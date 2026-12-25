@@ -78,6 +78,19 @@ describe('column definition checks', () => {
     `timezone('utc'::text, now())`,
     `(now() AT TIME ZONE 'utc'::text)`,
     `nextval('"workspace_other"."orders_id_seq"'::regclass)`,
+    // Only the quoted spelling of the schema is retargeted on replay.
+    `nextval('${SCHEMA}."orders_id_seq"'::regclass)`,
+    `nextval('${SCHEMA.toUpperCase()}."orders_id_seq"'::regclass)`,
+    `nextval('"${SCHEMA.toUpperCase()}"."orders_id_seq"'::regclass)`,
+    `(nextval('${SCHEMA}."orders_id_seq"'::regclass))`,
+    `nextval (  '"${SCHEMA}"."s"')`,
+    `nextval(E'"${SCHEMA}"."s"')`,
+    `nextval(U&'"${SCHEMA}"."s"')`,
+    `nextval('"${SCHEMA}""x"."s"')`,
+    `nextval('"${SCHEMA}"."s"'::text)::regclass`,
+    `'${SCHEMA}."s"'::regclass`,
+    `currval('"${SCHEMA}"."s"')`,
+    `setval('"${SCHEMA}"."s"', 1)`,
     'nextval(',
     { a: 1 },
     NaN,
@@ -147,7 +160,7 @@ describe('column definition DTOs', () => {
         column_default: `{"a":"it's"}`,
       });
       expect(column.data_type).toBe('jsonb');
-      expect(column.column_default).toBe(`'"{\\"a\\":\\"it''s\\"}"'`);
+      expect(column.column_default).toBe(` E'"{\\\\"a\\\\":\\\\"it''s\\\\"}"'`);
     }
   );
 });

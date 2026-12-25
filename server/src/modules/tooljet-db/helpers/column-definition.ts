@@ -42,7 +42,9 @@ function isValidDefault(value: unknown, schema: string): boolean {
   if (typeof value === 'number') return Number.isFinite(value);
   if (typeof value !== 'string' || value.length > MAX_DEFAULT_LENGTH) return false;
 
-  const sequence = `nextval\\('(?:"${schema}"|${schema})\\.(?:"[^"'\\0]+"|[a-z_]\\w*)'(?:::regclass)?\\)`;
+  // Only the quoted schema, in its own case: Postgres also reads an unquoted name here, which replay doesn't retarget.
+  if (/^\s*\(?\s*nextval/i.test(value) && !value.includes(`('"${schema}".`)) return false;
+  const sequence = `nextval\\('"${schema}"\\.(?:"(?:[^"'\\0]|'')+"|[a-z_]\\w*)'(?:::regclass)?\\)`;
   const values = [...DEFAULT_VALUES, sequence].join('|');
   const casts = `(?:\\s*::\\s*${TYPE})*`;
   // Postgres prints some values wrapped in one pair of parentheses, such as (0)::bigint.

@@ -230,6 +230,12 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   values handed to TypeORM, for requests, import and replay alike. A new path that builds a `Table`,
   `TableColumn` or `TableForeignKey` calls it there. A refused value is a 400. Every
   `apply*` that changes an existing table also calls `assertExistingNames` first (drop table excepted).
+- A pulled `baseline` line's payload is rebuilt from the recorded schema (`rebuildBaselinePayload`), after that
+  schema passes the checks above; the `ddl` in git is never stored or run. A line today's synthesis writes comes back
+  byte for byte, so changing what `buildCreateTableDdl` / `buildForeignKeyStatements` write changes the file at the next
+  push. An older line with serial columns both with and without a space in the name does not: the next push rewrites it.
+  Refused too: names and defaults holding `{{...}}` or a quoted `workspace_<uuid>`, which replay would rewrite, and
+  foreign key names holding `;` + newline, which replay splits on. A `nextval` default names its schema quoted.
 - FK identity is structural, never the constraint name (Postgres names constraints per-relation).
   `create/update/deleteForeignKey` convert to an `FkSpec` in `normalize`, re-resolve it to whatever
   constraint matches on the target relation in `apply` (`resolveFkConstraintName`, backed by
