@@ -43,6 +43,13 @@ describe('column definition checks', () => {
     ['text[]', `'{a,b}'::text[]`],
     ['timestamp(3) without time zone', undefined],
     ['bigint', '(0)'],
+    ['timestamp without time zone', `timezone('utc'::text, now())`],
+    ['timestamp without time zone', `(now() AT TIME ZONE 'utc'::text)`],
+    ['timestamp without time zone', `(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata'::text)`],
+    ['text[]', 'ARRAY[]::text[]'],
+    ['text[]', `ARRAY['a'::text, 'b;"x''y'::text]`],
+    ['character varying[]', `ARRAY['a'::character varying, 'b'::character varying]::character varying[]`],
+    ['integer[]', `ARRAY[1, '-2'::integer]`],
     ['bigint', '(-5)'],
     ['bigint', '(0)::bigint'],
     ['double precision', '(0)::numeric'],
@@ -75,8 +82,6 @@ describe('column definition checks', () => {
     '((0))',
     '(0',
     '()',
-    `timezone('utc'::text, now())`,
-    `(now() AT TIME ZONE 'utc'::text)`,
     `nextval('"workspace_other"."orders_id_seq"'::regclass)`,
     // Only the quoted spelling of the schema is retargeted on replay.
     `nextval('${SCHEMA}."orders_id_seq"'::regclass)`,
@@ -96,6 +101,28 @@ describe('column definition checks', () => {
     NaN,
   ])('refuses the default %j', (value) => {
     expect(check('total', 'character varying', value)).toThrow('Invalid default value for column "total"');
+  });
+
+  it.each([
+    `timezone('utc'::text, pg_sleep(1))`,
+    `timezone(now(), now())`,
+    `timezone('utc'::text, now()) + 1`,
+    `(now() AT TIME ZONE 'utc'::text), b integer DEFAULT (1)`,
+    `(now() AT TIME ZONE (SELECT 'utc'))`,
+    `ARRAY[(SELECT 1)]`,
+    `ARRAY[pg_sleep(1)]`,
+    `ARRAY[1, ]`,
+    `ARRAY['a'::text] || 'b'`,
+    `ARRAY['a'::regclass]`,
+    `ARRAY[nextval('"${SCHEMA}"."orders_id_seq"'::regclass)]`,
+  ])('refuses the default %s', (value) => {
+    expect(check('a', 'text', value)).toThrow('Invalid default value');
+  });
+
+  it('checks a long list default in linear time', () => {
+    const start = Date.now();
+    expect(check('a', 'text[]', `ARRAY[${`'a'::text, `.repeat(50_000)}`)).toThrow('Invalid default value');
+    expect(Date.now() - start).toBeLessThan(1000);
   });
 
   it('refuses a default over 1,000,000 characters', () => {

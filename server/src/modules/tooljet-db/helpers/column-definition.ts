@@ -34,6 +34,17 @@ const DEFAULT_VALUES = [
   `(?:current_timestamp|current_time|localtimestamp|localtime)(?:\\(\\d\\))?|current_date`,
 ];
 
+const CASTS = `(?:\\s*::\\s*${TYPE})*`;
+// The current time in a named zone, in both forms Postgres prints, and a flat list of the values above.
+const NOW = '(?:now\\(\\)|current_timestamp)';
+const ZONE = `'[\\w/+:-]+'(?:::text)?`;
+const ELEMENT = `(?:${DEFAULT_VALUES.join('|')})${CASTS}`;
+const EXPRESSIONS = [
+  `timezone\\(${ZONE}, ${NOW}\\)`,
+  `${NOW} at time zone ${ZONE}`,
+  `array\\[(?:${ELEMENT}(?:, ?${ELEMENT})*)?\\]`,
+];
+
 const MAX_DEFAULT_LENGTH = 1_000_000;
 
 function isValidDefault(value: unknown, schema: string): boolean {
@@ -45,11 +56,10 @@ function isValidDefault(value: unknown, schema: string): boolean {
   // Only the quoted schema, in its own case: Postgres also reads an unquoted name here, which replay doesn't retarget.
   if (/^\s*\(?\s*nextval/i.test(value) && !value.includes(`('"${schema}".`)) return false;
   const sequence = `nextval\\('"${schema}"\\.(?:"(?:[^"'\\0]|'')+"|[a-z_]\\w*)'(?:::regclass)?\\)`;
-  const values = [...DEFAULT_VALUES, sequence].join('|');
-  const casts = `(?:\\s*::\\s*${TYPE})*`;
+  const values = [...DEFAULT_VALUES, ...EXPRESSIONS, sequence].join('|');
   // Postgres prints some values wrapped in one pair of parentheses, such as (0)::bigint.
-  const wrapped = `\\(\\s*(?:${values})${casts}\\s*\\)`;
-  return new RegExp(`^\\s*(?:${values}|${wrapped})${casts}\\s*$`, 'i').test(value);
+  const wrapped = `\\(\\s*(?:${values})${CASTS}\\s*\\)`;
+  return new RegExp(`^\\s*(?:${values}|${wrapped})${CASTS}\\s*$`, 'i').test(value);
 }
 
 /**
