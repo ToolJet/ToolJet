@@ -159,6 +159,7 @@
   "data | ToolJetDatabase | delete_foreign_key | DELETE | /tooljet-db/organizations/:organizationId/table/:tableName/foreignkey/:foreignKeyId | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.deleteForeignKey",
   "data | ToolJetDatabase | drop_column | DELETE | /tooljet-db/organizations/:organizationId/table/:tableName/column/:columnName | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.dropColumn",
   "data | ToolJetDatabase | drop_table | DELETE | /tooljet-db/organizations/:organizationId/table/:tableName | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.dropTable",
+  "data | ToolJetDatabase | drop_table | DELETE | /tooljet-db/organizations/:organizationId/tables/:tableId/leftover | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.dropLeftoverTable",
   "data | ToolJetDatabase | edit_column | PATCH | /tooljet-db/organizations/:organizationId/table/:tableName/column | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.editColumn",
   "data | ToolJetDatabase | promote_table | POST | /tooljet-db/organizations/:organizationId/table/:tableId/promote | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.promoteTable",
   "data | ToolJetDatabase | promote_table_preview | GET | /tooljet-db/organizations/:organizationId/table/:tableId/promote/preview | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.previewPromoteTable",
