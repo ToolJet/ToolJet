@@ -14,14 +14,15 @@ The ToolJet API (`/api/ext/*`, `/api/v2/ext/*`): instance-level user, workspace,
 
 ## Audit invariants
 
-- Requests authenticate with one shared secret, so services act as a workspace admin (`getAdminUserForOrg`: oldest active admin, deterministic) and audit rows use that admin as `user_id`.
+- Requests authenticate with one shared secret, so services act as a workspace admin (`getAdminUserForOrg`: the oldest admin whose account and membership of that workspace are both active, deterministic) and audit rows use that admin as `user_id`.
 - `tj-on-behalf-of: <user id|email>` is asserted by the secret holder. It changes only audit attribution (`user_id` = that user, `metadata.externalApi.onBehalfOf`, `fallbackActorId` = the admin), never authorization or the acting user. Unknown user → 400.
-- Every ext audit row gets `metadata.externalApi.authMethod`. Rows set through `RequestContext.setLocals` get the actor in `ResponseInterceptor`; the one direct `auditLogEntry` emit (create user, one row per workspace) calls `applyExternalApiActor` itself. A new direct emit must do the same.
+- Every ext audit row gets `metadata.externalApi.authMethod`. `ResponseInterceptor` applies the actor to the row set with `RequestContext.setLocals` and to entries queued with `RequestContext.appendLocals(AUDIT_LOGS_QUEUED_ENTRIES_KEY, …)`.
+- A service that writes several rows in one request (create user: one per workspace) queues them; the interceptor emits them only on a 2xx response, so a rolled-back request leaves no rows. Never emit `auditLogEntry` directly inside a transaction.
 - Write audits: create user, update user, update user role (also when unchanged, `metadata.changed`), user metadata (v1 PUT and v2 PATCH), PATCH user workspace (status and custom group changes only, no row for a no-op), group create/update/delete.
 - In this module `auditLogsKey` means "audited read": the interceptor audits any feature that sets it, so a write must not set it (writes audit from the service). The read's action is its feature key (`GET_USER`, `LIST_GROUPS`, …).
 - Read audits are written only when `EXTERNAL_API_AUDIT_READS=true`, and the controller must use `ExternalApiReadAuditInterceptor`. They store path params, never request or response bodies; the request URL (with its query string) is in `metadata.route` like every audit row.
-- A read row's workspace comes from the path: `:workspaceId`, else `:workspaceIdentifier`, else the `:id` user's default workspace, else the on-behalf-of user's default workspace. No workspace, no row.
-- External API actions are not in the audit page's Actions filter (no `auditLogsKey`); filter by user and date.
+- A read row's workspace comes from the path: `:workspaceId`, else `:workspaceIdentifier`, else the `:id` user's audit workspace, else the on-behalf-of user's. The audit workspace is `findAuditWorkspaceId`: default workspace, else oldest active membership, else oldest membership. No workspace, no row.
+- The audit page has no labels for External API actions, so they are not in its Actions filter; filter by user and date.
 
 ## Related modules
 

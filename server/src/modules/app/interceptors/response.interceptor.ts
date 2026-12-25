@@ -9,7 +9,7 @@ import { Logger } from 'nestjs-pino';
 import { MODULE_INFO } from '@modules/app/constants/module-info';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { FeatureConfig } from '../types';
-import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '../constants';
+import { AUDIT_LOGS_QUEUED_ENTRIES_KEY, AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '../constants';
 import { cloneDeep } from 'lodash';
 import * as requestIp from 'request-ip';
 import { applyExternalApiActor, RequestWithExternalApiActor } from '@modules/external-apis/helpers/audit-actor';
@@ -30,6 +30,14 @@ export class ResponseInterceptor implements NestInterceptor {
 
         if (!response) {
           return;
+        }
+
+        const externalApiActor = (request as RequestWithExternalApiActor).tj_external_api_actor;
+        const queuedEntries: AuditLogFields[] = response.locals?.[AUDIT_LOGS_QUEUED_ENTRIES_KEY] ?? [];
+        if (queuedEntries.length && response.statusCode >= 200 && response.statusCode < 300) {
+          queuedEntries.forEach((entry) =>
+            this.eventEmitter.emit('auditLogEntry', applyExternalApiActor(entry, externalApiActor))
+          );
         }
 
         const logsData: AuditLogFields = cloneDeep(response.locals?.[AUDIT_LOGS_REQUEST_CONTEXT_KEY]);
@@ -63,10 +71,7 @@ export class ResponseInterceptor implements NestInterceptor {
             oauthClientId: request.user.oauthClientId,
           };
         }
-        Object.assign(
-          logsData,
-          applyExternalApiActor(logsData, (request as RequestWithExternalApiActor).tj_external_api_actor)
-        );
+        Object.assign(logsData, applyExternalApiActor(logsData, externalApiActor));
         if (response.locals?.tj_transactionId) {
           logsData.metadata = {
             ...logsData.metadata,

@@ -57,7 +57,7 @@ curl -X GET 'https://your-tooljet-instance.com/api/ext/users' \
 
 ## Audit Logs
 
-Requests that change users, roles, groups or user metadata are recorded in the audit log. By default the entry is attributed to the oldest active admin of the workspace, because the access token does not identify a person.
+Requests that change users, roles, groups or user metadata are recorded in the audit log. By default the entry is attributed to the workspace's oldest admin who is active in that workspace, because the access token does not identify a person.
 
 To attribute a request to the person who triggered it, send their user ID or email in the `tj-on-behalf-of` header. The entry is then recorded against that user, and its metadata shows that it came through the ToolJet API. The header only changes who the entry is attributed to; it does not change permissions. An unknown user returns `400`.
 
@@ -78,7 +78,7 @@ With `EXTERNAL_API_AUDIT_READS=true`, these read requests are also recorded, eac
 | List workspace users (v2) | `LIST_WORKSPACE_USERS_V2` |
 | Get workspace user (v2) | `GET_WORKSPACE_USER_V2` |
 
-Get all workspaces is recorded only when `tj-on-behalf-of` is sent, under that user's default workspace.
+Get user by ID is recorded under that user's default workspace, or the first workspace they belong to. Get all workspaces is recorded only when `tj-on-behalf-of` is sent, under that user's workspace chosen the same way.
 
 ## API Endpoints
 
