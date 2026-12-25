@@ -1,4 +1,5 @@
 import { GroupPermissions } from '@entities/group_permissions.entity';
+import { OrganizationUser } from '@entities/organization_user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { catchDbException } from '@helpers/utils.helper';
 import { Injectable } from '@nestjs/common';
@@ -436,9 +437,19 @@ export class GroupPermissionsRepository extends Repository<GroupPermissions> {
       .createQueryBuilder(User, 'user')
       .innerJoin('user.userGroups', 'groupUser')
       .innerJoin('groupUser.group', 'group')
+      .innerJoin(
+        OrganizationUser,
+        'organizationUser',
+        'organizationUser.userId = user.id AND organizationUser.organizationId = :organizationId AND organizationUser.status != :archivedMembership',
+        { organizationId, archivedMembership: WORKSPACE_USER_STATUS.ARCHIVED }
+      )
       .where('group.name = :name', { name: 'admin' })
       .andWhere('group.organizationId = :organizationId', { organizationId })
       .andWhere('user.status != :archived', { archived: USER_STATUS.ARCHIVED })
+      .orderBy('CASE WHEN "organizationUser"."status" = :activeMembership THEN 0 ELSE 1 END', 'ASC')
+      .setParameter('activeMembership', WORKSPACE_USER_STATUS.ACTIVE)
+      .addOrderBy('user.createdAt', 'ASC')
+      .addOrderBy('user.id', 'ASC')
       .limit(1)
       .getOne();
     return result ?? null;
