@@ -103,9 +103,11 @@ describe('TooljetDbBulkUploadService.bulkUpdateRowsWithPrimaryKey', () => {
 describe('TooljetDbBulkUploadService.bulkUpsertRowsWithPrimaryKey', () => {
   let service: TooljetDbBulkUploadService;
   let query: jest.Mock;
+  let syncSerialSequences: jest.Mock;
 
   beforeEach(() => {
     query = jest.fn().mockResolvedValue([{ id: 1, name: 'b', inserted: true }]);
+    syncSerialSequences = jest.fn().mockResolvedValue(undefined);
     const columns = columnNames.map((column_name) => ({
       column_name,
       data_type: 'text',
@@ -118,12 +120,9 @@ describe('TooljetDbBulkUploadService.bulkUpsertRowsWithPrimaryKey', () => {
       getRemainingRowCapacity: jest.fn().mockResolvedValue(1000),
       resolveTableById: resolveTableById(),
     } as unknown as TooljetDbTableOperationsService;
-    service = new TooljetDbBulkUploadService(
-      manager,
-      { query } as unknown as EntityManager,
-      tableOperationsService,
-      {} as TooljetDbUtilService
-    );
+    service = new TooljetDbBulkUploadService(manager, { query } as unknown as EntityManager, tableOperationsService, {
+      syncSerialSequences,
+    } as unknown as TooljetDbUtilService);
   });
 
   it('should reject row keys that are not columns of the table', async () => {
@@ -154,5 +153,10 @@ describe('TooljetDbBulkUploadService.bulkUpsertRowsWithPrimaryKey', () => {
     expect(sql).toContain('ON CONFLICT ("id")');
     expect(sql).toContain('"name" = EXCLUDED."name"');
     expect(params).toEqual([1, 'b']);
+    // Only the columns of the upserted rows: a sequence no row wrote to has nothing to catch up on.
+    expect(syncSerialSequences).toHaveBeenCalledWith({ query }, organizationId, relationId, [
+      expect.objectContaining({ column_name: 'id' }),
+      expect.objectContaining({ column_name: 'name' }),
+    ]);
   });
 });

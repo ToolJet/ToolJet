@@ -397,6 +397,14 @@ export class TooljetDbBulkUploadService {
         totalInserted += result.filter((row: any) => row.inserted).length;
         totalUpdated += result.length - result.filter((row: any) => row.inserted).length;
         allResultRows.push(...result.map(({ inserted, ...row }: any) => row));
+
+        // Per group, not once at the end: there is no transaction, so rows of this group stay if a later one fails.
+        await this.bulkUploadUtilService.syncSerialSequences(
+          this.tooljetDbManager,
+          organizationId,
+          relation.id,
+          tableColumns.filter((column) => providedColumns.includes(column.column_name))
+        );
       }
 
       return {
