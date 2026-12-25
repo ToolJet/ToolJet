@@ -52,9 +52,11 @@ function captions(steps) {
  * Demo: a product screen that plays its steps in a loop.
  *
  * Playback starts when the demo scrolls into view and stops while it is off
- * screen. It pauses while the reader moves the pointer over it or moves keyboard
- * focus into it, and resumes where it stopped. Readers who prefer less motion
- * get the last step, with no playback.
+ * screen. It pauses while keyboard focus is inside it, and resumes where it
+ * stopped. With `pauseOnHover` it also pauses while the reader moves the pointer
+ * over it; a `live` demo always does on its last step, so its link stays put
+ * while the reader goes to select it. Readers who prefer less motion get the
+ * last step, with no playback.
  *
  * Each step has:
  *   say    caption under the screen; carries over
@@ -68,7 +70,7 @@ function captions(steps) {
  * `phoneSize` lets the screen lay itself out for a phone instead of being cropped.
  * `live` makes the last step usable, for a screen that ends on a link.
  */
-export default function Demo({ label, steps, screen: Screen, screenProps, phoneSize, live }) {
+export default function Demo({ label, steps, screen: Screen, screenProps, phoneSize, live, pauseOnHover }) {
   const box = useRef(null);
   const world = useRef(null);
   const last = steps.length - 1;
@@ -99,7 +101,8 @@ export default function Demo({ label, steps, screen: Screen, screenProps, phoneS
   }, [visible]);
 
   const size = small && phoneSize ? phoneSize : SCREEN;
-  const running = visible && !still && !pointer && !focus;
+  const held = (pointer && (pauseOnHover || (live && step === last))) || focus;
+  const running = visible && !still && !held;
 
   useEffect(() => {
     if (!running) return undefined;
@@ -176,7 +179,7 @@ export default function Demo({ label, steps, screen: Screen, screenProps, phoneS
         <span className="tj-sr">{[...new Set(steps.map((p) => p.say).filter(Boolean))].join(' ')}</span>
         {!still && (
           // One bar per caption: done bars are full, the current one fills while it plays and stops when the demo pauses.
-          <span className="qs-meter" data-paused={(visible && (pointer || focus)) || undefined} aria-hidden="true">
+          <span className="qs-meter" data-paused={(visible && held) || undefined} aria-hidden="true">
             <small>Paused</small>
             {groups.map((g, i) => (
               <i key={g.first} data-done={i < group || undefined}>

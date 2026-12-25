@@ -7,60 +7,99 @@
 
 .docs-doc-id-getting-started\/platform-overview article h2 { scroll-margin-top: calc(var(--ifm-navbar-height, 60px) + 64px); }
 
+/* The same content width as the Quickstart (quickstart.css), so the product screens are as large. */
+@media (min-width: 997px) {
+  .docs-doc-id-getting-started\/platform-overview article { padding-left: 32px; padding-right: 32px; }
+  .docs-doc-id-getting-started\/platform-overview .pagination-nav { margin-left: 32px; margin-right: 32px; }
+}
+
 /* ---------- caption, as in the Quickstart ---------- */
-.po-cap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 32px; margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--ifm-color-emphasis-700); }
-.po-cap__text { flex: 1 1 260px; }
-/* One bar per step: done bars are full, the current one fills while it plays and stops when the scene pauses. */
-@keyframes po-meter { from { transform: scaleX(0); } }
-.po-cap__meter { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
-.po-cap__meter small { margin-right: 4px; font-size: 12px; font-weight: 600; line-height: 1; color: var(--ifm-color-emphasis-600); visibility: hidden; }
-.po-cap__meter[data-paused] small { visibility: visible; }
-.po-cap__meter i { position: relative; width: 14px; height: 3px; overflow: hidden; border-radius: 2px; background: var(--ifm-color-emphasis-300); }
-.po-cap__meter i[data-done] { background: var(--ifm-color-primary); }
-.po-cap__meter b { position: absolute; inset: 0; background: var(--ifm-color-primary); transform-origin: 0 50%; animation: po-meter linear both; }
+.po-cap { display: flex; align-items: center; min-height: 32px; margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--ifm-color-emphasis-700); }
 
-
-/* ---------- the map: always dark, like ToolJet's own diagrams ---------- */
-.po-map { margin: 20px 0 28px; }
-.po-map__frame { position: relative; overflow: hidden; border-radius: 14px; background: radial-gradient(120% 90% at 85% 100%, #2a2440 0%, rgba(42, 36, 64, 0) 60%), linear-gradient(160deg, #161927 0%, #10121b 100%); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 20px 50px -24px rgba(10, 12, 30, 0.6); }
-.po-map__world { position: absolute; top: 0; left: 0; transform-origin: 0 0; opacity: 0; font-family: var(--ifm-font-family-base); color: #e8eaf2; }
+/* ---------- the map: light, and in ToolJet's dark theme when the docs are dark ---------- */
+/* Every part is lit and every line flows. Pointing at a part dims the others (data-dim) and lights it (data-on). */
+.po-map {
+  --m-bg: linear-gradient(160deg, #fbfcfd 0%, #f1f3f7 100%);
+  --m-edge: #ccd1d5;
+  --m-flow: #4368e3;
+  --m-ring: rgba(67, 104, 227, 0.16);
+  --m-node: #fff;
+  --m-node-line: #e4e7eb;
+  --m-shadow: 0 1px 2px rgba(48, 50, 51, 0.06), 0 8px 20px -14px rgba(48, 50, 51, 0.22);
+  --m-text: #1b1f24;
+  --m-soft: #6a727c;
+  --m-icon: #4368e3;
+  --m-icon-bg: rgba(67, 104, 227, 0.1);
+  --m-fill: #eef1f5;
+  --m-fill-2: #f6f8fa;
+  --m-gov: #0f8f80;
+  --m-gov-line: rgba(18, 165, 148, 0.45);
+  --m-gov-bg: rgba(18, 165, 148, 0.03);
+  --m-gov-tag: #dff5f0;
+  --m-gov-ring: rgba(18, 165, 148, 0.16);
+  margin: 20px 0 28px;
+}
+[data-theme='dark'] .po-map {
+  --m-bg: linear-gradient(160deg, #1e2226 0%, #121518 100%);
+  --m-edge: #3c434b;
+  --m-flow: #6e8ef0;
+  --m-ring: rgba(74, 109, 217, 0.24);
+  --m-node: #1e2226;
+  --m-node-line: #2b3036;
+  --m-shadow: 0 1px 1px #000, 0 8px 20px -12px rgba(0, 0, 0, 0.8);
+  --m-text: #e4e7eb;
+  --m-soft: #858c94;
+  --m-icon: #7b97f0;
+  --m-icon-bg: rgba(74, 109, 217, 0.18);
+  --m-fill: #2b3036;
+  --m-fill-2: #252a2f;
+  --m-gov: #4fd1b5;
+  --m-gov-line: rgba(79, 209, 181, 0.4);
+  --m-gov-bg: rgba(79, 209, 181, 0.03);
+  --m-gov-tag: #173a35;
+  --m-gov-ring: rgba(79, 209, 181, 0.16);
+}
+.po-map__frame { position: relative; overflow: hidden; border: 1px solid var(--m-node-line); border-radius: 14px; background: var(--m-bg); }
+.po-map__world { position: absolute; top: 0; left: 0; transform-origin: 0 0; opacity: 0; font-family: var(--ifm-font-family-base); color: var(--m-text); }
 .po-map__world[data-ready] { opacity: 1; transition: opacity 0.3s; }
 .po-map__edges { position: absolute; inset: 0; overflow: visible; }
-.po-map__edges path { fill: none; stroke: rgba(255, 255, 255, 0.16); stroke-width: 1.5; transition: stroke 0.4s; }
-.po-map__edges path[data-on] { stroke: #6d8bff; stroke-dasharray: 6 4; animation: po-flow 0.8s linear infinite; }
+.po-map__edges path { fill: none; stroke: var(--m-flow); stroke-width: 1.5; stroke-dasharray: 6 4; animation: po-flow 0.8s linear infinite; transition: stroke 0.3s, opacity 0.3s; }
+.po-map__edges path[data-dim] { stroke: var(--m-edge); stroke-dasharray: none; opacity: 0.7; }
 
-.po-map__gov { position: absolute; border: 1.5px dashed rgba(47, 179, 154, 0.38); border-radius: 12px; transition: border-color 0.4s, background 0.4s; }
-.po-map__gov span { position: absolute; top: -12px; left: 16px; padding: 2px 10px; border-radius: 5px; background: #173a35; font-size: 12px; font-weight: 600; line-height: 18px; color: #4fd1b5; }
-.po-map__gov[data-on] { border-color: #4fd1b5; background: rgba(79, 209, 181, 0.05); }
+.po-map__gov { position: absolute; border: 1.5px dashed var(--m-gov-line); border-radius: 12px; background: var(--m-gov-bg); transition: border-color 0.3s, background 0.3s, opacity 0.3s; }
+.po-map__gov span { position: absolute; top: -12px; left: 16px; padding: 2px 10px; border-radius: 5px; background: var(--m-gov-tag); font-size: 12px; font-weight: 600; line-height: 18px; color: var(--m-gov); }
+.po-map__gov[data-on] { border-color: var(--m-gov); background: var(--m-gov-ring); }
+.po-map__gov[data-dim] { opacity: 0.5; }
 
-.po-node { position: absolute; display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; background: #181b27; color: inherit; opacity: 0.42; transition: opacity 0.4s, border-color 0.4s, box-shadow 0.4s, transform 0.2s; }
+.po-node { position: absolute; display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--m-node-line); border-radius: 10px; background: var(--m-node); box-shadow: var(--m-shadow); color: inherit; transition: opacity 0.3s, border-color 0.3s, box-shadow 0.3s, transform 0.2s; }
 .po-node:hover { text-decoration: none; color: inherit; transform: translateY(-1px); }
-.po-node[data-on] { opacity: 1; border-color: rgba(109, 139, 255, 0.75); box-shadow: 0 0 0 3px rgba(109, 139, 255, 0.14), 0 10px 24px -12px rgba(0, 0, 0, 0.6); }
-.po-node:focus-visible { outline: 2px solid #8aa2ff; outline-offset: 2px; }
-.po-node__icon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: rgba(109, 139, 255, 0.14); color: #8aa2ff; }
+.po-node[data-on] { border-color: var(--m-flow); box-shadow: 0 0 0 3px var(--m-ring), var(--m-shadow); }
+.po-node[data-dim] { opacity: 0.35; }
+.po-node:focus-visible { outline: 2px solid var(--m-flow); outline-offset: 2px; }
+.po-node__icon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--m-icon-bg); color: var(--m-icon); }
 .po-node__text { display: flex; flex-direction: column; min-width: 0; }
-.po-node__text b { font-size: 13.5px; font-weight: 600; line-height: 1.25; color: #fff; }
-.po-node__text small { font-size: 12px; line-height: 1.3; color: #9aa0b4; }
+.po-node__text b { font-size: 13.5px; font-weight: 600; line-height: 1.25; color: var(--m-text); }
+.po-node__text small { font-size: 12px; line-height: 1.3; color: var(--m-soft); }
 
 .po-node--app { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; }
-.po-app__bar { display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.03); }
-.po-app__bar i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); }
-.po-app__bar b { margin-left: 8px; font-size: 13px; font-weight: 600; color: #fff; }
+.po-app__bar { display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-bottom: 1px solid var(--m-node-line); background: var(--m-fill-2); }
+.po-app__bar i { width: 7px; height: 7px; border-radius: 50%; background: var(--m-edge); }
+.po-app__bar b { margin-left: 8px; font-size: 13px; font-weight: 600; color: var(--m-text); }
 .po-app__body { display: flex; flex: 1; flex-direction: column; gap: 8px; padding: 10px; }
 .po-app__stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.po-app__stats i { height: 30px; border-radius: 6px; background: rgba(255, 255, 255, 0.07); }
-.po-app__stats i:first-child { background: rgba(109, 139, 255, 0.22); }
-.po-app__rows { display: flex; flex: 1; flex-direction: column; gap: 5px; padding: 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); }
-.po-app__rows i { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.09); }
+.po-app__stats i { height: 30px; border-radius: 6px; background: var(--m-fill); }
+.po-app__stats i:first-child { background: var(--m-icon-bg); }
+.po-app__rows { display: flex; flex: 1; flex-direction: column; gap: 5px; padding: 8px; border-radius: 6px; background: var(--m-fill-2); }
+.po-app__rows i { height: 8px; border-radius: 4px; background: var(--m-fill); }
 .po-app__rows i:nth-child(2n) { width: 78%; }
 
 .po-map__chips { position: absolute; display: flex; flex-wrap: wrap; gap: 8px; }
 a.po-chip, a.po-node, .po-stages a, a.po-link { text-decoration: none !important; }
-.po-chip { padding: 3px 9px; border: 1px solid rgba(79, 209, 181, 0.3); border-radius: 6px; background: rgba(79, 209, 181, 0.1); font-size: 12.5px; font-weight: 600; line-height: 18px; opacity: 0.7; transition: opacity 0.4s, background 0.4s, border-color 0.4s, box-shadow 0.4s; }
-.po-map .po-map__chips a.po-chip, .po-map .po-map__chips a.po-chip:hover { color: #7ee6cd; }
-.po-chip[data-on] { border-color: #4fd1b5; background: rgba(79, 209, 181, 0.2); box-shadow: 0 0 0 3px rgba(79, 209, 181, 0.14); opacity: 1; }
-.po-map .po-map__chips a.po-chip[data-on] { color: #a6f4e1; }
-.po-chip:focus-visible { outline: 2px solid #4fd1b5; outline-offset: 2px; }
+.po-chip { padding: 3px 9px; border: 1px solid var(--m-gov-line); border-radius: 6px; background: var(--m-gov-ring); font-size: 12.5px; font-weight: 600; line-height: 18px; transition: opacity 0.3s, border-color 0.3s, box-shadow 0.3s; }
+.po-map .po-map__chips a.po-chip, .po-map .po-map__chips a.po-chip:hover { color: var(--m-gov); }
+.po-chip[data-on] { border-color: var(--m-gov); box-shadow: 0 0 0 3px var(--m-gov-ring); }
+.po-chip[data-dim] { opacity: 0.4; }
+.po-chip:focus-visible { outline: 2px solid var(--m-gov); outline-offset: 2px; }
 
 /* ---------- stage tracker ---------- */
 .po-stages { position: sticky; top: var(--ifm-navbar-height, 60px); z-index: 5; margin: 8px 0 28px; padding: 16px 0 8px; background: var(--ifm-background-color); }
@@ -98,6 +137,5 @@ a.po-chip, a.po-node, .po-stages a, a.po-link { text-decoration: none !important
   .po-stages__line { flex: none; width: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .po-map *, .po-map__edges path[data-on], .tj-ui .po-spin { animation: none !important; transition: none !important; }
-  .po-cap__meter { display: none; }
+  .po-map *, .po-map__edges path, .tj-ui .po-spin { animation: none !important; transition: none !important; }
 }

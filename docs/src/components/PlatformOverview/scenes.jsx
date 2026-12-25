@@ -5,7 +5,7 @@ import { BuildScreen, GroupsScreen, QueryScreen, ReleaseScreen, WorkflowScreen }
 
 /*
  * The five scenes: product screens played by the Quickstart's Demo, with the
- * same cursor, camera, loop and hover pause. See Demo.jsx for what a step can do.
+ * same cursor, camera and loop; here they also pause on hover. See Demo.jsx for what a step can do.
  * One fictional support desk runs through every scene.
  */
 
@@ -24,7 +24,7 @@ export function BuildScene() {
   return (
     <>
       <Head><link rel="stylesheet" href={FONTS} /></Head>
-      <Demo label="Building in Visual Builder and in React Builder" steps={BUILD} screen={BuildScreen} />
+      <Demo pauseOnHover label="Building in Visual Builder and in React Builder" steps={BUILD} screen={BuildScreen} />
     </>
   );
 }
@@ -37,7 +37,7 @@ const DATA = [
   { say: 'A ToolJet Database query picks a table and filters it, with no SQL to write.', click: 'query-3', set: { query: 3 }, hold: 2800 },
 ];
 
-export const DataScene = () => <Demo label="Queries on four different data sources" steps={DATA} screen={QueryScreen} />;
+export const DataScene = () => <Demo pauseOnHover label="Queries on four different data sources" steps={DATA} screen={QueryScreen} />;
 
 /* ---------- 3. Automate ---------- */
 const FLOW = [
@@ -50,7 +50,7 @@ const FLOW = [
   { say: 'The run is complete, and every step is recorded in the logs.', set: { stage: 6 }, hold: 3400 },
 ];
 
-export const AutomateScene = () => <Demo label="Running a workflow, node by node" steps={FLOW} screen={WorkflowScreen} />;
+export const AutomateScene = () => <Demo pauseOnHover label="Running a workflow, node by node" steps={FLOW} screen={WorkflowScreen} />;
 
 /* ---------- 4. Release ---------- */
 const VERSIONS = { x: 560, y: 0, w: 720 };
@@ -62,7 +62,7 @@ const RELEASE = [
   { say: 'Release it, and your users see the new version.', click: 'action', set: { released: true }, hold: 3200 },
 ];
 
-export const ReleaseScene = () => <Demo label="Promoting a version and releasing it" steps={RELEASE} screen={ReleaseScreen} />;
+export const ReleaseScene = () => <Demo pauseOnHover label="Promoting a version and releasing it" steps={RELEASE} screen={ReleaseScreen} />;
 
 /* ---------- 5. Control access ---------- */
 const ACCESS = [
@@ -72,4 +72,4 @@ const ACCESS = [
   { say: 'End users use the released applications they are given access to.', click: 'role-enduser', set: { role: 'enduser' }, hold: 3200 },
 ];
 
-export const AccessScene = () => <Demo label="Default permissions of each role, in workspace settings" steps={ACCESS} screen={GroupsScreen} />;
+export const AccessScene = () => <Demo pauseOnHover label="Default permissions of each role, in workspace settings" steps={ACCESS} screen={GroupsScreen} />;

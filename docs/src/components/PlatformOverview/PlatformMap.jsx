@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   CodeXml, Database, LayoutDashboard, Sparkles, SquareTerminal, Table, Users, Workflow,
 } from 'lucide-react';
-import usePlay from './usePlay';
 import Caption from './Caption';
 
 /* What is on the map. `href` is the section of the page that covers it. */
@@ -26,7 +25,13 @@ const CHIPS = [
   ['audit', 'Audit logs', '#control', 'Audit logs record who did what in the workspace.'],
 ];
 
-/* Two drawings of the same map, in their own pixels: one for wide screens, one for phones. */
+const GOV = 'Governance covers everything inside the frame: environments, GitSync, access control, single sign-on and audit logs.';
+const HINT = 'Point at any part of the map to read about it, or select it to go to its section.';
+
+/*
+ * Two drawings of the same map, in their own pixels: one for wide screens, one for phones.
+ * Each line lists the parts it connects, so pointing at a part keeps its own lines lit.
+ */
 const LAYOUTS = {
   wide: {
     w: 860,
@@ -45,11 +50,11 @@ const LAYOUTS = {
       users: { x: 700, y: 130, w: 145 },
     },
     edges: [
-      ['M166 112H214', 'build'], ['M166 212H214', 'build'], ['M186 112V212', 'build'],
-      ['M364 112H396', 'build'], ['M364 212H396', 'build'],
-      ['M458 260V296', 'connect'], ['M593 260V296', 'connect'],
-      ['M364 328H396', 'automate'],
-      ['M656 162H700', 'users'],
+      ['M166 112H214', ['ai', 'visual']], ['M166 212H214', ['mcp', 'react']], ['M186 112V212', ['ai', 'mcp', 'visual', 'react']],
+      ['M364 112H396', ['visual', 'app']], ['M364 212H396', ['react', 'app']],
+      ['M458 260V296', ['app', 'data']], ['M593 260V296', ['app', 'tjdb']],
+      ['M364 328H396', ['workflows', 'data']],
+      ['M656 162H700', ['app', 'users']],
     ],
   },
   phone: {
@@ -69,34 +74,27 @@ const LAYOUTS = {
       users: { x: 110, y: 720, w: 160 },
     },
     edges: [
-      ['M102 80V140', 'build'], ['M277 80V140', 'build'], ['M102 110H277', 'build'],
-      ['M102 204V240', 'build'], ['M277 204V240', 'build'],
-      ['M102 390V426', 'connect'], ['M277 390V426', 'connect'],
-      ['M102 516V490', 'automate'],
-      ['M360 315H372V752H270', 'users'],
+      ['M102 80V140', ['ai', 'visual']], ['M277 80V140', ['mcp', 'react']], ['M102 110H277', ['ai', 'mcp', 'visual', 'react']],
+      ['M102 204V240', ['visual', 'app']], ['M277 204V240', ['react', 'app']],
+      ['M102 390V426', ['app', 'data']], ['M277 390V426', ['app', 'tjdb']],
+      ['M102 516V490', ['workflows', 'data']],
+      ['M360 315H372V752H270', ['app', 'users']],
     ],
   },
 };
 
-/* The tour: what lights up, and what the caption says, one step at a time. */
-const TOUR = [
-  { say: 'Start from a description: ToolJet AI in the browser, or a coding agent through ToolJet MCP.', lit: ['ai', 'mcp'] },
-  { say: 'The application is built in Visual Builder or React Builder.', lit: ['ai', 'mcp', 'visual', 'react', 'app'], edges: 'build' },
-  { say: 'Queries connect it to data sources and to ToolJet Database.', lit: ['app', 'data', 'tjdb'], edges: 'connect' },
-  { say: 'Workflows and AI agents automate the work around it.', lit: ['workflows', 'data'], edges: 'automate' },
-  { say: 'Each version moves through development, staging and production.', lit: ['app', 'env', 'git'] },
-  { say: 'Access control, SSO and audit logs cover everything in the workspace.', lit: ['rbac', 'sso', 'audit'], frame: true },
-  { say: 'Users open the released application.', lit: ['app', 'users'], edges: 'users' },
-  { say: 'Select any part of the map to read about it.', all: true },
-];
-const HOLDS = [2000, 2600, 2600, 2400, 2800, 2800, 2400, 3200];
+const CHIP_IDS = CHIPS.map(([id]) => id);
+const sayFor = (id) => (id === 'gov' ? GOV : NODES[id]?.say ?? CHIPS.find((c) => c[0] === id)?.[3]);
+const ALL = [...Object.values(NODES).map((n) => n.say), GOV, ...CHIPS.map((c) => c[3])];
 
+/**
+ * The platform at a glance. Every part is lit and every connection flows. Pointing
+ * at a part (or tabbing to it) shows what it does under the map and dims the rest.
+ */
 export default function PlatformMap() {
   const box = useRef(null);
   const [width, setWidth] = useState(0);
   const [hover, setHover] = useState(null);
-  // The tour starts when the map scrolls into view, loops, and holds while the reader points at the map.
-  const { frame, step, meter, waiting } = usePlay(TOUR.length - 1, HOLDS);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
@@ -105,23 +103,20 @@ export default function PlatformMap() {
   }, []);
 
   const layout = width && width < 600 ? LAYOUTS.phone : LAYOUTS.wide;
-  const tour = TOUR[step];
-  // Nothing is lit until the map is on screen, so the first step lights up in front of the reader.
-  const lit = (id) => (hover ? hover === id : !waiting && (tour.all || tour.lit.includes(id)));
-  const edgeOn = (stage) => !hover && !waiting && (tour.all || tour.edges === stage);
-  // Moving the pointer onto a part selects it; the page scrolling under a resting pointer does not.
-  const point = (id) => ({ onPointerMove: () => hover !== id && setHover(id), onPointerLeave: () => setHover(null), onFocus: () => setHover(id), onBlur: () => setHover(null) });
-  const sayFor = (id) => NODES[id]?.say ?? CHIPS.find((c) => c[0] === id)?.[3];
+  const governance = hover === 'gov' || CHIP_IDS.includes(hover);
+  // With nothing pointed at, every part is plain. Otherwise the part pointed at is on and the rest are dimmed.
+  const mark = (on) => ({ 'data-on': (hover && on) || undefined, 'data-dim': (hover && !on) || undefined });
+  const point = (id) => ({ onPointerEnter: () => setHover(id), onPointerLeave: () => setHover(null), onFocus: () => setHover(id), onBlur: () => setHover(null) });
 
   return (
-    <figure {...frame} className="po-map" aria-label="Map of the ToolJet platform">
+    <figure className="po-map" aria-label="Map of the ToolJet platform">
       <div ref={box} className="po-map__frame" style={{ aspectRatio: `${layout.w} / ${layout.h}` }}>
         <div className="po-map__world" data-ready={width ? '' : undefined} style={{ width: layout.w, height: layout.h, transform: `scale(${width / layout.w || 1})` }}>
           <svg className="po-map__edges" width={layout.w} height={layout.h} viewBox={`0 0 ${layout.w} ${layout.h}`} aria-hidden="true">
-            {layout.edges.map(([d, stage]) => <path key={d} d={d} data-on={edgeOn(stage) || undefined} />)}
+            {layout.edges.map(([d, ends]) => <path key={d} d={d} data-dim={(hover && !ends.includes(hover)) || undefined} />)}
           </svg>
 
-          <div className="po-map__gov" data-on={(!hover && !waiting && (tour.frame || tour.all)) || undefined} style={{ left: layout.frame.x, top: layout.frame.y, width: layout.frame.w, height: layout.frame.h }}>
+          <div className="po-map__gov" {...mark(governance)} {...point('gov')} style={{ left: layout.frame.x, top: layout.frame.y, width: layout.frame.w, height: layout.frame.h }}>
             <span>Governance</span>
           </div>
 
@@ -131,7 +126,7 @@ export default function PlatformMap() {
             const style = { left: at.x, top: at.y, width: at.w, height: at.h ?? 64 };
             if (id === 'app') {
               return (
-                <a key={id} href={node.href} className="po-node po-node--app" data-on={lit(id) || undefined} style={style} {...point(id)}>
+                <a key={id} href={node.href} className="po-node po-node--app" {...mark(hover === id)} style={style} {...point(id)}>
                   <span className="po-app__bar"><i /><i /><i /><b>{node.title}</b></span>
                   <span className="po-app__body">
                     <span className="po-app__stats"><i /><i /><i /></span>
@@ -141,7 +136,7 @@ export default function PlatformMap() {
               );
             }
             return (
-              <a key={id} href={node.href} className="po-node" data-on={lit(id) || undefined} style={style} {...point(id)}>
+              <a key={id} href={node.href} className="po-node" {...mark(hover === id)} style={style} {...point(id)}>
                 {!at.compact && <span className="po-node__icon"><Icon size={18} aria-hidden="true" /></span>}
                 <span className="po-node__text"><b>{node.title}</b><small>{node.sub}</small></span>
               </a>
@@ -150,12 +145,12 @@ export default function PlatformMap() {
 
           <div className="po-map__chips" style={{ left: layout.chips.x, top: layout.chips.y, width: layout.chips.w }}>
             {CHIPS.map(([id, label, href]) => (
-              <a key={id} href={href} className="po-chip" data-on={lit(id) || undefined} {...point(id)}>{label}</a>
+              <a key={id} href={href} className="po-chip" {...mark(hover === id || hover === 'gov')} {...point(id)}>{label}</a>
             ))}
           </div>
         </div>
       </div>
-      <Caption text={hover ? sayFor(hover) : tour.say} lines={TOUR.map((t) => t.say)} meter={meter} />
+      <Caption text={hover ? sayFor(hover) : HINT} lines={ALL} />
     </figure>
   );
 }
