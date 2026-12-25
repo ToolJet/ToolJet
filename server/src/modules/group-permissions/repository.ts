@@ -440,13 +440,15 @@ export class GroupPermissionsRepository extends Repository<GroupPermissions> {
       .innerJoin(
         OrganizationUser,
         'organizationUser',
-        'organizationUser.userId = user.id AND organizationUser.organizationId = :organizationId AND organizationUser.status = :active',
-        { organizationId, active: WORKSPACE_USER_STATUS.ACTIVE }
+        'organizationUser.userId = user.id AND organizationUser.organizationId = :organizationId AND organizationUser.status != :archivedMembership',
+        { organizationId, archivedMembership: WORKSPACE_USER_STATUS.ARCHIVED }
       )
       .where('group.name = :name', { name: 'admin' })
       .andWhere('group.organizationId = :organizationId', { organizationId })
       .andWhere('user.status != :archived', { archived: USER_STATUS.ARCHIVED })
-      .orderBy('user.createdAt', 'ASC')
+      .orderBy('CASE WHEN "organizationUser"."status" = :activeMembership THEN 0 ELSE 1 END', 'ASC')
+      .setParameter('activeMembership', WORKSPACE_USER_STATUS.ACTIVE)
+      .addOrderBy('user.createdAt', 'ASC')
       .addOrderBy('user.id', 'ASC')
       .limit(1)
       .getOne();

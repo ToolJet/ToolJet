@@ -14,7 +14,7 @@ The ToolJet API (`/api/ext/*`, `/api/v2/ext/*`): instance-level user, workspace,
 
 ## Audit invariants
 
-- Requests authenticate with one shared secret, so services act as a workspace admin (`getAdminUserForOrg`: the oldest admin whose account and membership of that workspace are both active, deterministic) and audit rows use that admin as `user_id`.
+- Requests authenticate with one shared secret, so services act as a workspace admin (`getAdminUserForOrg`: the oldest admin active in that workspace, else the oldest invited one; never an archived account or membership. SSO group sync and the app and git-sync routes share this lookup) and audit rows use that admin as `user_id`.
 - `tj-on-behalf-of: <user id|email>` is asserted by the secret holder. It changes only audit attribution (`user_id` = that user, `metadata.externalApi.onBehalfOf`, `fallbackActorId` = the admin), never authorization or the acting user. Unknown user → 400.
 - Every ext audit row gets `metadata.externalApi.authMethod`. `ResponseInterceptor` applies the actor to the row set with `RequestContext.setLocals` and to entries queued with `RequestContext.appendLocals(AUDIT_LOGS_QUEUED_ENTRIES_KEY, …)`.
 - A service that writes several rows in one request (create user: one per workspace) queues them; the interceptor emits them only on a 2xx response, so a rolled-back request leaves no rows. Never emit `auditLogEntry` directly inside a transaction.
