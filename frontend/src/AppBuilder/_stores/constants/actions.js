@@ -20,6 +20,7 @@ export const ACTIONS = [
   'switchPage',
   'logInfo',
   'log',
+  'logWarning',
   'logError',
   'toggleAppMode',
   'scrollComponentInToView',

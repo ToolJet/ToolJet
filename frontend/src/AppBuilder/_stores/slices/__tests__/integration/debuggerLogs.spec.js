@@ -45,6 +45,43 @@ describe('debugger.log', () => {
   });
 });
 
+/**
+ * RunJS `actions.log` / `logInfo` / `logWarning` / `logError` write a "Custom Log" entry. The level decides which
+ * Debugger filter shows it: only `logError` is an error, `logWarning` is a warning, and the neutral
+ * `log` / `logInfo` are info. They must never be `success` — that level means a query run completed.
+ */
+describe('custom log actions', () => {
+  const run = (method, message = 'hello') => {
+    state().dataQuery.setQueries([{ id: 'q1', name: 'myQuery', options: {} }], 'canvas');
+    state().debugger.clear();
+    const actions = state().eventsSlice.generateAppActions('q1', 'edit', false, 'canvas');
+    actions[method](message);
+    return logs()[0];
+  };
+
+  it.each([
+    ['log', 'info'],
+    ['logInfo', 'info'],
+    ['logWarning', 'warning'],
+    ['logError', 'error'],
+  ])('should write actions.%s as a %s entry', (method, level) => {
+    expect(run(method)).toMatchObject({
+      logLevel: level,
+      type: 'Custom Log',
+      description: 'hello',
+      key: expect.stringContaining('myQuery'),
+    });
+  });
+
+  it('should count only logError as an unread error', () => {
+    run('logInfo');
+    run('logWarning');
+    expect(state().debugger.unreadErrorCount).toBe(0);
+    run('logError');
+    expect(state().debugger.unreadErrorCount).toBe(1);
+  });
+});
+
 describe('debugger.logMultiple', () => {
   it('should add a batch above existing logs, keeping the batch order, and stamp each entry', () => {
     state().debugger.log({ logLevel: 'error', key: 'older' });
