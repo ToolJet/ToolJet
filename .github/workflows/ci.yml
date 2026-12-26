@@ -468,7 +468,13 @@ jobs:
         if: steps.server-nm.outputs.cache-hit != 'true'
       - run: NODE_ENV= npm run --prefix server db:create
       - run: NODE_ENV= npm run --prefix server db:migrate
+      - name: Runner resources
+        run: nproc && grep -E 'MemTotal|MemAvailable' /proc/meminfo
       - name: Unit tests
+        # A smaller heap than the job default turns a runaway worker into a named
+        # "heap out of memory" instead of a silent SIGKILL (exit 137).
+        env:
+          NODE_OPTIONS: '--max-old-space-size=3072'
         # --group=-gitsync excludes the git-sync unit specs (they run in the test-gitsync job).
         # --shard splits the file list before the groups runner filters it, so every
         # spec runs in exactly one shard.
