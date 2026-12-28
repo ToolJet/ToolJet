@@ -30,8 +30,9 @@ export const ASYNC_MODE_WRITE_ALLOWLIST = [
   /^\/session(\/|$)/,
   /^\/oauth\//,
   /^\/sso\//,
-  /^\/data-queries\/[^/]+\/run$/,
-  /^\/data-queries\/[^/]+\/versions\/[^/]+\/run\/[^/]+$/,
+  // Query runs and live streams (a stream may save authored options exactly like a run).
+  /^\/data-queries\/[^/]+\/(run|stream)$/,
+  /^\/data-queries\/[^/]+\/versions\/[^/]+\/(run|stream)\/[^/]+$/,
   // Workflow runs only add rows to execution tables no data migration touches.
   /^\/workflow_executions(\/[^/]+\/trigger)?$/,
   // Read-only: polls job states from the queue.

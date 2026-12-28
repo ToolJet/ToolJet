@@ -199,10 +199,13 @@ function extractAppIdFromPath(path?: string): string | undefined {
 
 function isViewerWriteException(request: { originalUrl?: string; url?: string }): boolean {
   const path = (request?.originalUrl || request?.url || '').split('?')[0];
-  /* BOTH run routes: `:id/run` is the released-viewer path, and `:id/versions/:versionId/run/:envId`
-     is the builder path — the one the render check uses, since an unreleased app can only be opened
-     in the editor. */
-  return /\/data-queries\/[^/]+\/run$/.test(path) || /\/data-queries\/[^/]+\/versions\/[^/]+\/run\/[^/]+$/.test(path);
+  /* BOTH run routes and BOTH live-stream routes: `:id/run` and `:id/stream` are the released-viewer
+     paths, and `:id/versions/:versionId/(run|stream)/:envId` the builder paths — the ones the render
+     check uses, since an unreleased app can only be opened in the editor. */
+  return (
+    /\/data-queries\/[^/]+\/(run|stream)$/.test(path) ||
+    /\/data-queries\/[^/]+\/versions\/[^/]+\/(run|stream)\/[^/]+$/.test(path)
+  );
 }
 
 const auditLogger = new Logger('PatScopeAudit');
