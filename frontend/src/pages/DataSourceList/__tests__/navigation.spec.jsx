@@ -1,3 +1,12 @@
+import { recordDashboardReady } from '@/_services/frontend-metrics.service';
+jest.mock('@/_services/frontend-metrics.service', () => ({ recordDashboardReady: jest.fn() }));
+const waited = [
+  'data-source',
+  'root',
+  'waited',
+  expect.any(Number),
+  { fetchMs: expect.any(Number), renderMs: expect.any(Number) },
+];
 import React from 'react';
 import { QueryClient, QueryClientProvider, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
@@ -80,6 +89,7 @@ function serve(respond = reply) {
 }
 
 beforeEach(() => {
+  recordDashboardReady.mockClear();
   requests.length = 0;
   setSession('alpha', 'first-user');
   useSearchStore.getState().clearSearch();
@@ -117,6 +127,7 @@ test('a new search starts at page one and trimmed-equivalent input keeps the sam
   await screen.findByRole('button', { name: 'Edit alpha main orders 1' });
   act(() => useSearchStore.getState().setDebouncedSearchQuery('orders'));
   expect(screen.getByRole('button', { name: 'Edit alpha main orders 1' })).toBeInTheDocument();
+  expect(recordDashboardReady.mock.calls).toEqual([waited, waited, ['data-source', 'search', ...waited.slice(2)]]);
   expect(requests.map(({ search, page }) => [search, page])).toEqual([
     ['', 1],
     ['', 3],
@@ -144,6 +155,7 @@ test('branch navigation hides the previous rows and a late response cannot repla
     await act(async () => releasePreviousBranch());
   }
   expect(screen.getByRole('button', { name: 'Edit alpha other 1' })).toBeInTheDocument();
+  expect(recordDashboardReady.mock.calls).toEqual([waited, waited]);
   expect(screen.queryByRole('button', { name: 'Edit alpha feature 1' })).not.toBeInTheDocument();
 });
 
@@ -160,6 +172,7 @@ test('workspace and user changes each fetch their own page with the same branch 
   expect(screen.queryByRole('button', { name: 'Edit beta request-2 1' })).not.toBeInTheDocument();
   await screen.findByRole('button', { name: 'Edit beta request-3 1' });
 
+  expect(recordDashboardReady.mock.calls).toEqual([waited, waited, waited]);
   expect(requests.map(({ workspace }) => workspace)).toEqual(['alpha', 'beta', 'beta']);
 });
 
@@ -171,7 +184,13 @@ test('back navigation reuses a fresh equivalent page', async () => {
   goToPage('1');
   await screen.findByRole('button', { name: 'Edit alpha main 1' });
 
-  expect(requests.map(({ page }) => page)).toEqual([1, 2]);
+  await act(async () => client.invalidateQueries({ queryKey: ['dataSourcesV2'] }));
+  expect(recordDashboardReady.mock.calls).toEqual([
+    waited,
+    waited,
+    ['data-source', 'root', 'cached', expect.any(Number)],
+  ]);
+  expect(requests.map(({ page }) => page)).toEqual([1, 2, 1]);
 });
 
 test('folder-only requests stay distinct from expanded-folder requests and make no root request', async () => {
@@ -225,7 +244,10 @@ test('a failed list request shows Retry and a successful empty retry shows the f
     });
   });
   openList();
-  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(recordDashboardReady).not.toHaveBeenCalled();
+  fireEvent.click(retry);
   expect(await screen.findByText('No data sources yet')).toBeInTheDocument();
+  expect(recordDashboardReady.mock.calls).toEqual([waited]);
   expect(requests.map(({ page }) => page)).toEqual([1, 1]);
 });

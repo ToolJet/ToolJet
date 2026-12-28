@@ -87,4 +87,42 @@ describe('dashboard telemetry', () => {
       [ATTR.DASHBOARD_SOURCE]: 'cached',
     });
   });
+
+  it('records only bounded Data Sources measurements and drops private dimensions', async () => {
+    initializeFrontendMetrics();
+    const attrs = {
+      resource: 'data-source',
+      mode: 'inline-folder',
+      source: 'waited',
+      fetchMs: 80,
+      renderMs: 15,
+      search: 'private',
+    };
+    const event = { type: 'dashboard_ready' as const, firstSeen: 1, value: 100, attrs };
+    const batch = {
+      collected_at: new Date().toISOString(),
+      events: [
+        event,
+        { ...event, attrs: { ...attrs, mode: 'folder', source: 'cached' } },
+        { ...event, attrs: { ...attrs, mode: 'root', fetchMs: -1, renderMs: 'secret' } },
+        { ...event, attrs: { ...attrs, mode: 'search', source: 'private' } },
+        { ...event, attrs: { ...attrs, mode: 'private' } },
+        { ...event, attrs: { ...attrs, resource: 'module' } },
+      ],
+    };
+    expect(await validate(plainToInstance(IngestFrontendMetricsDto, batch))).toEqual([]);
+    recordFrontendMetricsBatch(batch, { organizationId: 'private' });
+    const labels = {
+      [ATTR.DASHBOARD_RESOURCE]: 'data-source',
+      [ATTR.DASHBOARD_MODE]: 'inline-folder',
+      [ATTR.DASHBOARD_SOURCE]: 'waited',
+    };
+    expect(record.mock.calls).toEqual([
+      [METRIC.DASHBOARD_READY, 0.1, labels],
+      ['tooljet.frontend.dashboard.fetch.duration', 0.08, labels],
+      ['tooljet.frontend.dashboard.render.duration', 0.015, labels],
+      [METRIC.DASHBOARD_READY, 0.1, { ...labels, [ATTR.DASHBOARD_MODE]: 'folder', [ATTR.DASHBOARD_SOURCE]: 'cached' }],
+      [METRIC.DASHBOARD_READY, 0.1, { ...labels, [ATTR.DASHBOARD_MODE]: 'root' }],
+    ]);
+  });
 });
