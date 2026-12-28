@@ -28,14 +28,24 @@ export function closeQueryStream(moduleId, queryId, { forgetState = false } = {}
   streams.delete(key);
   if (forgetState) states.delete(key);
   if (!entry) return false;
-  entry.close();
-  entry.onClosed?.();
+  // A throwing callback must not stop the other half, nor a bulk close of the other streams. With forgetState the
+  // saved state is already gone here, so onClosed must not read buffer or dropped.
+  try {
+    entry.close();
+  } catch {
+    // The stream is unregistered either way.
+  }
+  try {
+    entry.onClosed?.();
+  } catch {
+    // Same: keep going.
+  }
   return true;
 }
 
 export function closeModuleQueryStreams(moduleId, { forgetState = false } = {}) {
   for (const key of [...streams.keys()]) {
-    if (streams.get(key).moduleId === moduleId) closeQueryStream(...key.split('::'), { forgetState });
+    if (streams.get(key)?.moduleId === moduleId) closeQueryStream(...key.split('::'), { forgetState });
   }
   if (forgetState) for (const key of [...states.keys()]) if (key.startsWith(`${moduleId}::`)) states.delete(key);
 }

@@ -84,4 +84,39 @@ describe('query stream registry', () => {
     expect(e.close).toHaveBeenCalled();
     expect(getStreamState('canvas', 'q1')).toEqual({ offsets: {}, buffer: [], dropped: 0 });
   });
+
+  // One throwing callback must not leave the other streams open.
+  it('keeps closing the rest when a close or onClosed throws', () => {
+    const throwsOnClose = {
+      close: jest.fn(() => {
+        throw new Error('close failed');
+      }),
+      onClosed: jest.fn(),
+    };
+    const throwsOnClosed = {
+      close: jest.fn(),
+      onClosed: jest.fn(() => {
+        throw new Error('onClosed failed');
+      }),
+    };
+    const healthy = entry();
+    const moduleHealthy = entry();
+    registerQueryStream('canvas', 'q1', throwsOnClose);
+    registerQueryStream('canvas', 'q2', throwsOnClosed);
+    registerQueryStream('canvas', 'q3', healthy);
+    expect(() => closeAllQueryStreams()).not.toThrow();
+    expect(throwsOnClose.onClosed).toHaveBeenCalled();
+    expect(healthy.close).toHaveBeenCalled();
+    expect(healthy.onClosed).toHaveBeenCalled();
+
+    registerQueryStream('mod-1', 'q1', {
+      close: jest.fn(() => {
+        throw new Error('close failed');
+      }),
+    });
+    registerQueryStream('mod-1', 'q2', moduleHealthy);
+    expect(() => closeModuleQueryStreams('mod-1', { forgetState: true })).not.toThrow();
+    expect(moduleHealthy.close).toHaveBeenCalled();
+    expect(closeQueryStream('mod-1', 'q2')).toBe(false);
+  });
 });

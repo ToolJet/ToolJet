@@ -8,7 +8,15 @@ import { dataqueryService, workflowExecutionsService } from '@/_services';
 import moment from 'moment';
 import axios from 'axios';
 import { validateMultilineCode } from '@/_helpers/utility';
-import { convertMapSet, getQueryVariables } from '@/AppBuilder/_utils/queryPanel';
+import { convertMapSet, getQueryVariables, isStreamingQuery } from '@/AppBuilder/_utils/queryPanel';
+import { openQueryStream } from '@/AppBuilder/_utils/queryStreamClient';
+import {
+  getStreamState,
+  registerQueryStream,
+  unregisterQueryStream,
+  closeQueryStream,
+} from '@/AppBuilder/_utils/queryStreams';
+import { getPreviewQueryParams } from '@/_helpers/routes';
 import { queryAbortControllers, isAbortError } from '@/AppBuilder/_utils/queryAbort';
 import { ABORT_UNSUPPORTED_KINDS, defaultSources, TJ_QUERY_ERROR_TYPE } from '@/AppBuilder/QueryManager/constants';
 import { timerRegistry } from '@/AppBuilder/_helpers/timerRegistry';
@@ -84,6 +92,12 @@ const clearedQueryResult = () => ({
   responseHeaders: undefined,
   error: undefined,
 });
+
+// Rendering a point in app history: normal runs send its snapshotId (dataqueryService.run), but the stream routes
+// can't run a query as it was then, so live queries don't stream there.
+const isRenderingHistorySnapshot = () =>
+  !!getPreviewQueryParams().snapshot && window.location.pathname.includes('/applications/');
+const SNAPSHOT_STREAM_MESSAGE = "Live queries don't stream while viewing an app history snapshot.";
 
 const initialState = {
   isQueryPaneExpanded: runtimePanelPreferences?.isExpanded ?? false,
@@ -515,7 +529,11 @@ export const createQueryPanelSlice = (set, get) => ({
       resumeQueryPeriodicRun(queryId, moduleId, get);
     },
     resetQuery: (queryId, moduleId = 'canvas') => {
-      const { setResolvedQuery } = get();
+      // A live query stops streaming and forgets its buffer and offsets: the next run starts from the latest.
+      closeQueryStream(moduleId, queryId, { forgetState: true });
+      const { setResolvedQuery, dataQuery } = get();
+      // Only live queries carry the stream keys; other queries reset exactly as before.
+      const isLive = isStreamingQuery(dataQuery.queries.modules?.[moduleId]?.find((query) => query.id === queryId));
       setResolvedQuery(
         queryId,
         {
@@ -528,6 +546,7 @@ export const createQueryPanelSlice = (set, get) => ({
           response: undefined,
           responseHeaders: undefined,
           error: undefined,
+          ...(isLive ? { isStreaming: false, streamStatus: 'closed', droppedCount: 0 } : {}),
         },
         moduleId,
         true
@@ -876,6 +895,20 @@ export const createQueryPanelSlice = (set, get) => ({
         return errorData;
       };
 
+      if (isStreamingQuery(query)) {
+        return get().queryPanel.startQueryStream({
+          query,
+          queryId,
+          options,
+          mode,
+          moduleId,
+          queryEvents,
+          shouldSetPreviewData,
+          preview: runOptions?.streamPreview === true,
+          callbackFns,
+        });
+      }
+
       // eslint-disable-next-line no-unused-vars
       return new Promise(function (resolve, reject) {
         if (shouldSetPreviewData) {
@@ -1157,6 +1190,8 @@ export const createQueryPanelSlice = (set, get) => ({
      * this only stops the client from waiting for the response.
      */
     abortQuery: (queryId, moduleId = 'canvas') => {
+      // A live query stops streaming but keeps its buffer and offsets, so a later run resumes where it stopped.
+      const closedStream = closeQueryStream(moduleId, queryId);
       const controller = queryAbortControllers.get(queryId);
       if (controller) {
         controller.abort();
@@ -1168,7 +1203,186 @@ export const createQueryPanelSlice = (set, get) => ({
       if (queryId && setResolvedQuery) setResolvedQuery(queryId, { isLoading: false }, moduleId);
       get().queryPanel.setIsPreviewQueryLoading(false);
       get().queryPanel.setPreviewLoading(false);
-      return !!controller;
+      return !!controller || closedStream;
+    },
+
+    /**
+     * Live (streaming) query: opens the stream, keeps a rolling buffer in queries.<name>.data, fires
+     * onDataQuerySuccess when the stream first opens, onMessage per batch and onDataQueryFailure on a terminal
+     * error. The buffer and offsets live in the stream registry so a page switch can close the stream and a
+     * later run resumes where it stopped.
+     */
+    startQueryStream: ({
+      query,
+      queryId,
+      options,
+      mode,
+      moduleId = 'canvas',
+      queryEvents = [],
+      shouldSetPreviewData = false,
+      preview = false,
+      callbackFns,
+    }) => {
+      const state = get();
+      const { setResolvedQuery } = state;
+      const { setPreviewLoading, setPreviewData, runTransformation } = state.queryPanel;
+      const { onEvent } = state.eventsSlice;
+
+      // A restart (run-query on an open stream) closes the old one first, so its onClosed runs before we
+      // mark the new one as connecting.
+      closeQueryStream(moduleId, queryId);
+
+      if (isRenderingHistorySnapshot()) {
+        const error = { status: 'failed', message: SNAPSHOT_STREAM_MESSAGE };
+        setResolvedQuery(queryId, { isLoading: false, isStreaming: false, streamStatus: 'closed', error }, moduleId);
+        if (shouldSetPreviewData) {
+          setPreviewLoading(false);
+          setPreviewData(error);
+        }
+        state.debugger.log({
+          logLevel: 'error',
+          type: 'query',
+          kind: query.kind,
+          key: query.name,
+          message: SNAPSHOT_STREAM_MESSAGE,
+          errorTarget: 'Queries',
+          error,
+          isQuerySuccessLog: false,
+        });
+        callbackFns?.onFailure?.(error);
+        return Promise.resolve(error);
+      }
+
+      const { versionId, environmentId } = resolveRunTarget(state, moduleId);
+      const saved = getStreamState(moduleId, queryId);
+      let maxBufferSize = saved.buffer.length || 1;
+      let opened = false;
+      // False once this stream is closed or replaced: late callbacks (a batch still in its transformation) must
+      // not write over the state of the stream that replaced it.
+      let active = true;
+      let chain = Promise.resolve();
+
+      const publish = (extra = {}) =>
+        setResolvedQuery(queryId, { data: [...saved.buffer], droppedCount: saved.dropped, ...extra }, moduleId);
+
+      const transform = async (batch) => {
+        if (!query.options?.enableTransformation) return batch;
+        const language = query.options.transformationLanguage;
+        const out = await runTransformation(
+          batch,
+          query.options.transformations?.[language] ?? query.options.transformation,
+          language,
+          query,
+          mode,
+          moduleId
+        );
+        return out?.status === 'failed' ? null : out;
+      };
+
+      setResolvedQuery(
+        queryId,
+        { isLoading: true, isStreaming: true, streamStatus: 'connecting', error: undefined },
+        moduleId
+      );
+      if (shouldSetPreviewData) setPreviewLoading(true);
+
+      const handle = openQueryStream({
+        // The route's mode follows the editor/viewer mode, as a run's does (dataqueryService.run).
+        url: dataqueryService.streamUrl(
+          queryId,
+          versionId,
+          environmentId,
+          state.modeStore?.modules?.canvas?.currentMode ?? mode
+        ),
+        body: {
+          resolvedOptions: options,
+          // Same rule as a run: code-built apps only send options from a query-panel run.
+          options:
+            shouldSetPreviewData || state.appStore.modules[moduleId]?.app?.buildMode !== 'code'
+              ? query.options
+              : undefined,
+          ...(preview ? { preview: true } : {}),
+        },
+        offsets: saved.offsets,
+        onStatus: (streamStatus) => {
+          if (!active) return;
+          if (streamStatus === 'closed' || streamStatus === 'error') {
+            active = false;
+            unregisterQueryStream(moduleId, queryId);
+          }
+          if (streamStatus === 'error') return; // onError writes the full failure state
+          setResolvedQuery(
+            queryId,
+            {
+              streamStatus,
+              isStreaming: streamStatus !== 'closed',
+              ...(streamStatus === 'closed' ? { isLoading: false } : {}),
+            },
+            moduleId
+          );
+          if (streamStatus === 'closed' && shouldSetPreviewData) setPreviewLoading(false);
+        },
+        onOpen: ({ maxBufferSize: max }) => {
+          if (!active) return;
+          maxBufferSize = max;
+          saved.buffer = saved.buffer.slice(-max);
+          publish({ isLoading: false, isStreaming: true, streamStatus: 'open' });
+          if (shouldSetPreviewData) {
+            setPreviewLoading(false);
+            setPreviewData([...saved.buffer]);
+          }
+          if (!opened) {
+            opened = true;
+            onEvent('onDataQuerySuccess', queryEvents, {}, mode, moduleId);
+            callbackFns?.onSuccess?.({ status: 'ok', data: [...saved.buffer] });
+          }
+        },
+        // Batches are applied in order even though a transformation is async.
+        onMessages: (messages, dropped) =>
+          (chain = chain.then(async () => {
+            if (!active) return;
+            saved.dropped += dropped;
+            const batch = await transform(messages);
+            if (batch === null || !active) return;
+            saved.buffer = [...saved.buffer, ...(Array.isArray(batch) ? batch : [batch])].slice(-maxBufferSize);
+            publish({ rawData: messages });
+            if (shouldSetPreviewData) setPreviewData([...saved.buffer]);
+            onEvent('onMessage', queryEvents, {}, mode, moduleId);
+          })),
+        onError: (error) => {
+          // onStatus('error') runs first and already marked this stream inactive and unregistered it.
+          setResolvedQuery(queryId, { isLoading: false, isStreaming: false, streamStatus: 'error', error }, moduleId);
+          if (shouldSetPreviewData) {
+            setPreviewLoading(false);
+            setPreviewData(error);
+          }
+          get().debugger.log({
+            logLevel: 'error',
+            type: 'query',
+            kind: query.kind,
+            key: query.name,
+            message: error?.message || 'Live query failed',
+            errorTarget: 'Queries',
+            error,
+            isQuerySuccessLog: false,
+          });
+          onEvent('onDataQueryFailure', queryEvents);
+          callbackFns?.onFailure?.(error);
+        },
+      });
+
+      registerQueryStream(moduleId, queryId, {
+        close: () => {
+          active = false;
+          handle.close();
+        },
+        // Writes status only: with forgetState the saved buffer is already gone when this runs.
+        onClosed: () => {
+          setResolvedQuery(queryId, { isLoading: false, isStreaming: false, streamStatus: 'closed' }, moduleId);
+          if (shouldSetPreviewData) get().queryPanel.setPreviewLoading(false);
+        },
+      });
+      return Promise.resolve({ status: 'ok', data: [...saved.buffer] });
     },
 
     previewQuery: (
@@ -1206,6 +1420,24 @@ export const createQueryPanelSlice = (set, get) => ({
         setIsPreviewQueryLoading(true);
         return queryUpdatePromise.then(() =>
           get().queryPanel.previewQuery(query, calledFromQuery, userSuppliedParameters, moduleId, callbackFns)
+        );
+      }
+      // Live queries preview by streaming into the preview panel (capped by the server's preview duration). The
+      // editor's unsaved options were flushed by the wait above, so runQuery reads the current query from the store.
+      if (isStreamingQuery(query)) {
+        return get().queryPanel.runQuery(
+          query.id,
+          query.name,
+          true,
+          'edit',
+          userSuppliedParameters,
+          undefined,
+          undefined,
+          true,
+          false,
+          moduleId,
+          callbackFns,
+          { streamPreview: true }
         );
       }
       const { onEvent } = eventsSlice;
