@@ -10,6 +10,8 @@ let webVitalScoreHistogram: Histogram;
 let appLoadDurationHistogram: Histogram;
 let appLoadFailureCounter: Counter;
 let dashboardReady: Histogram;
+let dashboardFetch: Histogram;
+let dashboardRender: Histogram;
 
 let initialized = false;
 
@@ -55,6 +57,17 @@ export const initializeFrontendMetrics = () => {
     advice: { explicitBucketBoundaries: [...BUCKETS_SECONDS.DASHBOARD] },
   });
 
+  dashboardFetch = frontendMeter.createHistogram(METRIC.DASHBOARD_FETCH, {
+    description: 'Successful list fetch for a dashboard view waiting for results',
+    unit: 's',
+    advice: { explicitBucketBoundaries: [...BUCKETS_SECONDS.DASHBOARD] },
+  });
+  dashboardRender = frontendMeter.createHistogram(METRIC.DASHBOARD_RENDER, {
+    description: 'List response to dashboard commit for a view waiting for results',
+    unit: 's',
+    advice: { explicitBucketBoundaries: [...BUCKETS_SECONDS.DASHBOARD] },
+  });
+
   initialized = true;
 
   if (process.env.OTEL_LOG_LEVEL === 'debug') {
@@ -88,6 +101,29 @@ const MS_PER_SECOND = 1000;
 const isUsableDuration = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
+// Unlike the DTO's top-level value, attrs are arbitrary JSON. Validate both before recording the pair.
+const isDashboardTiming = (value: unknown): value is number => isUsableDuration(value) && value <= 3_600_000;
+
+function recordDashboardReady(event: FrontendMetricEvent) {
+  const { resource, mode, source, fetchMs, renderMs } = event.attrs ?? {};
+  const isDataSource = resource === 'data-source';
+  if (!isDataSource && resource !== 'front-end' && resource !== 'module' && resource !== 'workflow') return;
+  if (mode !== 'root' && mode !== 'search' && mode !== 'folder' && !(isDataSource && mode === 'inline-folder')) return;
+  if (source !== 'cached' && source !== 'waited') return;
+  if (!isDashboardTiming(event.value)) return;
+
+  const labels = {
+    [ATTR.DASHBOARD_RESOURCE]: resource,
+    [ATTR.DASHBOARD_MODE]: mode,
+    [ATTR.DASHBOARD_SOURCE]: source,
+  };
+  dashboardReady.record(event.value / MS_PER_SECOND, labels);
+  if (isDataSource && source === 'waited' && isDashboardTiming(fetchMs) && isDashboardTiming(renderMs)) {
+    dashboardFetch.record(fetchMs / MS_PER_SECOND, labels);
+    dashboardRender.record(renderMs / MS_PER_SECOND, labels);
+  }
+}
+
 export const recordFrontendMetricsBatch = (
   batch: FrontendMetricsBatch,
   context: { userId?: string; organizationId?: string }
@@ -101,19 +137,7 @@ export const recordFrontendMetricsBatch = (
   for (const event of batch.events) {
     try {
       if (event.type === 'dashboard_ready') {
-        const { resource, mode, source } = event.attrs ?? {};
-        if (
-          isUsableDuration(event.value) &&
-          (resource === 'front-end' || resource === 'module' || resource === 'workflow') &&
-          (mode === 'root' || mode === 'search' || mode === 'folder') &&
-          (source === 'cached' || source === 'waited')
-        ) {
-          dashboardReady.record(event.value / MS_PER_SECOND, {
-            [ATTR.DASHBOARD_RESOURCE]: resource,
-            [ATTR.DASHBOARD_MODE]: mode,
-            [ATTR.DASHBOARD_SOURCE]: source,
-          });
-        }
+        recordDashboardReady(event);
         continue;
       }
       // Platform-context events are platform health, never bucketed — only app-scoped metrics gate
