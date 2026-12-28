@@ -9,6 +9,18 @@ describe('parseBrokers', () => {
       { host: 'c', port: 1 },
     ]);
   });
+  it.each(['PLAINTEXT://169.254.169.254:80', 'a#:1', 'user@host:9092', 'a:abc', 'a:99999', 'a:0', 'a:', '::1'])(
+    'rejects %s, naming the entry',
+    (entry) => {
+      expect(() => parseBrokers(`ok:9092,${entry}`)).toThrow(`Invalid broker "${entry}"`);
+    }
+  );
+  it('accepts a bracketed IPv6 literal, keeping the brackets', () => {
+    expect(parseBrokers('[::1]:9092')).toEqual([{ host: '[::1]', port: 9092 }]);
+    expect(buildClientConfig({ brokers: '[::1]', sasl_mechanism: 'none', tls_enabled: false })).toMatchObject({
+      'bootstrap.servers': '[::1]:9092',
+    });
+  });
   it('rejects an empty list', () => {
     expect(() => parseBrokers(' , ')).toThrow('At least one broker');
   });

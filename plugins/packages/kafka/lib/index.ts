@@ -33,11 +33,14 @@ export default class KafkaQueryService implements QueryService {
 
     const producer = await this.adapter.connectProducer(buildClientConfig(sourceOptions));
     try {
+      await assertBrokersAllowed(await producer.getBrokerHosts());
       const headers = (queryOptions.headers || []).filter(([k]) => k).map(([k, v]) => ({ [k]: v ?? '' }));
-      await producer.produce(queryOptions.topic, queryOptions.key || null, String(queryOptions.value ?? ''), headers);
+      await producer
+        .produce(queryOptions.topic, queryOptions.key || null, String(queryOptions.value ?? ''), headers)
+        .catch((error) => {
+          throw new QueryError('Message could not be produced', error?.message, {});
+        });
       return { status: 'ok', data: { topic: queryOptions.topic, produced: 1 } };
-    } catch (error) {
-      throw new QueryError('Message could not be produced', error?.message, {});
     } finally {
       await producer.disconnect().catch(() => undefined);
     }

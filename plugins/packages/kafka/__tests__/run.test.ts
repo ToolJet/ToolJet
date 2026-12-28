@@ -4,6 +4,7 @@ import { KafkaAdapter } from '../lib/adapter';
 
 function fakeAdapter(overrides: Partial<Record<string, jest.Mock>> = {}) {
   const producer = {
+    getBrokerHosts: jest.fn().mockResolvedValue([{ host: '8.8.8.8', port: 9092 }]),
     produce: jest.fn().mockResolvedValue(undefined),
     disconnect: jest.fn().mockResolvedValue(undefined),
   };
@@ -36,6 +37,16 @@ describe('KafkaQueryService.run', () => {
     expect(producer.produce).toHaveBeenCalledWith('orders', 'k1', '{"id":1}', [{ h: 'v' }]);
     expect(producer.disconnect).toHaveBeenCalled();
     expect(result).toEqual({ status: 'ok', data: { topic: 'orders', produced: 1 } });
+  });
+
+  it('does not produce when the cluster advertises a blocked broker', async () => {
+    const { adapter, producer } = fakeAdapter();
+    producer.getBrokerHosts.mockResolvedValue([{ host: '169.254.169.254', port: 9092 }]);
+    await expect(
+      new KafkaQueryService(adapter).run(source, { operation: 'produce', topic: 'orders', value: 'x' })
+    ).rejects.toThrow('169.254.169.254');
+    expect(producer.produce).not.toHaveBeenCalled();
+    expect(producer.disconnect).toHaveBeenCalled();
   });
 
   it('refuses a topic outside the allowlist', async () => {

@@ -36,6 +36,7 @@ export interface KafkaConsumerHandle {
 }
 
 export interface KafkaProducerHandle {
+  getBrokerHosts(): Promise<Array<{ host: string; port: number }>>;
   produce(topic: string, key: string | null, value: string, headers: Array<Record<string, string>>): Promise<void>;
   disconnect(): Promise<void>;
 }

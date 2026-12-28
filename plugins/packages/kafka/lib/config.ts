@@ -2,16 +2,26 @@
 import { QueryError } from '@tooljet-plugins/common';
 import { SourceOptions } from './types';
 
+// librdkafka also accepts `PROTO://host:port`, which the SSRF URL check would read as a different host, so only
+// plain `host`, `host:port` or a bracketed IPv6 literal is accepted.
+const BROKER_PATTERN = /^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(?::(\d+))?$/;
+
+function parseBroker(entry: string): { host: string; port: number } {
+  const match = BROKER_PATTERN.exec(entry);
+  const port = Number(match?.[2] ?? 9092);
+  if (!match || port < 1 || port > 65535) {
+    const message = `Invalid broker "${entry}": use host:port with a port from 1 to 65535`;
+    throw new QueryError(message, message, {});
+  }
+  return { host: match[1], port };
+}
+
 export function parseBrokers(brokers: string): Array<{ host: string; port: number }> {
   const list = (brokers || '')
     .split(',')
     .map((b) => b.trim())
     .filter(Boolean)
-    .map((b) => {
-      const idx = b.lastIndexOf(':');
-      if (idx === -1) return { host: b, port: 9092 };
-      return { host: b.slice(0, idx), port: Number(b.slice(idx + 1)) || 9092 };
-    });
+    .map(parseBroker);
   if (list.length === 0) throw new QueryError('At least one broker is required', 'Brokers is empty', {});
   return list;
 }
