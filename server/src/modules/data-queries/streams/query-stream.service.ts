@@ -52,6 +52,9 @@ type ResolvedExecution = Awaited<ReturnType<DataQueriesUtilService['resolveQuery
 /** A failure the plugin may tag with `data: { code, retryable }` (QueryError carries `data`). */
 type StreamFailure = { message?: string; data?: { code?: unknown; retryable?: unknown } } | undefined;
 
+// runQuery's refusal text (util.service.ts), kept identical.
+const PUBLIC_MULTI_AUTH_MESSAGE = 'Authentication required for all users should be turned off since the app is public';
+
 /** The open frame's buffer size: the query's own `buffer_size` when valid, never above the server cap. */
 function effectiveBufferSize(requested: unknown, cap: number): number {
   const n = Number(requested);
@@ -122,6 +125,10 @@ export class QueryStreamService implements BeforeApplicationShutdown {
     const { service, sourceOptions, parsedQueryOptions, dataSource, dataSourceOptions, effectiveIsPublic } = resolved;
     if (!isStreamingService(service)) throw new BadRequestException('This query does not stream');
     const plugin = service as unknown as StreamingPlugin;
+    // Same refusal as runQuery: multi-auth will not work with public apps.
+    if (effectiveIsPublic && sourceOptions['multiple_auth_enabled']) {
+      throw new BadRequestException(PUBLIC_MULTI_AUTH_MESSAGE);
+    }
 
     // request-ip, not req.ip: there is no trust-proxy setting, so req.ip is the proxy for every viewer.
     const principal = user?.id ?? `ip:${requestIp.getClientIp(req)}`;
@@ -133,74 +140,84 @@ export class QueryStreamService implements BeforeApplicationShutdown {
       );
     }
 
-    res.status(200);
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.flushHeaders();
-
-    const pump = new SsePump(
-      {
-        write: (chunk) => {
-          res.write(chunk);
-          // compression() (main.ts) buffers unless flushed after every write, heartbeats included.
-          (res as Response & { flush?: () => void }).flush?.();
-        },
-        end: () => res.end(),
-      },
-      this.limits
-    );
     const controller = new AbortController();
-    const entry = { pump, controller };
-    this.active.add(entry);
+    let entry: { pump: SsePump; controller: AbortController } | undefined;
     // Idempotent: aborting and releasing twice are both safe.
     const finish = () => {
       controller.abort();
       ticket.release();
-      this.active.delete(entry);
+      if (entry) this.active.delete(entry);
     };
-    // res, not req: since Node 16 a request's 'close' fires once its body is read, not when the client leaves.
-    res.on('close', () => {
-      finish();
-      pump.close();
-    });
 
-    pump.open(
-      effectiveBufferSize(parsedQueryOptions['buffer_size'], this.limits.maxBufferSize),
-      body.preview ? this.limits.previewMaxDurationMs : this.limits.maxDurationMs,
-      () => {
-        finish();
-        pump.end('max_duration');
-      }
-    );
-
+    // Everything after tryAcquire runs inside this try, so a throw anywhere (header writes included) frees the slot.
     try {
-      await plugin.subscribe(
-        sourceOptions,
-        parsedQueryOptions,
-        `${dataSource.id}-${dataSourceOptions.environmentId}`,
-        dataSourceOptions.updatedAt,
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+
+      const pump = new SsePump(
         {
-          user: user ? { id: user.id } : undefined,
-          app: { id: app.id, isPublic: !!effectiveIsPublic },
-          signal: controller.signal,
-          limits: { maxInitialMessages: this.limits.maxInitialMessages },
-          resumeFrom: body.resumeFrom,
-          emit: (messages: StreamMessage[]) => pump.push(messages),
-          reportDropped: (count: number) => pump.reportDropped(count),
+          write: (chunk) => {
+            res.write(chunk);
+            // compression() (main.ts) buffers unless flushed after every write, heartbeats included.
+            (res as Response & { flush?: () => void }).flush?.();
+          },
+          end: () => res.end(),
+        },
+        this.limits
+      );
+      entry = { pump, controller };
+      this.active.add(entry);
+      // res, not req: since Node 16 a request's 'close' fires once its body is read, not when the client leaves.
+      res.on('close', () => {
+        finish();
+        pump.close();
+      });
+      // The client may have left during the awaits above, before the listener existed: its 'close' is gone.
+      if (res.destroyed || res.writableEnded || req.socket?.destroyed) {
+        pump.close();
+        return;
+      }
+
+      pump.open(
+        effectiveBufferSize(parsedQueryOptions['buffer_size'], this.limits.maxBufferSize),
+        body.preview ? this.limits.previewMaxDurationMs : this.limits.maxDurationMs,
+        () => {
+          finish();
+          pump.end('max_duration');
         }
       );
-      if (!controller.signal.aborted) pump.end('source_closed');
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        const failure = error as StreamFailure;
-        this.logger.warn(`Stream for query ${dataQueryId} failed: ${failure?.message}`);
-        pump.error(
-          String(failure?.data?.code ?? 'SOURCE_ERROR'),
-          failure?.message || 'Stream failed',
-          failure?.data?.retryable === true
+
+      try {
+        await plugin.subscribe(
+          sourceOptions,
+          parsedQueryOptions,
+          `${dataSource.id}-${dataSourceOptions.environmentId}`,
+          dataSourceOptions.updatedAt,
+          {
+            user: user ? { id: user.id } : undefined,
+            app: { id: app.id, isPublic: !!effectiveIsPublic },
+            signal: controller.signal,
+            limits: { maxInitialMessages: this.limits.maxInitialMessages },
+            resumeFrom: body.resumeFrom,
+            emit: (messages: StreamMessage[]) => pump.push(messages),
+            reportDropped: (count: number) => pump.reportDropped(count),
+          }
         );
+        if (!controller.signal.aborted) pump.end('source_closed');
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          const failure = error as StreamFailure;
+          this.logger.warn(`Stream for query ${dataQueryId} failed: ${failure?.message}`);
+          pump.error(
+            String(failure?.data?.code ?? 'SOURCE_ERROR'),
+            failure?.message || 'Stream failed',
+            failure?.data?.retryable === true
+          );
+        }
       }
     } finally {
       finish();

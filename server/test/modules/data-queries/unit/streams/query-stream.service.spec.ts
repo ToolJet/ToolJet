@@ -162,6 +162,64 @@ describe('QueryStreamService', () => {
     await expect(service.stream(params(fakeRes(), fakeReq()))).rejects.toMatchObject({ status: 400 });
   });
 
+  it('refuses with 400 for a public app whose data source requires per-user auth, before taking a slot', async () => {
+    const { service, util, plugin } = setup();
+    util.resolveQueryExecution.mockResolvedValue({
+      dataSource: { id: 'ds-1' },
+      dataSourceOptions: { environmentId: 'env-1', updatedAt: 'u' },
+      sourceOptions: { multiple_auth_enabled: true },
+      parsedQueryOptions: {},
+      effectiveIsPublic: true,
+      service: plugin,
+    });
+    await expect(service.stream(params(fakeRes(), fakeReq(), { user: undefined }))).rejects.toMatchObject({
+      status: 400,
+      message: 'Authentication required for all users should be turned off since the app is public',
+    });
+    expect(plugin.subscribe).not.toHaveBeenCalled();
+    expect(service.openCount).toBe(0);
+  });
+
+  it('frees the slot and never subscribes when the client left before the close listener was attached', async () => {
+    const { service, plugin } = setup({ QUERY_STREAM_MAX_PER_USER: '1' });
+    const gone = fakeRes();
+    gone.destroyed = true;
+    await service.stream(params(gone, fakeReq()));
+    expect(plugin.subscribe).not.toHaveBeenCalled();
+    expect(service.openCount).toBe(0);
+
+    const req = Object.assign(fakeReq(), { socket: { destroyed: true } });
+    await service.stream(params(fakeRes(), req));
+    expect(plugin.subscribe).not.toHaveBeenCalled();
+    expect(service.openCount).toBe(0);
+
+    // The per-user slot was released both times: a live stream is still admitted.
+    const res = fakeRes();
+    const done = service.stream(params(res, fakeReq()));
+    await tick(5);
+    expect(service.openCount).toBe(1);
+    res.emit('close');
+    await done;
+  });
+
+  it('frees the slot when writing the SSE headers throws', async () => {
+    const { service, plugin } = setup({ QUERY_STREAM_MAX_PER_USER: '1' });
+    const res = fakeRes();
+    res.flushHeaders.mockImplementation(() => {
+      throw Object.assign(new Error('Cannot set headers after they are sent'), { code: 'ERR_HTTP_HEADERS_SENT' });
+    });
+    await expect(service.stream(params(res, fakeReq()))).rejects.toMatchObject({ code: 'ERR_HTTP_HEADERS_SENT' });
+    expect(plugin.subscribe).not.toHaveBeenCalled();
+    expect(service.openCount).toBe(0);
+
+    const next = fakeRes();
+    const done = service.stream(params(next, fakeReq()));
+    await tick(5);
+    expect(service.openCount).toBe(1);
+    next.emit('close');
+    await done;
+  });
+
   it('refuses with 429 STREAM_LIMIT per user, and counts anonymous viewers by client IP', async () => {
     const { service } = setup({ QUERY_STREAM_MAX_PER_USER: '1' });
     const res1 = fakeRes();
