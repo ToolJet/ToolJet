@@ -60,6 +60,18 @@ for (const [id, name, label] of [
   check(id, 's', 0.95, id === 1 ? '' : label, id === 1 ? 1 : 0);
 }
 
+// 0.5s per request in total, 0.25s of it inside the list service.
+const http = (kind, perSecond) => inputs.push({
+  series: `http_server_duration_milliseconds_${kind}{http_method="GET",http_route="/api/v2/data-sources"}`,
+  values: `0+${60 * perSecond}x5`,
+});
+http('sum', 1000);
+http('count', 2);
+series(duration + '_sum', phase + '="list"', 0.5);
+panels.find((p) => p.id === 12).targets.forEach(({ expr }) =>
+  checks.push({ expr: `round(${expr}, 0.001)`, eval_time: '5m', exp_samples: [{ labels: '{}', value: 0.25 }] })
+);
+
 const tests = [{ interval: '1m', input_series: inputs, promql_expr_test: checks }];
 execFileSync('docker', ['run', '--rm', '-i', '--network', 'none', '--entrypoint', '/bin/promtool',
   'prom/prometheus:v2.55.1', 'test', 'rules', '/dev/stdin'], {

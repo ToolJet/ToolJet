@@ -4,6 +4,16 @@ The [provisioned dashboard](dashboard.json) keeps Apps, Modules, Workflows and D
 
 To check the JSON, Grafana units and mixed-resource PromQL results locally, run `nvm use` and `node tools/dashboard-otel/test-dashboard.cjs` from the repository root. This uses the Compose version of promtool in Docker with synthetic counters and no container network. It requires no live server or telemetry backend.
 
+## Reading a local run
+
+- Metrics export every 60 seconds. A series that first appears at N has no rate, so the first minute of traffic shows as empty percentiles. Repeat the journey once the series exists.
+- Phase panels start after the guards. Panel 12 compares time inside the list service with the session, permission and serialization time around it.
+- Set `REDIS_DB` to an empty database before starting the app. Checkouts that share a Redis database take each other's queued jobs.
+
+## Redaction
+
+`collector.yaml` keeps an allowlist of span attributes, drops span events and clears status text, so a new instrumentation attribute stays out of Tempo until it is listed. After changing it run `node tools/dashboard-otel/test-collector.cjs`, which sends marked secrets through the real config in Docker. Metrics are not redacted: the seat and active-user series carry workspace names, so use synthetic workspaces.
+
 ## PromQL for Explore
 
 The examples below select only Data Sources and omit the local smoke job. The dashboard uses five-minute rates. Generate the exact panel queries, including the shared panels, with `node -e 'for (const p of require("./tools/dashboard-otel/dashboard.json").panels) for (const t of p.targets) if (t.expr) console.log(p.title, t.expr)'`.

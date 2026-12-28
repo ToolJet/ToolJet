@@ -568,6 +568,65 @@
           "tableType": "traces"
         }
       ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Data Sources API · mean time inside and outside the list service",
+      "description": "Outside is HTTP time minus list service time: session, permission guards and serialization. It mixes all modes. Requests rejected by a guard count as outside.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tj-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 55
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 7,
+            "showPoints": "auto"
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(tooljet_dashboard_duration_seconds_sum{exported_job!=\"dashboard-smoke\",tooljet_dashboard_resource=\"data-source\",tooljet_dashboard_phase=\"list\"}[5m])) / sum(rate(http_server_duration_milliseconds_count{exported_job!=\"dashboard-smoke\",http_method=\"GET\",http_route=\"/api/v2/data-sources\"}[5m]))",
+          "legendFormat": "inside list service",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "(sum(rate(http_server_duration_milliseconds_sum{exported_job!=\"dashboard-smoke\",http_method=\"GET\",http_route=\"/api/v2/data-sources\"}[5m])) / 1000 - sum(rate(tooljet_dashboard_duration_seconds_sum{exported_job!=\"dashboard-smoke\",tooljet_dashboard_resource=\"data-source\",tooljet_dashboard_phase=\"list\"}[5m]))) / sum(rate(http_server_duration_milliseconds_count{exported_job!=\"dashboard-smoke\",http_method=\"GET\",http_route=\"/api/v2/data-sources\"}[5m]))",
+          "legendFormat": "outside: guards, session, serialization",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        }
+      ]
     }
   ]
 }
