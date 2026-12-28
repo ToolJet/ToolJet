@@ -468,6 +468,10 @@ export class DataSourcesService implements IDataSourcesService {
     return this.dataSourcesRepository.countQueriesByDatasourceId(datasourceId, organizationId, branchId);
   }
 
+  findDataSourceIdsWithQueries(ids: string[], organizationId: string, branchId?: string) {
+    return this.dataSourcesRepository.findIdsWithQueries(ids, organizationId, branchId);
+  }
+
   async findDatasourcesAndQueriesOfMarketplacePlugin(pluginId: string) {
     const dataSourcesByMarketplacePlugin = await this.dataSourcesRepository.getDatasourceByPluginId(pluginId);
     if (!dataSourcesByMarketplacePlugin.length) return { dependent_queries: 0 };

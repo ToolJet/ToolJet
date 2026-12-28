@@ -75,10 +75,16 @@ export class DataSourcesBulkService {
       ids.filter((id) => listed.has(id))
     );
     const rows = new Map(targets.map((row) => [row.id, row]));
+    const eligible = canDeleteDataSource(ctx.permissions)
+      ? targets.filter((row) => row.type !== DataSourceTypes.SAMPLE).map((row) => row.id)
+      : [];
+    // The request's branch id, not the scope's: without one delete() counts every branch's queries.
+    const linked = await this.dataSourcesService.findDataSourceIdsWithQueries(eligible, user.organizationId, branchId);
+    const unlinked = new Set(eligible.filter((id) => !linked.has(id)));
     const allowed: string[] = [];
     const blocked: string[] = [];
     for (const id of ids) {
-      if (await this.canDelete(user, ctx, rows.get(id), branchId)) allowed.push(id);
+      if (unlinked.has(id) && (await this.gitAllowsDelete(user, ctx, rows.get(id)))) allowed.push(id);
       else blocked.push(id);
     }
     return { allowed, blocked };
@@ -146,15 +152,7 @@ export class DataSourcesBulkService {
     return bulkResult([]);
   }
 
-  private async canDelete(
-    user: User,
-    ctx: BulkDeleteContext,
-    row: DeleteTargetRow | undefined,
-    branchId?: string
-  ): Promise<boolean> {
-    if (!row || row.type === DataSourceTypes.SAMPLE || !canDeleteDataSource(ctx.permissions)) return false;
-    const linked = await this.dataSourcesService.findQueriesLinkedToDatasource(row.id, user.organizationId, branchId);
-    if (linked.dependent_queries) return false;
+  private async gitAllowsDelete(user: User, ctx: BulkDeleteContext, row: DeleteTargetRow): Promise<boolean> {
     try {
       ctx.git ??= assertNotGitLicenseLocked(this.gitSyncConfigsUtilService, user.organizationId).then(() =>
         this.gitSyncConfigsUtilService.getDetails(user.organizationId)

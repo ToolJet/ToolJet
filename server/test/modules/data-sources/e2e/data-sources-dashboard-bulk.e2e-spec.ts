@@ -219,6 +219,30 @@ describe('DataSourcesDashboardController bulk routes', () => {
       expect(locked).toHaveBeenCalledTimes(1);
     });
 
+    it("should block on another branch's queries only when no branch is passed", async () => {
+      const admin = await createAdmin(nestApp, 'ds-bulk-del-scope@tooljet.io');
+      const org = admin.workspace.id;
+      const main = await resolveOrSeedDefaultBranch(org);
+      const feature = await saveEntity(WorkspaceBranch, { organizationId: org, name: 'feature' } as WorkspaceBranch);
+      const free = await seed(org, 'Free');
+      const usedOnFeature = await seed(org, 'Used on feature');
+      const { version } = await seedDashboardApp(nestApp, {
+        user: admin.user,
+        name: 'On feature',
+        branchId: feature.id,
+      });
+      await createDataQuery(nestApp, { dataSource: usedOnFeature, appVersion: version });
+      const ids = [free.id, usedOnFeature.id];
+
+      const everywhere = await post('bulk-delete', admin.cookie, org, { data_source_ids: ids }).expect(200);
+      expect(everywhere.body.blocked_ids).toEqual([usedOnFeature.id]);
+      expect(await exists(free.id)).toBe(true);
+
+      const onMain = await post('bulk-delete', admin.cookie, org, { data_source_ids: ids, branch_id: main.id });
+      expect(onMain.body.blocked_ids).toEqual([]);
+      expect(await exists(usedOnFeature.id)).toBe(true);
+    });
+
     it('should only remove the version row when the default branch is passed', async () => {
       const admin = await createAdmin(nestApp, 'ds-bulk-del-branch@tooljet.io');
       const org = admin.workspace.id;
