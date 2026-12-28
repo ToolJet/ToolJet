@@ -37,6 +37,7 @@
   --m-gov-bg: rgba(18, 165, 148, 0.03);
   --m-gov-tag: #dff5f0;
   --m-gov-ring: rgba(18, 165, 148, 0.16);
+  --m-gov-fill: rgba(18, 165, 148, 0.06);
   margin: 20px 0 28px;
 }
 [data-theme='dark'] .po-map {
@@ -58,6 +59,7 @@
   --m-gov-bg: rgba(79, 209, 181, 0.03);
   --m-gov-tag: #173a35;
   --m-gov-ring: rgba(79, 209, 181, 0.16);
+  --m-gov-fill: rgba(79, 209, 181, 0.05);
 }
 .po-map__frame { position: relative; overflow: hidden; border: 1px solid var(--m-node-line); border-radius: 14px; background: var(--m-bg); }
 .po-map__world { position: absolute; top: 0; left: 0; transform-origin: 0 0; opacity: 0; font-family: var(--ifm-font-family-base); color: var(--m-text); }
@@ -68,7 +70,7 @@
 
 .po-map__gov { position: absolute; border: 1.5px dashed var(--m-gov-line); border-radius: 12px; background: var(--m-gov-bg); transition: border-color 0.3s, background 0.3s, opacity 0.3s; }
 .po-map__gov span { position: absolute; top: -12px; left: 16px; padding: 2px 10px; border-radius: 5px; background: var(--m-gov-tag); font-size: 12px; font-weight: 600; line-height: 18px; color: var(--m-gov); }
-.po-map__gov[data-on] { border-color: var(--m-gov); background: var(--m-gov-ring); }
+.po-map__gov[data-on] { border-color: var(--m-gov); background: var(--m-gov-fill); }
 .po-map__gov[data-dim] { opacity: 0.5; }
 
 .po-node { position: absolute; display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--m-node-line); border-radius: 10px; background: var(--m-node); box-shadow: var(--m-shadow); color: inherit; transition: opacity 0.3s, border-color 0.3s, box-shadow 0.3s, transform 0.2s; }

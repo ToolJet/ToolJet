@@ -84,6 +84,8 @@ const LAYOUTS = {
 };
 
 const CHIP_IDS = CHIPS.map(([id]) => id);
+/* What governance covers: pointing at the frame keeps these lit and dims only what is outside. */
+const INSIDE = ['visual', 'react', 'app', 'data', 'tjdb', 'workflows'];
 const sayFor = (id) => (id === 'gov' ? GOV : NODES[id]?.say ?? CHIPS.find((c) => c[0] === id)?.[3]);
 const ALL = [...Object.values(NODES).map((n) => n.say), GOV, ...CHIPS.map((c) => c[3])];
 
@@ -104,8 +106,12 @@ export default function PlatformMap() {
 
   const layout = width && width < 600 ? LAYOUTS.phone : LAYOUTS.wide;
   const governance = hover === 'gov' || CHIP_IDS.includes(hover);
-  // With nothing pointed at, every part is plain. Otherwise the part pointed at is on and the rest are dimmed.
-  const mark = (on) => ({ 'data-on': (hover && on) || undefined, 'data-dim': (hover && !on) || undefined });
+  const frame = hover === 'gov';
+  // With nothing pointed at, every part is plain. Otherwise the part pointed at is on and the rest are dimmed,
+  // except that pointing at the frame keeps the parts inside it (keep) as they are.
+  const mark = (on, keep) => ({ 'data-on': (hover && on) || undefined, 'data-dim': (hover && !on && !keep) || undefined });
+  const kept = (id) => frame && INSIDE.includes(id);
+  const edgeLit = (ends) => (frame ? ends.every((end) => INSIDE.includes(end)) : ends.includes(hover));
   const point = (id) => ({ onPointerEnter: () => setHover(id), onPointerLeave: () => setHover(null), onFocus: () => setHover(id), onBlur: () => setHover(null) });
 
   return (
@@ -113,7 +119,7 @@ export default function PlatformMap() {
       <div ref={box} className="po-map__frame" style={{ aspectRatio: `${layout.w} / ${layout.h}` }}>
         <div className="po-map__world" data-ready={width ? '' : undefined} style={{ width: layout.w, height: layout.h, transform: `scale(${width / layout.w || 1})` }}>
           <svg className="po-map__edges" width={layout.w} height={layout.h} viewBox={`0 0 ${layout.w} ${layout.h}`} aria-hidden="true">
-            {layout.edges.map(([d, ends]) => <path key={d} d={d} data-dim={(hover && !ends.includes(hover)) || undefined} />)}
+            {layout.edges.map(([d, ends]) => <path key={d} d={d} data-dim={(hover && !edgeLit(ends)) || undefined} />)}
           </svg>
 
           <div className="po-map__gov" {...mark(governance)} {...point('gov')} style={{ left: layout.frame.x, top: layout.frame.y, width: layout.frame.w, height: layout.frame.h }}>
@@ -126,7 +132,7 @@ export default function PlatformMap() {
             const style = { left: at.x, top: at.y, width: at.w, height: at.h ?? 64 };
             if (id === 'app') {
               return (
-                <a key={id} href={node.href} className="po-node po-node--app" {...mark(hover === id)} style={style} {...point(id)}>
+                <a key={id} href={node.href} className="po-node po-node--app" {...mark(hover === id, kept(id))} style={style} {...point(id)}>
                   <span className="po-app__bar"><i /><i /><i /><b>{node.title}</b></span>
                   <span className="po-app__body">
                     <span className="po-app__stats"><i /><i /><i /></span>
@@ -136,7 +142,7 @@ export default function PlatformMap() {
               );
             }
             return (
-              <a key={id} href={node.href} className="po-node" {...mark(hover === id)} style={style} {...point(id)}>
+              <a key={id} href={node.href} className="po-node" {...mark(hover === id, kept(id))} style={style} {...point(id)}>
                 {!at.compact && <span className="po-node__icon"><Icon size={18} aria-hidden="true" /></span>}
                 <span className="po-node__text"><b>{node.title}</b><small>{node.sub}</small></span>
               </a>

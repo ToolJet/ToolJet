@@ -44,6 +44,9 @@ const ALL = Object.values(SAY);
 /* Which parts each part belongs to: pointing at a row keeps its part lit, and the reverse. */
 const FAMILY = { postgrest: 'server', bredis: 'server', pgdb: 'pg', tjdb: 'pg' };
 
+/* What runs inside your infrastructure: pointing at the frame keeps these lit and dims only what is outside. */
+const INSIDE = ['server', 'postgrest', 'bredis', 'pg', 'pgdb', 'tjdb', 'redis', 'workers'];
+
 /* Two drawings of the same deployment, in their own pixels: one for wide screens, one for phones. */
 const LAYOUTS = {
   wide: {
@@ -114,7 +117,11 @@ export default function DeployMap() {
   const layout = width && width < 600 ? LAYOUTS.phone : LAYOUTS.wide;
   const group = FAMILY[hover] ?? hover;
   const lit = (id) => id === hover || id === group || FAMILY[id] === hover;
-  const mark = (on) => ({ 'data-on': (hover && on) || undefined, 'data-dim': (hover && !on) || undefined });
+  const frame = hover === 'infra';
+  // keep: a part inside the frame while the frame is pointed at, which stays as it is.
+  const mark = (on, keep) => ({ 'data-on': (hover && on) || undefined, 'data-dim': (hover && !on && !keep) || undefined });
+  const kept = (id) => frame && INSIDE.includes(id);
+  const edgeLit = (ends) => (frame ? ends.every((end) => INSIDE.includes(end)) : ends.includes(group));
   // Pointer-over bubbles, so a row inside a part takes over from the part, and the part takes over again on the way out.
   const point = (id) => ({
     onPointerOver: (e) => { e.stopPropagation(); setHover(id); },
@@ -129,27 +136,27 @@ export default function DeployMap() {
       <div ref={box} className="po-map__frame" style={{ aspectRatio: `${layout.w} / ${layout.h}` }} onPointerLeave={() => setHover(null)}>
         <div className="po-map__world" data-ready={width ? '' : undefined} onPointerOver={() => setHover(null)} style={{ width: layout.w, height: layout.h, transform: `scale(${width / layout.w || 1})` }}>
           <svg className="po-map__edges" width={layout.w} height={layout.h} viewBox={`0 0 ${layout.w} ${layout.h}`} aria-hidden="true">
-            {layout.edges.map(([d, ends]) => <path key={d} d={d} data-dim={(hover && !ends.includes(group)) || undefined} />)}
+            {layout.edges.map(([d, ends]) => <path key={d} d={d} data-dim={(hover && !edgeLit(ends)) || undefined} />)}
           </svg>
 
           <div className="po-map__gov dp-map__infra" {...mark(infra)} {...point('infra')} style={place(layout.frame)}>
             <span>Your infrastructure</span>
           </div>
 
-          <a href="#configure" className="po-node dp-part" {...mark(lit('server'))} {...point('server')} style={place(layout.server)}>
+          <a href="#configure" className="po-node dp-part" {...mark(lit('server'), kept('server'))} {...point('server')} style={place(layout.server)}>
             <span className="dp-part__head"><Art name="logo" size={20} /><b>ToolJet server</b><code>tooljet/tooljet</code></span>
             <span className="dp-part__rows">
               <span className="dp-row dp-row--plain"><i /><b>Web app and API</b></span>
-              <span className="dp-row" {...mark(hover === 'postgrest' || hover === 'server')} {...point('postgrest')}><i /><b>PostgREST</b><small>For ToolJet Database</small></span>
-              <span className="dp-row" {...mark(hover === 'bredis' || hover === 'server')} {...point('bredis')}><i /><b>Built-in Redis</b><small>For one instance</small></span>
+              <span className="dp-row" {...mark(hover === 'postgrest' || hover === 'server', frame)} {...point('postgrest')}><i /><b>PostgREST</b><small>For ToolJet Database</small></span>
+              <span className="dp-row" {...mark(hover === 'bredis' || hover === 'server', frame)} {...point('bredis')}><i /><b>Built-in Redis</b><small>For one instance</small></span>
             </span>
           </a>
 
-          <a href="#prepare" className="po-node dp-part" {...mark(lit('pg'))} {...point('pg')} style={place(layout.pg)}>
+          <a href="#prepare" className="po-node dp-part" {...mark(lit('pg'), kept('pg'))} {...point('pg')} style={place(layout.pg)}>
             <span className="dp-part__head"><span className="dp-part__icon"><Database size={14} aria-hidden="true" /></span><b>PostgreSQL 16</b></span>
             <span className="dp-part__rows dp-part__rows--two">
-              <span className="dp-row" {...mark(hover === 'pgdb' || hover === 'pg')} {...point('pgdb')}><b>Application</b><code>PG_DB</code></span>
-              <span className="dp-row" {...mark(hover === 'tjdb' || hover === 'pg')} {...point('tjdb')}><b>ToolJet Database</b><code>TOOLJET_DB</code></span>
+              <span className="dp-row" {...mark(hover === 'pgdb' || hover === 'pg', frame)} {...point('pgdb')}><b>Application</b><code>PG_DB</code></span>
+              <span className="dp-row" {...mark(hover === 'tjdb' || hover === 'pg', frame)} {...point('tjdb')}><b>ToolJet Database</b><code>TOOLJET_DB</code></span>
             </span>
           </a>
 
@@ -157,7 +164,7 @@ export default function DeployMap() {
             const node = NODES[id];
             const Icon = node.icon;
             return (
-              <a key={id} href={node.href} className="po-node" {...mark(hover === id)} {...point(id)} style={place(at)}>
+              <a key={id} href={node.href} className="po-node" {...mark(hover === id, kept(id))} {...point(id)} style={place(at)}>
                 <span className="po-node__icon"><Icon size={18} aria-hidden="true" /></span>
                 <span className="po-node__text"><b>{node.title}</b><small>{node.sub}</small></span>
               </a>
