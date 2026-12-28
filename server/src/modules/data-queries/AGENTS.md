@@ -67,7 +67,8 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - Raw SQL: for plugins in `SQL_PARAMETERIZED_PLUGINS` (sql-param-binding.ts), user `{{}}` values are
   written into the SQL text as they were before values were bound, so queries built then keep running.
   Inside quotes the value's quotes (and backslashes, per database) are escaped, so it cannot leave the
-  string. Outside quotes it is written as is, because existing apps put table names, conditions and whole
+  string. A quoted list (`a','b` in `'{{x}}'`) is written as a list only as an item of `IN (…)` or `[…]`.
+  Outside quotes it is written as is, because existing apps put table names, conditions and whole
   queries there: that position is open to injection by design, and text that is a value belongs in
   quotes. A value outside quotes is bound
   (`tj_param_N`) only where it cannot be written safely. A marker is never written inside
