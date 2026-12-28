@@ -1,0 +1,42 @@
+// plugins/packages/kafka/lib/config.ts
+import { QueryError } from '@tooljet-plugins/common';
+import { SourceOptions } from './types';
+
+export function parseBrokers(brokers: string): Array<{ host: string; port: number }> {
+  const list = (brokers || '')
+    .split(',')
+    .map((b) => b.trim())
+    .filter(Boolean)
+    .map((b) => {
+      const idx = b.lastIndexOf(':');
+      if (idx === -1) return { host: b, port: 9092 };
+      return { host: b.slice(0, idx), port: Number(b.slice(idx + 1)) || 9092 };
+    });
+  if (list.length === 0) throw new QueryError('At least one broker is required', 'Brokers is empty', {});
+  return list;
+}
+
+const SASL_NAMES = { plain: 'PLAIN', 'scram-sha-256': 'SCRAM-SHA-256', 'scram-sha-512': 'SCRAM-SHA-512' } as const;
+
+export function buildClientConfig(sourceOptions: SourceOptions): Record<string, unknown> {
+  const brokers = parseBrokers(sourceOptions.brokers);
+  const sasl = sourceOptions.sasl_mechanism && sourceOptions.sasl_mechanism !== 'none';
+  const tls = !!sourceOptions.tls_enabled;
+  const config: Record<string, unknown> = {
+    'bootstrap.servers': brokers.map((b) => `${b.host}:${b.port}`).join(','),
+    'client.id': sourceOptions.client_id || 'tooljet',
+    'security.protocol': sasl ? (tls ? 'sasl_ssl' : 'sasl_plaintext') : tls ? 'ssl' : 'plaintext',
+  };
+  if (sasl) {
+    config['sasl.mechanisms'] = SASL_NAMES[sourceOptions.sasl_mechanism];
+    config['sasl.username'] = sourceOptions.username;
+    config['sasl.password'] = sourceOptions.password;
+  }
+  if (tls) {
+    config['enable.ssl.certificate.verification'] = sourceOptions.tls_reject_unauthorized !== false;
+    if (sourceOptions.ca_cert) config['ssl.ca.pem'] = sourceOptions.ca_cert;
+    if (sourceOptions.client_cert) config['ssl.certificate.pem'] = sourceOptions.client_cert;
+    if (sourceOptions.client_key) config['ssl.key.pem'] = sourceOptions.client_key;
+  }
+  return config;
+}

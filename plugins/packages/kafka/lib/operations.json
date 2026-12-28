@@ -1,0 +1,88 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ToolJet/ToolJet/develop/plugins/schemas/operations.schema.json",
+  "title": "Kafka data query schema",
+  "description": "A schema defining Kafka data query",
+  "type": "database",
+  "streamingOperations": ["subscribe"],
+  "defaults": {
+    "operation": "subscribe",
+    "start_from": "latest",
+    "last_n": "10",
+    "value_format": "json",
+    "buffer_size": "100"
+  },
+  "properties": {
+    "operation": {
+      "label": "Operation",
+      "key": "operation",
+      "type": "dropdown-component-flip",
+      "description": "Single select dropdown for operation",
+      "list": [
+        { "value": "subscribe", "name": "Subscribe (live)" },
+        { "value": "produce", "name": "Produce" }
+      ]
+    },
+    "subscribe": {
+      "topic": {
+        "label": "Topic",
+        "key": "topic",
+        "type": "codehinter",
+        "editorType": "basic",
+        "placeholder": "orders"
+      },
+      "start_from": {
+        "label": "Start from",
+        "key": "start_from",
+        "type": "dropdown",
+        "list": [
+          { "value": "latest", "name": "New messages only" },
+          { "value": "last_n", "name": "Last N per partition" }
+        ]
+      },
+      "last_n": { "label": "N", "key": "last_n", "type": "codehinter", "editorType": "basic", "placeholder": "10" },
+      "value_format": {
+        "label": "Value format",
+        "key": "value_format",
+        "type": "dropdown",
+        "list": [
+          { "value": "json", "name": "JSON" },
+          { "value": "string", "name": "String" }
+        ]
+      },
+      "key_filter": {
+        "label": "Key filter",
+        "key": "key_filter",
+        "type": "codehinter",
+        "editorType": "basic",
+        "placeholder": "Only messages with this exact key (optional)"
+      },
+      "buffer_size": {
+        "label": "Keep last",
+        "key": "buffer_size",
+        "type": "codehinter",
+        "editorType": "basic",
+        "placeholder": "100",
+        "description": "Messages kept in data"
+      }
+    },
+    "produce": {
+      "topic": {
+        "label": "Topic",
+        "key": "topic",
+        "type": "codehinter",
+        "editorType": "basic",
+        "placeholder": "orders"
+      },
+      "key": { "label": "Key", "key": "key", "type": "codehinter", "editorType": "basic", "placeholder": "optional" },
+      "value": {
+        "label": "Value",
+        "key": "value",
+        "type": "codehinter",
+        "editorType": "extendedSingleLine",
+        "height": "150px",
+        "placeholder": "{\"id\": 1}"
+      },
+      "headers": { "label": "Headers", "key": "headers", "type": "react-component-headers" }
+    }
+  }
+}

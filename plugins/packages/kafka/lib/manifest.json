@@ -1,0 +1,198 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ToolJet/ToolJet/develop/plugins/schemas/manifest.schema.json",
+  "title": "Kafka datasource",
+  "description": "A schema defining Kafka datasource",
+  "type": "database",
+  "source": {
+    "name": "Kafka",
+    "kind": "kafka",
+    "exposedVariables": {
+      "isLoading": false,
+      "data": [],
+      "rawData": [],
+      "isStreaming": false,
+      "streamStatus": "closed",
+      "droppedCount": 0
+    },
+    "options": {
+      "brokers": {
+        "type": "string"
+      },
+      "client_id": {
+        "type": "string"
+      },
+      "sasl_mechanism": {
+        "type": "string"
+      },
+      "username": {
+        "type": "string"
+      },
+      "password": {
+        "type": "string",
+        "encrypted": true
+      },
+      "tls_enabled": {
+        "type": "toggle"
+      },
+      "tls_reject_unauthorized": {
+        "type": "toggle"
+      },
+      "ca_cert": {
+        "encrypted": true
+      },
+      "client_cert": {
+        "encrypted": true
+      },
+      "client_key": {
+        "encrypted": true
+      },
+      "allowed_topics": {
+        "type": "string"
+      }
+    }
+  },
+  "defaults": {
+    "brokers": {
+      "value": "localhost:9092"
+    },
+    "client_id": {
+      "value": "tooljet"
+    },
+    "sasl_mechanism": {
+      "value": "none"
+    },
+    "tls_enabled": {
+      "value": false
+    },
+    "tls_reject_unauthorized": {
+      "value": true
+    },
+    "allowed_topics": {
+      "value": ""
+    }
+  },
+  "properties": {
+    "sasl_mechanism": {
+      "label": "Authentication",
+      "key": "sasl_mechanism",
+      "type": "dropdown-component-flip",
+      "description": "SASL mechanism",
+      "list": [
+        {
+          "value": "none",
+          "name": "None"
+        },
+        {
+          "value": "plain",
+          "name": "SASL PLAIN"
+        },
+        {
+          "value": "scram-sha-256",
+          "name": "SCRAM-SHA-256"
+        },
+        {
+          "value": "scram-sha-512",
+          "name": "SCRAM-SHA-512"
+        }
+      ],
+      "commonFields": {
+        "brokers": {
+          "label": "Brokers",
+          "key": "brokers",
+          "type": "text",
+          "description": "Comma-separated host:port list, e.g. broker1:9092,broker2:9092"
+        },
+        "client_id": {
+          "label": "Client ID",
+          "key": "client_id",
+          "type": "text",
+          "description": "Client ID sent to the brokers"
+        },
+        "tls_enabled": {
+          "label": "TLS",
+          "key": "tls_enabled",
+          "type": "toggle",
+          "description": "Connect over TLS"
+        },
+        "tls_reject_unauthorized": {
+          "label": "Verify server certificate",
+          "key": "tls_reject_unauthorized",
+          "type": "toggle",
+          "description": "Reject brokers whose certificate cannot be verified"
+        },
+        "ca_cert": {
+          "label": "CA certificate",
+          "key": "ca_cert",
+          "type": "textarea",
+          "encrypted": true,
+          "description": "PEM. Leave empty to use system CAs"
+        },
+        "client_cert": {
+          "label": "Client certificate",
+          "key": "client_cert",
+          "type": "textarea",
+          "encrypted": true,
+          "description": "PEM, for mutual TLS"
+        },
+        "client_key": {
+          "label": "Client key",
+          "key": "client_key",
+          "type": "textarea",
+          "encrypted": true,
+          "description": "PEM, for mutual TLS"
+        },
+        "allowed_topics": {
+          "label": "Allowed topics",
+          "key": "allowed_topics",
+          "type": "text",
+          "description": "Comma-separated topic names or prefixes ending in *. Empty allows every topic the Kafka user can read."
+        }
+      }
+    },
+    "plain": {
+      "username": {
+        "label": "Username",
+        "key": "username",
+        "type": "text",
+        "description": "SASL username"
+      },
+      "password": {
+        "label": "Password",
+        "key": "password",
+        "type": "password",
+        "description": "SASL password",
+        "encrypted": true
+      }
+    },
+    "scram-sha-256": {
+      "username": {
+        "label": "Username",
+        "key": "username",
+        "type": "text",
+        "description": "SASL username"
+      },
+      "password": {
+        "label": "Password",
+        "key": "password",
+        "type": "password",
+        "description": "SASL password",
+        "encrypted": true
+      }
+    },
+    "scram-sha-512": {
+      "username": {
+        "label": "Username",
+        "key": "username",
+        "type": "text",
+        "description": "SASL username"
+      },
+      "password": {
+        "label": "Password",
+        "key": "password",
+        "type": "password",
+        "description": "SASL password",
+        "encrypted": true
+      }
+    }
+  }
+}
