@@ -37,14 +37,21 @@
 /* ---------- demos ---------- */
 .qs-demo { margin: 24px 0 40px; }
 .qs-frame { position: relative; aspect-ratio: var(--ratio); background: #fff; }
+[data-theme='dark'] .qs-frame { border-color: #2b3036; background: #1e2226; }
+[data-theme='dark'] .qs-preview__app { box-shadow: 0 0 0 1px #2b3036, 0 16px 40px -20px rgba(0, 0, 0, 0.7); }
 .qs-world { position: absolute; top: 0; left: 0; opacity: 0; transform-origin: 0 0; container-type: inline-size; }
 .qs-world[data-ready] { opacity: 1; transition: transform 0.9s cubic-bezier(0.32, 0.72, 0, 1); }
 
-.qs-demo figcaption { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--ifm-color-emphasis-700); }
-.qs-demo figcaption button { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--ifm-color-emphasis-300); border-radius: 8px; background: transparent; font: 500 13px/1 inherit; font-family: inherit; color: var(--ifm-font-color-base); cursor: pointer; opacity: 0.55; transition: opacity 0.2s, background 0.2s; }
-.qs-demo figcaption button[data-on],
-.qs-demo figcaption button:is(:hover, :focus-visible) { opacity: 1; }
-.qs-demo figcaption button:hover { background: var(--ifm-color-emphasis-100); }
+.qs-demo figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 32px; margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--ifm-color-emphasis-700); }
+.qs-demo figcaption > span:first-child { flex: 1 1 260px; }
+/* One bar per caption: done bars are full, the current one fills while it plays and stops when the demo pauses. */
+@keyframes qs-meter { from { transform: scaleX(0); } }
+.qs-meter { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
+.qs-meter small { margin-right: 4px; font-size: 12px; font-weight: 600; line-height: 1; color: var(--ifm-color-emphasis-600); visibility: hidden; }
+.qs-meter[data-paused] small { visibility: visible; }
+.qs-meter i { position: relative; width: 14px; height: 3px; overflow: hidden; border-radius: 2px; background: var(--ifm-color-emphasis-300); }
+.qs-meter i[data-done] { background: var(--ifm-color-primary); }
+.qs-meter b { position: absolute; inset: 0; background: var(--ifm-color-primary); transform-origin: 0 50%; animation: qs-meter linear both; }
 .qs-demo .tj-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .qs-cursor { position: absolute; top: 0; left: 0; z-index: 70; opacity: 0; transform-origin: 0 0; transition: transform 0.56s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.2s ease; }
@@ -64,4 +71,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .qs-world, .qs-world *, .qs-cursor::before { transition: none !important; animation: none !important; }
+  .qs-meter { display: none; }
 }

@@ -1,322 +1,114 @@
 ---
 id: platform-overview
 title: Platform Overview
-hide_title: true
+description: How an application is built, connected to data, automated, released and secured in ToolJet.
 ---
 
-import Link from '@docusaurus/Link';
-import { useVersionedHref, CardIcon } from '@site/src/components/DocBlocks';
+import { PlatformMap, StageNav, Links, BuildScene, DataScene, AutomateScene, ReleaseScene, AccessScene } from '@site/src/components/PlatformOverview';
 
-export const VLink = ({ to, ...props }) => <Link to={useVersionedHref(to)} {...props} />;
+ToolJet is an AI-native platform for building internal applications, AI agents and automated workflows. Teams use it to create the tools they rely on every day, such as support desks, approval flows, admin panels and dashboards, without having to build each one from scratch.
 
-export const FlowStep = ({ number, title, description }) => (
-    <div style={{
-        display: 'flex', flexDirection: 'column', gap: '8px',
-        padding: '16px', borderRadius: '10px',
-        border: '1px solid var(--ifm-toc-border-color)',
-        background: 'var(--ifm-card-background-color)',
-    }}>
-        <div style={{
-            width: '30px', height: '30px', borderRadius: '50%',
-            background: '#4d72fa', color: 'white',
-            fontSize: '13px', fontWeight: 700, flexShrink: 0,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>{number}</div>
-        <div style={{ fontWeight: 600, fontSize: '13.5px', color: 'var(--ifm-font-color-base)' }}>{title}</div>
-        <div style={{ fontSize: '12.5px', color: 'var(--ifm-color-emphasis-700)', lineHeight: 1.55 }}>{description}</div>
-    </div>
-);
+This page walks you through the platform by following a single application from start to finish. You'll see how it's built, how it connects to your data, how the work around it can be automated, how it reaches your users, and how you stay in control of who can do what. Each stage links to the pages that cover it in more detail.
 
-export const CapabilityCard = ({ icon, title, description, img, href, features, badge }) => (
-    <VLink to={href} style={{ textDecoration: 'none', display: 'block', height: '100%' }}>
-        <div style={{
-            border: '1px solid var(--ifm-toc-border-color)',
-            borderRadius: '10px', overflow: 'hidden',
-            height: '100%', cursor: 'pointer',
-            transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
-            background: 'var(--ifm-card-background-color)',
-            display: 'flex', flexDirection: 'column',
-        }}
-        onMouseEnter={e => { e.currentTarget.style.borderColor = '#4d72fa'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(77,114,250,0.12)'; }}
-        onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--ifm-toc-border-color)'; e.currentTarget.style.boxShadow = 'none'; }}
-        >
-            <div style={{ padding: '18px 18px 14px', flex: img ? 'none' : 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                    <CardIcon>{icon}</CardIcon>
-                    {badge && (
-                        <span style={{
-                            fontSize: '10px', fontWeight: 700, padding: '2px 8px',
-                            borderRadius: '20px', letterSpacing: '0.05em', textTransform: 'uppercase',
-                            background: '#e0e7ff', color: '#3730a3',
-                        }}>{badge}</span>
-                    )}
-                </div>
-                <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--ifm-font-color-base)', marginBottom: '6px' }}>{title}</div>
-                <div style={{ fontSize: '13px', color: 'var(--ifm-color-emphasis-700)', lineHeight: 1.55 }}>{description}</div>
-                {features && (
-                    <ul style={{ margin: '10px 0 0', paddingLeft: '16px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                        {features.map((f, i) => (
-                            <li key={i} style={{ fontSize: '12.5px', color: 'var(--ifm-color-emphasis-700)' }}>{f}</li>
-                        ))}
-                    </ul>
-                )}
-            </div>
-            {img && (
-                <div style={{ marginTop: 'auto', padding: '0 10px 10px' }}>
-                    <img
-                        src={img} alt={title}
-                        style={{ width: '100%', display: 'block', borderRadius: '6px', border: '1px solid var(--ifm-toc-border-color)', margin: 0 }}
-                    />
-                </div>
-            )}
-        </div>
-    </VLink>
-);
+<PlatformMap />
 
-export const NextStepCard = ({ title, description, href }) => (
-    <VLink to={href} style={{ textDecoration: 'none', display: 'block' }}>
-        <div style={{
-            border: '1px solid var(--ifm-toc-border-color)',
-            borderRadius: '10px', padding: '16px 18px',
-            cursor: 'pointer', transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
-            background: 'var(--ifm-card-background-color)',
-            display: 'flex', flexDirection: 'column', gap: '5px',
-        }}
-        onMouseEnter={e => { e.currentTarget.style.borderColor = '#4d72fa'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(77,114,250,0.1)'; }}
-        onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--ifm-toc-border-color)'; e.currentTarget.style.boxShadow = 'none'; }}
-        >
-            <div style={{ fontWeight: 600, fontSize: '13.5px', color: 'var(--ifm-font-color-base)' }}>{title}</div>
-            <div style={{ fontSize: '12.5px', color: 'var(--ifm-color-emphasis-700)', lineHeight: 1.5 }}>{description}</div>
-            <span style={{ fontSize: '12px', color: '#4d72fa', fontWeight: 500, marginTop: '2px' }}>Learn more →</span>
-        </div>
-    </VLink>
-);
+<StageNav />
 
+## 1. Build the application {#build}
 
-<div style={{
-    padding: '32px 32px 28px',
-    borderRadius: '12px',
-    background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 50%, #e0f2fe 100%)',
-    border: '1px solid #bfdbfe',
-    marginBottom: '36px',
-}}>
-    <div style={{ fontSize: '12px', fontWeight: 700, color: '#1d4ed8', marginBottom: '8px', letterSpacing: '0.07em', textTransform: 'uppercase' }}>ToolJet Platform Overview</div>
-    <h1 style={{ fontSize: '30px', fontWeight: 700, margin: '0 0 10px', color: '#1e3a5f', lineHeight: 1.2 }}>Build internal tools, faster</h1>
-    <p style={{ fontSize: '15px', color: '#1e40af', margin: '0 0 24px', maxWidth: '640px', lineHeight: 1.65 }}>
-        ToolJet is an AI-native platform for building applications, agents, and automated workflows. Applications can be built visually, with ToolJet AI, from a coding agent through ToolJet MCP, or in React with React Builder, and connect to more than 80 datasources.
-    </p>
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-        {['AI App Generation', 'AI Agents', '70+ UI Components', '100+ Data Sources', 'Version Control', 'Role Based Access Control', 'SSO'].map(label => (
-            <span key={label} style={{
-                display: 'inline-block', padding: '4px 12px',
-                borderRadius: '20px', fontSize: '12px', fontWeight: 600,
-                background: 'rgba(255,255,255,0.7)', border: '1px solid #93c5fd',
-                color: '#1d4ed8', backdropFilter: 'blur(4px)',
-            }}>{label}</span>
-        ))}
-    </div>
-</div>
+ToolJet gives you two ways to build an application: visually, by arranging components on a canvas, or in code, by writing it in React. You can pick whichever suits you and your team best.
 
-<img className="img-full screenshot-full" src="/img/platform-overview/platform-overview-v5.png" alt="ToolJet Platform Overview"  />
+With either builder, you can build by hand or let AI create the first version for you. To start with AI, describe the application to [ToolJet AI](/docs/build-with-ai/generate-applications) on the Home page, or to a coding agent such as Claude Code or Codex through [ToolJet MCP](/docs/build-with-ai/mcp/overview). You can then keep refining what it builds, by hand or by asking for more changes.
 
-## Ways to Build Applications
+<BuildScene />
 
-<p style={{ fontSize: '14px', color: 'var(--ifm-color-emphasis-700)', marginTop: '-8px', marginBottom: '16px' }}>
-    ToolJet provides four ways to build an application. All four use the same datasources, permissions and release process.
-</p>
+|  | Visual Builder | React Builder |
+| :-- | :-- | :-- |
+| **For** | Business users | Technical users |
+| **Build by** | Dragging components onto a canvas | Writing React and TypeScript |
+| **Edit in** | ToolJet | ToolJet or a local code editor |
 
-<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px', marginBottom: '48px' }}>
-    <CapabilityCard
-        icon="layout"
-        title="Visual Builder"
-        description="Components are dragged onto a canvas and connected to queries."
-        href="/docs/app-builder/visual-builder/overview"
-    />
-    <CapabilityCard
-        icon="sparkles"
-        title="ToolJet AI"
-        description="ToolJet AI generates an application from a plain-language description."
-        href="/docs/build-with-ai/overview"
-    />
-    <CapabilityCard
-        icon="plug"
-        title="ToolJet MCP"
-        description="Coding agents such as Claude Code and Codex build applications through the ToolJet MCP server."
-        href="/docs/build-with-ai/mcp/overview"
-    />
-    <CapabilityCard
-        icon="code"
-        title="React Builder"
-        description="Applications are written in React and TypeScript, with ToolJet AI, in the browser or in a local code editor."
-        href="/docs/app-builder/react-builder/overview"
-        badge="New"
-    />
-</div>
+Whichever builder you choose, your application uses the same data sources, permissions and release process, so everything else on this page applies to both.
 
-## How ToolJet Works
+<Links items={[
+  ['/docs/getting-started/quickstart-guide', 'Quickstart', 'Generate, modify and release an application.'],
+  ['/docs/app-builder/visual-builder/overview', 'Visual Builder', 'Build with components on a drag-and-drop canvas.'],
+  ['/docs/app-builder/react-builder/overview', 'React Builder', 'Write the application in React and TypeScript.'],
+  ['/docs/build-with-ai/generate-applications', 'ToolJet AI', 'Generate an application from a description.'],
+  ['/docs/build-with-ai/mcp/overview', 'ToolJet MCP', 'Build from Claude Code, Codex and other coding agents.'],
+]} />
 
-<p style={{ fontSize: '14px', color: 'var(--ifm-color-emphasis-700)', marginTop: '-8px', marginBottom: '16px' }}>
-    From a plain-language prompt to a deployed, secure internal tool - in five steps.
-</p>
+## 2. Connect it to data {#connect}
 
-<div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '48px' }}>
-    <FlowStep number="1" title="Generate with AI" description="Describe what you need. ToolJet builds the layout, components, and queries automatically." />
-    <FlowStep number="2" title="Build Visually or in Code" description="Build with drag-and-drop components and themes, or write the application in React with React Builder." />
-    <FlowStep number="3" title="Connect Data" description="Integrate 100+ databases, APIs, and SaaS services. All connections are proxied for security." />
-    <FlowStep number="4" title="Automate with Agents" description="Deploy AI agents that query data, trigger workflows, and handle multi-step processes." />
-    <FlowStep number="5" title="Secure and Deploy" description="RBAC, multi-environment management, GitSync, version reviews, and audit logs." />
-</div>
+An application is only as useful as the data behind it. In ToolJet, applications read and write data through queries, and each query runs against a data source. You can connect to more than 100 databases, APIs and services, so your application can work with the systems your team already uses.
 
-## Core Capabilities
+If you don't have a database yet, or want somewhere simple to keep your application's data, ToolJet Database lets you create tables right inside ToolJet, with nothing extra to set up. The example below shows queries on four kinds of data source, so you can see how each one is set up.
 
-<p style={{ fontSize: '14px', color: 'var(--ifm-color-emphasis-700)', marginTop: '-8px', marginBottom: '16px' }}>
-    Everything you need to build, connect, automate, and govern internal tools.
-</p>
+<DataScene />
 
-<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '14px', marginBottom: '48px' }}>
-    <CapabilityCard
-        icon="sparkles"
-        title="ToolJet AI"
-        description="Generate a working application from a plain-language prompt."
-        features={[
-            'Scaffolds full UI, queries, and component bindings automatically',
-            'Start from a working prototype, not a blank canvas',
-            'Edit any generated element with the visual editor',
-        ]}
-        href="/docs/build-with-ai/overview"
-    />
-    <CapabilityCard
-        icon="bot"
-        title="Agent Builder"
-        description="Create and deploy intelligent agents that orchestrate multi-step workflows autonomously."
-        features={[
-            'Query data, trigger actions, and chain operations',
-            'Reduce manual intervention in repetitive processes',
-            'Embed agents directly within your applications',
-        ]}
-        href="/docs/workflows/nodes/agent"
-        badge="Self Hosted"
-    />
-    <CapabilityCard
-        icon="code"
-        title="React Builder"
-        description="Applications written in React and TypeScript. ToolJet provides authentication, queries and releases."
-        features={[
-            'Generated with ToolJet AI and edited in the browser',
-            'Developed locally through the ToolJet CLI',
-            'Security checks on every version before release',
-        ]}
-        href="/docs/app-builder/react-builder/overview"
-        badge="New"
-    />
-    <CapabilityCard
-        icon="plug"
-        title="ToolJet MCP"
-        description="Connects a coding agent to a ToolJet workspace to build applications from a code editor."
-        features={[
-            'Supports Claude Code, Codex and other MCP clients',
-            'Creates and modifies applications, queries and tables',
-            'Uses the model configured in the coding agent',
-        ]}
-        href="/docs/build-with-ai/mcp/overview"
-    />
-    <CapabilityCard
-        icon="layout"
-        title="Visual App Builder"
-        description="Build interfaces with a drag-and-drop editor and 82+ pre-built components."
-        features={[
-            'Tables, Charts, Forms, Kanban Boards, Maps, and more',
-            'Add custom logic using JavaScript or Python',
-            'Responsive layouts for desktop and mobile',
-        ]}
-        href="/docs/app-builder/visual-builder/overview"
-    />
-    <CapabilityCard
-        icon="plug"
-        title="Integrations"
-        description="Connect to 100+ databases, REST APIs, SaaS tools, and cloud services out of the box."
-        features={[
-            'PostgreSQL, MySQL, MongoDB, Snowflake, and more',
-            'REST, GraphQL, and SOAP API support',
-            'Anthropic, Gemini and more LLM support',
-        ]}
-        href="/docs/data-sources/overview"
-    />
-    <CapabilityCard
-        icon="database"
-        title="ToolJet Database"
-        description="A built-in PostgreSQL-backed database, no external setup required."
-        features={[
-            'No-code table creation with CRUD operations',
-            'Data types, constraints, and relationships',
-            'Query directly from any app or workflow',
-        ]}
-        href="/docs/tooljet-db/tooljet-database"
-    />
-    <CapabilityCard
-        icon="workflow"
-        title="Workflow Automation"
-        description="Automate multi-step business processes with a visual workflow editor."
-        features={[
-            'Trigger via user actions, schedules, or API calls',
-            'Branch logic, loops, and conditional execution',
-            'Embed workflows directly within your apps',
-        ]}
-        href="/docs/workflows/overview"
-        badge="Self Hosted"
-    />
-    <CapabilityCard
-        icon="lock"
-        title="Security & Access Control"
-        description="Protect applications and data with enterprise-grade controls."
-        features={[
-            'Role-based access control: Admin, Builder, End User & Custom user groups with granular permissions',
-            'SSO via Okta, Google, Azure AD, SAML, and OpenID',
-            'Audit logs for all actions and data access',
-        ]}
-        href="/docs/user-management/overview"
-    />
-    <CapabilityCard
-        icon="layers"
-        title="Deployment & Environments"
-        description="Ship with confidence using integrated lifecycle management."
-        features={[
-            'Multi-environment: isolate dev, staging, and production',
-            'Compare versions and review changes before release',
-            'GitSync & CI/CD with GitHub and GitLab',
-            'Embedded apps for external portals and dashboards',
-        ]}
-        href="/docs/development-lifecycle/overview"
-    />
+<Links items={[
+  ['/docs/data-sources/overview', 'Data sources', 'Connect databases, APIs and services.'],
+  ['/docs/tooljet-db/tooljet-database', 'ToolJet Database', 'Create tables and manage data in ToolJet.'],
+  ['/docs/app-builder/connecting-with-data-sources/creating-managing-queries', 'Queries', 'Create, run and manage queries.'],
+  ['/docs/build-with-ai/generate-queries', 'Generate queries', 'Describe a query and let ToolJet AI write it.'],
+]} />
 
-</div>
+## 3. Automate the work around it {#automate}
 
-## Next Steps
+<PlanBadge type="self-hosted" />
 
-<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: '12px', marginBottom: '16px' }}>
-    <NextStepCard
-        title="AI App Generation"
-        description="Generate a full working app from a plain-language prompt."
-        href="/docs/build-with-ai/generate-applications"
-    />
-    <NextStepCard
-        title="React Builder"
-        description="Build applications in React with ToolJet AI or in a local code editor."
-        href="/docs/app-builder/react-builder/overview"
-    />
-    <NextStepCard
-        title="App Builder"
-        description="Learn the visual editor, components, and queries."
-        href="/docs/app-builder/overview"
-    />
-    <NextStepCard
-        title="ToolJet Database"
-        description="Explore the built-in no-code database."
-        href="/docs/tooljet-db/tooljet-database"
-    />
-    <NextStepCard
-        title="Deploy ToolJet"
-        description="Self-host ToolJet on your own infrastructure."
-        href="/docs/setup/"
-    />
-</div>
+Not every task needs someone to click a button. Workflows let you automate multi-step processes so they run on their own, whether they're started from an application, by a webhook from another system, or on a schedule.
+
+A workflow is made up of nodes, and each node takes care of one step. A node can run a query, branch on a condition, run JavaScript or Python, pause until a person approves, or hand a task to an AI agent that works out which tools to use. The example below checks for overdue tickets every hour and lets the team know about the urgent ones.
+
+<AutomateScene />
+
+<Links items={[
+  ['/docs/workflows/overview', 'Workflows', 'Build automations from nodes on a canvas.'],
+  ['/docs/workflows/nodes/agent', 'AI agents', 'Let a model choose tools and complete a task.'],
+  ['/docs/workflows/nodes/human-in-the-loop/overview', 'Human-in-the-loop', 'Pause a run until someone approves it.'],
+  ['/docs/workflows/triggers/scheduler', 'Schedules', 'Run a workflow at set times.'],
+]} />
+
+## 4. Release it to users {#release}
+
+When your application is ready to share, ToolJet helps you release it with confidence. You make changes in a draft version, and save it when you're happy with them. The saved version then moves from development to staging to production, so it can be tested along the way before anyone relies on it.
+
+Your users only ever see the released version, so work in progress never gets in their way. And if something isn't right after a release, you can roll back by releasing an earlier version again.
+
+<ReleaseScene />
+
+<Links items={[
+  ['/docs/development-lifecycle/release/version-control', 'Versions', 'Draft, save and compare versions.'],
+  ['/docs/development-lifecycle/release/release-rollback', 'Release and rollback', 'Release a version, or go back to an earlier one.'],
+  ['/docs/development-lifecycle/environment/self-hosted/multi-environment', 'Environments', 'Promote through development, staging and production.', 'team'],
+  ['/docs/development-lifecycle/gitsync/overview', 'GitSync', 'Keep applications in a GitHub or GitLab repository.', 'team'],
+  ['/docs/development-lifecycle/release/share-app', 'Share', 'Share the application link with users.'],
+  ['/docs/app-builder/embed-app/overview', 'Embed', 'Show an application inside another website or portal.'],
+]} />
+
+## 5. Control who can do what {#control}
+
+As more people build and use applications, you'll want a clear say in who can do what. Every user in ToolJet has a role: Admin, Builder or End user. On top of roles, groups let you decide exactly which applications, data sources and workflows each person can build with or use.
+
+Users can sign in through your existing single sign-on provider, and audit logs keep a record of activity in the workspace, so you always know what has changed and who changed it. The example below shows what each role can do by default, on the **Groups** page of workspace settings.
+
+<AccessScene />
+
+<Links items={[
+  ['/docs/user-management/role-based-access/user-roles', 'Roles', 'What admins, builders and end users can do.'],
+  ['/docs/user-management/role-based-access/custom-groups', 'Custom groups', 'Grant access to specific resources.', 'team'],
+  ['/docs/user-management/sso/overview', 'Single sign-on', 'SAML, OpenID Connect, LDAP, Google and GitHub.'],
+  ['/docs/security/audit-logs/audit-logs', 'Audit logs', 'Record who did what in the workspace.', 'team'],
+  ['/docs/security/compliance/compliance', 'Compliance', 'SOC 2 Type II, GDPR and more.'],
+]} />
+
+## Next steps {#next-steps}
+
+Ready to try it yourself? The Quickstart takes you through building and releasing your first application, and the setup guides help you run ToolJet on your own infrastructure.
+
+<Links items={[
+  ['/docs/getting-started/quickstart-guide', 'Quickstart', 'Build and release your first application.'],
+  ['/docs/setup/try-tooljet', 'Try ToolJet', 'Run ToolJet locally with Docker.'],
+  ['/docs/setup/', 'Deploy ToolJet', 'Host ToolJet on your own infrastructure.'],
+]} />

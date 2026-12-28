@@ -1,4 +1,4 @@
-/* The Claude Code desktop app, light theme. */
+/* The Claude Code desktop app: its light theme, and its dark theme when the docs are dark. */
 
 .cc { display: flex; background: #fff; font: 400 15px/24px Geist, system-ui, sans-serif; color: #1f1e1b; }
 .cc__side { display: flex; flex-direction: column; gap: 2px; width: 236px; padding: 14px 10px; border-right: 1px solid #e9e6dc; background: #f7f5ef; font-size: 13px; line-height: 20px; }
@@ -57,3 +57,23 @@
   .cc__done { width: auto; }
   .tj-ui .cc__done a:any-link { font-size: 14px; }
 }
+
+/* Dark: when the docs are dark, the window takes ToolJet's dark theme colours, like the app beside it. */
+[data-theme='dark'] .cc { background: #1e2226; color: #e4e7eb; }
+[data-theme='dark'] .cc__side { border-right-color: #2b3036; background: #121518; }
+[data-theme='dark'] .tj-ui .cc__side p { color: #cfd3d8; }
+[data-theme='dark'] .cc__side p[data-on] { background: #2b3036; }
+[data-theme='dark'] .cc__side p > i { background: #545b64; }
+[data-theme='dark'] .tj-ui .cc__side small, [data-theme='dark'] .cc__lights, [data-theme='dark'] .cc__server span, [data-theme='dark'] .tj-ui .cc__call code { color: #858c94; }
+[data-theme='dark'] .cc__modes { background: #2b3036; color: #858c94; }
+[data-theme='dark'] .cc__modes [data-on] { background: #1e2226; color: #e4e7eb; box-shadow: none; }
+[data-theme='dark'] .cc__user b { background: #3c434b; }
+[data-theme='dark'] .tj-ui .cc__ask { background: #2b3036; }
+[data-theme='dark'] :is(.cc__calls, .cc__server) { border-color: #2b3036; }
+[data-theme='dark'] .cc__call svg { color: #5cbf74; }
+[data-theme='dark'] .cc__call svg:last-child { color: #545b64; }
+[data-theme='dark'] .tj-ui .cc__done a:any-link { color: #7b97f0 !important; text-decoration-color: rgba(123, 151, 240, 0.4); }
+[data-theme='dark'] .cc__compose { border-color: #3c434b; background: #1e2226; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4); }
+[data-theme='dark'] .cc__compose em { color: #858c94; }
+[data-theme='dark'] .cc__compose > div { color: #858c94; }
+[data-theme='dark'] .cc__compose > div i { background: #5a3d31; }

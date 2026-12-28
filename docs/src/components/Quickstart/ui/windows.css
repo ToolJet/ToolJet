@@ -32,3 +32,17 @@
 .suite > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .suite span { font-size: 11px; line-height: 20px; text-align: center; white-space: nowrap; }
 .suite i { display: grid; place-items: center; height: 46px; border-radius: 7px; background: #f4f6f9; }
+
+[data-theme='dark'] .suite { background: #1e2226; box-shadow: 0 0 0 1px #2b3036, 0 24px 50px -12px rgba(0, 0, 0, 0.7); }
+[data-theme='dark'] .suite i { background: #2b3036; }
+
+/* Dark: VS Code takes ToolJet's dark theme colours, like the app it sits beside. */
+[data-theme='dark'] .vs { background: #1e2226; box-shadow: 0 0 0 1px #2b3036, 0 24px 50px -12px rgba(0, 0, 0, 0.7); color: #858c94; }
+[data-theme='dark'] :is(.vs__bar, .vs__rail, .vs__tab) { background: #121518; }
+[data-theme='dark'] .vs__rail { color: #545b64; }
+[data-theme='dark'] .vs__tab span { border-top-color: #4a6dd9; background: #1e2226; color: #e4e7eb; }
+[data-theme='dark'] .vs__code { color: #cfd3d8; }
+[data-theme='dark'] .vs__code [data-now] { background: rgba(255, 255, 255, 0.05); }
+[data-theme='dark'] .vs__code div > span { color: #545b64; }
+[data-theme='dark'] .vs__foot { background: #4a6dd9; }
+
