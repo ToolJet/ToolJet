@@ -4,6 +4,7 @@
 export const METRIC = {
   DASHBOARD_DURATION: 'tooljet.dashboard.duration',
   DASHBOARD_QUERIES: 'tooljet.dashboard.db.queries',
+  DASHBOARD_RESULT_COUNT: 'tooljet.dashboard.result.count',
   DASHBOARD_READY: 'tooljet.frontend.dashboard.ready.duration',
   FRONTEND_ERRORS: 'tooljet.frontend.errors',
   FRONTEND_WEB_VITAL_DURATION: 'tooljet.frontend.web_vital.duration',
@@ -40,6 +41,7 @@ export const ATTR_DEPLOYMENT_ENVIRONMENT_NAME = 'deployment.environment.name';
 export const deploymentEnvironmentName = (): string => process.env.NODE_ENV || 'development';
 
 export const ATTR = {
+  DASHBOARD_PAGE_SIZE: 'tooljet.dashboard.page_size',
   DASHBOARD_RESOURCE: 'tooljet.dashboard.resource',
   DASHBOARD_MODE: 'tooljet.dashboard.mode',
   DASHBOARD_PHASE: 'tooljet.dashboard.phase',
