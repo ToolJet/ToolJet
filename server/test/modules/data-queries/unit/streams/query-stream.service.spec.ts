@@ -14,6 +14,7 @@ function fakeRes() {
   res.write = jest.fn((c: string) => res.chunks.push(c));
   res.flush = jest.fn();
   res.end = jest.fn();
+  res.json = jest.fn();
   res.locals = {};
   return res;
 }
@@ -222,15 +223,28 @@ describe('QueryStreamService', () => {
   });
 
   it('refuses with 429 STREAM_LIMIT per user, and counts anonymous viewers by client IP', async () => {
-    const { service } = setup({ QUERY_STREAM_MAX_PER_USER: '1' });
+    const { service, plugin } = setup({ QUERY_STREAM_MAX_PER_USER: '1' });
     const res1 = fakeRes();
     const res2 = fakeRes();
     const first = service.stream(params(res1, fakeReq('10.0.0.1'), { user: undefined }));
     await tick(5);
-    await expect(service.stream(params(fakeRes(), fakeReq('10.0.0.1'), { user: undefined }))).rejects.toMatchObject({
-      status: 429,
-      response: { code: 'STREAM_LIMIT', limit: 'user' },
+    const refused = fakeRes();
+    const req = Object.assign(fakeReq('10.0.0.1'), { url: '/api/data-queries/q-1/stream' });
+    await service.stream(params(refused, req, { user: undefined }));
+    // Written directly: AllExceptionsFilter would drop `code` and `limit` from a thrown HttpException.
+    expect(refused.status).toHaveBeenCalledWith(429);
+    expect(refused.json).toHaveBeenCalledWith({
+      statusCode: 429,
+      timestamp: expect.any(String),
+      path: '/api/data-queries/q-1/stream',
+      message: 'Too many open live queries (user limit)',
+      code: 'STREAM_LIMIT',
+      limit: 'user',
     });
+    expect(refused.setHeader).not.toHaveBeenCalled();
+    expect(refused.write).not.toHaveBeenCalled();
+    expect(service.openCount).toBe(1);
+    expect(plugin.subscribe).toHaveBeenCalledTimes(1);
     // Same req.ip (the proxy), different client: admitted.
     const second = service.stream(params(res2, fakeReq('10.0.0.2'), { user: undefined }));
     await tick(5);
@@ -363,7 +377,9 @@ describe('QueryStreamService', () => {
     it('records nothing for a refused stream, or for an anonymous viewer', async () => {
       const refused = setup({ QUERY_STREAM_MAX_PER_USER: '0' });
       const res1 = fakeRes();
-      await expect(refused.service.stream(params(res1, fakeReq()))).rejects.toMatchObject({ status: 429 });
+      await refused.service.stream(params(res1, fakeReq()));
+      expect(res1.status).toHaveBeenCalledWith(429);
+      expect(refused.plugin.subscribe).not.toHaveBeenCalled();
       expect(auditOf(res1)).toBeUndefined();
 
       const anonymous = setup({}, jest.fn().mockResolvedValue(undefined));

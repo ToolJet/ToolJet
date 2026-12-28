@@ -8,13 +8,17 @@ import type { SubscribeContext } from '@tooljet/plugins/dist/packages/common/lib
  * QueryStreamService is built by a factory provider (module.ts), not class injection. This pins that Nest still
  * treats it as a provider instance and calls its beforeApplicationShutdown on app.close() (what SIGTERM does in
  * main.ts), so open streams end with server_shutdown instead of holding the HTTP server open.
- * A fresh app, because closing the shared cached app would break every later spec.
+ * A fresh app, because closing the shared cached app would break every later spec. That also lets this file boot
+ * with a per-user limit of 1 (limits are read once at boot) to check the real 429 body.
  */
 /** @group platform */
 describe('QueryStreamController on server shutdown', () => {
   let app: INestApplication;
 
+  const previousMaxPerUser = process.env.QUERY_STREAM_MAX_PER_USER;
+
   beforeAll(async () => {
+    process.env.QUERY_STREAM_MAX_PER_USER = '1';
     ({ app } = await initTestApp({ freshApp: true }));
   });
 
@@ -23,10 +27,12 @@ describe('QueryStreamController on server shutdown', () => {
   });
 
   afterAll(async () => {
+    if (previousMaxPerUser === undefined) delete process.env.QUERY_STREAM_MAX_PER_USER;
+    else process.env.QUERY_STREAM_MAX_PER_USER = previousMaxPerUser;
     await closeTestApp(app);
   }, 60_000);
 
-  it('should end an open stream with server_shutdown when the app closes', async () => {
+  it('should refuse a stream over the limit with 429, and end the open one with server_shutdown on close', async () => {
     // A source that never ends on its own: it waits for the abort signal.
     const plugin = {
       run: jest.fn(),
@@ -45,8 +51,9 @@ describe('QueryStreamController on server shutdown', () => {
 
     let markOpen: () => void;
     const opened = new Promise<void>((resolve) => (markOpen = resolve));
+    const path = `/api/data-queries/${dataQuery.id}/versions/${appVersion.id}/stream/${appEnvironments[0].id}?mode=edit`;
     const response = request(app.getHttpServer())
-      .post(`/api/data-queries/${dataQuery.id}/versions/${appVersion.id}/stream/${appEnvironments[0].id}?mode=edit`)
+      .post(path)
       .set('tj-workspace-id', admin.organization.id)
       .set('Cookie', tokenCookie)
       .send({ resolvedOptions: {} })
@@ -62,6 +69,23 @@ describe('QueryStreamController on server shutdown', () => {
       .then((res) => res);
 
     await opened;
+    const refused = await request(app.getHttpServer())
+      .post(path)
+      .set('tj-workspace-id', admin.organization.id)
+      .set('Cookie', tokenCookie)
+      .send({ resolvedOptions: {} });
+    expect(refused.status).toBe(429);
+    expect(refused.headers['content-type']).toContain('application/json');
+    expect(refused.body).toEqual({
+      statusCode: 429,
+      timestamp: expect.any(String),
+      path,
+      message: 'Too many open live queries (user limit)',
+      code: 'STREAM_LIMIT',
+      limit: 'user',
+    });
+    expect(plugin.subscribe).toHaveBeenCalledTimes(1);
+
     await app.close();
 
     const body = (await response).body as string;

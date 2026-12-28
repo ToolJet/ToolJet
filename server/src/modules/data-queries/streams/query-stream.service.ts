@@ -163,10 +163,17 @@ export class QueryStreamService implements BeforeApplicationShutdown {
     const principal = user?.id ?? `ip:${requestIp.getClientIp(req)}`;
     const ticket = this.admission.tryAcquire({ workspaceId: app.organizationId, principal });
     if (ticket.ok === false) {
-      throw new HttpException(
-        { code: 'STREAM_LIMIT', limit: ticket.limit, message: `Too many open live queries (${ticket.limit} limit)` },
-        HttpStatus.TOO_MANY_REQUESTS
-      );
+      // Written here, not thrown: AllExceptionsFilter drops `limit` (and `code`) from an HttpException body.
+      // The other fields are the ones that filter sends. No audit locals are set, so nothing is audited.
+      res.status(HttpStatus.TOO_MANY_REQUESTS).json({
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+        timestamp: new Date().toISOString(),
+        path: req.url,
+        message: `Too many open live queries (${ticket.limit} limit)`,
+        code: 'STREAM_LIMIT',
+        limit: ticket.limit,
+      });
+      return;
     }
 
     const queryStatus = new DataQueryStatus();
@@ -254,7 +261,7 @@ export class QueryStreamService implements BeforeApplicationShutdown {
       }
     } finally {
       finish();
-      // Only an admitted stream is audited: a refusal throws before this, and a thrown run is not audited either.
+      // Only an admitted stream is audited: a refusal returns or throws before this, as a refused run is not audited.
       if (failure) queryStatus.setFailure({ message: failure.message, data: failure.data });
       else queryStatus.setSuccess();
       if (user)
