@@ -11,11 +11,10 @@ import {
   withRealTransactions,
 } from 'test-helper';
 import { Load, measure } from './measure';
-
 import { observeDashboard } from './telemetry';
 
 jest.retryTimes(0);
-const telemetry = process.env.BENCH_OTEL ?? 'off';
+const telemetry = process.env.BENCH_OTEL;
 const observe = telemetry === 'on' ? observeDashboard() : undefined;
 const edition = process.env.TOOLJET_EDITION;
 const list = (value: string) => value.split(',').map(Number);
@@ -70,8 +69,10 @@ async function explain(load: Load) {
 
 /** @group platform */
 it('measures the data sources list under independent HTTP sessions', async () => {
-  expect(['on', 'off']).toContain(telemetry);
-  if (telemetry === 'on') expect(samples).toBeGreaterThanOrEqual(100);
+  if (telemetry !== undefined) {
+    expect(['on', 'off']).toContain(telemetry);
+    expect(Number.isSafeInteger(samples) && samples >= 100).toBe(true);
+  }
   expect(sizes.every((n, i) => [100, 1000, 10000].includes(n) && n > (sizes[i - 1] ?? 0))).toBe(true);
   expect(clients.every((n) => [1, 4, 16].includes(n))).toBe(true);
   const { app } = await initTestApp(edition === 'ee' ? { plan: 'basic' } : {});
@@ -154,6 +155,8 @@ it('measures the data sources list under independent HTTP sessions', async () =>
           ['folder', 50, { folder_id: folder.id }, 30],
         ] as const;
         for (const [mode, pageSize, params, total] of cases) {
+          // Compare matching pages in each mode when measuring instrumentation overhead.
+          if (telemetry && (pageSize !== 50 || mode === 'search-none')) continue;
           const load: Load = async (index) => {
             const start = performance.now();
             const result = await request(app.getHttpServer())

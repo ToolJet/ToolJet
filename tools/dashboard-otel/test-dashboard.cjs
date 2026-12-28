@@ -39,11 +39,11 @@ function check(id, unit, value, extra = '', target = 0) {
 
 series(ready + '_count', source + '="cached"', 1);
 series(ready + '_count', source + '="waited"', 3);
-series(queries + '_sum', '', 12);
+series(queries + '_sum', '', 16);
 series(queries + '_count', '', 2);
 series(duration + '_count', phase + '="list"', 2);
 series(duration + '_count', phase + '="list",error_type="error"', 1);
-check(4, 'short', 6);
+check(4, 'short', 8);
 check(5, 'percentunit', 0.25);
 check(6, 'reqps', 3);
 check(6, 'reqps', 1, '', 1);

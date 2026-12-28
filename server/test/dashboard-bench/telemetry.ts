@@ -1,4 +1,4 @@
-import { metrics } from '@opentelemetry/api';
+import { context, metrics, trace } from '@opentelemetry/api';
 import {
   AggregationTemporality,
   DataPointType,
@@ -6,6 +6,9 @@ import {
   MeterProvider,
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics';
+import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
+import { Client } from 'pg';
+import { countDashboardQuery, initializeDashboardMetrics } from '@otel/dashboard-metrics';
 import { ATTR, METRIC } from '@otel/semconv';
 
 export function observeDashboard() {
@@ -15,7 +18,23 @@ export function observeDashboard() {
   });
   const provider = new MeterProvider({ readers: [reader] });
   expect(metrics.setGlobalMeterProvider(provider)).toBe(true);
+  const tracer = new NodeTracerProvider();
+  tracer.register();
+  initializeDashboardMetrics();
+
+  // Jest bypasses the SDK's require hook. Count at the same pg boundary without retaining SQL.
+  const query = Client.prototype.query;
+  Client.prototype.query = new Proxy(query, {
+    apply(target, client, args) {
+      countDashboardQuery();
+      return Reflect.apply(target, client, args);
+    },
+  });
   afterAll(async () => {
+    Client.prototype.query = query;
+    context.disable();
+    trace.disable();
+    await tracer.shutdown();
     metrics.disable();
     await provider.shutdown();
   });
