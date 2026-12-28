@@ -299,7 +299,7 @@ export class PageService implements IPageService {
       newPage.handle = pageHandle;
       newPage.index = pageToClone.index + 1;
       newPage.appVersionId = appVersionId;
-      newPage.autoComputeLayout = true;
+      newPage.autoComputeLayout = pageToClone.autoComputeLayout;
       newPage.type = pageToClone.type;
       newPage.icon = pageToClone.icon || 'IconFile';
       newPage.openIn = pageToClone.openIn;

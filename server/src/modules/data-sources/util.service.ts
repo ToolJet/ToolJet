@@ -1330,6 +1330,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
         'databricks',
         'asana',
         'confluence',
+        'smartsheet',
       ].includes(dataSource.kind)
     ) {
       const newTokenData = await this.fetchAPITokenFromPlugins(

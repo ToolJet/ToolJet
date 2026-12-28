@@ -108,8 +108,7 @@ const FileInput = (props) => {
   const mergedProperties = useMemo(
     () => ({
       ...properties,
-      // FileInput is a compact input-style widget: click-to-browse only, no drag area
-      enableDropzone: false,
+      enableDropzone: true,
       enablePicker: true,
     }),
     [properties]
@@ -139,6 +138,9 @@ const FileInput = (props) => {
     disablePicker,
     uiErrorMessage,
     clearFiles,
+    isDragActive,
+    isDragAccept,
+    isDragReject,
   } = useFilePicker({
     ...props,
     properties: mergedProperties,
@@ -157,6 +159,8 @@ const FileInput = (props) => {
   }, [id, setExposedVariable]);
 
   const hasError = !!uiErrorMessage;
+  // Only while a file is over the field: react-dropzone keeps isDragReject set after a rejected pick or drop.
+  const dragBorderColor = isDragActive ? (isDragReject ? errTextColor : isDragAccept ? accentColor : null) : null;
 
   const computedStyles = useMemo(
     () => ({
@@ -164,14 +168,17 @@ const FileInput = (props) => {
       height: '100%',
       borderRadius: Number.isNaN(Number(borderRadius)) ? borderRadius : `${borderRadius}px`,
       borderWidth: '1px',
-      borderStyle: 'solid',
-      borderColor: hasError
-        ? errTextColor
-        : borderColor !== '#CCD1D5'
-          ? borderColor
-          : disabledState
-            ? 'var(--borders-disabled-on-white)'
-            : 'var(--borders-default)',
+      // Dashed while a file is dragged over the field, and while it shows an error.
+      borderStyle: dragBorderColor || hasError ? 'dashed' : 'solid',
+      borderColor: dragBorderColor
+        ? dragBorderColor
+        : hasError
+          ? errTextColor
+          : borderColor !== '#CCD1D5'
+            ? borderColor
+            : disabledState
+              ? 'var(--borders-disabled-on-white)'
+              : 'var(--borders-default)',
       '--tblr-input-border-color-darker': getModifiedColor(borderColor, 24),
       boxShadow,
       backgroundColor:
@@ -195,6 +202,7 @@ const FileInput = (props) => {
       borderRadius,
       hasError,
       errTextColor,
+      dragBorderColor,
       borderColor,
       boxShadow,
       backgroundColor,

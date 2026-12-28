@@ -98,6 +98,7 @@ export class VersionModule extends SubModule {
         await GitSyncConfigsModule.register(configs),
         await TooljetDbModule.register(configs),
         await CodeModeSourceModule.register(configs),
+        // Version reviews post their notices to the notifications bell.
         await NotificationsModule.register(configs),
         ...queueImports,
       ],

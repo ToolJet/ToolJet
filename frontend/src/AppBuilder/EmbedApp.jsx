@@ -14,9 +14,11 @@ export function setPatToken(patToken) {
 
 export function getPatToken() {
   if (inMemoryPatToken) return inMemoryPatToken;
-  // Fallback to window.name (persists across same-tab navigations)
-  if (window.name && window.name.length > 0) {
-    inMemoryPatToken = window.name;
+  // Origin-scoped fallback across the same-tab redirect. Not window.name, which any origin the tab
+  // later navigates to can read — that leaked the signed PAT cross-origin.
+  const stored = sessionStorage.getItem('tj_embed_pat');
+  if (stored) {
+    inMemoryPatToken = stored;
     return inMemoryPatToken;
   }
   return undefined;
@@ -67,7 +69,8 @@ export default function EmbedAppRedirect() {
         const result = await res.json();
         // ✅ Store PAT in memory
         setPatToken(result.signedPat);
-        window.name = result.signedPat;
+        sessionStorage.setItem('tj_embed_pat', result.signedPat);
+        window.name = ''; // clear any token a prior build left in window.name (cross-origin readable)
         window.location.href = `applications/${appSlug}`; // Redirect to the app route with slug
       } catch (error) {
         parent?.postMessage({ type: 'TJ_EMBED_APP_LOGOUT', error: 500, message: 'Network error' }, '*');

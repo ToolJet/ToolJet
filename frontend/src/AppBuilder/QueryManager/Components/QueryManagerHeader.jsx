@@ -28,6 +28,7 @@ import TooljetAi from '@/_ui/Icon/solidIcons/TooljetAI';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { useIsAiBlockedOnDefaultBranch } from '@/_hooks/useIsAiBlockedOnDefaultBranch';
 import { useWriteQueryEntry } from '@/AppBuilder/QueryManager/_hooks/useWriteQueryEntry';
+import { useScriptQueriesHidden } from '@/AppBuilder/QueryManager/_hooks/useScriptQueriesHidden';
 import SaveIndicator from '@/AppBuilder/Header/SaveIndicator';
 import LibraryVersionDropdown from '@/AppBuilder/QueryLibrary/LibraryVersionDropdown';
 import QueryLibraryBadge from '@/AppBuilder/QueryLibrary/QueryLibraryBadge';
@@ -208,6 +209,7 @@ export const QueryManagerHeader = ({ darkMode, setActiveTab, activeTab }) => {
         <div className="query-manager-tabs-row">
           <QueryTabs
             kind={selectedQuery.kind}
+            transformationOn={!!selectedQuery.options?.enableTransformation}
             hideSettings={isQueryLibrary}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
@@ -348,10 +350,16 @@ const QueryHeaderOptionsMenu = ({ selectedQuery, appId, darkMode, disabled }) =>
 };
 
 // Setup, Transformation and Settings: one Tab stop, the arrow keys (and Home / End) move between tabs.
-const QueryTabs = ({ kind, hideSettings, activeTab, setActiveTab }) => {
+const QueryTabs = ({ kind, transformationOn, hideSettings, activeTab, setActiveTab }) => {
+  const scriptQueriesHidden = useScriptQueriesHidden();
   const tabs = [
     { id: 1, label: 'Setup' },
-    { id: 2, label: 'Transformation', hidden: TRANSFORMATION_DISABLED_KINDS.has(kind) },
+    {
+      id: 2,
+      label: 'Transformation',
+      // A React builder app hides it too, unless the query already has one on: the tab is where it's turned off.
+      hidden: TRANSFORMATION_DISABLED_KINDS.has(kind) || (scriptQueriesHidden && !transformationOn),
+    },
     // Library queries have no triggers, notifications or events of their own.
     { id: 3, label: 'Settings', hidden: hideSettings },
   ].filter((tab) => !tab.hidden);

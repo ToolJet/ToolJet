@@ -119,6 +119,15 @@ export function sanitizeInput(value: string) {
   });
 }
 
+/**
+ * Turns a boolean into 'true' / 'false' and leaves anything else as is.
+ * sanitize-html throws on a boolean since 2.18 (htmlparser2 12; older versions turned it into ''),
+ * so a JSON boolean column default becomes the string the default-value pipeline already handles.
+ */
+export function stringifyBoolean<T>(value: T): T | string {
+  return typeof value === 'boolean' ? String(value) : value;
+}
+
 export function isJSONString(value: string): boolean {
   try {
     JSON.parse(value);
