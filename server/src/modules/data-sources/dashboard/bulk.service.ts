@@ -8,7 +8,10 @@ import { MODULES } from '@modules/app/constants/modules';
 import { FolderDataSourcesUtilService } from '@modules/folder-data-sources/util.service';
 import { DATA_SOURCE_FOLDER_TYPE } from '@modules/folders/constants';
 import type { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
-import { assertGitSyncEditAllowedForOrg } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
+import {
+  assertGitSyncEditAllowed,
+  assertNotGitLicenseLocked,
+} from '@modules/git-sync-configs/guards/git-sync-edit-guard';
 import { RequestContext } from '@modules/request-context/service';
 import { DataSourcesService } from '../service';
 import { DataSourceTypes, FEATURE_KEY } from '../constants';
@@ -28,6 +31,8 @@ import {
 export interface BulkDeleteContext {
   scope: DataSourceDashboardScope;
   permissions: UserPermissions;
+  // The workspace's git rules, read once per request by the first data source that needs them.
+  git?: ReturnType<GitSyncConfigsUtilService['getDetails']>;
 }
 
 type DeleteTargetRow = { id: string; type: string; is_synced: boolean | null; version_branch_id: string | null };
@@ -151,16 +156,18 @@ export class DataSourcesBulkService {
     const linked = await this.dataSourcesService.findQueriesLinkedToDatasource(row.id, user.organizationId, branchId);
     if (linked.dependent_queries) return false;
     try {
-      await assertGitSyncEditAllowedForOrg(
-        this.gitSyncConfigsUtilService,
-        user.organizationId,
-        {
-          branchId: ctx.scope.branchId,
-          isSynced: row.version_branch_id === ctx.scope.branchId && !!row.is_synced,
-          secretsOnly: false,
-        },
-        'data source'
+      ctx.git ??= assertNotGitLicenseLocked(this.gitSyncConfigsUtilService, user.organizationId).then(() =>
+        this.gitSyncConfigsUtilService.getDetails(user.organizationId)
       );
+      const git = await ctx.git;
+      assertGitSyncEditAllowed({
+        isGitSyncEnabled: git.isEnabled,
+        isMultiBranchingEnabled: git.isMultiBranchingEnabled,
+        defaultBranchId: git.options?.defaultBranch?.id ?? null,
+        branchId: ctx.scope.branchId,
+        isSynced: row.version_branch_id === ctx.scope.branchId && !!row.is_synced,
+        resourceLabel: 'data source',
+      });
       return true;
     } catch (error) {
       if (error instanceof HttpException) return false;

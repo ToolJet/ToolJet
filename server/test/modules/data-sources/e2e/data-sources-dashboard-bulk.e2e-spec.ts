@@ -204,6 +204,21 @@ describe('DataSourcesDashboardController bulk routes', () => {
       expect(await findEntity(DataSourceVersion, { id: version.id })).not.toBeNull();
     });
 
+    it('should block every data source while git sync is license locked, reading the lock once', async () => {
+      const admin = await createAdmin(nestApp, 'ds-bulk-del-locked@tooljet.io');
+      const org = admin.workspace.id;
+      const a = await seed(org, 'A');
+      const b = await seed(org, 'B');
+      const locked = jest.spyOn(GitSyncConfigsUtilService.prototype, 'isGitEditLocked').mockResolvedValue(true);
+
+      const response = await post('bulk-delete', admin.cookie, org, { data_source_ids: [a.id, b.id] }).expect(200);
+
+      expect(response.body.blocked_ids.sort()).toEqual([a.id, b.id].sort());
+      expect(await exists(a.id)).toBe(true);
+      expect(await exists(b.id)).toBe(true);
+      expect(locked).toHaveBeenCalledTimes(1);
+    });
+
     it('should only remove the version row when the default branch is passed', async () => {
       const admin = await createAdmin(nestApp, 'ds-bulk-del-branch@tooljet.io');
       const org = admin.workspace.id;
