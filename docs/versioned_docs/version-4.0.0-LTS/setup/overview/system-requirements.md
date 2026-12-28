@@ -1,61 +1,45 @@
 ---
 id: system-requirements
-title: System Requirements 
+title: System Requirements
 slug: /setup/system-requirements/
+description: The machines, operating systems, PostgreSQL and Redis a self-hosted ToolJet needs.
 ---
 
-This document covers all the system requirements for self-hosting ToolJet.
+import { Sizer, Hosts, Links } from '@site/src/components/DeployOverview';
 
-:::info
-The official Docker image is `tooljet/tooljet:ee-lts-latest`.
-:::
+A self-hosted ToolJet is made of a few parts: the ToolJet server, which runs from the official Docker image `tooljet/tooljet:ee-lts-latest`, a PostgreSQL database that holds your applications and data, and, once you grow beyond a single instance, a shared Redis. This page covers what each part needs, so you can plan your machines before you deploy.
 
-## Operating Systems
+Choose how you'll run ToolJet below to see the parts you need and the smallest machine each one runs on. Treat these as starting points, and give each part more room as your users and data grow.
 
-### Supported Linux distribution
+<Sizer />
 
-[ToolJet images](https://hub.docker.com/r/tooljet/tooljet/tags) can run on any Linux machine with x86 architecture (64-bit). Ensure that your system meets the minimum requirements specified below before installing ToolJet.
+## Where ToolJet runs {#operating-systems}
 
-### Microsoft Windows
+ToolJet's images are built for Linux on 64-bit x86 processors, and they run on any machine like that, whether it's a virtual machine, a cloud container service or a node in a Kubernetes cluster.
 
-ToolJet is developed for Linux-based operating systems. Please consider using a virtual machine or Windows Subsystem for Linux 2 (WSL2) to run ToolJet on Windows.
+<Hosts />
 
-## VM deployments:
+## PostgreSQL {#postgresql}
 
-- **Operating System:** Ubuntu 22.04 or later
-- **Processor Architecture:** x86 (arm64 is not supported)
-- **RAM:** 4GB
-- **CPU:** 1 vCPU
-- **Storage:** At least 8GiB, but can increase according to your requirements.
+ToolJet keeps everything it needs in PostgreSQL, so this is the part to size most carefully. We recommend PostgreSQL 16, on a machine with at least 2 vCPUs, 8 GB of memory and 20 GB of storage. Storage grows with your data, so plan for more as your applications are used.
 
-## Orchestrated Deployments:
+ToolJet uses two databases: `PG_DB` holds your applications, users and settings, and `TOOLJET_DB` holds the tables you create in ToolJet Database. Both can live on the same PostgreSQL server.
 
-- When employing container orchestration frameworks like Kubernetes, it's imperative to ensure that your cluster hosts at least one node equipped with the above specifications for seamlessly executing ToolJet deployments.
+If you're on PostgreSQL 13, ToolJet keeps working with it. PostgreSQL 13 reached its end of life in November 2025, though, so we recommend moving to 16 for better performance and continued updates.
 
-Note: Adjustments can be made based on specific needs and the expected load on the server.
+<Links items={[
+  ['/docs/setup/migration/postgresql-13-16/aws/overview', 'PostgreSQL 13 to 16', 'Upgrade the database on AWS, Azure or GCP.'],
+  ['/docs/setup/env-vars', 'Environment variables', 'Connect ToolJet to its two databases.'],
+]} />
 
-## Database and Cache Software:
+## Redis {#redis}
 
-### PostgreSQL
+With a single ToolJet instance, ToolJet uses the Redis built into its image, and there's nothing for you to set up. Once you run more than one instance, or separate workers for workflows, they need one Redis they can all share to coordinate workflow jobs, so you'll add an external Redis. We recommend Redis 7.
 
-- **Version:** PostgreSQL 16.x is recommended
-- **Minimum Specifications:**
-  - **RAM:** 8GB
-  - **Storage:** 20GB minimum (should scale based on data volume)
-  - **CPU:** 2 vCPUs
+Give it at least 1 vCPU, 512 MB of memory (1 GB for production workloads) and 1 GB of storage. Because it holds the workflow job queue, turn on persistence (AOF) and set `maxmemory-policy` to `noeviction`, so no jobs are lost.
 
-:::info
-If you are currently on PostgreSQL 13.x, you may continue using it; however, upgrading to version 16.x is advised for improved performance and features. Additionally, PostgreSQL 13.x officially reached end-of-life in November 2025.
-:::
-
-### Redis
-
-- **Version:** Redis 7.x is required
-- **Minimum Specifications:**
-  - **RAM:** 512MB (1GB recommended for production workloads)
-  - **Storage:** 1GB minimum
-  - **CPU:** 1 vCPU
-
-:::info
-Redis is used for caching and session management in ToolJet. Ensure that Redis 7.x is installed and running before deploying ToolJet.
-:::
+<Links items={[
+  ['/docs/setup/env-vars#redis-configuration', 'Redis settings', 'The environment variables that connect ToolJet to Redis.'],
+  ['/docs/setup/workflow-temporal-to-bullmq-migration', 'Workflow workers', 'Run workflow jobs in separate worker containers.'],
+  ['/docs/setup/choose-your-tooljet', 'Deployment version', 'Pick the ToolJet version to deploy.'],
+]} />
