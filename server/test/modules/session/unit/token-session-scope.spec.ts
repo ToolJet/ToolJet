@@ -2,8 +2,14 @@
 jest.mock('@modules/mcp-oauth/service', () => ({ McpOAuthService: class {} }));
 jest.mock('@modules/mcp-oauth/identity.service', () => ({ McpOAuthIdentityService: class {} }));
 const manager = {};
-jest.mock('@helpers/database.helper', () => ({ dbTransactionWrap: (operation) => operation(manager) }));
-jest.mock('src/helpers/database.helper', () => ({ dbTransactionWrap: (operation) => operation(manager) }));
+jest.mock('@helpers/database.helper', () => ({
+  dbTransactionWrap: (operation) => operation(manager),
+  getConnectionInstance: () => ({ manager }),
+}));
+jest.mock('src/helpers/database.helper', () => ({
+  dbTransactionWrap: (operation) => operation(manager),
+  getConnectionInstance: () => ({ manager }),
+}));
 jest.mock('@modules/request-context/service', () => ({ RequestContext: { currentContext: undefined } }));
 jest.mock('@otel/tracing', () => ({ trackUserActivity: jest.fn(), extractAppIdFromPath: jest.fn() }));
 import 'reflect-metadata';
@@ -71,6 +77,20 @@ describe('upstream SSO data in responses', () => {
       expect(body.sso_user_info).toEqual(storedSso);
       expect(body.current_user.sso_user_info).toEqual(storedSso);
       expect(service.userRepository.updateOne).toHaveBeenCalled();
+    });
+
+    it('should not move the default workspace when permissions cannot be read', async () => {
+      const service: any = Object.create(AuthService.prototype);
+      service.userRepository = { updateOne: jest.fn() };
+      service.organizationRepository = { get: jest.fn(async () => ({ id: 'org-orchard' })) };
+      service.sessionUtilService = {
+        getPermissionDataToAuthorize: jest.fn().mockRejectedValue(new Error('read failed')),
+      };
+
+      await expect(
+        service.authorizeOrganization({ ...browser, defaultOrganizationId: 'org-vineyard' })
+      ).rejects.toThrow('read failed');
+      expect(service.userRepository.updateOne).not.toHaveBeenCalled();
     });
 
     it('should leave it out for a workspace token session', async () => {

@@ -4,7 +4,7 @@ import { invalidateUserCredentials } from '@modules/mcp-oauth/revocation';
 import { McpOAuthService } from '@modules/mcp-oauth/service';
 import { BadRequestException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { DeepPartial, EntityManager, MoreThanOrEqual, Not } from 'typeorm';
-import { dbTransactionWrap } from '@helpers/database.helper';
+import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { UserSessions } from '@entities/user_sessions.entity';
 import { ConfigService } from '@nestjs/config';
 import * as requestIp from 'request-ip';
@@ -498,6 +498,8 @@ export class SessionUtilService {
   }
 
   async generateSessionPayload(user: User, currentOrganization: Organization, appData?: any, aiCookies?: any) {
+    // Reads only, so no transaction: some of them take their own connection, and holding one while
+    // waiting for another exhausts the pool under concurrency.
     return dbTransactionWrap(async (manager: EntityManager) => {
       const currentOrganizationId = currentOrganization?.id
         ? currentOrganization?.id
@@ -534,7 +536,7 @@ export class SessionUtilService {
         ...(user.tjApiSource && { tjApiSource: user.tjApiSource }),
         ...(aiCookies && { aiCookies }),
       });
-    });
+    }, getConnectionInstance().manager);
   }
 
   async #isAllWorkspacesArchivedBySuperAdmin(userId: string) {
