@@ -25,7 +25,7 @@ export const UserGroupMigrationModal = ({ errorMsg, onHide, ...props }) => {
     <div className="custom-backdrop">
       <Modal
         {...props}
-        className={`organization-switch-modal static-error-modal ${props.darkMode.darkMode ? 'dark-mode' : ''}`}
+        className={`organization-switch-modal static-error-modal ${props.darkMode ? 'dark-mode' : ''}`}
         aria-labelledby="contained-modal-title-vcenter"
         centered
       >

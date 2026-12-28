@@ -4,3 +4,7 @@ export enum RESOURCE {
   QUERIES = 'queries',
   DATASOURCES = 'datasources',
 }
+
+export enum FEATURE_KEY {
+  GET = 'get',
+}

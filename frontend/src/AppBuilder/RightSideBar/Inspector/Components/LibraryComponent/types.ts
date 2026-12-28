@@ -22,8 +22,8 @@ export interface InspectorComponent {
 export type LibraryEditorHint = 'columns' | 'options' | 'icon';
 
 export interface FieldMeta {
-  // false hides the native icon field's show/hide toggle
-  visibility?: boolean;
+  // true hides the native icon field's show/hide toggle (pack icon props; see Icon.jsx)
+  hideVisibilityToggle?: boolean;
   displayName?: string;
   name: string;
   type?: string;
