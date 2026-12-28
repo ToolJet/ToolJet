@@ -7,10 +7,11 @@ import { KafkaAdapter, KafkaConsumerHandle, KafkaProducerHandle, RawKafkaMessage
 // Bounds connect, metadata, watermark and delivery waits. The connect timeout is what bounds a pending connect (the
 // socket setup timeout alone does not), and a disconnect cannot cancel a pending connect, so it is kept short.
 const TIMEOUT_MS = 10_000;
-// Pull loop: how many messages one consume() call returns at most, how long it waits for the first one (so an idle
-// stream does not spin), and how long to back off after an error that is retried.
+// Pull loop. consume(n, cb) runs on libuv's shared threadpool (4 threads by default, also used by fs, dns.lookup and
+// crypto), so it is called with a 0 ms timeout and never blocks a pool thread. An empty batch waits
+// CONSUME_IDLE_POLL_MS on a timer before the next pull; an error that is retried waits CONSUME_ERROR_BACKOFF_MS.
 const CONSUME_BATCH = 100;
-const CONSUME_WAIT_MS = 500;
+const CONSUME_IDLE_POLL_MS = 100;
 const CONSUME_ERROR_BACKOFF_MS = 1_000;
 
 // Errors from `event.error` arrive with code -1 and only the message tells them apart (seen against a real broker), so
@@ -109,7 +110,7 @@ export function createRdKafkaAdapter(): KafkaAdapter {
       );
       await connectClient(consumer);
       let disconnecting: Promise<void> | null = null;
-      let backoffTimer: NodeJS.Timeout | null = null;
+      let pullTimer: NodeJS.Timeout | null = null;
 
       const partitionIds = async (topic: string): Promise<number[]> => {
         // allTopics defaults to true, which returns every topic and never reports an unknown one.
@@ -164,23 +165,28 @@ export function createRdKafkaAdapter(): KafkaAdapter {
           // than unknown topic / topic authorization (e.g. a group authorization failure from the coordinator lookup)
           // and reports it only on disconnect. consume(n, cb) reports each error with its real code and the loop
           // decides whether to go on.
+          const schedulePull = (delayMs: number) => {
+            if (!finished && !disconnecting) pullTimer = setTimeout(pull, delayMs);
+          };
           const pull = () => {
-            backoffTimer = null;
+            pullTimer = null;
             if (finished || disconnecting) return;
             try {
               consumer.consume(CONSUME_BATCH, (error: any, messages: RawKafkaMessage[]) => {
                 if (finished || disconnecting) return;
                 if (error) {
                   onError(error);
-                  if (!finished) backoffTimer = setTimeout(pull, CONSUME_ERROR_BACKOFF_MS);
+                  schedulePull(CONSUME_ERROR_BACKOFF_MS);
                   return;
                 }
-                for (const message of messages ?? []) {
+                const batch = messages ?? [];
+                for (const message of batch) {
                   if (finished || disconnecting) return;
                   handlers.onMessage(message);
                 }
-                // Each call waits up to CONSUME_WAIT_MS for a first message, so this does not spin when idle.
-                setImmediate(pull);
+                // More may be ready right away after a non-empty batch; an empty one means the stream is idle.
+                if (batch.length > 0) setImmediate(pull);
+                else schedulePull(CONSUME_IDLE_POLL_MS);
               });
             } catch (error) {
               // Throws only on a client in a bad state (e.g. no longer connected), which does not recover.
@@ -193,10 +199,8 @@ export function createRdKafkaAdapter(): KafkaAdapter {
           // The library sends unknown-topic and topic-authorization consume errors here in flowing mode; listened to
           // as well in case they arrive this way.
           consumer.on('warning', onError);
-          consumer.setDefaultConsumeTimeout(CONSUME_WAIT_MS);
-          // Otherwise every batch waits the full CONSUME_WAIT_MS for more messages after the first (measured: each
-          // message arrived about 500 ms late). With this, a call returns as soon as one message is ready.
-          consumer.setDefaultIsTimeoutOnlyForFirstMessage(true);
+          // Non-blocking: a call returns what is already fetched (up to CONSUME_BATCH) and never waits.
+          consumer.setDefaultConsumeTimeout(0);
           // assign() only, never subscribe() or commit(): the group is never joined.
           consumer.assign(starts.map((s) => ({ topic, partition: s.partition, offset: s.offset })));
           pull();
@@ -204,7 +208,7 @@ export function createRdKafkaAdapter(): KafkaAdapter {
 
         disconnect() {
           // Idempotent: a second librdkafka disconnect would emit `disconnected` again.
-          if (backoffTimer) clearTimeout(backoffTimer);
+          if (pullTimer) clearTimeout(pullTimer);
           disconnecting ??= disconnectClient(consumer);
           return disconnecting;
         },
