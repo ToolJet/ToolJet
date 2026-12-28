@@ -83,8 +83,12 @@ describe('theme definition DTO (v2)', () => {
       expect(validate({ version: 2, colors, ...extra }).errors).not.toEqual([]);
     });
 
-    it('rejects a font family that is not in the list', () => {
-      expect(validate({ version: 2, colors, typography: { fontFamily: 'Comic Sans' } }).errors).not.toEqual([]);
+    // A theme saved before typography may hold any font in text.font (the old DTO took any string; tooljet-mcp sets
+    // one). The v2 migration copies it here, and the editor sends it back on every save: it must still save.
+    it('accepts a font family the theme already has, though it is not in the list', () => {
+      const { errors, kept } = validate({ version: 2, colors, typography: { fontFamily: 'Inter' } });
+      expect(errors).toEqual([]);
+      expect(kept.typography).toEqual({ fontFamily: 'Inter' });
     });
 
     // TH-04: rows saved before typography have `text: { colors }` with no font; they must still save.

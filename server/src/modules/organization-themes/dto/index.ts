@@ -16,7 +16,7 @@ import {
   Max,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { FONT_FAMILIES, MAX_THEME_LIST_ITEMS } from '@tooljet/widget-definitions';
+import { MAX_THEME_LIST_ITEMS } from '@tooljet/widget-definitions';
 
 // A name, id or font of spaces only is as blank as an empty one (the theme editor disables Add for a blank name).
 const NOT_BLANK = /\S/;
@@ -292,9 +292,11 @@ class ShadowItem extends ThemeListItem {
   color: ShadowColor;
 }
 
-// The theme's typography; for now its font family, one of FONT_FAMILIES. Font styles come with the Typography tab.
+// The theme's typography; for now its font family. Any font, not only FONT_FAMILIES (the editor's choices): a theme
+// saved before typography keeps the text.font it had (the old DTO took any string), and must still save.
 class Typography {
-  @IsIn(FONT_FAMILIES)
+  @IsString()
+  @Matches(NOT_BLANK, { message: '$property must not be blank' })
   fontFamily: string;
 }
 

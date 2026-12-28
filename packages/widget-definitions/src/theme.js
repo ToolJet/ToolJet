@@ -45,8 +45,8 @@ const listsOf = (def) =>
     Object.entries(LISTS).map(([key, builtIn]) => [key, Array.isArray(def[key]) ? def[key] : copy(builtIn)])
   );
 
-// Font families a theme can use. The Typography tab (coming soon) will offer more, then font styles (name, size,
-// weight, line height, letter spacing) beside the family.
+// Font families the editor offers (the Typography tab, coming soon, will offer more, then font styles beside the
+// family). Not a rule: a theme saved before typography keeps whatever text.font it had.
 export const FONT_FAMILIES = ['IBM Plex Sans'];
 const DEFAULT_FONT_FAMILY = FONT_FAMILIES[0];
 // The theme's typography: its own font family, else the old `text.font`, else the default.

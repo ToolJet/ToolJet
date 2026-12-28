@@ -394,8 +394,8 @@ describe('themeListError', () => {
   });
 });
 
-// Typography (the Typography tab is coming soon): a theme's font family, one of FONT_FAMILIES. Later it gains font
-// styles. The old `text.font` mirrors it for old bundles, tooljet-mcp and the component packs.
+// Typography (the Typography tab is coming soon): a theme's font family; the editor offers FONT_FAMILIES, a theme saved
+// earlier may hold any font. Later it gains font styles. The old `text.font` mirrors it for old bundles, tooljet-mcp and the component packs.
 describe('typography (font family)', () => {
   const pair = (hex) => ({ light: hex, dark: hex });
   const v2Only = {
