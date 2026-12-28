@@ -35,6 +35,7 @@ By default, the ToolJet API is disabled. To enable the API, add these variables 
 | :-----------------------: | :---------------------------------------------: |
 |    ENABLE_EXTERNAL_API    |                `true` or `false`                |
 | EXTERNAL_API_ACCESS_TOKEN | `<access_token>` (To authenticate API requests) |
+| EXTERNAL_API_AUDIT_READS  | `true` or `false` (default `false`). Records read requests in the audit log |
 
 ## Security
 
@@ -53,6 +54,31 @@ curl -X GET 'https://your-tooljet-instance.com/api/ext/users' \
 ```
 
 </details>
+
+## Audit Logs
+
+Requests that change users, roles, groups or user metadata are recorded in the audit log. By default the entry is attributed to the workspace's oldest active admin (or, if there is none, its oldest invited admin), because the access token does not identify a person.
+
+To attribute a request to the person who triggered it, send their user ID or email in the `tj-on-behalf-of` header. The entry is then recorded against that user, and its metadata shows that it came through the ToolJet API. The header only changes who the entry is attributed to; it does not change permissions. An unknown user returns `400`.
+
+When calling the API from a ToolJet app, set the header in the REST API query to `{{globals.server.currentUser.email}}`. The value is resolved on the server, so app users cannot change it. Do not use `{{globals.currentUser.email}}`, which is resolved in the browser.
+
+With `EXTERNAL_API_AUDIT_READS=true`, these read requests are also recorded, each under its own action:
+
+| Request | Action |
+| --- | --- |
+| Get user by ID | `GET_USER` |
+| Get all workspaces | `GET_ALL_WORKSPACES` |
+| Get user metadata | `GET_USER_METADATA` |
+| Get workspace users by groups | `GET_WORKSPACE_USERS_BY_GROUPS` |
+| List groups | `LIST_GROUPS` |
+| Get group | `GET_GROUP` |
+| Get all workspace apps | `GET_ALL_WORKSPACE_APPS` |
+| Export a ToolJet Database table | `EXPORT_TJDB_TABLE_AS_CSV` |
+| List workspace users (v2) | `LIST_WORKSPACE_USERS_V2` |
+| Get workspace user (v2) | `GET_WORKSPACE_USER_V2` |
+
+Get user by ID is recorded under that user's default workspace, or the first workspace they belong to. Get all workspaces is recorded only when `tj-on-behalf-of` is sent, under that user's workspace chosen the same way.
 
 ## API Endpoints
 
