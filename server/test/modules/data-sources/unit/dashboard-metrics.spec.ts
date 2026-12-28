@@ -10,7 +10,7 @@ const user = { id: 'private-user', organizationId: 'private-workspace' } as User
 const counts = { pinned: 0, folders: 0, data_sources: 0 };
 const header = { id: 'private-folder', name: 'private-name', total: 0, pinned: 0 };
 
-function listing(firstRow: typeof counts | typeof header, failure?: Error) {
+function listing(firstRow: typeof counts | typeof header, failure?: Error, page: object[] = []) {
   let reads = 0;
   let parallel = false;
   const database = {
@@ -29,7 +29,7 @@ function listing(firstRow: typeof counts | typeof header, failure?: Error) {
         return [firstRow];
       }
       if (failure) throw failure;
-      return [];
+      return page;
     },
   };
   const service = new DataSourcesDashboardService(
@@ -100,7 +100,9 @@ describe('DataSourcesDashboardService list telemetry', () => {
         {
           mode: 'folder',
           query: { page: 1, page_size: 30, folder_id: header.id, branch_id: 'private-branch' },
-          source: listing(header),
+          source: listing(header, undefined, [
+            { kind: 'data_source', id: 'private-id', owner_id: null, modified_by_id: null, folder_id: null },
+          ]),
           queries: 3,
         },
       ];
@@ -109,6 +111,7 @@ describe('DataSourcesDashboardService list telemetry', () => {
         expect(source.ranInParallel()).toBe(true);
         const labels = { [ATTR.DASHBOARD_RESOURCE]: 'data-source', [ATTR.DASHBOARD_MODE]: mode };
         expect(record).toHaveBeenCalledWith(METRIC.DASHBOARD_QUERIES, queries, labels);
+        expect(record).toHaveBeenCalledWith('tooljet.dashboard.result.count', mode === 'folder' ? 1 : 0, labels);
         const phases = [
           'list',
           'scope',
@@ -134,7 +137,7 @@ describe('DataSourcesDashboardService list telemetry', () => {
         });
         expect(JSON.stringify(spans.map((span) => span.attributes))).not.toContain('private-');
       }
-      expect(record).toHaveBeenCalledTimes(30);
+      expect(record).toHaveBeenCalledTimes(33);
     });
 
     it('rethrows the original read error and closes the failed page, fetch and list spans', async () => {
@@ -147,6 +150,7 @@ describe('DataSourcesDashboardService list telemetry', () => {
         [ATTR.DASHBOARD_MODE]: 'root',
         [ATTR.ERROR_TYPE]: 'error',
       });
+      expect(record.mock.calls.map(([name]) => name)).not.toContain('tooljet.dashboard.result.count');
       expect(JSON.stringify(record.mock.calls)).not.toContain(error.message);
     });
   });
