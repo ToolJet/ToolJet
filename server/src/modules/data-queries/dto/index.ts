@@ -1,6 +1,16 @@
 import { Transform } from 'class-transformer';
 import { LIBRARY_OPTIONS_MAX_LENGTH, MaxJsonLength } from '@modules/query-library/dto';
-import { IsUUID, IsString, IsOptional, IsObject, IsNotEmpty, IsArray, IsNumber, IsIn } from 'class-validator';
+import {
+  IsUUID,
+  IsString,
+  IsOptional,
+  IsObject,
+  IsNotEmpty,
+  IsArray,
+  IsNumber,
+  IsIn,
+  IsBoolean,
+} from 'class-validator';
 import { sanitizeInput } from 'src/helpers/utils.helper';
 import { PartialType } from '@nestjs/mapped-types';
 
@@ -47,6 +57,18 @@ export class RunDataQueryDto extends UpdateDataQueryDto {
   @IsOptional()
   @IsIn(['refresh'])
   cacheControl?: 'refresh';
+}
+
+export class StreamDataQueryDto extends RunDataQueryDto {
+  // Last offset the app saw per partition key, sent on reconnect so the stream resumes without a gap.
+  @IsOptional()
+  @IsObject()
+  resumeFrom?: Record<string, number>;
+
+  // Editor preview: capped at QUERY_STREAM_PREVIEW_MAX_DURATION_MS.
+  @IsOptional()
+  @IsBoolean()
+  preview?: boolean;
 }
 
 export interface IUpdatingReferencesOptions {
