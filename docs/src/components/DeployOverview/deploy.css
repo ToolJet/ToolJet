@@ -56,7 +56,7 @@
 .dp-group__text span { font-size: 12.5px; line-height: 1.45; color: var(--ifm-color-emphasis-700); }
 .dp-group__items { display: flex; flex-wrap: wrap; gap: 8px; }
 a.dp-platform, a.dp-ai__more { text-decoration: none !important; }
-a.dp-platform { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px 6px 8px; border: 1px solid var(--ifm-toc-border-color); border-radius: 9px; background: var(--ifm-background-color); color: inherit; text-decoration: none; transition: border-color 0.2s, box-shadow 0.2s; }
+a.dp-platform { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px 6px 8px; border: 1px solid var(--ifm-toc-border-color); border-radius: 9px; background: var(--tj-bg, var(--ifm-background-color)); color: inherit; text-decoration: none; transition: border-color 0.2s, box-shadow 0.2s; }
 a.dp-platform:hover { border-color: #4d72fa; box-shadow: 0 4px 12px rgba(77, 114, 250, 0.1); color: inherit; text-decoration: none; }
 .markdown .dp-platform img { width: 22px; height: 22px; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 [data-theme='dark'] .markdown .dp-platform img { padding: 2px; border-radius: 6px; background: #e4e7eb; }
