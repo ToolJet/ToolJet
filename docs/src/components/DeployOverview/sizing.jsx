@@ -22,10 +22,10 @@ function Choice({ label, value, options, onChange }) {
   );
 }
 
-/* One part of the deployment. stack draws it as a pile, for parts that run more than once. */
-function Part({ icon, title, count, tag, state, specs, children, stack }) {
+/* One part of the deployment. count says how many of it run, for parts that can run more than once. */
+function Part({ icon, title, count, tag, state, specs, children }) {
   return (
-    <div className="dp-part-card" data-state={state} data-stack={stack || undefined}>
+    <div className="dp-part-card" data-state={state}>
       <span className="dp-need__head"><i>{icon}</i><b>{title}</b></span>
       <span className="dp-part-card__tags">
         <small className="dp-part-card__tag">{tag}</small>
@@ -58,12 +58,12 @@ export function Sizer() {
         <Choice label="Workflow jobs run" value={workers} onChange={setWorkers} options={[[false, 'In the ToolJet server'], [true, 'In separate workers']]} />
       </div>
       <div className="dp-sizer__parts" data-count={workers ? 4 : 3}>
-        <Part icon={<Art name="logo" size={20} />} title="ToolJet server" count={many ? '2 or more' : undefined} tag="Required" state="on" specs={SERVER} stack={many}>
+        <Part icon={<Art name="logo" size={20} />} title="ToolJet server" count={many ? '2 or more' : undefined} tag="Required" state="on" specs={SERVER}>
           {many ? 'Each instance serves' : 'Serves'} your applications and the API
           {workers ? '.' : <>, and runs workflow jobs too, with <code>WORKER=true</code>.</>}
         </Part>
         {workers && (
-          <Part icon={<Workflow size={18} />} title="Workers" count="1 or more" tag="Required" state="on" stack>
+          <Part icon={<Workflow size={18} />} title="Workers" count="1 or more" tag="Required" state="on">
             The same ToolJet image with <code>WORKER=true</code> and no ports. Workers only run workflow jobs.
           </Part>
         )}

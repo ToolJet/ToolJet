@@ -19,10 +19,8 @@
 /* ---------- System Requirements: the sizer ---------- */
 .dp-sizer { margin: 20px 0 40px; padding: 18px; border: 1px solid var(--ifm-toc-border-color); border-radius: 14px; background: var(--tj-surface-2, var(--ifm-color-emphasis-100)); }
 .dp-sizer__ask { display: flex; flex-wrap: wrap; gap: 16px 32px; margin-bottom: 18px; }
-.dp-sizer__parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: start; gap: 12px; }
+.dp-sizer__parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
 .dp-part-card { position: relative; display: flex; flex-direction: column; padding: 14px 16px 16px; border: 1px solid var(--ifm-toc-border-color); border-radius: 12px; background: var(--tj-surface, #fff); animation: u-rise 0.35s cubic-bezier(0.32, 0.72, 0, 1) both; transition: border-color 0.3s, background 0.3s; }
-/* A part that runs more than once is drawn as a pile of cards. */
-.dp-part-card[data-stack] { margin-bottom: 8px; box-shadow: 0 4px 0 -1px var(--tj-surface, #fff), 0 4px 0 0 var(--ifm-toc-border-color), 0 8px 0 -1px var(--tj-surface, #fff), 0 8px 0 0 var(--ifm-toc-border-color); }
 .dp-part-card[data-state='built-in'] { border-style: dashed; background: transparent; }
 .dp-sizer__parts[data-count='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dp-part-card__tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
