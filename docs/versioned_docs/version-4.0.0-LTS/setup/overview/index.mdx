@@ -3,117 +3,99 @@ id: setup
 title: Deploy ToolJet
 slug: /setup/
 sidebar_label: Overview
+description: What a self-hosted ToolJet deployment is made of, where you can run it, and how to configure and upgrade it.
 ---
 
-import '../../homepage.css';
-import Link from '@docusaurus/Link';
+import { DeployMap, DeploySteps, Links, Requirements, TryScene, Platforms, ConfigScene, AiSetups, UpgradeSteps } from '@site/src/components/DeployOverview';
 
-export const Card = ({ className = '', href, children, isExternal }) => {
-    const cardContent = (
-        <div className={`relative rounded-lg bg-white dark:bg-gray-800 group pt-[0.5px] pb-[3px] shadow-[inset_0_0_0_1.2px_rgba(243,244,246,1)] dark:shadow-[inset_0_0_0_1.2px_rgba(55,65,81,1)] ${className}`}>
-            <div className="absolute inset-0 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-50"
-                style={{
-                    background: 'linear-gradient(to bottom, #3B82F6, transparent) border-box',
-                    border: '0px',
-                    backgroundClip: 'padding-box, border-box',
-                    backgroundOrigin: 'border-box',
-                    pointerEvents: 'none'
-                }}>
-            </div>
-            <div className="m-0.5 relative z-10 h-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900">
-                {children}
-            </div>
-        </div>
-    );
-    return href ? (
-        isExternal ? (
-            <a href={href} target="_blank" rel="noopener noreferrer" className="no-underline hover:no-underline block h-full" style={{ textDecoration: 'none' }}>
-                {cardContent}
-            </a>
-        ) : (
-            <Link to={href} className="no-underline hover:no-underline block h-full" style={{ textDecoration: 'none' }}>
-                {cardContent}
-            </Link>
-        )
-    ) : cardContent;
-};
+You can run ToolJet on your own infrastructure, so your applications, and the data they work with, stay inside your network. ToolJet ships as a Docker image, which means it runs anywhere containers do: on a single server, on your cloud's container service, or on a Kubernetes cluster.
 
-export const SetupCard = ({ iconId, title, description, href, isExternal }) => (
-    <Card href={href} isExternal={isExternal} className="h-[280px] transition-all duration-300 ease-in-out hover:shadow-lg cursor-pointer group relative">
-        <div className="p-8 h-full flex flex-col">
-            <div className="flex flex-col space-y-1.5">
-                <div className="w-12 h-12 mb-5 rounded-lg shadow-md flex items-center justify-center transition-all duration-300 ease-in-out group-hover:shadow-lg bg-gray-100 dark:bg-gray-700">
-                    <img
-                        src={`/img/setup/icons/${iconId}.svg`}
-                        alt={title}
-                        style={{ width: '28px', height: '28px', boxShadow: 'none', borderRadius: '0' }}
-                    />
-                </div>
-                <h3 className="text-xl font-semibold leading-none tracking-tight text-black dark:text-white" style={{ textDecoration: 'none' }}>{title}</h3>
-            </div>
-            <div className="pt-2 flex-grow">
-                <p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-5" style={{ textDecoration: 'none' }}>{description}</p>
-            </div>
-        </div>
-    </Card>
-);
+This page shows you what a deployment is made of and walks you through it from start to finish: getting ready, trying ToolJet on your own machine, deploying it on your platform, configuring it, setting up ToolJet AI, and keeping it up to date. Each step links to the guides that cover it in detail.
 
-export const SetupSection = ({ title, description, cols = 3, children }) => (
-    <div style={{ marginBottom: '3rem', paddingBottom: '2rem', borderBottom: '1px solid #e5e7eb' }}>
-        <h2 className="text-2xl font-bold text-black dark:text-white">{title}</h2>
-        {description && <p className="text-sm text-gray-500 dark:text-gray-300 mb-4">{description}</p>}
-        <div className={`grid grid-cols-1 ${cols === 2 ? 'md:grid-cols-2' : 'md:grid-cols-2 lg:grid-cols-3'} gap-4`}>
-            {children}
-        </div>
-    </div>
-);
+<DeployMap />
 
-Check out the different methods you can use to deploy ToolJet on your machine.
+<DeploySteps />
 
-## Prerequisites
+## 1. Get ready {#prepare}
 
-<SetupSection description="Review the requirements and choose the right version before deploying" cols={2}>
-    <SetupCard iconId="system-requirements" title="System Requirements" description="Ensure your system meets the requirements for running ToolJet. Check hardware and software specifications to get the best performance." href="/docs/setup/system-requirements" />
-    <SetupCard iconId="choose-your-tooljet" title="Choose Your ToolJet" description="Discover the ideal ToolJet version for your development needs. Choose between our LTS versions or explore Pre-Release versions." href="/docs/setup/choose-your-tooljet" />
-</SetupSection>
+Before you deploy, it helps to know what ToolJet needs around it. The ToolJet server runs on Linux on x86-64 processors. Next to it you'll need a PostgreSQL database, where ToolJet keeps your applications, users and settings, along with the tables you create in ToolJet Database.
 
-## Getting Started
+Redis is only needed once you grow. With a single instance, ToolJet uses its built-in Redis. When you run more than one instance, or separate workers for workflows, they share an external Redis instead. Here are the smallest machines each part runs on:
 
-<SetupSection description="Get up and running with ToolJet quickly">
-    <SetupCard iconId="try-tooljet" title="Try ToolJet" description="Try out ToolJet with a single Docker command. Experience a seamless setup and explore the full capabilities of ToolJet." href="/docs/setup/try-tooljet" />
-    <SetupCard iconId="ecs" title="AWS Marketplace" description="Deploy ToolJet directly from the AWS Marketplace with pre-configured infrastructure. Get started in minutes." href="https://aws.amazon.com/marketplace/pp/prodview-fxjto27jkpqfg?sr=0-1&ref_=beagle&applicationId=AWSMPContessa" isExternal={true} />
-    <SetupCard iconId="azure-marketplace" title="Azure Marketplace" description="Deploy ToolJet from the Microsoft Azure Marketplace as a virtual machine. Quick setup with Azure infrastructure." href="https://marketplace.microsoft.com/en-us/product/tooljetsolutioninc1679496832216.tooljet-vm?tab=Overview" isExternal={true} />
-</SetupSection>
+<Requirements />
 
-## Configuration
+You'll also want to pick a version. We recommend a Long-Term Support (LTS) version for production, because LTS versions get priority for bug fixes and updates.
 
-<SetupSection description="Configure ToolJet for your environment">
-    <SetupCard iconId="env-vars" title="Environment Variables" description="Environment variables required by ToolJet Client and Server to start running properly." href="/docs/setup/env-vars" />
-    <SetupCard iconId="http-proxy" title="HTTP Proxy" description="Environment variables required by ToolJet to connect via HTTP proxy for network configurations." href="/docs/setup/http-proxy" />
-    <SetupCard iconId="tooljet-subpath" title="Deploying on a Subpath" description="Steps to deploy ToolJet on a subpath rather than root of domain for flexible URL structures." href="/docs/setup/tooljet-subpath" />
-</SetupSection>
+<Links items={[
+  ['/docs/setup/system-requirements', 'System requirements', 'Operating systems, machines, PostgreSQL and Redis.'],
+  ['/docs/setup/choose-your-tooljet', 'Deployment version', 'LTS versions, their latest patches and Docker tags.'],
+]} />
 
-## Deployment Options
+## 2. Try it on your machine {#try}
 
-<SetupSection description="Deploy ToolJet on your preferred platform">
-    <SetupCard iconId="digitalocean" title="DigitalOcean" description="Quickly deploy ToolJet using the Deploy to DigitalOcean button for a hassle-free setup experience." href="/docs/setup/digitalocean" />
-    <SetupCard iconId="docker" title="Docker" description="Deploy ToolJet on a server using docker-compose. Ideal for development and production environments." href="/docs/setup/docker" />
-    <SetupCard iconId="ami" title="AWS AMI" description="Deploy ToolJet on AWS AMI instances for a scalable and reliable cloud infrastructure." href="/docs/setup/ami" />
-    <SetupCard iconId="ecs" title="AWS ECS" description="Deploy ToolJet on AWS ECS for containerized deployments with automatic scaling capabilities." href="/docs/setup/ecs" />
-    <SetupCard iconId="openshift" title="Openshift" description="Deploy ToolJet on Openshift for enterprise-grade Kubernetes deployments." href="/docs/setup/openshift" />
-    <SetupCard iconId="helm" title="Helm" description="Deploy ToolJet with Helm Chart for simplified Kubernetes package management." href="/docs/setup/helm" />
-    <SetupCard iconId="kubernetes" title="Kubernetes" description="Deploy ToolJet on a Kubernetes cluster for orchestrated container management." href="/docs/setup/kubernetes" />
-    <SetupCard iconId="kubernetes" title="Kubernetes (GKE)" description="Deploy ToolJet on Google Kubernetes Engine for managed Kubernetes on Google Cloud." href="/docs/setup/kubernetes-gke" />
-    <SetupCard iconId="kubernetes" title="Kubernetes (AKS)" description="Deploy ToolJet on Azure Kubernetes Service for managed Kubernetes on Azure." href="/docs/setup/kubernetes-aks" />
-    <SetupCard iconId="kubernetes" title="Kubernetes (EKS)" description="Deploy ToolJet on Amazon Elastic Kubernetes Service for managed Kubernetes on AWS." href="/docs/setup/kubernetes-eks" />
-    <SetupCard iconId="azure-container" title="Azure Container Apps" description="Deploy ToolJet on Azure Container Apps for serverless container hosting." href="/docs/setup/azure-container" />
-    <SetupCard iconId="google-cloud-run" title="Google Cloud Run" description="Deploy ToolJet on Cloud Run with GCloud CLI for serverless container execution." href="/docs/setup/google-cloud-run" />
-</SetupSection>
+The quickest way to see ToolJet in action is to run it on your own computer with Docker. A single command starts ToolJet with its own PostgreSQL database inside the same container, so there's nothing else to install or connect.
 
-## Upgrades & Migrations
+When ToolJet starts, open it in your browser and create the first admin account. From there you can explore everything ToolJet does before you set up a deployment for your team.
 
-<SetupSection description="Upgrade and migrate your ToolJet installation">
-    <SetupCard iconId="upgrade-to-lts" title="Upgrade to LTS" description="Guide to upgrade ToolJet to the latest Long Term Support version for extended support and stability." href="/docs/setup/upgrade-to-lts" />
-    <SetupCard iconId="upgrade-to-v3" title="Upgrade to v3" description="Breaking changes and migration guide for upgrading to ToolJet v3." href="/docs/setup/upgrade-to-v3" />
-    <SetupCard iconId="upgrade-to-v3.16" title="Upgrade to v3.16" description="Migration guide and breaking changes for upgrading to ToolJet v3.16." href="/docs/setup/upgrade-to-v3.16" />
-</SetupSection>
+<TryScene />
+
+<Links items={[
+  ['/docs/setup/try-tooljet', 'Try ToolJet', 'Run ToolJet locally with a single Docker command.'],
+]} />
+
+## 3. Deploy it on your platform {#deploy}
+
+When you're ready to set ToolJet up for your team, choose where it should run. Every option runs the same Docker image, so pick the one that fits the infrastructure you already have.
+
+If you're not sure, Docker Compose on a single server is the simplest place to start. If your team already runs Kubernetes, you can deploy ToolJet there with its manifests or its Helm chart.
+
+<Platforms />
+
+## 4. Configure it {#configure}
+
+ToolJet reads its settings from environment variables. A handful are required: the address your users open ToolJet at, two secret keys, and the connection details for PostgreSQL and ToolJet Database. Everything else, such as single sign-on, email and workflow workers, is optional, and you can add it whenever you need it.
+
+The example below walks through the required variables in a Docker Compose deployment.
+
+<ConfigScene />
+
+<Links items={[
+  ['/docs/setup/env-vars', 'Environment variables', 'Every variable ToolJet reads, and what it does.'],
+  ['/docs/setup/http-proxy', 'HTTP proxy', 'Send ToolJet’s outbound traffic through a proxy.'],
+  ['/docs/setup/tooljet-subpath', 'Deploy on a subpath', 'Serve ToolJet from a path such as /apps/tooljet.'],
+  ['/docs/tj-setup/overview', 'Set up ToolJet', 'Licensing, workspaces, branding and email.'],
+]} />
+
+## 5. Set up ToolJet AI {#ai}
+
+ToolJet AI can generate applications and write queries for you. To do that, ToolJet sends each AI request to an AI server, which passes it on to an LLM provider. Your data source credentials and your data never leave your deployment; only the prompt and the details the AI needs to do its work are sent.
+
+By default, a self-hosted ToolJet uses the AI server that ToolJet manages, so all you need is outbound network access to it. If you need more control, you can use your own LLM provider key, or run the AI server inside your own network. Select a setup below to see how far each request travels.
+
+<AiSetups />
+
+## 6. Keep it up to date {#upgrade}
+
+New LTS versions bring improvements and fixes, so it's worth upgrading when one comes out. Whatever you deploy on, an upgrade follows the same three steps:
+
+<UpgradeSteps />
+
+Some versions also ask for a one-time change, such as moving workflows to a new engine or upgrading PostgreSQL. The migration guides tell you what to do before you upgrade.
+
+<Links items={[
+  ['/docs/setup/upgrade-to-lts', 'Upgrade to LTS', 'The upgrade steps for each deployment method.'],
+  ['/docs/setup/upgrade-to-v4', 'ToolJet v4 migration guide', 'What changes when you upgrade to v4.'],
+  ['/docs/setup/workflow-temporal-to-bullmq-migration', 'Workflow migration', 'Move workflows from Temporal to BullMQ.'],
+  ['/docs/setup/migration/postgresql-13-16/aws/overview', 'PostgreSQL 13 to 16', 'Upgrade the database on AWS, Azure or GCP.'],
+  ['/docs/setup/migration/infra-level-rollback', 'Roll back', 'Go back to an earlier version, as a last resort.'],
+]} />
+
+## Next steps {#next-steps}
+
+Once ToolJet is running, build your first application with the Quickstart, or take a tour of the platform to see what your team can do with it.
+
+<Links items={[
+  ['/docs/getting-started/quickstart-guide', 'Quickstart', 'Build and release your first application.'],
+  ['/docs/getting-started/platform-overview', 'Platform overview', 'How applications are built, connected, automated and released.'],
+  ['/docs/tj-setup/overview', 'Set up ToolJet', 'Set up licensing, workspaces and email.'],
+]} />
