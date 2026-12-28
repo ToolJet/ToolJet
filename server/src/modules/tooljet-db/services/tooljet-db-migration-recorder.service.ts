@@ -1,6 +1,12 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
 import { InjectEntityManager } from '@nestjs/typeorm';
-import { EntityManager, In, IsNull, QueryRunner } from 'typeorm';
+import { EntityManager, In, IsNull, Not, QueryRunner } from 'typeorm';
 import { isEmpty } from 'lodash';
 import { InternalTable } from '@entities/internal_table.entity';
 import { InternalTableRelation } from '@entities/internal_table_relation.entity';
@@ -16,6 +22,7 @@ import {
 } from '../helpers/foreign-key-parent-lookup';
 import { foreignKeyHistory, keyHistoryLine, RemovedKey } from '../helpers/foreign-key-history';
 import { compareMigrationOrder } from '../helpers/migration-sync';
+import { reconcileColumns } from '../helpers/reconcile-columns';
 import { TooljetDbRelationResolverService } from './relation-resolver.service';
 import { TooljetDbActions } from '../types';
 
@@ -29,6 +36,29 @@ export interface StructuredMigrationPayload<TRequest = any> {
   request: TRequest;
   /** The foreign keys the line takes away. */
   removes?: RemovedKey[];
+}
+
+/**
+ * What became of a raw SQL line that had a transaction number: 'applied' and 'not applied' are settled, the other two
+ * leave its application pending.
+ */
+/** 'unreachable': Postgres couldn't be asked. 'unknown': it was, and can't tell. */
+export type SettleOutcome = 'applied' | 'not applied' | 'in progress' | 'unknown' | 'unreachable';
+
+/** A raw SQL line that may or may not have run. No change to its table goes on top of it. */
+export interface UnsettledLine {
+  status: 'in progress' | 'unknown' | 'unreachable';
+  migrationName: string;
+}
+
+export function unsettledLineMessage(tableName: string, { status, migrationName }: UnsettledLine): string {
+  if (status === 'unreachable') {
+    return `ToolJet couldn't check whether a change to ${tableName} is still running. Try again in a minute.`;
+  }
+  return status === 'in progress'
+    ? `A change to ${tableName} is still running. Try again in a minute.`
+    : `ToolJet can't tell whether '${migrationName}' was applied to ${tableName}. ` +
+        `Ask your administrator to check the server log.`;
 }
 
 /**
@@ -148,8 +178,26 @@ const baselineHasRun = ({ foreign_keys: keys }: TableSchemaSnapshot, snapshot: T
  * documents - a crash between record() and confirm()/discard() leaves a row adjudicatePending()
  * resolves the next time this relation is touched.
  */
+export const droppedMeanwhile = () => new ConflictException('The table was dropped while it was being changed');
+
+export const mayHaveBeenApplied = () =>
+  new ConflictException('The SQL may have been applied. Reload the table before you run it again.');
+
+const rolledItselfBack = () =>
+  new BadRequestException(
+    'The SQL ended its own transaction with a ROLLBACK, so it was not recorded. ' +
+      'Statements after the ROLLBACK may have been saved: check the table before you run it again.'
+  );
+
+/** Held to commit by whoever rewrites a table's registry name or relations, and while new SQL on it is recorded. */
+export async function lockRegistryRow(tableId: string, manager: EntityManager): Promise<void> {
+  await manager.query(`SELECT 1 FROM internal_tables WHERE id = $1 FOR NO KEY UPDATE`, [tableId]);
+}
+
 @Injectable()
 export class TooljetDbMigrationRecorderService {
+  private readonly logger = new Logger(TooljetDbMigrationRecorderService.name);
+
   constructor(
     protected readonly manager: EntityManager,
     @InjectEntityManager('tooljetDb')
@@ -225,13 +273,9 @@ export class TooljetDbMigrationRecorderService {
   }
 
   /**
-   * Raw SQL's own recording shape - not insertPendingMigration's. There is no adjudication
-   * predicate for arbitrary SQL (a backfill or reference-data insert may not touch the schema at
-   * all), so a pending window here is not "not yet adjudicated," it is a state adjudicatePending
-   * could wrongly discard even though the SQL already succeeded. Insert the migration and its
-   * already-applied application row in one transaction, after the SQL has already run and
-   * resultingSchema has already been computed - this method's own transaction is the atomicity
-   * boundary, no confirm()/discard() call needed afterward.
+   * Raw SQL's own recording shape. Written before the SQL runs, like a structured migration, but its application carries
+   * the number of the transaction that runs it: the table can't tell whether arbitrary SQL ran, Postgres can. The
+   * resulting_schema is left for finishRawSql.
    *
    * `payload.name` mirrors the structured path's `migration_name` override - "a migration always
    * gets a name" (see defaultMigrationName above) applies here too, just with no request shape to
@@ -241,11 +285,16 @@ export class TooljetDbMigrationRecorderService {
     payload: { sql: string; refs: Record<string, string>; name?: string; description?: string },
     internalTable: InternalTable,
     relation: InternalTableRelation,
-    resultingSchema: TableSchemaSnapshot,
+    tjdbTransaction: string,
     revertsMigrationId: string | null,
     manager?: EntityManager
   ): Promise<InternalTableMigration> {
     const write = async (entityManager: EntityManager) => {
+      // A drop holds this to its commit. The SQL's own transaction holds no table lock yet, so neither waits on both.
+      await lockRegistryRow(internalTable.id, entityManager);
+      const isLive = await entityManager.countBy(InternalTableRelation, { id: relation.id, droppedAt: IsNull() });
+      if (!isLive) throw droppedMeanwhile();
+
       const { sequence, parentMigrationId } = await this.chainTail(internalTable.id, relation.id, entityManager);
       const userGivenName = payload.name?.trim();
 
@@ -258,7 +307,7 @@ export class TooljetDbMigrationRecorderService {
         payload,
         name: (userGivenName || 'Raw SQL migration').slice(0, 120),
         description: payload.description?.trim() || null,
-        resultingSchema: await preferDefaultBranchParents(entityManager, resultingSchema),
+        resultingSchema: null,
         revertsMigrationId,
         tooljetVersion: globalThis.TOOLJET_VERSION || null,
         createdBy: (RequestContext.currentContext?.req as any)?.user?.id ?? null,
@@ -269,7 +318,8 @@ export class TooljetDbMigrationRecorderService {
         entityManager.create(InternalTableMigrationApplication, {
           migrationId: migration.id,
           relationId: relation.id,
-          appliedAt: new Date(),
+          appliedAt: null,
+          tjdbTransaction,
         })
       );
       await this.markUnsynced(relation, entityManager);
@@ -279,6 +329,229 @@ export class TooljetDbMigrationRecorderService {
 
     if (manager) return write(manager);
     return this.manager.transaction((transactionManager) => write(transactionManager));
+  }
+
+  /**
+   * `<server id>:<transaction number>` of the transaction open on `tjdbQueryRunner`, to be saved before the SQL runs.
+   * A crash can hand an unused number out again, and the claim would then read as committed: the small logged write on
+   * the admin connection puts a later number on disk first. The server id tells a restored dump from this server.
+   */
+  async transactionClaim(tjdbQueryRunner: QueryRunner): Promise<string> {
+    const [{ transaction }] = await tjdbQueryRunner.query('SELECT txid_current()::text AS transaction');
+    await this.tooljetDbManager.transaction(async (adminManager) => {
+      await adminManager.query('SET LOCAL synchronous_commit = on');
+      await adminManager.query(`SELECT pg_logical_emit_message(true, 'tooljet', '')`);
+    });
+    const [{ server }] = await this.tooljetDbManager.query(
+      'SELECT system_identifier::text AS server FROM pg_control_system()'
+    );
+    return `${server}:${transaction}`;
+  }
+
+  /**
+   * Takes the line for one run, false when another run has it or it is applied. An upsert, because opening the table can
+   * discard a line that waits for its turn. `manager` must be outside any open transaction: the claim has to be
+   * committed before the SQL runs.
+   */
+  async claimApplication(
+    migrationId: string,
+    relationId: string,
+    tjdbTransaction: string,
+    manager?: EntityManager
+  ): Promise<boolean> {
+    const claimed: unknown[] = await (manager ?? this.manager).query(
+      `INSERT INTO internal_table_migration_applications AS a (migration_id, relation_id, tjdb_transaction)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (migration_id, relation_id) DO UPDATE SET tjdb_transaction = EXCLUDED.tjdb_transaction
+       WHERE a.applied_at IS NULL AND a.tjdb_transaction IS NULL
+       RETURNING 1`,
+      [migrationId, relationId, tjdbTransaction]
+    );
+    return claimed.length > 0;
+  }
+
+  /**
+   * Records a committed raw SQL line: the columns it left, its resulting_schema if it was authored here, and the
+   * application. Under the relation's lock and only once, or two callers would give a new column two ids. Also updates
+   * `relation.configurations`, so that what the caller saves or reads next has them.
+   */
+  async finishRawSql(migrationId: string, relation: InternalTableRelation, manager?: EntityManager): Promise<void> {
+    const configurations = await (manager ?? this.manager).transaction(async (transactionManager) => {
+      const current = await transactionManager.findOne(InternalTableRelation, {
+        where: { id: relation.id },
+        lock: { mode: 'for_no_key_update' },
+      });
+      const isApplied = await transactionManager.countBy(InternalTableMigrationApplication, {
+        migrationId,
+        relationId: relation.id,
+        appliedAt: Not(IsNull()),
+      });
+      if (isApplied) return current.configurations;
+
+      const { organizationId } = await transactionManager.findOne(InternalTable, {
+        where: { id: current.internalTableId },
+        withDeleted: true,
+      });
+      const snapshot = await this.readSnapshot(
+        findTenantSchema(organizationId),
+        current.id,
+        current.configurations?.columns?.column_names ?? {}
+      );
+      const columns = reconcileColumns(snapshot, current.configurations);
+      snapshot.columns.forEach((column) => (column.uuid = columns.column_names[column.name]));
+
+      await transactionManager.update(InternalTableRelation, { id: current.id }, { configurations: { columns } as any });
+      // Authoring-time truth: a replay finds it written and leaves it.
+      await transactionManager.update(
+        InternalTableMigration,
+        { id: migrationId, resultingSchema: IsNull() },
+        { resultingSchema: (await preferDefaultBranchParents(transactionManager, snapshot)) as any }
+      );
+      await this.confirmApplications([migrationId], relation, transactionManager);
+      return { columns };
+    });
+    relation.configurations = configurations;
+  }
+
+  private async readSnapshot(
+    schema: string,
+    relationId: string,
+    columnNames: Record<string, string>
+  ): Promise<TableSchemaSnapshot> {
+    const tjdbQueryRunner = this.tooljetDbManager.connection.createQueryRunner();
+    await tjdbQueryRunner.connect();
+    try {
+      return await buildTableSchemaSnapshot(tjdbQueryRunner, schema, relationId, columnNames);
+    } finally {
+      await tjdbQueryRunner.release();
+    }
+  }
+
+  /** 'committed' and 'aborted' are also what an administrator writes to settle a line by hand. */
+  private async transactionStatus(
+    claim: string
+  ): Promise<'committed' | 'aborted' | 'in progress' | 'unknown' | 'unreachable'> {
+    if (claim === 'committed' || claim === 'aborted') return claim;
+    const [server, transaction] = claim.split(':');
+    try {
+      // NULL for another server, and for a number too old for Postgres to remember.
+      const [{ status }] = await this.tooljetDbManager.query(
+        `SELECT CASE WHEN system_identifier::text = $1 THEN txid_status($2::bigint) END AS status
+           FROM pg_control_system()`,
+        [server, transaction]
+      );
+      return status ?? 'unknown';
+    } catch (error) {
+      this.logger.error(`Could not read the status of transaction ${claim}: ${(error as Error).message}`);
+      // 22023 is an answer: a number this server has not reached, as after a restore.
+      return (error as { driverError?: { code?: string } }).driverError?.code === '22023' ? 'unknown' : 'unreachable';
+    }
+  }
+
+  private async settleClaim(
+    { migrationId, tjdbTransaction }: InternalTableMigrationApplication,
+    internalTable: InternalTable,
+    relation: InternalTableRelation,
+    manager?: EntityManager
+  ): Promise<SettleOutcome> {
+    const appManager = manager ?? this.manager;
+    const migration = await appManager.findOne(InternalTableMigration, { where: { id: migrationId } });
+    if (!migration) return 'not applied';
+
+    const status = await this.transactionStatus(tjdbTransaction);
+    if (status === 'committed') {
+      await this.finishRawSql(migrationId, relation, manager);
+      return 'applied';
+    }
+    if (status === 'aborted') {
+      // No resulting_schema: the line was authored by the run that failed, so it goes with its application.
+      if (migration.resultingSchema === null) {
+        await appManager.query(
+          `DELETE FROM internal_table_migrations m
+            WHERE m.id = $1
+              AND EXISTS (SELECT 1 FROM internal_table_migration_applications a
+                           WHERE a.migration_id = m.id AND a.relation_id = $2 AND a.applied_at IS NULL
+                             AND a.tjdb_transaction = $3)`,
+          [migrationId, relation.id, tjdbTransaction]
+        );
+      } else {
+        await this.discardApplications([migrationId], relation, manager, tjdbTransaction);
+      }
+      return 'not applied';
+    }
+    if (status === 'unknown') {
+      const settle = (value: string) =>
+        `UPDATE internal_table_migration_applications SET tjdb_transaction = '${value}' ` +
+        `WHERE migration_id = '${migrationId}' AND relation_id = '${relation.id}' ` +
+        `AND applied_at IS NULL AND tjdb_transaction = '${tjdbTransaction}';`;
+      // Names are quoted so that one with a line break can't pass for another line of the log.
+      this.logger.error(
+        `Cannot tell whether migration ${migrationId} (${JSON.stringify(migration.name)}) was applied to table ` +
+          `${JSON.stringify(internalTable.tableName)} (${relation.id}). ` +
+          `Check the table in the ToolJet Database (TOOLJET_DB). ` +
+          `If its SQL ran, run on ToolJet's application database (PG_DB): ${settle('committed')} ` +
+          `If it did not, run there: ${settle('aborted')}`
+      );
+    }
+    return status;
+  }
+
+  /**
+   * For the run that just failed: what became of its own line. Never throws, so the run's own error is not lost; what
+   * can't be read now stays pending and reads as 'unknown'.
+   */
+  async settleRun(
+    migrationId: string,
+    internalTable: InternalTable,
+    relation: InternalTableRelation,
+    manager?: EntityManager
+  ): Promise<SettleOutcome> {
+    try {
+      const application = await (manager ?? this.manager).findOne(InternalTableMigrationApplication, {
+        where: { migrationId, relationId: relation.id },
+      });
+      if (!application) return 'not applied';
+      if (application.appliedAt) return 'applied';
+      return await this.settleClaim(application, internalTable, relation, manager);
+    } catch (error) {
+      this.logger.error(`Could not settle migration ${migrationId}: ${(error as Error).message}`);
+      return 'unknown';
+    }
+  }
+
+  /**
+   * For new SQL: a COMMIT that went through may still have kept nothing, since the SQL can end its transaction itself.
+   * A replayed line doesn't ask: it did here what it did where it was recorded.
+   */
+  async finishNewRawSql(
+    migrationId: string,
+    internalTable: InternalTable,
+    relation: InternalTableRelation
+  ): Promise<void> {
+    const application = await this.manager.findOne(InternalTableMigrationApplication, {
+      where: { migrationId, relationId: relation.id },
+    });
+    if (!application) throw rolledItselfBack();
+    if (!application.appliedAt) {
+      // Not settleRun: a failure to finish is the caller's error.
+      const outcome = await this.settleClaim(application, internalTable, relation);
+      if (outcome === 'not applied') throw rolledItselfBack();
+      if (outcome !== 'applied') throw mayHaveBeenApplied();
+    }
+    // Also when another request finished it: the caller saves this relation's columns next.
+    await this.finishRawSql(migrationId, relation);
+  }
+
+  /** For a drop: deletes the new raw SQL still unsettled on these relations. A replayed line stays, git has it. */
+  async discardUnsettledRawSql(internalTableId: string, relationIds: string[], manager: EntityManager): Promise<void> {
+    await manager.query(
+      `DELETE FROM internal_table_migrations m
+        WHERE m.internal_table_id = $1 AND m.kind = 'raw_sql' AND m.resulting_schema IS NULL
+          AND EXISTS (SELECT 1 FROM internal_table_migration_applications a
+                       WHERE a.migration_id = m.id AND a.relation_id = ANY($2::uuid[]) AND a.applied_at IS NULL
+                         AND a.tjdb_transaction IS NOT NULL)`,
+      [internalTableId, relationIds]
+    );
   }
 
   /**
@@ -309,6 +582,8 @@ export class TooljetDbMigrationRecorderService {
          FROM internal_table_migrations m
          JOIN internal_table_migration_applications a ON a.migration_id = m.id
         WHERE m.internal_table_id = $1 AND a.relation_id = $2
+          -- New SQL not yet confirmed may never have run, and a drop removes it: nothing is recorded on top of it.
+          AND NOT (a.applied_at IS NULL AND a.tjdb_transaction IS NOT NULL AND m.resulting_schema IS NULL)
         ORDER BY m.sequence DESC, m.id DESC LIMIT 1`,
       [internalTableId, relationId]
     );
@@ -386,7 +661,14 @@ export class TooljetDbMigrationRecorderService {
 
     // `relation` is unused here - kept for symmetry with confirm()'s signature, which every call
     // site already has both arguments in hand for.
-    await (manager ?? this.manager).delete(InternalTableMigration, { id: migration.id });
+    const appManager = manager ?? this.manager;
+    // What was recorded on top of it takes its place in the chain.
+    await appManager.update(
+      InternalTableMigration,
+      { parentMigrationId: migration.id },
+      { parentMigrationId: migration.parentMigrationId }
+    );
+    await appManager.delete(InternalTableMigration, { id: migration.id });
   }
 
   /**
@@ -432,18 +714,21 @@ export class TooljetDbMigrationRecorderService {
 
   /**
    * Removes the pending rows recorded above on a failed replay. Never deletes a migration - the
-   * migrations being replayed already exist and are untouched by a replay failing.
+   * migrations being replayed already exist and are untouched by a replay failing. Only rows that still carry the
+   * transaction number the caller read, none by default: a row claimed since then is another run's.
    */
   async discardApplications(
     migrationIds: string[],
     relation: InternalTableRelation,
-    manager?: EntityManager
+    manager?: EntityManager,
+    tjdbTransaction: string | null = null
   ): Promise<void> {
     if (!migrationIds.length) return;
     await (manager ?? this.manager).delete(InternalTableMigrationApplication, {
       migrationId: In(migrationIds),
       relationId: relation.id,
       appliedAt: IsNull(),
+      tjdbTransaction: tjdbTransaction ?? IsNull(),
     });
   }
 
@@ -462,9 +747,23 @@ export class TooljetDbMigrationRecorderService {
   private static readonly ADJUDICATION_GRACE_WINDOW = '1 minute';
 
   /**
-   * Crash recovery: resolves every application still pending against this relation by asking each
-   * migration's own recorded request whether the live table now matches it. One introspection
-   * covers every pending row, since they are all being judged against the same current shape.
+   * The start of every change to a table, before the change loads anything it will save: settles what is pending and
+   * refuses to build on a line that may or may not have run.
+   */
+  async assertSettled(
+    internalTable: InternalTable,
+    relation: InternalTableRelation,
+    manager?: EntityManager
+  ): Promise<void> {
+    const left = await this.adjudicatePending(internalTable, relation, manager);
+    if (left) throw new ConflictException(unsettledLineMessage(internalTable.tableName, left));
+  }
+
+  /**
+   * Crash recovery: resolves every application still pending against this relation. A line with a transaction number
+   * is settled by asking Postgres, at any age, and returned when that leaves it pending. Any other is resolved by
+   * asking its own recorded request whether the live table now matches it. One introspection
+   * covers every such row, since they are all being judged against the same current shape.
    *
    * Rows younger than ADJUDICATION_GRACE_WINDOW are skipped entirely - left pending, neither
    * confirmed nor discarded - on the assumption that whichever request just recorded them is still
@@ -476,12 +775,26 @@ export class TooljetDbMigrationRecorderService {
     internalTable: InternalTable,
     relation: InternalTableRelation,
     manager?: EntityManager
-  ): Promise<void> {
+  ): Promise<UnsettledLine | undefined> {
     const appManager = manager ?? this.manager;
-    const pendingApplications = await appManager.find(InternalTableMigrationApplication, {
+    const pending = await appManager.find(InternalTableMigrationApplication, {
       where: { relationId: relation.id, appliedAt: IsNull() },
     });
-    if (!pendingApplications.length) return;
+    if (!pending.length) return;
+
+    let left: UnsettledLine | undefined;
+    for (const application of pending.filter((row) => row.tjdbTransaction)) {
+      // Never throws: a line that can't be finished now is left, and reading the table still works.
+      const status = await this.settleRun(application.migrationId, internalTable, relation, manager);
+      if (status === 'applied' || status === 'not applied') continue;
+      // Gone: the run that owns it removed it in the meantime, so nothing is left of it.
+      const migration = await appManager.findOne(InternalTableMigration, { where: { id: application.migrationId } });
+      // A line still running outranks an unknown one: dropping a table waits for the first only.
+      const outranked = left?.status === 'in progress' || (left?.status === 'unreachable' && status === 'unknown');
+      if (migration && !outranked) left = { status, migrationName: migration.name };
+    }
+    const pendingApplications = pending.filter((row) => !row.tjdbTransaction);
+    if (!pendingApplications.length) return left;
 
     const eligibleIds: string[] = (
       await appManager.query(
@@ -493,7 +806,7 @@ export class TooljetDbMigrationRecorderService {
         ]
       )
     ).map((row: Pick<InternalTableMigration, 'id'>) => row.id);
-    if (!eligibleIds.length) return;
+    if (!eligibleIds.length) return left;
 
     const pendingMigrations = await appManager.find(InternalTableMigration, {
       where: { id: In(eligibleIds) },
@@ -507,7 +820,7 @@ export class TooljetDbMigrationRecorderService {
     try {
       const snapshot = await buildTableSchemaSnapshot(tjdbQueryRunner, schema, relation.id, columnNames);
       // A replayed removal can't be told from one that had nothing to remove yet while an earlier line hasn't run.
-      let allEarlierRan = eligibleIds.length === pendingApplications.length;
+      let allEarlierRan = !left && eligibleIds.length === pendingApplications.length;
 
       for (const migration of pendingMigrations) {
         const payload = migration.payload as StructuredMigrationPayload;
@@ -569,6 +882,7 @@ export class TooljetDbMigrationRecorderService {
     } finally {
       await tjdbQueryRunner.release();
     }
+    return left;
   }
 
   /**

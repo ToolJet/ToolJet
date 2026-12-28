@@ -15,4 +15,8 @@ export class InternalTableMigrationApplication extends BaseEntity {
   // Every applied-set read must filter these out.
   @Column({ name: 'applied_at', type: 'timestamp', nullable: true })
   appliedAt: Date | null;
+
+  // Set before a raw SQL migration runs, so that its outcome can be asked of Postgres later.
+  @Column({ name: 'tjdb_transaction', type: 'text', nullable: true })
+  tjdbTransaction: string | null;
 }

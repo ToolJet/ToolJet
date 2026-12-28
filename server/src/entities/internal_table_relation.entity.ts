@@ -46,7 +46,8 @@ export class InternalTableRelation extends BaseEntity {
   @Column({ name: 'dropped_in_git', type: 'boolean', default: false, insert: false, update: false })
   droppedInGit: boolean;
 
-  // A pull added the table and its history has not run to the end yet. Raw SQL only.
+  // A pull or an attach added the table and its history has not run to the end yet. A pull's table is also
+  // is_synced; only an attach resumes one that isn't. Raw SQL only.
   @Column({ name: 'pull_unfinished', type: 'boolean', default: false, insert: false, update: false })
   pullUnfinished: boolean;
 

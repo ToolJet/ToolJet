@@ -23,7 +23,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 | `services/postgrest-proxy.service.ts` | Rewrites every table reference in a PostgREST request through the resolver before forwarding. |
 | `services/tooljet-db-table-operations.service.ts` | DDL actions (`create_table`, `join_tables`, `view_table`, etc.) — the `perform()` dispatch table; also `applyMigrations` (replay). |
 | `services/tooljet-db-data-operations.service.ts` | Row-level actions (`list_rows`, `create_row`, `update_rows`, `delete_rows`). |
-| `services/tooljet-db-migration-recorder.service.ts` | Migration chain bookkeeping: `record`/`confirm`/`discard`/`adjudicatePending`. |
+| `services/tooljet-db-migration-recorder.service.ts` | Migration chain bookkeeping: `record`/`confirm`/`discard`/`adjudicatePending`/`assertSettled`, and the raw SQL claim/finish. |
 | `services/tooljet-db-environment-assignment.service.ts` | Rollout migration B: re-points a migration-A relation to the highest-priority environment and clones a development twin; migration B2 (`assignMissingEnvironmentTwins`) clones a twin into every other environment. Also owns the two org-scoped read routes. |
 | `services/tooljet-db-promote.service.ts` (CE stub, real logic in `server/ee/tooljet-db/services/`) | `POST .../table/:tableId/promote` — computes and replays the missing migration set into the next-priority environment. |
 | `helpers/table-schema-snapshot.ts` | Introspects a relation's current shape; shared byte-identical between the recorder and baseline synthesis. |
@@ -151,21 +151,29 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - Adding a table to a branch is one critical section: `withAttachLock` (session advisory lock per table and branch,
   try-only, a second caller gets 409) from the presence check through replay and undo. `attachToBranch` requires that
   lock and a transaction, and refuses a relation that has a confirmed application or a physical table. A live
-  relation with neither is a stopped attach; replay resumes it.
+  relation with neither is a stopped attach; replay resumes it. So does one that is `pull_unfinished`, not `is_synced`
+  and holds nothing the source lacks. App push attaches such a table again before it writes it. A built one is
+  settled first (`assertSettled`) and finished only from another branch: its own higher environments hold copies of
+  what it already has.
 - Order: attach lock, then the registry row (`lockRegistryRow`), then TJDB DDL. An undo commits the app database
   before dropping the physical table, and restores only the values the attach wrote.
 - A table is taken off a branch only by the attach that added it, while it still holds the attach lock. A later
-  failure (the app import, a child table) leaves it: another request may be using it.
+  failure (the app import, a child table) leaves it: another request may be using it. The attach keeps it too, marked
+  `pull_unfinished`, when a raw SQL line of its history has a transaction number here: that SQL may have changed other
+  tables, and taking the table off would run it again.
 - A pull changes the pulling branch's relations only, and never drops one that is not `is_synced`: the user drops it.
   Bringing an app, module or workflow from git pulls only the tables it needs and drops none; a workflow's tables are
   also added to the default branch where it lacks them.
-- `internal_table_relations.pull_unfinished`: a pull added the table to this branch and its history hasn't run to the
-  end. Set with the attach and cleared by the pull that finishes it, or by a drop. A copy of the table onto another
-  branch carries it; imports and tables made here never set it. An app pull treats such a table as absent, except
+- `internal_table_relations.pull_unfinished`: a pull or an attach added the table to this branch and its history hasn't
+  run to the end. Cleared by whoever finishes it, or by a drop; an attach sets it before its replay and gives it the
+  source's value after. A pull's table is also `is_synced`, and only a pull finishes it. A copy of the table onto
+  another branch carries it; tables made here never set it. An app pull treats such a table as absent, except
   where it fills default from another branch's checkout; it is never taken off the branch for that, since its SQL may
   already have changed other tables.
 - `internal_table_relations.is_synced`: true once the relation's chain was pushed to git; `record()`/`recordRawSql()` reset it to
   false on any authored migration (pending included). Promote/replay never touch it; only the workspace push sets it true.
+  The push leaves out a relation that is `pull_unfinished`, not `is_synced`, while every line applied on it is applied
+  on a live relation of another branch: a stopped attach, whose partial history would replace git's.
   `viewTables` returns the development relation's value as `isSynced` (`is_synced` on the wire).
 - `findDependents` (the drop blocker and `/dependents` warning) scans every non-stub version of every app
   type, drafts included - `apps.current_version_id` is the *released* version and `released_at` is never
@@ -230,9 +238,10 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   method (`list_rows` GET/HEAD, `create_row` POST, `update_rows` PATCH, `delete_rows` DELETE);
   any other operation never opens the proxy (`isProxyRequestWithinDataQuery` in `ability/index.ts`).
 - `internal_table_migrations.resulting_schema` and `internal_table_migration_applications.applied_at`
-  are both NULL until `.confirm()` fills them together; `.discard()` deletes both rows.
+  are both NULL until `.confirm()` (raw SQL: `.finishRawSql()`) fills them together; `.discard()` deletes both rows.
   `.adjudicatePending()` is the crash-recovery sweep (ignores anything younger than 1 minute, so an
-  in-flight sibling request's own pending row isn't discarded as crashed).
+  in-flight sibling request's own pending row isn't discarded as crashed). Lines with a transaction number are
+  settled first, at any age (see "Raw SQL runs once").
 - Column names, types, defaults and foreign keys are validated (`helpers/column-definition.ts`) on the
   values handed to TypeORM, for requests, import and replay alike. A new path that builds a `Table`,
   `TableColumn` or `TableForeignKey` calls it there. A refused value is a 400. Every
@@ -252,7 +261,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   FK ops thread `migration` explicitly to `apply*` instead of sharing the other six's try/catch.
 - **`applyMigrations(migrationIds, targetRelation, connectionManagers?)` replays a chain into a
   different relation, reusing the same nine `apply*` methods.** One application row per migration,
-  committed/confirmed per migration in order — resumable, never skips already-confirmed rows. Dispatch
+  committed/confirmed per migration in order (raw SQL: confirmed by its own `finishRawSql`) — resumable, never skips already-confirmed rows. Dispatch
   is three-way: `baseline` → `replayBaselineMigration`, `raw_sql` → `replayRawSqlMigration`, else →
   `replayStructuredMigration`. No `uuidv4()` on replay — uuids come from the migration's own
   `resulting_schema`. FK ops replay against a never-persisted stand-in `InternalTableMigration` so
@@ -273,8 +282,38 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   can only hand an object to a role with CREATE on its schema: the helper grants CREATE for the one
   `ALTER ... OWNER TO` and revokes it in the same transaction. CI runs as a superuser, which skips the
   check; `tenant-ownership-transfer.spec.ts` reproduces it with `SET ROLE`.
-- `recordRawSql` writes `resultingSchema` and `appliedAt` together (no pending window) — there's no
-  shape-based predicate `adjudicatePending` could apply to arbitrary SQL.
+- **Raw SQL runs once.** The SQL commits in the ToolJet Database and is recorded in the app database, and the table
+  can't say whether arbitrary SQL ran. So `internal_table_migration_applications.tjdb_transaction`
+  (`<server id>:<txid>`) is saved, committed, before the SQL runs, and `txid_status` answers later.
+  - Order, for new SQL (`recordRawSql`: migration with NULL `resulting_schema`, application pending) and replay
+    (`claimApplication`: an upsert that fails if the row is claimed or applied): `transactionClaim` (reads the number,
+    then makes a logged write on the admin connection so a crash can't hand it out again) → record/claim → SQL →
+    `SET synchronous_commit = on` → COMMIT → finish. New SQL (`finishNewRawSql`) still asks for the status: one that
+    ends in its own `ROLLBACK` commits nothing, is discarded and answers 400. A replay whose COMMIT returned is
+    finished (`finishRawSql`), since older recorded SQL may do that and has to run once.
+  - `recordRawSql` takes the registry row (`lockRegistryRow`) and refuses a dropped table. It can't deadlock with a
+    drop: the SQL's own transaction has read only catalogs by then, so the drop has nothing of it to wait for. Keep
+    the line recorded before the SQL runs, and touch no user table on that transaction before it.
+  - `finishRawSql` is the only writer of a raw line's columns and `applied_at`: under the relation's lock, once. It also
+    updates `configurations` on the relation object it is given.
+  - Settling: committed → finish; aborted → discard (replay: the application; new SQL: the migration); in progress,
+    unknown (Postgres answered: other server, too old, not reached yet) or unreachable (it couldn't be asked) → left
+    pending, never guessed.
+  - Every change to a table (structured handlers, new raw SQL, `applyMigrations`, promote, pull) calls
+    `assertSettled` before it loads what it will save, and refuses while a claimed line is left: a line recorded on top
+    of an unsettled one gets it as parent, and push then fails. Opening a table settles and never refuses.
+  - A discard matches the `tjdb_transaction` it read (none by default), so it can't delete another run's claim.
+  - Unknown: check the table in the ToolJet Database (`TOOLJET_DB`), then write the outcome on the line in ToolJet's
+    application database (`PG_DB`); the next open or change settles it.
+    `UPDATE internal_table_migration_applications SET tjdb_transaction = 'committed' /* or 'aborted' */ WHERE
+    migration_id = '<id>' AND relation_id = '<id>' AND applied_at IS NULL AND tjdb_transaction = '<claim>';` (the
+    server log prints both statements, when Postgres answered that it can't tell, not when it couldn't be asked).
+  - Drop: refused while a line is running on any environment or can't be asked about, allowed while unknown. Both are checked again under the
+    registry lock, with a refusal for SQL recorded after the drop's line. It deletes unsettled new SQL; a claimed
+    replay line stays, git has it. `chainTail` skips unsettled new SQL. `discard` moves a line's children to its parent.
+  - Push writes a claimed, unconfirmed line only if git already holds it or the table is dropped.
+  - Not covered: SQL with its own `COMMIT`; a ToolJet Database failover to a replica that lost the last
+    seconds while a line was claimed; two changes to one table at the same moment.
 - Revert's destructiveness check has two separate discriminators: `add_column` is read off the
   payload directly; a type change is detected via `findTypeChangedColumns` (diffs `resulting_schema`
   against its predecessor, by column uuid) since the payload only records the type changed *to*, and

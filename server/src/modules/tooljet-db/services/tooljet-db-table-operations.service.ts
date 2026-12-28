@@ -5,6 +5,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
   ConflictException,
+  Logger,
 } from '@nestjs/common';
 import {
   Connection,
@@ -66,10 +67,16 @@ import { LICENSE_FIELD, LICENSE_LIMIT, LICENSE_LIMITS_LABEL } from '@modules/lic
 import { generatePayloadForLimits } from '@modules/licensing/helper';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { TOOLJET_EDITIONS } from '@modules/app/constants';
-import { buildTableSchemaSnapshot, fetchForeignKeys, TableSchemaSnapshot } from '../helpers/table-schema-snapshot';
+import { fetchForeignKeys, TableSchemaSnapshot } from '../helpers/table-schema-snapshot';
 import { assertStructuredTypeChangeAllowed, normalizeRequestedType } from '../helpers/column-type-change';
-import { TooljetDbMigrationRecorderService, StructuredMigrationPayload } from './tooljet-db-migration-recorder.service';
-import { reconcileColumns } from '../helpers/reconcile-columns';
+import {
+  TooljetDbMigrationRecorderService,
+  StructuredMigrationPayload,
+  unsettledLineMessage,
+  droppedMeanwhile,
+  lockRegistryRow,
+} from './tooljet-db-migration-recorder.service';
+import { rollbackQuietly } from '../helpers/rollback-quietly';
 import { matchRecordedForeignKeys } from '../helpers/foreign-key-parents';
 import { findForeignKeyParents, parentCoRelationId } from '../helpers/foreign-key-parent-lookup';
 import { foreignKeyHistory, KeyChange, keyHistoryLine } from '../helpers/foreign-key-history';
@@ -218,10 +225,10 @@ async function countRelationRows(
   return result[0]?.total ?? 0;
 }
 
-export const droppedMeanwhile = () => new ConflictException('The table was dropped while it was being changed');
-
 @Injectable()
 export class TooljetDbTableOperationsService {
+  private readonly tableOperationsLogger = new Logger('TooljetDbTableOperationsService');
+
   constructor(
     protected readonly manager: EntityManager,
     @InjectEntityManager('tooljetDb')
@@ -305,6 +312,36 @@ export class TooljetDbTableOperationsService {
     const physicalName = concatSchemaAndTableName(findTenantSchema(organizationId), relation.id);
 
     return { internalTable, relation, physicalName };
+  }
+
+  /**
+   * A drop waits for SQL that is running, on any environment. An unknown outcome doesn't stop it: nothing else gets
+   * rid of such a table.
+   */
+  private async settleBeforeDrop(organizationId: string, tableName: string): Promise<void> {
+    const internalTable = await this.findTableByName(organizationId, tableName, undefined, this.manager);
+    if (!internalTable) return;
+    const relationIds = await this.internalTableRepository.findRelationIds(organizationId, internalTable.id);
+    for (const relation of await this.manager.findBy(InternalTableRelation, { id: In(relationIds) })) {
+      const left = await this.migrationRecorderService.adjudicatePending(internalTable, relation);
+      if (left && left.status !== 'unknown') {
+        throw new ConflictException(unsettledLineMessage(internalTable.tableName, left));
+      }
+    }
+  }
+
+  /** `assertSettled` for a handler that names its table: it runs before the handler loads the relation it saves. */
+  private async settleBeforeChange(organizationId: string, tableName: string, manager?: EntityManager): Promise<void> {
+    const internalTable = await this.findTableByName(organizationId, tableName, undefined, manager ?? this.manager);
+    // The handler reports a missing table in its own words.
+    if (!internalTable) return;
+    const relation = await this.relationResolverService.getRelation(
+      organizationId,
+      internalTable.id,
+      undefined,
+      manager
+    );
+    await this.migrationRecorderService.assertSettled(internalTable, relation, manager);
   }
 
   /** The development name a table goes by on the scoped branch, or null when the branch doesn't have it. */
@@ -1010,7 +1047,7 @@ export class TooljetDbTableOperationsService {
 
   /** Held to commit by drop and rename, which both rewrite the registry name and the table's relations. */
   protected async lockRegistryRow(tableId: string, manager: EntityManager): Promise<void> {
-    await manager.query(`SELECT 1 FROM internal_tables WHERE id = $1 FOR NO KEY UPDATE`, [tableId]);
+    await lockRegistryRow(tableId, manager);
   }
 
   private async assertNoForeignKeyDependents(organizationId: string, relationIds: string[]): Promise<void> {
@@ -1095,6 +1132,7 @@ export class TooljetDbTableOperationsService {
 
   protected async dropTable(organizationId: string, params) {
     const { table_name: tableName } = params;
+    await this.settleBeforeDrop(organizationId, tableName);
     const { internalTable, relation } = await this.normalizeDropTable(organizationId, tableName);
 
     // A promoted table owns one physical table per environment; the drop removes all of this branch's, so a
@@ -1115,7 +1153,6 @@ export class TooljetDbTableOperationsService {
     }
     await this.assertNoForeignKeyDependents(organizationId, relationIds);
 
-    await this.migrationRecorderService.adjudicatePending(internalTable, relation);
     const migration = await this.migrationRecorderService.record(
       { action: 'drop_table', request: params },
       internalTable,
@@ -1139,6 +1176,18 @@ export class TooljetDbTableOperationsService {
         internalTable.id,
         queryRunner.manager
       );
+      // SQL may have been recorded since the check above, and before this lock: the drop has to stay the last line.
+      await this.settleBeforeDrop(organizationId, tableName);
+      const recordedSince = await queryRunner.manager.query(
+        `SELECT 1 FROM internal_table_migrations m
+           JOIN internal_table_migration_applications a ON a.migration_id = m.id
+          WHERE m.internal_table_id = $1 AND m.kind = 'raw_sql' AND m.sequence >= $2 AND a.relation_id = ANY($3::uuid[])
+          LIMIT 1`,
+        [internalTable.id, migration.sequence, currentIds]
+      );
+      if (recordedSince.length) {
+        throw new ConflictException('The table was changed while it was being dropped. Drop it again.');
+      }
       await this.assertNoForeignKeyDependents(
         organizationId,
         currentIds.filter((id) => !relationIds.includes(id))
@@ -1146,6 +1195,13 @@ export class TooljetDbTableOperationsService {
       const otherRelations = await queryRunner.manager.findBy(InternalTableRelation, {
         id: In(currentIds.filter((id) => id !== relation.id)),
       });
+
+      // New SQL of unknown outcome goes with the table: it is in no other history.
+      await this.migrationRecorderService.discardUnsettledRawSql(
+        internalTable.id,
+        [relation.id, ...otherRelations.map(({ id }) => id)],
+        queryRunner.manager
+      );
 
       await this.applyDropTable({ organizationId, internalTable }, [relation, ...otherRelations], {
         appManager: queryRunner.manager,
@@ -1165,7 +1221,7 @@ export class TooljetDbTableOperationsService {
         await queryRunner.rollbackTransaction();
       }
       if (tjdbQueryRunner.isTransactionActive) await tjdbQueryRunner.rollbackTransaction().catch(() => undefined);
-      if (err instanceof BadRequestException) throw err;
+      if (err instanceof BadRequestException || err instanceof ConflictException) throw err;
       throw new TooljetDatabaseError(
         err.message,
         {
@@ -1496,6 +1552,8 @@ export class TooljetDbTableOperationsService {
   }
 
   protected async editTable(organizationId: string, params) {
+    await this.settleBeforeChange(organizationId, params.table_name);
+
     const queryRunner = this.manager.connection.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -1527,7 +1585,6 @@ export class TooljetDbTableOperationsService {
         if (!live) throw new NotFoundException('Table not found: ' + internalTable.tableName);
       }
 
-      await this.migrationRecorderService.adjudicatePending(internalTable, relation);
       migration = await this.migrationRecorderService.record(
         { action: 'edit_table', request: params },
         internalTable,
@@ -1655,6 +1712,7 @@ export class TooljetDbTableOperationsService {
 
   protected async addColumn(organizationId: string, params) {
     const { foreign_keys } = params;
+    await this.settleBeforeChange(organizationId, params.table_name);
 
     let referenced_tables_info = {};
     if (foreign_keys.length) {
@@ -1695,7 +1753,6 @@ export class TooljetDbTableOperationsService {
       internalTable = payload.internalTable;
       relation = payload.relation;
 
-      await this.migrationRecorderService.adjudicatePending(internalTable, relation);
       migration = await this.migrationRecorderService.record(
         { action: 'add_column', request: params },
         internalTable,
@@ -1783,6 +1840,8 @@ export class TooljetDbTableOperationsService {
   }
 
   protected async dropColumn(organizationId: string, params) {
+    await this.settleBeforeChange(organizationId, params.table_name);
+
     const tjdbQueryRunnner = this.tooljetDbManager.connection.createQueryRunner();
     const queryRunner = this.manager.connection.createQueryRunner();
 
@@ -1805,7 +1864,6 @@ export class TooljetDbTableOperationsService {
       // ToolJet Database commits before the app database here: a copy of the table must not read in between.
       await this.lockRegistryRow(internalTable.id, queryRunner.manager);
 
-      await this.migrationRecorderService.adjudicatePending(internalTable, relation);
       migration = await this.migrationRecorderService.record(
         { action: 'drop_column', request: params },
         internalTable,
@@ -2491,10 +2549,10 @@ export class TooljetDbTableOperationsService {
     // catches into a TooljetDatabaseError assuming a QueryFailedError shape (it indexes
     // errorObj.driverError), so throwing NotFoundException from inside the try would itself
     // crash on the wrap instead of surfacing "Column not found".
+    await this.settleBeforeChange(organizationId, params.table_name);
     const payload = await this.normalizeEditColumn(organizationId, params);
     const { internalTable, relation } = payload;
 
-    await this.migrationRecorderService.adjudicatePending(internalTable, relation);
     const removes = payload.foreignKeyIdToDelete
       ? [
           await this.foreignKeyToFkSpec(
@@ -2769,15 +2827,11 @@ export class TooljetDbTableOperationsService {
       tjdbManager: this.tooljetDbManager,
     }
   ) {
-    const normalized = await this.normalizeCreateForeignKey(organizationId, params, connectionManagers);
     // A caller-owned transaction (bulk import) holds the tables uncommitted: the recorder must write on
     // that connection, or its inserts can't see them.
     const sharedAppManager = connectionManagers.appManager?.queryRunner ? connectionManagers.appManager : undefined;
-    await this.migrationRecorderService.adjudicatePending(
-      normalized.internalTable,
-      normalized.relation,
-      sharedAppManager
-    );
+    await this.settleBeforeChange(organizationId, params.table_name, sharedAppManager);
+    const normalized = await this.normalizeCreateForeignKey(organizationId, params, connectionManagers);
     const migration = await this.migrationRecorderService.record(
       { action: 'create_foreign_key', request: params },
       normalized.internalTable,
@@ -2977,8 +3031,8 @@ export class TooljetDbTableOperationsService {
       tjdbManager: this.tooljetDbManager,
     }
   ) {
+    await this.settleBeforeChange(organizationId, params.table_name);
     const normalized = await this.normalizeUpdateForeignKey(organizationId, params);
-    await this.migrationRecorderService.adjudicatePending(normalized.internalTable, normalized.relation);
     const migration = await this.migrationRecorderService.record(
       { action: 'update_foreign_key', request: params, removes: [normalized.target] },
       normalized.internalTable,
@@ -3140,8 +3194,8 @@ export class TooljetDbTableOperationsService {
       tjdbManager: this.tooljetDbManager,
     }
   ) {
+    await this.settleBeforeChange(organizationId, params.table_name);
     const normalized = await this.normalizeDeleteForeignKey(organizationId, params);
-    await this.migrationRecorderService.adjudicatePending(normalized.internalTable, normalized.relation);
     const migration = await this.migrationRecorderService.record(
       { action: 'delete_foreign_key', request: params, removes: [normalized.target] },
       normalized.internalTable,
@@ -3446,7 +3500,7 @@ export class TooljetDbTableOperationsService {
    * as admin, replay included), so a structured migration's DDL sitting uncommitted in a shared
    * batch transaction would be invisible to a raw_sql migration replayed right after it in the same
    * batch. A failure partway through discards only the pending rows this call never reached
-   * (`discardApplications`, never the ones already confirmed) and rethrows, leaving the batch
+   * (`discardApplications`, never the ones already confirmed or claimed by a raw SQL run) and rethrows, leaving the batch
    * resumable from exactly that migration on the next promote - never skipped, since an applied set
    * with a gap would let a later migration's missing-set computation apply it onto a target still
    * missing its prerequisite.
@@ -3478,7 +3532,7 @@ export class TooljetDbTableOperationsService {
     // Thread `appManager` through every recorder call: when a data migration drives applyMigrations
     // (rollout migration B's foreign-key pass), the recorder's own injected manager is a different
     // pool that cannot see the migration transaction's uncommitted internal_table* rows.
-    await this.migrationRecorderService.adjudicatePending(targetInternalTable, targetRelation, appManager);
+    await this.migrationRecorderService.assertSettled(targetInternalTable, targetRelation, appManager);
     await this.migrationRecorderService.recordApplications(migrationIds, targetRelation, appManager);
 
     const queryRunner = appManager?.queryRunner || appManager.connection.createQueryRunner();
@@ -3524,7 +3578,13 @@ export class TooljetDbTableOperationsService {
               lost
             );
           } else if (sourceMigration.kind === 'raw_sql') {
-            await this.replayRawSqlMigration(sourceMigration, organizationId, targetRelation, sharedConnectionManagers);
+            await this.replayRawSqlMigration(
+              sourceMigration,
+              targetInternalTable,
+              targetRelation,
+              sharedConnectionManagers,
+              appManager
+            );
           } else {
             const { action } = sourceMigration.payload as StructuredMigrationPayload;
             if (action === 'drop_table' && options.releaseKeysFrom) {
@@ -3548,14 +3608,17 @@ export class TooljetDbTableOperationsService {
           await queryRunner.commitTransaction();
           await tjdbQueryRunner.commitTransaction();
         } catch (err) {
-          await queryRunner.rollbackTransaction();
-          await tjdbQueryRunner.rollbackTransaction();
+          await rollbackQuietly(queryRunner, this.tableOperationsLogger);
+          await rollbackQuietly(tjdbQueryRunner, this.tableOperationsLogger);
           throw err;
         }
 
         appliedAny = true;
         remainingIds.delete(sourceMigration.id);
-        await this.migrationRecorderService.confirmApplications([sourceMigration.id], targetRelation, appManager);
+        // A raw SQL line is confirmed with its columns, right after its own commit.
+        if (sourceMigration.kind !== 'raw_sql') {
+          await this.migrationRecorderService.confirmApplications([sourceMigration.id], targetRelation, appManager);
+        }
         priorSchema = sourceMigration.resultingSchema;
       }
 
@@ -3564,10 +3627,14 @@ export class TooljetDbTableOperationsService {
       // Never skip: only the pending ids this call never reached are discarded, not the ones
       // already confirmed above - an applied set with a gap would make a later promote's missing-set
       // computation apply a downstream migration onto a target that never got its prerequisite.
-      await this.migrationRecorderService.discardApplications(Array.from(remainingIds), targetRelation, appManager);
+      // Failing here must not replace the error that stopped the replay.
+      const log = (error: Error) => this.tableOperationsLogger.error(`Replay cleanup failed: ${error.message}`);
+      await this.migrationRecorderService
+        .discardApplications(Array.from(remainingIds), targetRelation, appManager)
+        .catch(log);
       // The schema did change for whatever committed before the failure - a partial-failure caller
       // still needs PostgREST to see it.
-      if (appliedAny) await this.tooljetDbManager.query("NOTIFY pgrst, 'reload schema'");
+      if (appliedAny) await this.tooljetDbManager.query("NOTIFY pgrst, 'reload schema'").catch(log);
 
       // TooljetDatabaseError's constructor assumes a QueryFailedError shape (it indexes
       // err.driverError) and throws a TypeError on anything else - a fail-closed NotFoundException
@@ -3965,16 +4032,20 @@ export class TooljetDbTableOperationsService {
    * tenant role, on its own connection - never `tjdbQueryRunner`, the admin connection every other
    * replay path uses. This is the one place replay must not reuse the ambient admin connection every
    * other `apply*`/`replay*` method gets handed, since raw SQL's whole reason for existing is to
-   * never run as admin, including on replay. Column reconciliation calls the exact same
-   * `reconcileColumns` the live-authoring path (`tooljet-db-raw-sql-migration.service.ts`) uses,
-   * so replay can't drift from what authoring already recorded.
+   * never run as admin, including on replay.
+   *
+   * It runs once. The line is claimed with the transaction's number, committed on `claimManager` (outside the replay's
+   * open transaction) before the SQL runs, and finished after the commit by the same `finishRawSql` that authoring
+   * uses, so replay can't drift from what authoring records. Returning means it ran and is confirmed.
    */
   private async replayRawSqlMigration(
     sourceMigration: InternalTableMigration,
-    organizationId: string,
+    targetInternalTable: InternalTable,
     targetRelation: InternalTableRelation,
-    connectionManagers: Record<string, EntityManager>
+    connectionManagers: Record<string, EntityManager>,
+    claimManager: EntityManager
   ): Promise<void> {
+    const { organizationId } = targetInternalTable;
     const { appManager } = connectionManagers;
     const payload = sourceMigration.payload as { sql: string; refs: Record<string, string> };
 
@@ -4003,26 +4074,38 @@ export class TooljetDbTableOperationsService {
     await tjdbQueryRunner.connect();
     await tjdbQueryRunner.startTransaction();
 
+    let isClaimed = false;
     try {
       await tjdbQueryRunner.query(`SET search_path TO "${tenantSchema}"`);
       await tjdbQueryRunner.query(`SET LOCAL lock_timeout = '3s'`);
-      await tjdbQueryRunner.query(sql);
-
-      const priorColumnNames = targetRelation.configurations?.columns?.column_names || {};
-      const snapshot = await buildTableSchemaSnapshot(
-        tjdbQueryRunner,
-        tenantSchema,
+      const claim = await this.migrationRecorderService.transactionClaim(tjdbQueryRunner);
+      isClaimed = await this.migrationRecorderService.claimApplication(
+        sourceMigration.id,
         targetRelation.id,
-        priorColumnNames
+        claim,
+        claimManager
       );
-      const reconciled = reconcileColumns(snapshot, targetRelation.configurations);
-      targetRelation.configurations = { columns: reconciled };
-      await appManager.save(targetRelation);
-
+      if (!isClaimed) {
+        throw new ConflictException(
+          `Another run of '${sourceMigration.name}' on ${targetInternalTable.tableName} is in progress`
+        );
+      }
+      await tjdbQueryRunner.query(sql);
+      // A crash must not lose SQL that gets recorded as applied, whatever the SQL itself set.
+      await tjdbQueryRunner.query('SET synchronous_commit = on');
       await tjdbQueryRunner.commitTransaction();
+      await this.migrationRecorderService.finishRawSql(sourceMigration.id, targetRelation, claimManager);
     } catch (err) {
-      await tjdbQueryRunner.rollbackTransaction();
-      throw err;
+      await rollbackQuietly(tjdbQueryRunner, this.tableOperationsLogger);
+      if (!isClaimed) throw err;
+      const outcome = await this.migrationRecorderService.settleRun(
+        sourceMigration.id,
+        targetInternalTable,
+        targetRelation,
+        claimManager
+      );
+      // Committed after all: the batch goes on.
+      if (outcome !== 'applied') throw err;
     } finally {
       await tjdbQueryRunner.release();
       await tooljetDbTenantConnection.destroy();
