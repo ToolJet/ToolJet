@@ -369,6 +369,11 @@ export function bindSqlParams(
     return BACKSLASHES_QUOTES.test(template) ? text.replace(/\\'/g, "'") : text;
   };
 
+  // The brackets open where the scan is: true for IN ( and [, whose items may be a list.
+  const openBrackets: boolean[] = [];
+  // Whether a literal written after `out` is an item of an IN list or array of its own, not part of an expression.
+  const isListItem = (out: string) => !!openBrackets[openBrackets.length - 1] && /[([,]\s*\w?$/.test(out);
+
   // A string literal holding {{ }}; `out` is the SQL written so far, which tells its prefix.
   const writeLiteral = (out: string, quote: string, body: string): string => {
     const pieces = body.split(/(\{\{.*?\}\})/s);
@@ -378,11 +383,11 @@ export function bindSqlParams(
     if (pieces.length === 3 && pieces[0] === '' && pieces[2] === '') {
       // '{{list}}' holding a','b: the value closes and reopens the quotes to make a list, as apps
       // built before values were escaped do (ids.join("','")). Only a clean list of quoted strings
-      // is written that way, so it can add items but never other SQL. Not when the expression
-      // escapes quotes itself: its value is one string.
+      // is written that way, and only in an IN list or array: anywhere else the extra strings would be
+      // extra columns or arguments. Not when the expression escapes quotes itself: its value is one string.
       const value = valueOf(pieces[1]);
       const escapesItself = DOUBLES_QUOTES.test(pieces[1]) || BACKSLASHES_QUOTES.test(pieces[1]);
-      const list = quote === "'" && !escapesItself && typeof value === 'string' && `'${value}'`;
+      const list = quote === "'" && isListItem(out) && !escapesItself && typeof value === 'string' && `'${value}'`;
       if (list && QUOTED_LIST.test(list)) return holdsParamMarker(list) ? refuse() : out + paste(list);
       if (quotedText(pieces[1]) === undefined) return out + paste('NULL');
     }
@@ -476,6 +481,8 @@ export function bindSqlParams(
       i = end;
       continue;
     }
+    if (sql[i] === '(' || sql[i] === '[') openBrackets.push(sql[i] === '[' || /(^|[^\w$])IN\s*$/i.test(out));
+    else if (sql[i] === ')' || sql[i] === ']') openBrackets.pop();
     out += sql[i];
     i++;
   }
