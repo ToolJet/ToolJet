@@ -6,6 +6,17 @@ import { globalDatasourceService } from '@/_services/globalDatasource.service';
 import type { DataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
 import type { DataSourceListResponse, DataSourcesQueryParams } from './types/globalDatasource.types';
 
+// Keep fetch boundaries local to the exact response. Neither cache keys nor timestamps go on the wire.
+const timings = new WeakMap<DataSourceListResponse, { started: number; received: number }>();
+export const getListTiming = (page?: DataSourceListResponse) => page && timings.get(page);
+
+async function fetchPage(params: DataSourcesQueryParams, signal: AbortSignal, workspaceId: string | null) {
+  const started = performance.now();
+  const page: DataSourceListResponse = await globalDatasourceService.getAllV2(params, { signal, workspaceId });
+  if (!signal.aborted && page) timings.set(page, { started, received: performance.now() });
+  return page;
+}
+
 // One page of the root list, a search, or a folder. Rows are actionable only for the requested page.
 export const dataSourcesQueryOptions = (
   { pageNo = 1, pageSize = 50, folderId, search, branchId }: DataSourcesQueryParams,
@@ -15,7 +26,7 @@ export const dataSourcesQueryOptions = (
 
   return queryOptions<DataSourceListResponse>({
     queryKey: ['dataSourcesV2', { ...queryParams, ...scope }],
-    queryFn: ({ signal }) => globalDatasourceService.getAllV2(queryParams, { signal, workspaceId: scope.workspaceId }),
+    queryFn: ({ signal }) => fetchPage(queryParams, signal, scope.workspaceId),
   });
 };
 
@@ -30,10 +41,7 @@ export const dataSourcesInfiniteQueryOptions = (
   return infiniteQueryOptions({
     queryKey: ['dataSourcesV2', { ...queryParams, ...scope }, 'infinite'],
     queryFn: ({ pageParam, signal }): Promise<DataSourceListResponse> =>
-      globalDatasourceService.getAllV2(
-        { ...queryParams, pageNo: pageParam },
-        { signal, workspaceId: scope.workspaceId }
-      ),
+      fetchPage({ ...queryParams, pageNo: pageParam }, signal, scope.workspaceId),
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.page * lastPage.page_size < lastPage.total ? lastPage.page + 1 : undefined,

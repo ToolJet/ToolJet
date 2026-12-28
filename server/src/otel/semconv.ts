@@ -5,6 +5,8 @@ export const METRIC = {
   DASHBOARD_DURATION: 'tooljet.dashboard.duration',
   DASHBOARD_QUERIES: 'tooljet.dashboard.db.queries',
   DASHBOARD_RESULT_COUNT: 'tooljet.dashboard.result.count',
+  DASHBOARD_FETCH: 'tooljet.frontend.dashboard.fetch.duration',
+  DASHBOARD_RENDER: 'tooljet.frontend.dashboard.render.duration',
   DASHBOARD_READY: 'tooljet.frontend.dashboard.ready.duration',
   FRONTEND_ERRORS: 'tooljet.frontend.errors',
   FRONTEND_WEB_VITAL_DURATION: 'tooljet.frontend.web_vital.duration',

@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useDashboardTelemetry } from '@/_hooks/useDashboardTelemetry';
+import { hashKey, useInfiniteQuery } from '@tanstack/react-query';
 import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 
@@ -8,7 +9,7 @@ import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStor
 import type { DataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
 import type { ServiceRejection } from '@/_services/globalDatasource.mutations';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
-import { dataSourcesInfiniteQueryOptions } from '@/_services/globalDatasource.queries';
+import { dataSourcesInfiniteQueryOptions, getListTiming } from '@/_services/globalDatasource.queries';
 import type { DataSourceListItem, FolderEntry } from '@/_services/types/globalDatasource.types';
 import { FOLDER_PAGE_SIZE } from '@/pages/AppsDashboard/helper';
 
@@ -44,8 +45,15 @@ const getStatus = ({
 
 export default function FolderChildren({ folder, scope }: { folder: FolderEntry; scope: DataSourceSessionScope }) {
   const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
-  const folderQuery = useInfiniteQuery(
-    dataSourcesInfiniteQueryOptions({ folderId: folder.id, pageSize: FOLDER_PAGE_SIZE, branchId }, scope)
+  const options = dataSourcesInfiniteQueryOptions({ folderId: folder.id, pageSize: FOLDER_PAGE_SIZE, branchId }, scope);
+  const folderQuery = useInfiniteQuery(options);
+  useDashboardTelemetry(
+    hashKey(options.queryKey),
+    'data-source',
+    'inline-folder',
+    true,
+    folderQuery.isSuccess && !folderQuery.isPlaceholderData,
+    getListTiming(folderQuery.data?.pages[0])
   );
   const { data, error, hasNextPage, fetchNextPage, refetch } = folderQuery;
   const scrollContainerRef = useRef<HTMLDivElement>(null);
