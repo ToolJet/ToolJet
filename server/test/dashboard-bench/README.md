@@ -25,3 +25,5 @@ Filter the log for lines starting with `DASHBOARD `. Timings are milliseconds. S
 ## Data Sources
 
 `BENCH_FILE=data-sources server/test/dashboard-bench/run.sh ee` measures `GET /api/v2/data-sources` (root, search, folder) with the same clone and load loop. `BENCH_SIZES` and `BENCH_CLIENTS` as above; `BENCH_SAMPLES` (default 100) is the observations per case. `BENCH_NOISE` adds that many sources in another workspace, `BENCH_QUERIES` adds that many data queries per source, `BENCH_PLANS=1` prints the plans. `BENCH_DROP_INDEX=idx_name` drops that index in the clone, for a without-index run.
+
+`BENCH_FILE=data-sources-bulk` measures bulk delete, move, remove and folder delete, one request at a time. `BENCH_SIZES`, `BENCH_NOISE`, `BENCH_DROP_INDEX` as above; `BENCH_ITEMS` (default `1,10,50`) is the selection size, `BENCH_SAMPLES` (default 20) the timed requests per case, `BENCH_QUERIES` defaults to 10. Git sync is not configured in the fixture, so its checks return early.

@@ -10,6 +10,7 @@ import {
   resolveOrSeedDefaultBranch,
   withRealTransactions,
 } from 'test-helper';
+import { seedQueries, seedSources, slowInsert } from './data-sources.fixtures';
 import { Load, measure } from './measure';
 
 jest.retryTimes(0);
@@ -23,26 +24,6 @@ const noise = Number(process.env.BENCH_NOISE ?? 0);
 const fanOut = Number(process.env.BENCH_QUERIES ?? 0);
 const report = (values: Record<string, unknown>) =>
   process.stdout.write('DASHBOARD ' + JSON.stringify({ edition, resource: 'data-source', ...values }) + '\n');
-
-async function seedSources(org: string, owner: string, branch: string, from: number, to: number) {
-  await slowInsert(
-    `WITH added AS (
-       INSERT INTO data_sources (name, kind, type, scope, organization_id, created_by)
-       SELECT 'ds', (ARRAY['restapi','postgresql','mysql'])[1 + n % 3], 'default', 'global', $1, $2
-       FROM generate_series($4::int + 1, $5::int) n RETURNING id
-     ), numbered AS (SELECT id, $4::int + row_number() OVER () AS n FROM added)
-     INSERT INTO data_source_versions (data_source_id, branch_id, name, is_active, updated_at)
-     SELECT id, $3, 'Source ' || n, true, now() - n * interval '1 second' FROM numbered`,
-    [org, owner, branch, from, to]
-  );
-}
-
-// Large fixtures outlive the test connection's statement timeout.
-const slowInsert = (sql: string, params: unknown[]) =>
-  getDefaultDataSource().transaction(async (manager) => {
-    await manager.query("SET LOCAL statement_timeout = '180s'");
-    await manager.query(sql, params);
-  });
 
 async function explain(load: Load) {
   const db = getDefaultDataSource();
@@ -118,22 +99,7 @@ it('measures the data sources list under independent HTTP sessions', async () =>
              SELECT $2, data_source_id, $1 FROM data_source_versions WHERE branch_id = $1 ORDER BY name LIMIT 30`,
             [branch, folder.id]
           );
-        if (fanOut) {
-          // Every query row would otherwise re-update the same app version. Disposable clone only.
-          await db.query('ALTER TABLE data_queries DISABLE TRIGGER USER');
-          await slowInsert(
-            `WITH app AS (INSERT INTO apps (user_id, organization_id, type) VALUES ($3, $4, 'front-end') RETURNING id),
-             version AS (
-               INSERT INTO app_versions (app_id, branch_id, name, app_name, slug, icon, icon_color, status, version_type, is_stub)
-               SELECT id, $1, 'v1', 'Usage ' || id::text, id::text, 'blocks', 'purple', 'DRAFT', 'version', false FROM app
-               RETURNING id
-             )
-             INSERT INTO data_queries (data_source_id, app_version_id, name)
-             SELECT s.id, version.id, 'q' || q FROM (${added}) s CROSS JOIN version CROSS JOIN generate_series(1, $5::int) q`,
-            [branch, previous, admin.user.id, org, fanOut]
-          );
-          await db.query('ALTER TABLE data_queries ENABLE TRIGGER USER');
-        }
+        if (fanOut) await seedQueries(branch, admin.user.id, org, previous, fanOut);
         previous = size;
         await db.query(
           'ANALYZE data_sources, data_source_versions, folder_data_sources, user_data_source_activity, data_queries, app_versions, apps, folders, users'
