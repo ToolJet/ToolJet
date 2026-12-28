@@ -15,6 +15,12 @@ export interface SubscribeContext {
   emit(messages: StreamMessage[]): void;
   /** Messages the source skipped (e.g. a resume gap longer than maxInitialMessages). */
   reportDropped(count: number): void;
+  /**
+   * The source is connected and delivering (Kafka: partitions assigned). The server sends the stream's `open` frame
+   * only then, so the app does not report success before the source is reachable. A plugin that never calls it
+   * gets the frame with its first emit() or reportDropped().
+   */
+  ready?(): void;
 }
 
 export function isStreamingService(service: unknown): boolean {

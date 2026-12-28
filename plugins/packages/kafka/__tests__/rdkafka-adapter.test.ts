@@ -1,5 +1,4 @@
-// plugins/packages/kafka/__tests__/rdkafka-adapter.test.ts
-import { isNonRecoverable, mayMeanTopicGone, toLibrdkafkaConfig } from '../lib/rdkafka-adapter';
+import { isNonRecoverable, mayMeanTopicGone, nonRecoverableKind, toLibrdkafkaConfig } from '../lib/rdkafka-adapter';
 import { buildClientConfig } from '../lib/config';
 
 describe('toLibrdkafkaConfig', () => {
@@ -44,5 +43,17 @@ describe('error classification', () => {
   ])('%s', (_name, error, nonRecoverable, topicGone) => {
     expect(isNonRecoverable(error)).toBe(nonRecoverable);
     expect(mayMeanTopicGone(error)).toBe(topicGone);
+  });
+});
+
+describe('nonRecoverableKind', () => {
+  it.each([
+    [{ code: -169, message: 'Local: Authentication failure' }, 'unauthorized'],
+    [{ code: -1, message: 'SASL authentication error' }, 'unauthorized'],
+    [{ code: 29, message: 'Broker: Topic authorization failed' }, 'unauthorized'],
+    [{ code: -150, message: 'Local: Fatal error' }, 'fatal'],
+    [{ code: -1, message: 'something broke', isFatal: true }, 'fatal'],
+  ])('%j is %s', (error, kind) => {
+    expect(nonRecoverableKind(error)).toBe(kind);
   });
 });

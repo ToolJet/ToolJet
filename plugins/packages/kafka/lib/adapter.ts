@@ -1,4 +1,3 @@
-// plugins/packages/kafka/lib/adapter.ts
 // The only seam between plugin logic and the Kafka client library. Everything else is unit tested with a fake.
 export interface PartitionWatermarks {
   partition: number;
@@ -16,9 +15,15 @@ export interface RawKafkaMessage {
   headers?: Array<Record<string, Buffer | string>>;
 }
 
+/**
+ * Why consuming stopped. `unauthorized`: authentication or authorization was refused. `fatal`: the client cannot
+ * continue. Neither heals by reconnecting. `transient`: the client got into a bad state; a new connection may work.
+ */
+export type ConsumeFailureKind = 'unauthorized' | 'fatal' | 'transient';
+
 export interface ConsumeHandlers {
   onMessage(message: RawKafkaMessage): void;
-  onError(error: Error): void;
+  onError(error: Error, kind: ConsumeFailureKind): void;
   /** The source ended on its own, e.g. the topic was deleted. */
   onEnd(): void;
 }

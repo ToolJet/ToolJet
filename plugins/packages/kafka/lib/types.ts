@@ -1,4 +1,3 @@
-// plugins/packages/kafka/lib/types.ts
 export type SaslMechanism = 'none' | 'plain' | 'scram-sha-256' | 'scram-sha-512';
 
 export type SourceOptions = {
@@ -24,8 +23,8 @@ export type QueryOptions = {
   value_format?: 'json' | 'string';
   key_filter?: string;
   buffer_size?: string | number;
-  // produce
-  key?: string;
-  value?: string;
-  headers?: Array<[string, string]>;
+  // produce: values that are not text (an object from {{ }}) are sent as JSON
+  key?: unknown;
+  value?: unknown;
+  headers?: Array<[string, unknown]>;
 };

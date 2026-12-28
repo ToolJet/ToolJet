@@ -1,4 +1,3 @@
-// plugins/packages/kafka/__tests__/run.test.ts
 import KafkaQueryService from '../lib';
 import { KafkaAdapter } from '../lib/adapter';
 
@@ -39,6 +38,34 @@ describe('KafkaQueryService.run', () => {
     expect(result).toEqual({ status: 'ok', data: { topic: 'orders', produced: 1 } });
   });
 
+  it('sends a value, key or header value that is not text as JSON', async () => {
+    const { adapter, producer } = fakeAdapter();
+    await new KafkaQueryService(adapter).run(source, {
+      operation: 'produce',
+      topic: 'orders',
+      key: { id: 7 } as any,
+      value: { id: 1, tags: ['a'] } as any,
+      headers: [
+        ['n', 5 as any],
+        ['o', { a: 1 } as any],
+        ['s', 'text'],
+        ['empty', null],
+      ],
+    });
+    expect(producer.produce).toHaveBeenCalledWith('orders', '{"id":7}', '{"id":1,"tags":["a"]}', [
+      { n: '5' },
+      { o: '{"a":1}' },
+      { s: 'text' },
+      { empty: '' },
+    ]);
+  });
+
+  it('sends an empty value and no key when they are not set', async () => {
+    const { adapter, producer } = fakeAdapter();
+    await new KafkaQueryService(adapter).run(source, { operation: 'produce', topic: 'orders' });
+    expect(producer.produce).toHaveBeenCalledWith('orders', null, '', []);
+  });
+
   it('does not produce when the cluster advertises a blocked broker', async () => {
     const { adapter, producer } = fakeAdapter();
     producer.getBrokerHosts.mockResolvedValue([{ host: '169.254.169.254', port: 9092 }]);
@@ -68,10 +95,36 @@ describe('KafkaQueryService.run', () => {
 });
 
 describe('KafkaQueryService.testConnection', () => {
-  it('connects, checks advertised brokers and disconnects', async () => {
-    const { adapter, consumer } = fakeAdapter();
+  it('connects a producer, checks advertised brokers and disconnects, never creating a consumer', async () => {
+    const { adapter, producer } = fakeAdapter();
     await expect(new KafkaQueryService(adapter).testConnection(source)).resolves.toEqual({ status: 'ok' });
-    expect(consumer.getBrokerHosts).toHaveBeenCalled();
-    expect(consumer.disconnect).toHaveBeenCalled();
+    expect(producer.getBrokerHosts).toHaveBeenCalled();
+    expect(producer.disconnect).toHaveBeenCalled();
+    // A consumer has a group.id, which makes librdkafka contact the advertised group coordinator.
+    expect(adapter.connectConsumer).not.toHaveBeenCalled();
+  });
+
+  it('fails when the cluster advertises a blocked broker', async () => {
+    const { adapter, producer } = fakeAdapter();
+    producer.getBrokerHosts.mockResolvedValue([{ host: '169.254.169.254', port: 9092 }]);
+    await expect(new KafkaQueryService(adapter).testConnection(source)).rejects.toThrow('169.254.169.254');
+    expect(producer.disconnect).toHaveBeenCalled();
+  });
+
+  it('reports a connect failure', async () => {
+    const { adapter } = fakeAdapter();
+    (adapter.connectProducer as jest.Mock).mockRejectedValue(new Error('Local: Authentication failure'));
+    await expect(new KafkaQueryService(adapter).testConnection(source)).rejects.toMatchObject({
+      message: 'Connection could not be established',
+      description: 'Local: Authentication failure',
+    });
+  });
+
+  it('refuses an invalid client ID', async () => {
+    const { adapter } = fakeAdapter();
+    await expect(new KafkaQueryService(adapter).testConnection({ ...source, client_id: 'x;y' })).rejects.toThrow(
+      'Client ID'
+    );
+    expect(adapter.connectProducer).not.toHaveBeenCalled();
   });
 });

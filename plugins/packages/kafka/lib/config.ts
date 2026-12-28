@@ -1,4 +1,3 @@
-// plugins/packages/kafka/lib/config.ts
 import { QueryError } from '@tooljet-plugins/common';
 import { SourceOptions } from './types';
 
@@ -26,6 +25,18 @@ export function parseBrokers(brokers: string): Array<{ host: string; port: numbe
   return list;
 }
 
+// client.id is sent to every broker and ends up in their logs and quotas; keep it to plain characters.
+const CLIENT_ID_PATTERN = /^[A-Za-z0-9._-]{1,255}$/;
+
+function clientId(raw: string | undefined): string {
+  if (!raw) return 'tooljet';
+  if (!CLIENT_ID_PATTERN.test(raw)) {
+    const message = 'Invalid Client ID: use 1 to 255 letters, digits, ".", "_" or "-"';
+    throw new QueryError(message, message, {});
+  }
+  return raw;
+}
+
 const SASL_NAMES = { plain: 'PLAIN', 'scram-sha-256': 'SCRAM-SHA-256', 'scram-sha-512': 'SCRAM-SHA-512' } as const;
 
 export function buildClientConfig(sourceOptions: SourceOptions): Record<string, unknown> {
@@ -34,7 +45,7 @@ export function buildClientConfig(sourceOptions: SourceOptions): Record<string, 
   const tls = !!sourceOptions.tls_enabled;
   const config: Record<string, unknown> = {
     'bootstrap.servers': brokers.map((b) => `${b.host}:${b.port}`).join(','),
-    'client.id': sourceOptions.client_id || 'tooljet',
+    'client.id': clientId(sourceOptions.client_id),
     'security.protocol': sasl ? (tls ? 'sasl_ssl' : 'sasl_plaintext') : tls ? 'ssl' : 'plaintext',
   };
   if (sasl) {

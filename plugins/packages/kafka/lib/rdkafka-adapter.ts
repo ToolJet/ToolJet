@@ -1,8 +1,7 @@
-// plugins/packages/kafka/lib/rdkafka-adapter.ts
 // The real KafkaAdapter on @confluentinc/kafka-javascript (node-rdkafka style API). API shapes and quirks are recorded
 // in docs/superpowers/plans/2026-12-28-kafka-spike-notes.md.
 import * as Kafka from '@confluentinc/kafka-javascript';
-import { KafkaAdapter, KafkaConsumerHandle, KafkaProducerHandle, RawKafkaMessage } from './adapter';
+import { ConsumeFailureKind, KafkaAdapter, KafkaConsumerHandle, KafkaProducerHandle, RawKafkaMessage } from './adapter';
 
 // Bounds connect, metadata, watermark and delivery waits. The connect timeout is what bounds a pending connect (the
 // socket setup timeout alone does not), and a disconnect cannot cancel a pending connect, so it is kept short.
@@ -31,6 +30,7 @@ const NON_RECOVERABLE_CODES = new Set([
   -150, // _FATAL
 ]);
 const NON_RECOVERABLE_MESSAGE = /authentication|authorization failed/i;
+const UNAUTHORIZED_CODES = new Set([-169, 29]);
 // Group authorization failures come from the coordinator query that group.id triggers. assign() needs no group
 // permission, so a principal without a group ACL can still stream: these errors must not end the stream.
 const GROUP_AUTHORIZATION_FAILED = 30;
@@ -43,6 +43,10 @@ export const isNonRecoverable = (error: any): boolean => {
   if (error?.code === GROUP_AUTHORIZATION_FAILED || GROUP_AUTHORIZATION_MESSAGE.test(error?.message)) return false;
   return !!error?.isFatal || NON_RECOVERABLE_CODES.has(error?.code) || NON_RECOVERABLE_MESSAGE.test(error?.message);
 };
+
+/** For an error isNonRecoverable accepts: refused credentials or ACLs, or a client that cannot go on. */
+export const nonRecoverableKind = (error: any): Exclude<ConsumeFailureKind, 'transient'> =>
+  UNAUTHORIZED_CODES.has(error?.code) || NON_RECOVERABLE_MESSAGE.test(error?.message) ? 'unauthorized' : 'fatal';
 
 const KafkaLib: any = (Kafka as any).default ?? Kafka;
 
@@ -158,7 +162,7 @@ export function createRdKafkaAdapter(): KafkaAdapter {
           const onError = (error: any) => {
             if (finished || disconnecting) return;
             if (mayMeanTopicGone(error)) endIfTopicGone();
-            else if (isNonRecoverable(error)) finish(() => handlers.onError(error));
+            else if (isNonRecoverable(error)) finish(() => handlers.onError(error, nonRecoverableKind(error)));
           };
 
           // A pull loop rather than flowing consume(): the flowing loop stops for good on any consume error other
@@ -189,8 +193,9 @@ export function createRdKafkaAdapter(): KafkaAdapter {
                 else schedulePull(CONSUME_IDLE_POLL_MS);
               });
             } catch (error) {
-              // Throws only on a client in a bad state (e.g. no longer connected), which does not recover.
-              if (!disconnecting) finish(() => handlers.onError(error));
+              // Throws only on a client in a bad state (e.g. no longer connected). This client does not recover, but
+              // a new connection may, so it is reported as transient.
+              if (!disconnecting) finish(() => handlers.onError(error, 'transient'));
             }
           };
 

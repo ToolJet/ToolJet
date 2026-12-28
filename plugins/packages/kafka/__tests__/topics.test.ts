@@ -1,4 +1,3 @@
-// plugins/packages/kafka/__tests__/topics.test.ts
 import { isTopicAllowed } from '../lib/topics';
 
 describe('isTopicAllowed', () => {

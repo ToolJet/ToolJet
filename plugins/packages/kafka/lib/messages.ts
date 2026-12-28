@@ -1,4 +1,3 @@
-// plugins/packages/kafka/lib/messages.ts
 import { StreamMessage } from '@tooljet-plugins/common';
 import { RawKafkaMessage } from './adapter';
 

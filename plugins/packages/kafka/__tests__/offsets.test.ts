@@ -1,4 +1,3 @@
-// plugins/packages/kafka/__tests__/offsets.test.ts
 import { computeStartOffsets } from '../lib/offsets';
 
 const partitions = [

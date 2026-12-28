@@ -1,4 +1,3 @@
-// plugins/packages/kafka/__tests__/messages.test.ts
 import { toStreamMessage, matchesKeyFilter } from '../lib/messages';
 
 const raw = {

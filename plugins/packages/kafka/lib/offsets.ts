@@ -1,4 +1,3 @@
-// plugins/packages/kafka/lib/offsets.ts
 import { PartitionWatermarks } from './adapter';
 
 export function computeStartOffsets(input: {

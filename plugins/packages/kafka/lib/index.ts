@@ -1,8 +1,7 @@
-// plugins/packages/kafka/lib/index.ts
 import { ConnectionTestResult, QueryError, QueryResult, QueryService, SubscribeContext } from '@tooljet-plugins/common';
 import { KafkaAdapter } from './adapter';
 import { buildClientConfig, parseBrokers } from './config';
-import { assertBrokersAllowed } from './brokers';
+import { assertAdvertisedBrokersAllowed, assertBrokersAllowed } from './brokers';
 import { isTopicAllowed } from './topics';
 import { QueryOptions, SourceOptions } from './types';
 import { createRdKafkaAdapter } from './rdkafka-adapter';
@@ -16,6 +15,12 @@ export function assertTopicAllowed(topic: string, sourceOptions: SourceOptions):
       retryable: false,
     });
   }
+}
+
+/** Text as is; anything else (an object, a number) as JSON; nothing as an empty string. */
+function toText(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
 export default class KafkaQueryService implements QueryService {
@@ -35,9 +40,9 @@ export default class KafkaQueryService implements QueryService {
     const producer = await this.adapter.connectProducer(buildClientConfig(sourceOptions));
     try {
       await assertBrokersAllowed(await producer.getBrokerHosts());
-      const headers = (queryOptions.headers || []).filter(([k]) => k).map(([k, v]) => ({ [k]: v ?? '' }));
+      const headers = (queryOptions.headers || []).filter(([k]) => k).map(([k, v]) => ({ [k]: toText(v) }));
       await producer
-        .produce(queryOptions.topic, queryOptions.key || null, String(queryOptions.value ?? ''), headers)
+        .produce(queryOptions.topic, toText(queryOptions.key) || null, toText(queryOptions.value), headers)
         .catch((error) => {
           throw new QueryError('Message could not be produced', error?.message, {});
         });
@@ -64,16 +69,14 @@ export default class KafkaQueryService implements QueryService {
     return runSubscription(this.adapter, sourceOptions, queryOptions, context);
   }
 
+  // A producer, not a consumer: a consumer's group.id makes librdkafka contact the advertised group coordinator
+  // before the advertised brokers could be checked.
   async testConnection(sourceOptions: SourceOptions): Promise<ConnectionTestResult> {
+    const config = buildClientConfig(sourceOptions);
     await assertBrokersAllowed(parseBrokers(sourceOptions.brokers));
-    const consumer = await this.adapter.connectConsumer(buildClientConfig(sourceOptions)).catch((error) => {
+    await assertAdvertisedBrokersAllowed(this.adapter, config, (error: any) => {
       throw new QueryError('Connection could not be established', error?.message, {});
     });
-    try {
-      await assertBrokersAllowed(await consumer.getBrokerHosts());
-      return { status: 'ok' };
-    } finally {
-      await consumer.disconnect().catch(() => undefined);
-    }
+    return { status: 'ok' };
   }
 }

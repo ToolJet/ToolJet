@@ -1,4 +1,3 @@
-// plugins/packages/kafka/__tests__/config.test.ts
 import { parseBrokers, buildClientConfig } from '../lib/config';
 
 describe('parseBrokers', () => {
@@ -62,5 +61,17 @@ describe('buildClientConfig', () => {
       'ssl.certificate.pem': 'CERT',
       'ssl.key.pem': 'KEY',
     });
+  });
+
+  it.each(['tooljet', 'my-app.v1_2', 'a'.repeat(255)])('accepts the client ID %s', (clientId) => {
+    expect(buildClientConfig({ ...base, client_id: clientId })['client.id']).toBe(clientId);
+  });
+
+  it('defaults an empty client ID to tooljet', () => {
+    expect(buildClientConfig({ ...base, client_id: '' })['client.id']).toBe('tooljet');
+  });
+
+  it.each(['a b', 'x;y', 'a,b', 'é', 'a'.repeat(256), 'id\n'])('rejects the client ID %j', (clientId) => {
+    expect(() => buildClientConfig({ ...base, client_id: clientId })).toThrow('Invalid Client ID');
   });
 });

@@ -1,4 +1,3 @@
-// plugins/packages/kafka/__tests__/brokers.test.ts
 import { assertBrokersAllowed } from '../lib/brokers';
 
 describe('assertBrokersAllowed', () => {

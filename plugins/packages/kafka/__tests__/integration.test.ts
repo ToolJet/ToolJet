@@ -1,4 +1,3 @@
-// plugins/packages/kafka/__tests__/integration.test.ts
 // Opt-in, against a real broker (auto topic creation on, as in the apache/kafka image):
 //   docker run -d --name kafka-it -p 9092:9092 apache/kafka:3.9.0
 //   KAFKA_TEST_BROKERS=localhost:9092 SSRF_PROTECTION_ENABLED=false npx jest packages/kafka/__tests__/integration.test.ts
@@ -11,11 +10,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 maybe('Kafka plugin against a real broker', () => {
   const source = { brokers, sasl_mechanism: 'none' as const, tls_enabled: false };
-  const context = (signal: AbortSignal, received: any[]) => ({
+  const context = (signal: AbortSignal, received: any[], ready = jest.fn()) => ({
     signal,
     limits: { maxInitialMessages: 100 },
     emit: (m: any[]) => received.push(...m),
     reportDropped: jest.fn(),
+    ready,
   });
 
   it('connects, produces, and streams the last N messages then live ones', async () => {
@@ -29,14 +29,18 @@ maybe('Kafka plugin against a real broker', () => {
 
     const controller = new AbortController();
     const received: any[] = [];
+    const ready = jest.fn();
     const done = service.subscribe(
       source,
       { operation: 'subscribe', topic, start_from: 'last_n', last_n: 2, value_format: 'json' },
       'id',
       'u',
-      context(controller.signal, received)
+      context(controller.signal, received, ready)
     );
     await sleep(3000);
+    expect(ready).toHaveBeenCalledTimes(1);
+    // An object (e.g. {{components.form1.data}}) is sent as JSON, not "[object Object]".
+    await service.run(source, { operation: 'produce', topic, key: 'obj', value: { i: 50 } });
     await service.run(source, {
       operation: 'produce',
       topic,
@@ -48,18 +52,20 @@ maybe('Kafka plugin against a real broker', () => {
     controller.abort();
     await done;
 
-    expect(received.map((m) => m.value.i)).toEqual([1, 2, 99]);
-    expect(received[2].key).toBe('live');
-    expect(received[2].headers).toEqual({ 'x-a': '1' });
+    expect(received.map((m) => m.value.i)).toEqual([1, 2, 50, 99]);
+    expect(received[3].key).toBe('live');
+    expect(received[3].headers).toEqual({ 'x-a': '1' });
   }, 30_000);
 
   it('rejects a topic that does not exist', async () => {
     const topic = `tj-it-missing-${Date.now()}`;
     const service = new KafkaQueryService();
     const controller = new AbortController();
+    const ready = jest.fn();
     await expect(
-      service.subscribe(source, { operation: 'subscribe', topic }, 'id', 'u', context(controller.signal, []))
+      service.subscribe(source, { operation: 'subscribe', topic }, 'id', 'u', context(controller.signal, [], ready))
     ).rejects.toMatchObject({ data: { code: 'TOPIC_NOT_FOUND' } });
+    expect(ready).not.toHaveBeenCalled();
   }, 30_000);
 
   it('ends the stream when the topic is deleted', async () => {
@@ -99,6 +105,21 @@ maybe('Kafka plugin against a real broker', () => {
       service.run(source, { operation: 'produce', topic: 'not a valid topic name!', value: '{}' })
     ).rejects.toMatchObject({ message: 'Message could not be produced' });
   }, 40_000);
+
+  it('fails a subscribe to an unreachable broker without signalling ready', async () => {
+    const service = new KafkaQueryService();
+    const ready = jest.fn();
+    await expect(
+      service.subscribe(
+        { ...source, brokers: 'localhost:9' },
+        { operation: 'subscribe', topic: 'any' },
+        'id',
+        'u',
+        context(new AbortController().signal, [], ready)
+      )
+    ).rejects.toMatchObject({ data: { code: 'CONNECT_FAILED', retryable: false } });
+    expect(ready).not.toHaveBeenCalled();
+  }, 30_000);
 
   it('fails a connection to an unreachable broker within the connect timeout', async () => {
     const service = new KafkaQueryService();

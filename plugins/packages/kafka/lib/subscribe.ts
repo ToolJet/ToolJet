@@ -1,8 +1,7 @@
-// plugins/packages/kafka/lib/subscribe.ts
 import { QueryError, SubscribeContext } from '@tooljet-plugins/common';
-import { KafkaAdapter } from './adapter';
+import { ConsumeFailureKind, KafkaAdapter } from './adapter';
 import { buildClientConfig, parseBrokers } from './config';
-import { assertBrokersAllowed } from './brokers';
+import { assertAdvertisedBrokersAllowed, assertBrokersAllowed } from './brokers';
 import { computeStartOffsets } from './offsets';
 import { matchesKeyFilter, toStreamMessage } from './messages';
 import { QueryOptions, SourceOptions } from './types';
@@ -11,8 +10,15 @@ const connectFailed = (error: any): never => {
   throw new QueryError('Could not connect to Kafka', error?.message, { code: 'CONNECT_FAILED', retryable: false });
 };
 
-const sourceError = (error: any) =>
-  new QueryError('Kafka stream failed', error?.message, { code: 'SOURCE_ERROR', retryable: true });
+// Only a transient failure is worth a reconnect: refused credentials or ACLs would fail the same way every time.
+const FAILURES: Record<ConsumeFailureKind, { code: string; retryable: boolean }> = {
+  unauthorized: { code: 'AUTHORIZATION_FAILED', retryable: false },
+  fatal: { code: 'FATAL_ERROR', retryable: false },
+  transient: { code: 'SOURCE_ERROR', retryable: true },
+};
+
+const sourceError = (error: any, kind: ConsumeFailureKind) =>
+  new QueryError('Kafka stream failed', error?.message, FAILURES[kind]);
 
 /** Resolves when the source ends or context.signal aborts; an abort wins over any failure it races with. */
 export async function runSubscription(
@@ -36,18 +42,23 @@ async function consumeTopic(
   context: SubscribeContext
 ): Promise<void> {
   let brokers: Array<{ host: string; port: number }>;
+  let config: Record<string, unknown>;
   try {
     brokers = parseBrokers(sourceOptions.brokers);
+    config = buildClientConfig(sourceOptions);
   } catch (error) {
     throw new QueryError(error.message, error.description, { code: 'CONNECT_FAILED', retryable: false });
   }
   await assertBrokersAllowed(brokers);
+  // Before the consumer exists: its group.id makes librdkafka connect to the advertised group coordinator by itself.
+  await assertAdvertisedBrokersAllowed(adapter, config, connectFailed);
+  if (context.signal.aborted) return;
 
   // No consumer group membership: partitions are assigned directly and offsets are never committed.
   // librdkafka still wants a group.id; with assign() and auto-commit off it is never joined (verified in Task 0).
   const consumer = await adapter
     .connectConsumer({
-      ...buildClientConfig(sourceOptions),
+      ...config,
       'group.id': 'tooljet-stream',
       'enable.auto.commit': false,
     })
@@ -75,11 +86,12 @@ async function consumeTopic(
       resumeFrom: context.resumeFrom,
     });
     const skipped = starts.reduce((sum, s) => sum + s.skipped, 0);
-    if (skipped > 0) context.reportDropped(skipped);
 
     const valueFormat = queryOptions.value_format === 'string' ? 'string' : 'json';
     await new Promise<void>((resolve, reject) => {
+      let settled = false;
       const settle = (done: () => void) => {
+        settled = true;
         context.signal.removeEventListener('abort', onAbort);
         done();
       };
@@ -95,13 +107,18 @@ async function consumeTopic(
               if (context.signal.aborted) return;
               if (matchesKeyFilter(raw, queryOptions.key_filter)) context.emit([toStreamMessage(raw, valueFormat)]);
             },
-            onError: (error) => settle(() => reject(sourceError(error))),
+            onError: (error, kind) => settle(() => reject(sourceError(error, kind))),
             onEnd: () => settle(resolve),
           }
         );
       } catch (error) {
-        settle(() => reject(sourceError(error)));
+        settle(() => reject(sourceError(error, 'transient')));
       }
+      // Partitions are assigned: the stream is live, so the server may now tell the app it is open. Not when it
+      // already failed or the viewer left during the call.
+      if (settled) return;
+      context.ready?.();
+      if (skipped > 0) context.reportDropped(skipped);
     });
   } finally {
     await consumer.disconnect().catch(() => undefined);

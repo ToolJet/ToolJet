@@ -1,4 +1,3 @@
-// plugins/packages/kafka/__tests__/subscribe.test.ts
 import KafkaQueryService from '../lib';
 import { ConsumeHandlers } from '../lib/adapter';
 
@@ -12,12 +11,22 @@ function setup(partitions = [{ partition: 0, low: 0, high: 10 }]) {
     }),
     disconnect: jest.fn().mockResolvedValue(undefined),
   };
-  const adapter = { connectConsumer: jest.fn().mockResolvedValue(consumer), connectProducer: jest.fn() };
+  // Advertised brokers are checked on a producer (no group coordinator lookup) before the consumer exists.
+  const producer = {
+    getBrokerHosts: jest.fn().mockResolvedValue([{ host: '8.8.8.8', port: 9092 }]),
+    produce: jest.fn(),
+    disconnect: jest.fn().mockResolvedValue(undefined),
+  };
+  const adapter = {
+    connectConsumer: jest.fn().mockResolvedValue(consumer),
+    connectProducer: jest.fn().mockResolvedValue(producer),
+  };
   const controller = new AbortController();
   const emit = jest.fn();
   const reportDropped = jest.fn();
-  const context = { signal: controller.signal, limits: { maxInitialMessages: 100 }, emit, reportDropped };
-  return { consumer, adapter, controller, emit, reportDropped, context, handlers: () => handlers };
+  const ready = jest.fn();
+  const context = { signal: controller.signal, limits: { maxInitialMessages: 100 }, emit, reportDropped, ready };
+  return { consumer, producer, adapter, controller, emit, reportDropped, ready, context, handlers: () => handlers };
 }
 
 const source = { brokers: '8.8.8.8:9092', sasl_mechanism: 'none' as const, tls_enabled: false };
@@ -82,11 +91,11 @@ describe('KafkaQueryService.subscribe', () => {
     expect(s.consumer.disconnect).toHaveBeenCalled();
   });
 
-  it('rejects a consumer error as retryable and resolves when the source ends', async () => {
+  it('rejects a transient consumer error as retryable and resolves when the source ends', async () => {
     const s = setup();
     const failing = new KafkaQueryService(s.adapter as any).subscribe(source, query, 'id', 'u', s.context);
     await flush();
-    s.handlers().onError(new Error('broker down'));
+    s.handlers().onError(new Error('Local: Erroneous state'), 'transient');
     await expect(failing).rejects.toMatchObject({ data: { code: 'SOURCE_ERROR', retryable: true } });
 
     const s2 = setup();
@@ -106,6 +115,106 @@ describe('KafkaQueryService.subscribe', () => {
     ).rejects.toBeTruthy();
     expect(s.consumer.assignAndConsume).not.toHaveBeenCalled();
     process.env = env;
+  });
+});
+
+describe('KafkaQueryService.subscribe: ready, broker pre-check and failure kinds', () => {
+  const subscribe = (s: ReturnType<typeof setup>, src: any = source) =>
+    new KafkaQueryService(s.adapter as any).subscribe(src, query, 'id', 'u', s.context);
+
+  it('signals ready only once partitions are assigned', async () => {
+    const s = setup();
+    let assigned = false;
+    s.consumer.getPartitions.mockImplementation(async () => {
+      expect(s.ready).not.toHaveBeenCalled();
+      return [{ partition: 0, low: 0, high: 10 }];
+    });
+    s.consumer.assignAndConsume.mockImplementation(() => {
+      expect(s.ready).not.toHaveBeenCalled();
+      assigned = true;
+    });
+    const done = subscribe(s);
+    await flush();
+    expect(assigned).toBe(true);
+    expect(s.ready).toHaveBeenCalledTimes(1);
+    s.controller.abort();
+    await done;
+  });
+
+  it.each(['connectConsumer', 'getPartitions'])('never signals ready when %s fails', async (step) => {
+    const s = setup();
+    const mock = step === 'connectConsumer' ? s.adapter.connectConsumer : (s.consumer as any)[step];
+    mock.mockRejectedValue(new Error('Local: Authentication failure'));
+    await expect(subscribe(s)).rejects.toBeTruthy();
+    expect(s.ready).not.toHaveBeenCalled();
+  });
+
+  it('checks the advertised brokers on a producer, and disconnects it, before creating the consumer', async () => {
+    const s = setup();
+    const done = subscribe(s);
+    await flush();
+    const order = (mock: jest.Mock) => mock.mock.invocationCallOrder[0];
+    expect(order(s.adapter.connectProducer)).toBeLessThan(order(s.producer.getBrokerHosts));
+    expect(order(s.producer.getBrokerHosts)).toBeLessThan(order(s.producer.disconnect));
+    expect(order(s.producer.disconnect)).toBeLessThan(order(s.adapter.connectConsumer));
+    // The pre-check client has no group.id, so it never looks up a group coordinator.
+    expect(s.adapter.connectProducer.mock.calls[0][0]).not.toHaveProperty('group.id');
+    s.controller.abort();
+    await done;
+  });
+
+  it('never creates the consumer when the cluster advertises a blocked broker', async () => {
+    const env = process.env;
+    process.env = { ...env, TOOLJET_EDITION: 'cloud' };
+    try {
+      const s = setup();
+      s.producer.getBrokerHosts.mockResolvedValue([{ host: '169.254.169.254', port: 9092 }]);
+      await expect(subscribe(s)).rejects.toThrow('169.254.169.254');
+      expect(s.adapter.connectConsumer).not.toHaveBeenCalled();
+      expect(s.producer.disconnect).toHaveBeenCalled();
+    } finally {
+      process.env = env;
+    }
+  });
+
+  it('reports a pre-check connect failure as CONNECT_FAILED without retry', async () => {
+    const s = setup();
+    s.adapter.connectProducer.mockRejectedValue(new Error('broker transport failure'));
+    await expect(subscribe(s)).rejects.toMatchObject({ data: { code: 'CONNECT_FAILED', retryable: false } });
+    expect(s.adapter.connectConsumer).not.toHaveBeenCalled();
+  });
+
+  it('does not create the consumer when the viewer left during the pre-check', async () => {
+    const s = setup();
+    s.producer.getBrokerHosts.mockImplementation(async () => {
+      s.controller.abort();
+      return [{ host: '8.8.8.8', port: 9092 }];
+    });
+    await expect(subscribe(s)).resolves.toBeUndefined();
+    expect(s.adapter.connectConsumer).not.toHaveBeenCalled();
+    expect(s.producer.disconnect).toHaveBeenCalled();
+  });
+
+  it('refuses an invalid client ID before connecting', async () => {
+    const s = setup();
+    await expect(subscribe(s, { ...source, client_id: 'a b' })).rejects.toMatchObject({
+      message: expect.stringContaining('Client ID'),
+      data: { code: 'CONNECT_FAILED', retryable: false },
+    });
+    expect(s.adapter.connectProducer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['unauthorized', 'AUTHORIZATION_FAILED', false],
+    ['fatal', 'FATAL_ERROR', false],
+    ['transient', 'SOURCE_ERROR', true],
+  ])('maps a %s consumer failure to %s (retryable %s)', async (kind, code, retryable) => {
+    const s = setup();
+    const failing = subscribe(s);
+    await flush();
+    s.handlers().onError(new Error('Broker: Topic authorization failed'), kind as any);
+    await expect(failing).rejects.toMatchObject({ data: { code, retryable } });
+    expect(s.consumer.disconnect).toHaveBeenCalled();
   });
 });
 

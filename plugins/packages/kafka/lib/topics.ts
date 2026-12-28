@@ -1,4 +1,3 @@
-// plugins/packages/kafka/lib/topics.ts
 export function isTopicAllowed(topic: string, allowedTopics?: string): boolean {
   const patterns = (allowedTopics || '')
     .split(',')
