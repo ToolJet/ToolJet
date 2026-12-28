@@ -1294,6 +1294,9 @@ export const createQueryPanelSlice = (set, get) => ({
       );
       if (shouldSetPreviewData) setPreviewLoading(true);
 
+      // The editor route saves the authored options it receives. They go with the first connect only: a reconnect
+      // re-sending them would overwrite edits the builder made while the stream was open.
+      const reconnectBody = { resolvedOptions: options, ...(preview ? { preview: true } : {}) };
       const handle = openQueryStream({
         // The route's mode follows the editor/viewer mode, as a run's does (dataqueryService.run).
         url: dataqueryService.streamUrl(
@@ -1303,18 +1306,22 @@ export const createQueryPanelSlice = (set, get) => ({
           state.modeStore?.modules?.canvas?.currentMode ?? mode
         ),
         body: {
-          resolvedOptions: options,
+          ...reconnectBody,
           // Same rule as a run: code-built apps only send options from a query-panel run.
           options:
             shouldSetPreviewData || state.appStore.modules[moduleId]?.app?.buildMode !== 'code'
               ? query.options
               : undefined,
-          ...(preview ? { preview: true } : {}),
         },
+        reconnectBody,
+        // A preview stops at the server's preview duration instead of reconnecting for ever.
+        stopOnMaxDuration: preview,
         offsets: saved.offsets,
         onStatus: (streamStatus) => {
           if (!active) return;
-          if (streamStatus === 'closed' || streamStatus === 'error') {
+          // 'ended': a preview reached its maximum duration. Terminal like 'closed', and not an error.
+          const finished = streamStatus === 'closed' || streamStatus === 'ended';
+          if (finished || streamStatus === 'error') {
             active = false;
             unregisterQueryStream(moduleId, queryId);
           }
@@ -1323,12 +1330,12 @@ export const createQueryPanelSlice = (set, get) => ({
             queryId,
             {
               streamStatus,
-              isStreaming: streamStatus !== 'closed',
-              ...(streamStatus === 'closed' ? { isLoading: false } : {}),
+              isStreaming: !finished,
+              ...(finished ? { isLoading: false } : {}),
             },
             moduleId
           );
-          if (streamStatus === 'closed' && shouldSetPreviewData) setPreviewLoading(false);
+          if (finished && shouldSetPreviewData) setPreviewLoading(false);
         },
         onOpen: ({ maxBufferSize: max }) => {
           if (!active) return;

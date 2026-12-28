@@ -1119,9 +1119,7 @@ const useAppData = (
           // Apps that need data refresh on navigation should trigger queries from the
           // onPageLoad event instead of relying on runOnPageLoad.
           isPageSwitchRef.current = false;
-          resumeLiveQueries(moduleId).then(() => {
-            handleEvent('onPageLoad', currentPageEvents, {}, moduleId);
-          });
+          runPageSwitchLoad({ moduleId, pageEvents: currentPageEvents, resumeLiveQueries, handleEvent });
         } else {
           runOnLoadQueries(moduleId).then(() => {
             handleEvent('onPageLoad', currentPageEvents, {}, moduleId);
@@ -1428,6 +1426,20 @@ const useAppData = (
 };
 
 export default useAppData;
+
+/**
+ * A page switch fires onPageLoad at once, as before live queries existed, and resumes the live queries that were
+ * streaming alongside it: a slow or failing resume must not delay or swallow the page's load event.
+ */
+export function runPageSwitchLoad({ moduleId, pageEvents, resumeLiveQueries, handleEvent }) {
+  const logFailure = (error) => console.error('Live queries could not be resumed after a page switch', error);
+  try {
+    Promise.resolve(resumeLiveQueries(moduleId)).catch(logFailure);
+  } catch (error) {
+    logFailure(error);
+  }
+  handleEvent('onPageLoad', pageEvents, {}, moduleId);
+}
 
 export function isEmbeddedModuleInstance(mode, moduleMode) {
   // As of now this would be True only when Viewer is mounted by ModuleViewer for an embedded module (module

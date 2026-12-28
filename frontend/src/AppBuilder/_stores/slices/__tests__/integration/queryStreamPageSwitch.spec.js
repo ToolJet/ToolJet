@@ -21,6 +21,7 @@ const live = (id, options = {}) => ({
 
 const QUERIES = [
   live('onload', { runOnPageLoad: true }),
+  live('onload2', { runOnPageLoad: true }),
   live('manual'),
   { id: 'rest', name: 'rest', kind: 'restapi', options: { runOnPageLoad: true } },
 ];
@@ -83,6 +84,11 @@ const run = (id) =>
     queryEvents: [],
   });
 
+const runQuerySpy = () => {
+  runQuery = jest.fn(state().queryPanel.runQuery);
+  useStore.setState({ queryPanel: { ...state().queryPanel, runQuery } });
+};
+
 describe('page switch and live queries', () => {
   it("closes the module's streams and keeps their buffer and offsets", async () => {
     await run('manual');
@@ -122,5 +128,26 @@ describe('page switch and live queries', () => {
     streams[1].onError({ message: 'gone' });
     expect(queryState('onload')).toMatchObject({ streamStatus: 'error' });
     expect(eventCount('onDataQueryFailure')).toBe(0);
+  });
+
+  it('resumes only the run-on-page-load live queries whose stream was running at the switch', async () => {
+    runQuerySpy();
+    await run('onload');
+    await run('onload2');
+    // onload2 already failed before the switch: its stream is no longer open, so the switch must not revive it.
+    streams[1].onStatus('error');
+    streams[1].onError({ message: 'Topic not found' });
+    await switchTo('page-b');
+
+    await state().dataQuery.resumeLiveQueries('canvas');
+
+    expect(runQuery.mock.calls.map((call) => call[0])).toEqual(['onload']);
+  });
+
+  it('resumes nothing when no live query was streaming at the switch', async () => {
+    runQuerySpy();
+    await switchTo('page-b');
+    await state().dataQuery.resumeLiveQueries('canvas');
+    expect(runQuery).not.toHaveBeenCalled();
   });
 });

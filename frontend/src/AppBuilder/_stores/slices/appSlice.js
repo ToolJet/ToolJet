@@ -11,7 +11,7 @@ import _, { isEmpty, has } from 'lodash';
 import { getSubpath } from '@/_helpers/routes';
 import { v4 as uuidv4 } from 'uuid';
 import { yieldToMain } from '../batchManager';
-import { closeModuleQueryStreams } from '@/AppBuilder/_utils/queryStreams';
+import { closeModuleQueryStreams, markQueryStreamsForResume } from '@/AppBuilder/_utils/queryStreams';
 
 const initialState = {
   isSaving: false,
@@ -423,8 +423,9 @@ export const createAppSlice = (set, get) => ({
       cleanUpStore();
       clearTemporaryLayouts();
       // Live queries close on page switch (fewer open connections). Their buffer and offsets are kept, so the
-      // next page's run (resumeLiveQueries or an event) resumes where the stream stopped.
-      closeModuleQueryStreams(moduleId);
+      // next page's run (resumeLiveQueries or an event) resumes where the stream stopped. resumeLiveQueries only
+      // reopens the ones that were running here.
+      markQueryStreamsForResume(moduleId, closeModuleQueryStreams(moduleId));
       setCurrentPageId(pageId, moduleId);
       setComponentNameIdMapping(moduleId);
       setQueryMapping(moduleId);

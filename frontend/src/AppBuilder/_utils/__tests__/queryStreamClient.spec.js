@@ -1,4 +1,3 @@
-// frontend/src/AppBuilder/_utils/__tests__/queryStreamClient.spec.js
 import { openQueryStream } from '@/AppBuilder/_utils/queryStreamClient';
 import { authHeader, handleResponse } from '@/_helpers';
 
@@ -19,6 +18,7 @@ function scripted(scripts) {
     }
     await opts.onopen({ ok: true, status: 200 });
     for (const [event, data] of script.frames) opts.onmessage({ event, data: JSON.stringify(data) });
+    script.after?.();
     if (script.networkError) throw new Error('network');
     if (script.hang) await new Promise((resolve) => opts.signal.addEventListener('abort', resolve));
   });
@@ -240,15 +240,102 @@ describe('openQueryStream reconnect and stop rules', () => {
     expect(cb.onStatus).toHaveBeenLastCalledWith('error');
   });
 
-  it('doubles the backoff up to 30 s and starts over after a successful open', async () => {
+  it('doubles the backoff up to 30 s and starts over once messages arrive', async () => {
     const failing = () => ({ frames: [], networkError: true });
-    const { fes } = scripted([...Array.from({ length: 7 }, failing), { frames: [opened] }]);
+    const { fes } = scripted([
+      ...Array.from({ length: 7 }, failing),
+      { frames: [opened, ['messages', { messages: [], dropped: 0 }]] },
+    ]);
     const sleep = jest.fn(() => Promise.resolve());
     const { handle } = open(fes, { sleep });
     await tick();
     await tick();
     await tick();
     expect(sleep.mock.calls.map((c) => c[0])).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000, 1000]);
+    handle.close();
+  });
+
+  it('keeps backing off when a stream opens and fails again before any message (e.g. a denied topic)', async () => {
+    const failsAfterOpen = () => ({
+      frames: [opened, ['error', { code: 'SOURCE_ERROR', message: 'bad state', retryable: true }]],
+    });
+    const { fes } = scripted(Array.from({ length: 5 }, failsAfterOpen));
+    const sleep = jest.fn(() => Promise.resolve());
+    const { handle } = open(fes, { sleep });
+    await tick();
+    await tick();
+    expect(sleep.mock.calls.slice(0, 4).map((c) => c[0])).toEqual([1000, 2000, 4000, 8000]);
+    handle.close();
+  });
+
+  it('starts the backoff over after a stream stayed open 30 s, even without messages', async () => {
+    let t = 0;
+    const now = () => t;
+    const quietThenDrop = (ms) => ({
+      frames: [opened],
+      networkError: true,
+      after: () => (t += ms), // the connection stays open this long, then drops
+    });
+    const { fes } = scripted([
+      quietThenDrop(1000),
+      quietThenDrop(1000),
+      quietThenDrop(30000),
+      { frames: [], hang: true },
+    ]);
+    const sleep = jest.fn(() => Promise.resolve());
+    const { handle } = open(fes, { sleep, now });
+    await tick();
+    await tick();
+    expect(sleep.mock.calls.map((c) => c[0])).toEqual([1000, 2000, 1000]);
+    handle.close();
+  });
+
+  it('sends reconnectBody instead of body once the server has accepted a connection', async () => {
+    const { fes, calls } = scripted([
+      { http: 502 },
+      {
+        frames: [
+          opened,
+          ['messages', { messages: [{ partition: 0, offset: 1 }] }],
+          ['end', { reason: 'max_duration' }],
+        ],
+      },
+      { frames: [opened], hang: true },
+    ]);
+    const { handle } = open(fes, {
+      body: { resolvedOptions: { a: 1 }, options: { topic: 'x' } },
+      reconnectBody: { resolvedOptions: { a: 1 } },
+    });
+    await tick();
+    await tick();
+    expect(fes).toHaveBeenCalledTimes(3);
+    // The 502 never reached the app server, so the authored options are sent again.
+    expect(calls[0].options).toEqual({ topic: 'x' });
+    expect(calls[1].options).toEqual({ topic: 'x' });
+    expect(calls[2]).toEqual({ resolvedOptions: { a: 1 }, resumeFrom: { 0: 1 } });
+    handle.close();
+  });
+
+  it('with stopOnMaxDuration, ends on max_duration without reconnecting or reporting an error', async () => {
+    const { fes } = scripted([
+      { frames: [opened, ['end', { reason: 'max_duration' }]] },
+      { frames: [opened], hang: true },
+    ]);
+    const { cb } = open(fes, { stopOnMaxDuration: true });
+    await tick();
+    expect(fes).toHaveBeenCalledTimes(1);
+    expect(cb.onStatus).toHaveBeenLastCalledWith('ended');
+    expect(cb.onError).not.toHaveBeenCalled();
+  });
+
+  it('with stopOnMaxDuration, still reconnects after server_shutdown', async () => {
+    const { fes } = scripted([
+      { frames: [opened, ['end', { reason: 'server_shutdown' }]] },
+      { frames: [opened], hang: true },
+    ]);
+    const { handle } = open(fes, { stopOnMaxDuration: true });
+    await tick();
+    expect(fes).toHaveBeenCalledTimes(2);
     handle.close();
   });
 

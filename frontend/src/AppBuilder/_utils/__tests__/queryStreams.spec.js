@@ -1,4 +1,3 @@
-// frontend/src/AppBuilder/_utils/__tests__/queryStreams.spec.js
 import {
   getStreamState,
   registerQueryStream,
@@ -6,6 +5,8 @@ import {
   closeQueryStream,
   closeModuleQueryStreams,
   closeAllQueryStreams,
+  markQueryStreamsForResume,
+  takeQueryStreamsToResume,
 } from '@/AppBuilder/_utils/queryStreams';
 
 const entry = () => ({ close: jest.fn(), onClosed: jest.fn() });
@@ -118,5 +119,31 @@ describe('query stream registry', () => {
     expect(() => closeModuleQueryStreams('mod-1', { forgetState: true })).not.toThrow();
     expect(moduleHealthy.close).toHaveBeenCalled();
     expect(closeQueryStream('mod-1', 'q2')).toBe(false);
+  });
+
+  it('closeModuleQueryStreams returns the query ids of the streams it closed', () => {
+    registerQueryStream('mod-1', 'q2', entry());
+    registerQueryStream('mod-1', 'q3', entry());
+    registerQueryStream('canvas', 'q1', entry());
+    expect(closeModuleQueryStreams('mod-1').sort()).toEqual(['q2', 'q3']);
+    expect(closeModuleQueryStreams('mod-1')).toEqual([]);
+  });
+
+  it('remembers streams to resume per module, merged until taken once', () => {
+    markQueryStreamsForResume('canvas', ['q1']);
+    markQueryStreamsForResume('canvas', ['q2']);
+    markQueryStreamsForResume('mod-1', ['q3']);
+    expect(takeQueryStreamsToResume('canvas').sort()).toEqual(['q1', 'q2']);
+    expect(takeQueryStreamsToResume('canvas')).toEqual([]);
+    expect(takeQueryStreamsToResume('mod-1')).toEqual(['q3']);
+  });
+
+  it('forgets streams to resume when the state is forgotten', () => {
+    markQueryStreamsForResume('canvas', ['q1']);
+    markQueryStreamsForResume('mod-1', ['q2']);
+    closeModuleQueryStreams('mod-1', { forgetState: true });
+    expect(takeQueryStreamsToResume('mod-1')).toEqual([]);
+    closeAllQueryStreams({ forgetState: true });
+    expect(takeQueryStreamsToResume('canvas')).toEqual([]);
   });
 });

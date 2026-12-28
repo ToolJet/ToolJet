@@ -178,6 +178,36 @@ describe('streaming queries in the store', () => {
     expect(state().queryPanel.queryPreviewData).toEqual([{ v: 1 }]);
   });
 
+  it('sends the authored options on the first connect only, so a reconnect cannot overwrite later edits', () => {
+    start({ shouldSetPreviewData: true });
+    const args = openQueryStream.mock.calls[0][0];
+    expect(args.body).toEqual({ resolvedOptions: { topic: 'orders' }, options: query.options });
+    expect(args.reconnectBody).toEqual({ resolvedOptions: { topic: 'orders' } });
+  });
+
+  it('a preview stops at the preview max duration: status ended, not loading, not an error', async () => {
+    const { onEvent } = start({ preview: true, shouldSetPreviewData: true });
+    expect(openQueryStream.mock.calls[0][0].stopOnMaxDuration).toBe(true);
+    callbacks.onOpen({ maxBufferSize: 10 });
+    await callbacks.onMessages([{ v: 1 }], 0);
+    callbacks.onStatus('ended');
+    expect(queryState()).toMatchObject({
+      isLoading: false,
+      isStreaming: false,
+      streamStatus: 'ended',
+      data: [{ v: 1 }],
+    });
+    expect(state().queryPanel.previewLoading).toBe(false);
+    expect(eventCount(onEvent, 'onDataQueryFailure')).toBe(0);
+    // No longer registered: aborting afterwards finds nothing to close.
+    expect(state().queryPanel.abortQuery('q1', 'canvas')).toBe(false);
+  });
+
+  it('an app run keeps reconnecting after the max duration', () => {
+    start();
+    expect(openQueryStream.mock.calls[0][0].stopOnMaxDuration).toBe(false);
+  });
+
   it('runQuery streams a streaming query instead of sending a run request', async () => {
     const run = jest.spyOn(dataqueryService, 'run');
     const result = await state().queryPanel.runQuery('q1', 'events', undefined, 'edit');
