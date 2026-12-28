@@ -3,6 +3,8 @@ import * as dns from 'dns';
 import * as http from 'http';
 import * as net from 'net';
 import { runInThisContext } from 'vm';
+import { Logger } from '@nestjs/common';
+import { Agent } from 'undici';
 import { connectionBlockReason } from '@helpers/ssrf-protection.helper';
 import { isUncheckedDatabaseSource, OutboundSource } from './outbound-hosts';
 
@@ -65,28 +67,42 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 const poolKey = (call: PluginCall) => `plugin:${call.pluginId || call.kind}${call.awsCredentials ? ':role' : ''}`;
 
 type Dispatcher = { dispatch(options: unknown, handler: unknown): boolean };
+// Not a public interface of Node: the key its HTTP client keeps the `fetch` dispatcher on.
 const FETCH_DISPATCHER = Symbol.for('undici.globalDispatcher.1');
+type FetchGlobals = { [FETCH_DISPATCHER]?: Dispatcher };
 
 /**
  * Gives plugin code its own pools in `fetch`. Node keeps the dispatcher that `fetch` uses on a global key; this puts
  * one in its place that sends a plugin call to a dispatcher kept for its pool key, and everything else to the
  * original. A client library that bundles its own undici reads the same key, so it is covered too.
+ *
+ * Exported for its spec; the guard calls it once, when it is installed.
  */
-function separateFetchPools(): void {
+export function separateFetchPools(
   // Node keeps the key on the global object of its own realm. That is `globalThis` here, except under a test
   // runner, which gives each spec file a global object of its own.
-  const fetchGlobals = runInThisContext('globalThis') as { [FETCH_DISPATCHER]?: Dispatcher };
+  fetchGlobals: FetchGlobals = runInThisContext('globalThis')
+): void {
   // Node sets the dispatcher on the first fetch call. This call opens no connection.
   if (!fetchGlobals[FETCH_DISPATCHER]) void fetch('data:,').catch(() => undefined);
   const serverDispatcher = fetchGlobals[FETCH_DISPATCHER];
-  if (!serverDispatcher) return;
+  if (!serverDispatcher) {
+    // A later Node may keep the dispatcher somewhere else. Say so: without this, plugin code and the server
+    // share idle `fetch` connections again and nothing shows it.
+    new Logger('OutboundGuard').warn(
+      'Could not find the fetch dispatcher of this Node version. Plugin code shares idle fetch connections with ' +
+        'the server, so a reused connection is not checked. Update separateFetchPools in ssrf/outbound-guard.ts.'
+    );
+    return;
+  }
 
-  const PluginDispatcher = serverDispatcher.constructor as new () => Dispatcher;
+  // Always a plain Agent, never a copy of the server's dispatcher: that one may be a class that needs arguments
+  // (a proxy client needs its URL), or carry settings meant for the server's own requests.
   const pluginDispatchers = new Map<string, Dispatcher>();
   const dispatcherFor = (call: PluginCall | undefined): Dispatcher => {
     if (!call) return serverDispatcher;
     const key = poolKey(call);
-    if (!pluginDispatchers.has(key)) pluginDispatchers.set(key, new PluginDispatcher());
+    if (!pluginDispatchers.has(key)) pluginDispatchers.set(key, new Agent() as unknown as Dispatcher);
     return pluginDispatchers.get(key);
   };
 

@@ -1,7 +1,9 @@
 import * as http from 'http';
 import * as net from 'net';
 import got from 'got';
-import { guardPlugin } from '../../../../src/modules/ssrf/outbound-guard';
+import { Logger } from '@nestjs/common';
+import { ProxyAgent, request } from 'undici';
+import { guardPlugin, separateFetchPools } from '../../../../src/modules/ssrf/outbound-guard';
 import { SSRF_RUNTIME_CONFIG_KEY } from '../../../../src/helpers/ssrf-protection.helper';
 
 type Outcome = 'connected' | string;
@@ -274,6 +276,36 @@ describe('outbound guard', () => {
 
     it('does not guard a property that is not a method', () => {
       expect(guarded().kind).toBe('restapi');
+    });
+  });
+
+  describe('the fetch dispatcher', () => {
+    const DISPATCHER = Symbol.for('undici.globalDispatcher.1');
+    type Holder = { [DISPATCHER]?: InstanceType<typeof ProxyAgent> };
+
+    it('gives plugin code a plain client when the server uses one that cannot be copied', async () => {
+      // A proxy client cannot be built without its URL. Nothing listens on this one.
+      const holder: Holder = { [DISPATCHER]: new ProxyAgent('http://127.0.0.1:9') };
+      separateFetchPools(holder as never);
+      allow('127.0.0.1');
+      const url = `http://127.0.0.1:${port}/`;
+      const status = () =>
+        request(url, { dispatcher: holder[DISPATCHER] }).then(
+          (response) => response.statusCode,
+          () => 'failed'
+        );
+
+      expect({
+        server: await status(),
+        plugin: await guardPlugin({ run: status }, { kind: 'restapi' }).run(),
+      }).toEqual({ server: 'failed', plugin: 200 });
+    });
+
+    it('warns when this Node version keeps the dispatcher somewhere else', () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      separateFetchPools({} as never);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('Could not find the fetch dispatcher'));
+      warn.mockRestore();
     });
   });
 
