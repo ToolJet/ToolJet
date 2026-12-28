@@ -1,5 +1,6 @@
 import * as request from 'supertest';
 import { INestApplication } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   createUser,
   createAppWithDependencies,
@@ -15,6 +16,12 @@ const collectText = (res: request.Response, cb: (err: Error | null, body: string
   let text = '';
   res.on('data', (chunk) => (text += chunk));
   res.on('end', () => cb(null, text));
+};
+
+/** Spies on audit-log events: ResponseInterceptor emits `auditLogEntry`, which the EE listener stores. */
+const spyOnAuditEntries = (nestApp: INestApplication) => {
+  const emit = jest.spyOn(nestApp.get(EventEmitter2), 'emit');
+  return () => emit.mock.calls.filter(([event]) => event === 'auditLogEntry').map(([, entry]) => entry);
 };
 
 /** @group platform */
@@ -60,6 +67,7 @@ describe('QueryStreamController', () => {
         .spyOn(PluginsServiceSelector.prototype, 'getService')
         .mockResolvedValue(streamingPlugin() as unknown as never);
       const { admin, appVersion, dataQuery, environment, tokenCookie } = await seed('stream-ok@tooljet.io');
+      const auditEntries = spyOnAuditEntries(app);
 
       const response = await request(app.getHttpServer())
         .post(`/api/data-queries/${dataQuery.id}/versions/${appVersion.id}/stream/${environment.id}?mode=edit`)
@@ -76,6 +84,17 @@ describe('QueryStreamController', () => {
       expect(body.indexOf('event: open')).toBeLessThan(body.indexOf('event: messages'));
       expect(body).toContain('"messages":[{"value":1},{"value":2}]');
       expect(body).toContain('"reason":"source_closed"');
+      // One entry per stream, like a run, written when the stream closes.
+      expect(auditEntries()).toEqual([
+        expect.objectContaining({
+          actionType: 'DATA_QUERY_RUN',
+          userId: admin.user.id,
+          organizationId: admin.organization.id,
+          resourceId: dataQuery.id,
+          resourceName: dataQuery.name,
+          metadata: expect.objectContaining({ status: 'success' }),
+        }),
+      ]);
     });
 
     it('should return 400 for a query whose plugin cannot stream', async () => {
@@ -83,6 +102,7 @@ describe('QueryStreamController', () => {
         .spyOn(PluginsServiceSelector.prototype, 'getService')
         .mockResolvedValue({ run: jest.fn() } as unknown as never);
       const { admin, appVersion, dataQuery, environment, tokenCookie } = await seed('stream-400@tooljet.io');
+      const auditEntries = spyOnAuditEntries(app);
 
       const response = await request(app.getHttpServer())
         .post(`/api/data-queries/${dataQuery.id}/versions/${appVersion.id}/stream/${environment.id}?mode=edit`)
@@ -92,6 +112,7 @@ describe('QueryStreamController', () => {
 
       expect(response.status).toBe(400);
       expect(response.headers['content-type']).toContain('application/json');
+      expect(auditEntries()).toEqual([]);
     });
 
     it('should return 401 without a session', async () => {
@@ -111,6 +132,7 @@ describe('QueryStreamController', () => {
       const { appVersion, dataQuery, environment } = await seed('stream-owner@tooljet.io');
       const other = await createUser(app, { email: 'stream-other@tooljet.io', groups: ['all_users', 'admin'] });
       const { tokenCookie } = await login(app, other.user.email, 'password', other.organization.id);
+      const auditEntries = spyOnAuditEntries(app);
 
       const stream = await request(app.getHttpServer())
         .post(`/api/data-queries/${dataQuery.id}/versions/${appVersion.id}/stream/${environment.id}`)
@@ -125,6 +147,8 @@ describe('QueryStreamController', () => {
 
       expect(stream.status).toBeGreaterThanOrEqual(400);
       expect(stream.status).toBe(run.status);
+      // Neither refusal is audited.
+      expect(auditEntries()).toEqual([]);
     });
   });
 

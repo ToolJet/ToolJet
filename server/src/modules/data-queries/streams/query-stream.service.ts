@@ -17,6 +17,8 @@ import { AppAbility } from '@modules/casl/casl-ability.factory';
 import { DataQueriesUtilService } from '../util.service';
 import { DataQueriesService } from '../service';
 import { DataQueryRepository } from '../repository';
+import { DataQueryStatus } from '../services/status.service';
+import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { StreamDataQueryDto } from '../dto';
 import { QueryStreamLimits } from './limits';
 import { StreamAdmission } from './admission';
@@ -59,6 +61,33 @@ const PUBLIC_MULTI_AUTH_MESSAGE = 'Authentication required for all users should 
 function effectiveBufferSize(requested: unknown, cap: number): number {
   const n = Number(requested);
   return Math.min(Number.isFinite(n) && n > 0 ? n : cap, cap);
+}
+
+/**
+ * The audit-log locals runQuery sets (util.service.ts), same fields: ResponseInterceptor turns them into one
+ * DATA_QUERY_RUN entry when the handler completes, which for a stream is when it closes.
+ */
+function streamAuditData(
+  user: User,
+  dataQuery: { id?: string; name?: string } | undefined,
+  app: App,
+  resolved: ResolvedExecution,
+  queryStatus: DataQueryStatus
+) {
+  const { dataSource, effectiveAppName } = resolved;
+  return {
+    userId: user.id,
+    organizationId: user.organizationId,
+    resourceId: dataQuery?.id,
+    resourceName: dataQuery?.name,
+    metadata: {
+      ...queryStatus.getMetaData(),
+      appId: app?.id || 'unknown',
+      appName: effectiveAppName || 'unknown',
+      dataSourceType: dataSource?.kind || 'unknown',
+    },
+    resourceData: { dataSourceId: dataSource?.id, dataSourceName: dataSource?.name },
+  };
 }
 
 /**
@@ -140,6 +169,10 @@ export class QueryStreamService implements BeforeApplicationShutdown {
       );
     }
 
+    const queryStatus = new DataQueryStatus();
+    queryStatus.setOptions(parsedQueryOptions);
+    let failure: StreamFailure;
+
     const controller = new AbortController();
     let entry: { pump: SsePump; controller: AbortController } | undefined;
     // Idempotent: aborting and releasing twice are both safe.
@@ -210,7 +243,7 @@ export class QueryStreamService implements BeforeApplicationShutdown {
         if (!controller.signal.aborted) pump.end('source_closed');
       } catch (error) {
         if (!controller.signal.aborted) {
-          const failure = error as StreamFailure;
+          failure = error as StreamFailure;
           this.logger.warn(`Stream for query ${dataQueryId} failed: ${failure?.message}`);
           pump.error(
             String(failure?.data?.code ?? 'SOURCE_ERROR'),
@@ -221,6 +254,11 @@ export class QueryStreamService implements BeforeApplicationShutdown {
       }
     } finally {
       finish();
+      // Only an admitted stream is audited: a refusal throws before this, and a thrown run is not audited either.
+      if (failure) queryStatus.setFailure({ message: failure.message, data: failure.data });
+      else queryStatus.setSuccess();
+      if (user)
+        res.locals[AUDIT_LOGS_REQUEST_CONTEXT_KEY] = streamAuditData(user, dataQuery, app, resolved, queryStatus);
     }
   }
 

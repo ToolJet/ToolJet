@@ -3,6 +3,7 @@ import { EventEmitter } from 'events';
 import { Logger, UnauthorizedException } from '@nestjs/common';
 import { QueryStreamService } from '@modules/data-queries/streams/query-stream.service';
 import { readQueryStreamLimits } from '@modules/data-queries/streams/limits';
+import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 
 function fakeRes() {
   const res: any = new EventEmitter();
@@ -312,5 +313,63 @@ describe('QueryStreamService', () => {
     await done;
     expect(res.chunks.join('')).toContain('"reason":"server_shutdown"');
     expect(service.openCount).toBe(0);
+  });
+
+  describe('audit log', () => {
+    // ResponseInterceptor writes one DATA_QUERY_RUN entry from these locals when the handler completes.
+    const auditOf = (res: any) => res.locals[AUDIT_LOGS_REQUEST_CONTEXT_KEY];
+
+    it('records the same audit-log locals a run records, for a stream that ends', async () => {
+      const { service, util, repository } = setup({}, jest.fn().mockResolvedValue(undefined));
+      repository.getOneById.mockResolvedValue({ id: 'q-1', name: 'orders', options: {} });
+      util.resolveQueryExecution.mockResolvedValue({
+        ...(await util.resolveQueryExecution()),
+        dataSource: { id: 'ds-1', name: 'kafka', kind: 'kafka' },
+        effectiveAppName: 'Orders app',
+      });
+      const res = fakeRes();
+
+      await service.stream(params(res, fakeReq()));
+
+      expect(auditOf(res)).toEqual({
+        userId: 'u-1',
+        organizationId: 'org-1',
+        resourceId: 'q-1',
+        resourceName: 'orders',
+        metadata: {
+          status: 'success',
+          queryError: {},
+          duration: expect.any(Number),
+          parsedQueryOptions: { buffer_size: '50' },
+          appId: 'app-1',
+          appName: 'Orders app',
+          dataSourceType: 'kafka',
+        },
+        resourceData: { dataSourceId: 'ds-1', dataSourceName: 'kafka' },
+      });
+    });
+
+    it('records a failed stream as a failed run', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const { service } = setup({}, jest.fn().mockRejectedValue(new Error('broker down')));
+      const res = fakeRes();
+
+      await service.stream(params(res, fakeReq()));
+
+      expect(auditOf(res).metadata).toMatchObject({ status: 'failure', queryError: { message: 'broker down' } });
+      warn.mockRestore();
+    });
+
+    it('records nothing for a refused stream, or for an anonymous viewer', async () => {
+      const refused = setup({ QUERY_STREAM_MAX_PER_USER: '0' });
+      const res1 = fakeRes();
+      await expect(refused.service.stream(params(res1, fakeReq()))).rejects.toMatchObject({ status: 429 });
+      expect(auditOf(res1)).toBeUndefined();
+
+      const anonymous = setup({}, jest.fn().mockResolvedValue(undefined));
+      const res2 = fakeRes();
+      await anonymous.service.stream(params(res2, fakeReq(), { user: undefined }));
+      expect(auditOf(res2)).toBeUndefined();
+    });
   });
 });
