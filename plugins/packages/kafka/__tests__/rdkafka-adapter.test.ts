@@ -1,5 +1,5 @@
 // plugins/packages/kafka/__tests__/rdkafka-adapter.test.ts
-import { toLibrdkafkaConfig } from '../lib/rdkafka-adapter';
+import { isNonRecoverable, mayMeanTopicGone, toLibrdkafkaConfig } from '../lib/rdkafka-adapter';
 import { buildClientConfig } from '../lib/config';
 
 describe('toLibrdkafkaConfig', () => {
@@ -24,5 +24,25 @@ describe('toLibrdkafkaConfig', () => {
     expect(toLibrdkafkaConfig({ 'socket.connection.setup.timeout.ms': 5 })['socket.connection.setup.timeout.ms']).toBe(
       5
     );
+  });
+});
+
+describe('error classification', () => {
+  it.each([
+    [
+      'group authorization (assign needs no group ACL)',
+      { code: 30, message: 'Broker: Group authorization failed' },
+      false,
+      false,
+    ],
+    ['group authorization with code -1', { code: -1, message: 'group authorization failed' }, false, false],
+    ['SASL authentication failure', { code: -169, message: 'Local: Authentication failure' }, true, false],
+    ['SASL authentication failure with code -1', { code: -1, message: 'authentication failure' }, true, false],
+    ['topic authorization failure', { code: 29, message: 'Broker: Topic authorization failed' }, true, false],
+    ['code -1 with an unknown topic message', { code: -1, message: 'unknown topic or partition' }, false, true],
+    ['transient transport error', { code: -1, message: 'broker transport failure' }, false, false],
+  ])('%s', (_name, error, nonRecoverable, topicGone) => {
+    expect(isNonRecoverable(error)).toBe(nonRecoverable);
+    expect(mayMeanTopicGone(error)).toBe(topicGone);
   });
 });

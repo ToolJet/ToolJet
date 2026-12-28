@@ -25,10 +25,18 @@ const NON_RECOVERABLE_CODES = new Set([
   -150, // _FATAL
 ]);
 const NON_RECOVERABLE_MESSAGE = /authentication|authorization failed/i;
+// Group authorization failures come from the coordinator query that group.id triggers. assign() needs no group
+// permission, so a principal without a group ACL can still stream: these errors must not end the stream.
+const GROUP_AUTHORIZATION_FAILED = 30;
+const GROUP_AUTHORIZATION_MESSAGE = /group authorization/i;
 
-const mayMeanTopicGone = (error: any) => TOPIC_GONE_CODES.has(error?.code) || TOPIC_GONE_MESSAGE.test(error?.message);
-const isNonRecoverable = (error: any) =>
-  !!error?.isFatal || NON_RECOVERABLE_CODES.has(error?.code) || NON_RECOVERABLE_MESSAGE.test(error?.message);
+export const mayMeanTopicGone = (error: any): boolean =>
+  TOPIC_GONE_CODES.has(error?.code) || TOPIC_GONE_MESSAGE.test(error?.message);
+
+export const isNonRecoverable = (error: any): boolean => {
+  if (error?.code === GROUP_AUTHORIZATION_FAILED || GROUP_AUTHORIZATION_MESSAGE.test(error?.message)) return false;
+  return !!error?.isFatal || NON_RECOVERABLE_CODES.has(error?.code) || NON_RECOVERABLE_MESSAGE.test(error?.message);
+};
 
 const KafkaLib: any = (Kafka as any).default ?? Kafka;
 
