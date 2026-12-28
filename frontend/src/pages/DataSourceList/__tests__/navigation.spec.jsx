@@ -274,3 +274,62 @@ test('an inline folder reports a wait on successful expansion and a cache hit on
   ]);
   expect(requests.map(({ folder }) => folder)).toEqual(['reports']);
 });
+
+test.each([
+  ['root', 'main'],
+  ['root', 'new'],
+  ['inline-folder', 'main'],
+  ['inline-folder', 'new'],
+])('%s recovery times the new fetch even when React Query shares rows (branch label %s)', async (mode, label) => {
+  const clock = jest.spyOn(performance, 'now').mockReturnValue(10);
+  const mount = () =>
+    mode === 'root'
+      ? openList()
+      : render(
+          <QueryClientProvider client={client}>
+            <FolderChildren
+              folder={{ id: 'reports', name: 'Reports' }}
+              scope={{ workspaceId: 'alpha', userId: 'first-user', authorization: 1 }}
+            />
+          </QueryClientProvider>
+        );
+  const respond = (record, branch) =>
+    HttpResponse.json({
+      items: [{ id: branch, name: branch, kind: 'data_source' }],
+      page: record.page,
+      page_size: 50,
+      total: 1,
+      counts: { pinned: 0, folders: 0, data_sources: 1 },
+      folder: null,
+    });
+  try {
+    serve((record) => respond(record, 'main'));
+    const view = mount();
+    await waitFor(() => expect(recordDashboardReady).toHaveBeenCalledTimes(1));
+    const [query] = client.getQueryCache().findAll({ queryKey: ['dataSourcesV2'] });
+    const original = query.state.data;
+    serve(() => HttpResponse.json({ message: 'failed' }, { status: 500 }));
+    await act(async () => client.invalidateQueries({ queryKey: ['dataSourcesV2'] }));
+    expect(query.state.status).toBe('error');
+    view.unmount();
+    recordDashboardReady.mockClear();
+    clock.mockReturnValue(200);
+    serve((record) => {
+      clock.mockReturnValue(225);
+      return respond(record, label);
+    });
+    mount();
+    await waitFor(() => expect(recordDashboardReady).toHaveBeenCalledTimes(1));
+    expect(requests).toHaveLength(3);
+    if (label === 'main') expect(query.state.data).toBe(original);
+    expect(recordDashboardReady.mock.calls[0]).toEqual([
+      'data-source',
+      mode,
+      'waited',
+      25,
+      { fetchMs: 25, renderMs: 0 },
+    ]);
+  } finally {
+    clock.mockRestore();
+  }
+});
