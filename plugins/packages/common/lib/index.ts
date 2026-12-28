@@ -41,6 +41,8 @@ import {
 } from './ssrf-protection';
 import { QueryBuilder, QueryBuilderError, createQueryBuilder } from './queryBuilder';
 
+export { StreamMessage, SubscribeContext, isStreamingService } from './stream.types';
+
 export {
   QueryError,
   OAuthUnauthorizedClientError,
