@@ -437,17 +437,24 @@ export class GroupPermissionsRepository extends Repository<GroupPermissions> {
       .createQueryBuilder(User, 'user')
       .innerJoin('user.userGroups', 'groupUser')
       .innerJoin('groupUser.group', 'group')
-      .innerJoin(
+      // Archived memberships rank last rather than being excluded: group writes and SSO sync need an admin.
+      .leftJoin(
         OrganizationUser,
         'organizationUser',
-        'organizationUser.userId = user.id AND organizationUser.organizationId = :organizationId AND organizationUser.status != :archivedMembership',
-        { organizationId, archivedMembership: WORKSPACE_USER_STATUS.ARCHIVED }
+        'organizationUser.userId = user.id AND organizationUser.organizationId = :organizationId',
+        { organizationId }
       )
       .where('group.name = :name', { name: 'admin' })
       .andWhere('group.organizationId = :organizationId', { organizationId })
       .andWhere('user.status != :archived', { archived: USER_STATUS.ARCHIVED })
-      .orderBy('CASE WHEN "organizationUser"."status" = :activeMembership THEN 0 ELSE 1 END', 'ASC')
-      .setParameter('activeMembership', WORKSPACE_USER_STATUS.ACTIVE)
+      .orderBy(
+        'CASE "organizationUser"."status" WHEN :activeMembership THEN 0 WHEN :invitedMembership THEN 1 ELSE 2 END',
+        'ASC'
+      )
+      .setParameters({
+        activeMembership: WORKSPACE_USER_STATUS.ACTIVE,
+        invitedMembership: WORKSPACE_USER_STATUS.INVITED,
+      })
       .addOrderBy('user.createdAt', 'ASC')
       .addOrderBy('user.id', 'ASC')
       .limit(1)
