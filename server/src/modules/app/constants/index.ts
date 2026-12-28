@@ -55,3 +55,5 @@ export enum FEATURE_KEY {
 }
 
 export const AUDIT_LOGS_REQUEST_CONTEXT_KEY = 'tj_audit_logs_meta_data';
+/** Complete audit entries a service queues for one request; emitted only if the response succeeds. */
+export const AUDIT_LOGS_QUEUED_ENTRIES_KEY = 'tj_audit_logs_queued_entries';
