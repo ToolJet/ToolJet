@@ -29,6 +29,15 @@ export const tjdbGroupSelectors = {
   dataSourceConfigureHelper: '[data-cy="datasource-configure-helper-text"]',
   roleChangeModal: dataSourceFolderSelectors.roleConflictModal,
   userOptionCheckbox: '.select-search__row .item-renderer [type="checkbox"]', // no data-cy on the user options
+  roleChangeModalClose: dataSourceFolderSelectors.roleConflictModalClose,
+  // a refused granular row shows the shared error modal
+  roleErrorHeader: groupsSelector.modalHeader,
+  roleErrorMessage: groupsSelector.modalMessage,
+  roleErrorUsers: ".item-list", // the user list in the error modal has no data-cy
+  roleErrorClose: commonSelectors.closeButton,
+  duplicateTjdbLabel: '[data-cy="tooljet-database-label"]',
+  duplicateTjdbBox: '[data-cy="tooljet-database-check-input"]',
+  duplicateDataSourcesBox: '[data-cy="datasources-check-input"]',
 };
 
 // app editor query panel and released app
@@ -47,6 +56,8 @@ export const tjdbQuerySelectors = {
 // Database page parts without a constant in the ToolJet Database selectors
 export const tjdbPageSelectors = {
   textButton: "button", // the drawer's "Run in <environment>" buttons have no data-cy
+  rowCheckbox: 'input[type="checkbox"]', // the grid row checkbox has no data-cy
+  deleteRowsModal: ".modal-content", // the delete-rows confirmation has no data-cy
 };
 
 // export modal

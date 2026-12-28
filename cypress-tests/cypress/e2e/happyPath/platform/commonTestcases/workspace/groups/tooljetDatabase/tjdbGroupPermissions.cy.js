@@ -1,6 +1,8 @@
 import { groupsSelector } from "Selectors/platform/manageGroups";
 import { tjdbGroupSelectors } from "Selectors/platform/tooljetDatabasePermissions";
+import { tooljetDatabaseSelectors as tjdb } from "Selectors/tooljetDatabase/tooljetDatabase";
 import { navigateToManageGroups } from "Support/utils/common";
+import { openGroupThreeDotMenu } from "Support/utils/platform/customGroups";
 import { apiAssignGroupAdmin } from "Support/utils/platform/groupAdmin";
 import {
   addTjdbGranularRow,
@@ -10,6 +12,7 @@ import {
   loginToTjdbWorkspace,
   narrowBuilderTjdbRow,
   onboardTjdbUser,
+  openTjdbDatabasePage,
   restoreBuilderTjdbRow,
   setupTjdbPermissionTables,
   tjdbEntityName,
@@ -18,6 +21,7 @@ import {
   tjdbProxy,
   tjdbRowsOf,
   tjdbTableName,
+  updateTjdbGranularRow,
 } from "Support/utils/platform/tooljetDatabasePermissions";
 import {
   apiCreateTable,
@@ -38,7 +42,8 @@ describe("Groups — ToolJet Database permissions", () => {
   const openGroup = (groupName, tabSelector) => {
     cy.visit(`/${Cypress.env("tjdbPermissionWorkspace").slug}`);
     navigateToManageGroups();
-    cy.get(groupsSelector.groupLink(groupName)).click();
+    // the group list shares one name tooltip that can stay over a neighbouring item; it is not what is under test
+    cy.get(groupsSelector.groupLink(groupName)).click({ force: true });
     cy.get(tabSelector).click();
   };
 
@@ -317,6 +322,172 @@ describe("Groups — ToolJet Database permissions", () => {
           cy.get(tjdbGroupSelectors.tjdbRow).should("contain.text", ctx.t1.name);
           cy.get(tjdbGroupSelectors.tjdbRowEdit).should("be.checked");
         });
+      });
+    });
+  });
+
+  it("should duplicate a group through the dialog with its own ToolJet Database box", () => {
+    let source;
+    let copyName;
+    const copyIdOf = (name) =>
+      tjdbPermissionRequest("GET", "/v2/group-permissions").then(
+        (list) => list.body.groupPermissions.find((candidate) => candidate.name === name)?.id
+      );
+    const setBox = (selector, on) =>
+      cy.get(selector).then(($box) => {
+        if ($box.is(":checked") !== on) cy.wrap($box).click();
+      });
+    const duplicate = ({ tjdbBox, dataSourcesBox }) => {
+      cy.visit(`/${Cypress.env("tjdbPermissionWorkspace").slug}`);
+      navigateToManageGroups();
+      openGroupThreeDotMenu(source.name);
+      cy.get(groupsSelector.duplicateOption).click();
+      cy.get(tjdbGroupSelectors.duplicateTjdbLabel).should("have.text", "ToolJet Database");
+      cy.get(tjdbGroupSelectors.duplicateTjdbBox).should("be.checked");
+      setBox(tjdbGroupSelectors.duplicateTjdbBox, tjdbBox);
+      setBox(tjdbGroupSelectors.duplicateDataSourcesBox, dataSourcesBox);
+      cy.intercept("POST", "**/api/v2/group-permissions/*/duplicate").as("duplicate");
+      visibleConfirm().click();
+      return cy.wait("@duplicate").then((call) => {
+        expect(call.response.statusCode, "duplicate").to.be.oneOf([200, 201]);
+        return call.request.body;
+      });
+    };
+    createTjdbGroup().then((group) => {
+      source = group;
+      copyName = `${group.name}_copy`;
+      addTjdbGranularRow(group.id, { canEdit: true, tableIds: [ctx.t1.id] }).its("status").should("eq", 201);
+    });
+    cy.then(() => duplicate({ tjdbBox: false, dataSourcesBox: true })).then((sent) => {
+      expect(sent.addTooljetDb, "ToolJet Database box sent unticked").to.eq(false);
+      copyIdOf(copyName).then((copyId) => {
+        listGranularRows(copyId).then((granular) =>
+          expect(tjdbRowsOf(granular), "no ToolJet Database row copied").to.have.length(0)
+        );
+        tjdbPermissionRequest("DELETE", `/v2/group-permissions/${copyId}`).its("status").should("be.oneOf", [200, 204]);
+      });
+    });
+    cy.then(() => duplicate({ tjdbBox: true, dataSourcesBox: false })).then((sent) => {
+      expect(sent.addTooljetDb, "ToolJet Database box sent ticked").to.eq(true);
+      expect(sent.addDataSource, "data sources box sent unticked").to.eq(false);
+      copyIdOf(copyName).then((copyId) => {
+        listGranularRows(copyId).then((granular) => {
+          const rows = tjdbRowsOf(granular);
+          expect(rows, "ToolJet Database row copied").to.have.length(1);
+          expect(rows[0].tooljetDbTablesGroupPermission.canEdit).to.eq(true);
+          expect(rows[0].tooljetDbTablesGroupPermission.groupTooljetDbTables.map((pick) => pick.tableId)).to.deep.eq([
+            ctx.t1.id,
+          ]);
+        });
+        openGranular(copyName);
+        cy.get(tjdbGroupSelectors.tjdbRow).should("contain.text", ctx.t1.name);
+      });
+    });
+  });
+
+  it("should drop a table deleted on the Database page from every group row and give a re-created table nothing", () => {
+    let multi;
+    let single;
+    let builder;
+    onboardTjdbUser("builder").then((email) => (builder = email));
+    narrowBuilderTjdbRow();
+    cy.then(() => createTjdbGroup([builder])).then((group) => (multi = group));
+    cy.then(() => createTjdbGroup()).then((group) => (single = group));
+    cy.then(() => {
+      addTjdbGranularRow(multi.id, { canEdit: true, tableIds: [ctx.t1.id, ctx.t2.id] }).its("status").should("eq", 201);
+      addTjdbGranularRow(single.id, { canRunQuery: false, tableIds: [ctx.t2.id] }).its("status").should("eq", 201);
+    });
+    openTjdbDatabasePage();
+    cy.get(tjdb.tableItem(ctx.t2.name)).scrollIntoView().click();
+    cy.get(tjdb.tableItem(ctx.t2.name)).trigger("mouseover");
+    cy.get(tjdb.tableItem(ctx.t2.name)).find(tjdb.tableKebabIcon).click();
+    cy.intercept("DELETE", "**/api/tooljet-db/organizations/*/table/*").as("deleteTable");
+    cy.get(tjdb.deleteTableOption).click();
+    cy.get(tjdb.deleteTableConfirm).click();
+    cy.wait("@deleteTable").its("response.statusCode").should("eq", 200);
+    cy.then(() => openGranular(multi.name));
+    cy.get(tjdbGroupSelectors.tjdbRow)
+      .should("contain.text", ctx.t1.name)
+      .and("not.contain.text", ctx.t2.name)
+      .invoke("text")
+      .then((text) => expect(text.split(/\s+/), "no '-' placeholder in the row").not.to.include("-"));
+    cy.then(() =>
+      listGranularRows(multi.id).then((granular) => {
+        const picks = tjdbRowsOf(granular)[0].tooljetDbTablesGroupPermission.groupTooljetDbTables;
+        expect(picks.map((pick) => pick.tableId), "the other pick stays").to.deep.eq([ctx.t1.id]);
+      })
+    );
+    cy.then(() =>
+      listGranularRows(single.id).then((granular) =>
+        expect(tjdbRowsOf(granular), "a row whose only table was deleted is removed").to.have.length(0)
+      )
+    );
+    cy.then(() => openGranular(single.name));
+    cy.get(tjdbGroupSelectors.tjdbRow).should("not.exist");
+    // a new table with the deleted table's name inherits no pick
+    cy.then(() => apiCreateTable(ctx.t2.name)).then((id) => (ctx.t2.id = id));
+    cy.then(() =>
+      listGranularRows(multi.id).then((granular) =>
+        expect(
+          tjdbRowsOf(granular)[0].tooljetDbTablesGroupPermission.groupTooljetDbTables.map((pick) => pick.tableId),
+          "re-created table is not picked"
+        ).to.deep.eq([ctx.t1.id])
+      )
+    );
+    cy.then(() => loginToTjdbWorkspace(builder));
+    cy.then(() =>
+      tjdbProxy("POST", ctx.t2.id, ctx.envs.development, { body: { name: "inherited" } }).its("status").should("eq", 403)
+    );
+    cy.then(() => loginToTjdbWorkspace());
+  });
+
+  it("should refuse a Custom ToolJet Database row with no tables in the UI and the API", () => {
+    const expectNoTables = (response, what) => {
+      expect(response.status, what).to.eq(400);
+      expect(JSON.stringify(response.body)).to.include(tjdbPermissionMessages.noTables);
+    };
+    createTjdbGroup().then((group) => {
+      openGranular(group.name);
+      visibleAddPermission().click();
+      visibleAddTjdb().click();
+      cy.clearAndType(groupsSelector.permissionNameInput, tjdbEntityName("row"));
+      cy.get(groupsSelector.customRadio).check();
+      visibleConfirm().should("be.disabled");
+      addTjdbGranularRow(group.id, { canEdit: true, tableIds: [] }).then((response) =>
+        expectNoTables(response, "create Custom with no tables")
+      );
+      listGranularRows(group.id).then((granular) => expect(tjdbRowsOf(granular), "nothing saved").to.have.length(0));
+      addTjdbGranularRow(group.id, { canEdit: true, tableIds: [ctx.t1.id] }).its("status").should("eq", 201);
+      listGranularRows(group.id).then((granular) => {
+        const row = tjdbRowsOf(granular)[0];
+        const pickId = row.tooljetDbTablesGroupPermission.groupTooljetDbTables[0].id;
+        updateTjdbGranularRow(row.id, {
+          isAll: false,
+          actions: { canEdit: true, canUse: false, canRunQuery: true },
+          resourcesToAdd: [],
+          resourcesToDelete: [{ id: pickId, tableId: ctx.t1.id }],
+        }).then((response) => expectNoTables(response, "remove the last table"));
+      });
+      addTjdbGranularRow(group.id, { isAll: true, canEdit: true, name: tjdbEntityName("all") })
+        .its("status")
+        .should("eq", 201);
+      listGranularRows(group.id).then((granular) => {
+        const allRow = tjdbRowsOf(granular).find((row) => row.isAll);
+        updateTjdbGranularRow(allRow.id, {
+          isAll: false,
+          actions: { canEdit: true, canUse: false, canRunQuery: true },
+          resourcesToAdd: [],
+          resourcesToDelete: [],
+        }).then((response) => expectNoTables(response, "All tables to Custom with no tables"));
+      });
+      listGranularRows(group.id).then((granular) => {
+        const rows = tjdbRowsOf(granular);
+        expect(rows, "two rows").to.have.length(2);
+        expect(rows.filter((row) => row.isAll), "the All row stays All").to.have.length(1);
+        expect(
+          rows.find((row) => !row.isAll).tooljetDbTablesGroupPermission.groupTooljetDbTables,
+          "the Custom row keeps its table"
+        ).to.have.length(1);
       });
     });
   });

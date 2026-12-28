@@ -6,10 +6,12 @@ import {
   addTjdbGranularRow,
   archiveTjdbPermissionWorkspace,
   createTjdbGroup,
+  deleteTjdbGranularRow,
   expectRunNotRestricted,
   expectRunOk,
   expectRunRestricted,
   isRunRestricted,
+  listGranularRows,
   loginToTjdbWorkspace,
   narrowBuilderTjdbRow,
   onboardTjdbUser,
@@ -19,7 +21,9 @@ import {
   tjdbPermissionMessages,
   tjdbPermissionRequest,
   tjdbProxy,
+  tjdbRowsOf,
   tjdbTableName,
+  updateTjdbGranularRow,
 } from "Support/utils/platform/tooljetDatabasePermissions";
 import {
   apiAddTableQuery,
@@ -169,6 +173,91 @@ describe("ToolJet Database — Build with and Restrict query run", () => {
       // Build with is an editor rule only: the end user's run is never refused for it
       expect(response.body.data?.type, "end user run is not blocked by Build with").not.to.eq("tj-403");
     });
+  });
+
+  it("should lock a saved query once its group row is deleted and still run it in the released app", () => {
+    let queryId;
+    let endUser;
+    apiAddTableQuery(app, ctx.t1.id, "q_lock", runOnPageLoad()).then((id) => (queryId = id));
+    onboardTjdbUser("end-user").then((email) => (endUser = email));
+    cy.apiCreateGranularPermission("end-user", tjdbEntityName("view"), "app", { canView: true }, [], true);
+    narrowBuilderTjdbRow();
+    addTjdbGranularRow(group.id, { canUse: true, tableIds: [ctx.t1.id] }).its("status").should("eq", 201);
+    loginToTjdbWorkspace(builder);
+    openEditor(app);
+    cy.get(queryEditor.queryListItem("q_lock")).click();
+    cy.get(queryEditor.preview).should("be.enabled");
+    cy.get(queryEditor.queryDetails).should("not.have.class", "disabled");
+    loginToTjdbWorkspace();
+    listGranularRows(group.id).then((granular) =>
+      deleteTjdbGranularRow(tjdbRowsOf(granular)[0].id).its("status").should("be.oneOf", [200, 204])
+    );
+    loginToTjdbWorkspace(builder);
+    openEditor(app);
+    cy.get(queryEditor.queryListItem("q_lock")).click();
+    cy.get(queryEditor.preview).should("be.enabled");
+    cy.get(queryEditor.queryDetails).should("have.class", "disabled");
+    loginToTjdbWorkspace();
+    cy.then(() => {
+      apiPublishVersion(app, "v1");
+      apiPromoteAppVersion(app, ctx.envs.development);
+    });
+    cy.then(() => loginToTjdbWorkspace(endUser));
+    cy.then(() => apiRunTableQuery(app, queryId, ctx.envs.production)).then((response) => {
+      expectRunNotRestricted(response, ctx.t1.name);
+      expect(response.body.data?.type, "released app run is not blocked by Build with").not.to.eq("tj-403");
+    });
+  });
+
+  it("should lock the whole saved join once only the joined table loses Build with", () => {
+    narrowBuilderTjdbRow();
+    addTjdbGranularRow(group.id, { canUse: true, tableIds: [ctx.t1.id, ctx.t2.id] }).its("status").should("eq", 201);
+    apiAddTableQuery(app, ctx.t1.id, "q_joined", {
+      operation: "join_tables",
+      join_table: {
+        from: { name: ctx.t1.id, type: "Table" },
+        joins: [
+          {
+            joinType: "INNER",
+            table: ctx.t2.id,
+            conditions: {
+              operator: "AND",
+              conditionsList: [
+                {
+                  operator: "=",
+                  leftField: { columnName: "id", table: ctx.t1.id, type: "Column" },
+                  rightField: { columnName: "id", table: ctx.t2.id, type: "Column" },
+                },
+              ],
+            },
+          },
+        ],
+        fields: [{ name: "id", table: ctx.t1.id }],
+      },
+    });
+    loginToTjdbWorkspace(builder);
+    openEditor(app);
+    cy.get(queryEditor.queryListItem("q_joined")).click();
+    cy.get(queryEditor.preview).should("be.enabled");
+    cy.get(queryEditor.queryDetails).should("not.have.class", "disabled");
+    loginToTjdbWorkspace();
+    listGranularRows(group.id).then((granular) => {
+      const row = tjdbRowsOf(granular)[0];
+      const joinedPick = row.tooljetDbTablesGroupPermission.groupTooljetDbTables.find((pick) => pick.tableId === ctx.t2.id);
+      updateTjdbGranularRow(row.id, {
+        isAll: false,
+        actions: { canEdit: false, canUse: true, canRunQuery: true },
+        resourcesToAdd: [],
+        resourcesToDelete: [{ id: joinedPick.id, tableId: ctx.t2.id }],
+      })
+        .its("status")
+        .should("be.oneOf", [200, 201]);
+    });
+    loginToTjdbWorkspace(builder);
+    openEditor(app);
+    cy.get(queryEditor.queryListItem("q_joined")).click();
+    cy.get(queryEditor.preview).should("be.enabled");
+    cy.get(queryEditor.queryDetails).should("have.class", "disabled");
   });
 
   it("should refuse a foreign key to a table without Build with and allow it with Build with", () => {

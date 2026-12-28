@@ -16,6 +16,8 @@ export const tjdbPermissionMessages = {
   foreignTable: "One or more ToolJet Database tables do not exist in this workspace",
   // source: server/src/modules/app/guards/ability.guard.ts
   noAccess: "You do not have permission to access this resource",
+  // source: server/src/modules/group-permissions/util-services/granular-permissions.util.service.ts
+  noTables: "Choose at least one ToolJet Database table, or choose All tables",
 };
 
 const serverRequest = (method, path, body) =>
@@ -157,7 +159,7 @@ export const deleteTjdbGranularRow = (rowId) =>
   serverRequest("DELETE", `/v2/group-permissions/granular-permissions/tooljet-db/${rowId}`);
 
 /**
- * @tjOp    groups · narrow the default Builder group's ToolJet Database row to "chosen tables: none"; restore it to All tables + Edit
+ * @tjOp    groups · remove the default Builder group's ToolJet Database row (a Custom row needs a table); restore it to All tables + Edit
  * @tjUsage narrowBuilderTjdbRow() in the test · restoreBuilderTjdbRow() in afterEach (restore proven with a GET)
  */
 export const narrowBuilderTjdbRow = () =>
@@ -165,14 +167,7 @@ export const narrowBuilderTjdbRow = () =>
     listGranularRows(builderId).then((granular) => {
       const row = tjdbRowsOf(granular)[0];
       expect(row, "default Builder group has a ToolJet Database row").to.exist;
-      return updateTjdbGranularRow(row.id, {
-        isAll: false,
-        actions: { canEdit: false, canUse: false, canRunQuery: true },
-        resourcesToAdd: [],
-        resourcesToDelete: [],
-      })
-        .its("status")
-        .should("be.oneOf", [200, 201]);
+      return deleteTjdbGranularRow(row.id).its("status").should("be.oneOf", [200, 204]);
     })
   );
 
@@ -289,3 +284,65 @@ export const setupTjdbPermissionTables = (seedValues = ["seed", "seed"]) => {
   });
   return cy.wrap(ctx);
 };
+
+/**
+ * @tjOp    assert · response body as text with JSON-escaped quotes undone, for message checks
+ * @tjUsage tjdbBodyText(response.body).should include the Restrict message
+ */
+export const tjdbBodyText = (body) => JSON.stringify(body ?? "").replace(/\\"/g, '"');
+
+/**
+ * @tjOp    wait · re-read until a condition holds, pacing each read (for background runs: schedules, async webhooks)
+ * @tjUsage pollTjdb(() => tjdbPermissionRequest("GET", path), (r) => r.body.done, "run finished")
+ */
+export const pollTjdb = (read, isDone, description, attemptsLeft = 60, intervalMs = 2000) =>
+  read().then((value) => {
+    if (isDone(value)) return cy.wrap(value, { log: false });
+    expect(attemptsLeft, `waiting for ${description}`).to.be.greaterThan(0);
+    return cy
+      .wrap(null, { log: false })
+      .then(() => Cypress.Promise.delay(intervalMs))
+      .then(() => pollTjdb(read, isDone, description, attemptsLeft - 1, intervalMs));
+  });
+
+/**
+ * @tjOp    workflows · as the logged-in user, build start -> tjdb1 (list rows of a table) -> response; yields { id, versionId, versionName, environmentId }
+ * @tjUsage buildTjdbListWorkflow(tableId).then((workflow) => …)
+ */
+export const buildTjdbListWorkflow = (tableId) => {
+  const workflow = { name: tjdbEntityName("wf") };
+  cy.apiCreateWorkflow(workflow.name);
+  cy.apiFetchWorkflowContext();
+  cy.apiGetDataSourceId("tooljetdb");
+  cy.then(() => cy.apiCreateWorkflowNode("tooljetdb", "tjdb1", { table_id: tableId, operation: "list_rows", list_rows: {} }));
+  cy.apiWireWorkflowDefinition({
+    processingNodeName: "tjdb1",
+    processingKind: "tooljetdb",
+    defaultParams: "{}",
+    responseCode: "return tjdb1.data",
+    responseStatus: "200",
+  });
+  return cy.then(() =>
+    Object.assign(workflow, {
+      id: Cypress.env("workflowId"),
+      versionId: Cypress.env("editingVersionId"),
+      versionName: Cypress.env("editingVersionName"),
+      environmentId: Cypress.env("environmentId"),
+    })
+  );
+};
+
+/**
+ * @tjOp    workflows · wait for the newest finished run of a workflow version and yield its detail
+ * @tjUsage waitForTjdbWorkflowRun(versionId, (row) => row.scheduleId === id).then((execution) => …)
+ */
+export const waitForTjdbWorkflowRun = (versionId, matches = () => true, attempts = 60) =>
+  pollTjdb(
+    () =>
+      serverRequest("GET", `/workflow_executions?appVersionId=${versionId}&page=1&per_page=10`).then((list) =>
+        (list.body?.data || []).find((row) => matches(row) && row.executed)
+      ),
+    Boolean,
+    `a finished run of version ${versionId}`,
+    attempts
+  ).then((row) => serverRequest("GET", `/workflow_executions/${row.id}`).its("body"));
