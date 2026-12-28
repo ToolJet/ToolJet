@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query';
+import { hashKey, useQueryClient } from '@tanstack/react-query';
 import type { ExpandedState, Row } from '@tanstack/react-table';
 import { Database, SearchX, TriangleAlert } from 'lucide-react';
 
@@ -19,7 +19,7 @@ import { useDataSourceSessionScope, type DataSourceSessionScope } from '@/_hooks
 import { fetchAndSetWindowTitle, pageTitles } from '@white-label/whiteLabelling';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
-import { dataSourcesQueryOptions } from '@/_services/globalDatasource.queries';
+import { useDataSourcesPage } from './hooks/useDataSourcesPage';
 import type { DataSourceListItem } from '@/_services/types/globalDatasource.types';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
 import { useSearchStore } from '@/_stores/searchStore';
@@ -107,11 +107,12 @@ function DataSourceListView({ scope, search, branchId, enabled }: ListViewProps)
     setExpanded({});
     setCurrentPage(page);
   };
-  const rootQueryOptions = dataSourcesQueryOptions(
+  const { queryKey, query } = useDataSourcesPage(
     { pageNo: currentPage, pageSize: ROOT_PAGE_SIZE, search, branchId },
-    scope
+    scope,
+    enabled
   );
-  const { data: response, isPending, isError, refetch } = useQuery({ ...rootQueryOptions, enabled });
+  const { data: response, isPending, isError, refetch } = query;
   const data = enabled && !isError ? response : undefined;
   const isLoading = !enabled || isPending;
   const items = data?.items ?? EMPTY_ITEMS;
@@ -120,7 +121,7 @@ function DataSourceListView({ scope, search, branchId, enabled }: ListViewProps)
     pinnedTotal: data?.counts.pinned ?? 0,
     currentPage,
     search,
-    rootQueryKey: rootQueryOptions.queryKey,
+    rootQueryKey: queryKey,
   });
   const clearSelection = useDataSourcesDashboardStore((state) => state.clearSelection);
   const { rowSelection, onRowSelectionChange, enableRowSelection } = useDataSourceRowSelection();

@@ -1,3 +1,4 @@
+import { measureDashboardList, measureDashboardPhase, recordDashboardPage } from '@otel/dashboard-metrics';
 import { SqlParams } from '@modules/apps/dashboard/sql-params';
 import { assertSortAllowed } from '@modules/apps/dashboard/sort';
 import { BadRequestException, HttpException, NotFoundException } from '@nestjs/common';
@@ -80,9 +81,11 @@ export class DataSourcesDashboardService {
 
   // The single permission resolve for the request; every query below reads from the scope.
   async resolveScope(user: User, branchId?: string): Promise<EntryContext> {
-    await this.assertBranchInWorkspace(user, branchId);
-    const permissions = await this.permissions(user);
-    const git = await this.gitSyncConfigsUtilService.getDetails(user.organizationId);
+    await measureDashboardPhase('branch', () => this.assertBranchInWorkspace(user, branchId));
+    const permissions = await measureDashboardPhase('permissions', () => this.permissions(user));
+    const git = await measureDashboardPhase('git', () =>
+      this.gitSyncConfigsUtilService.getDetails(user.organizationId)
+    );
     const defaultBranchId = git.options.defaultBranch.id;
     const scope: DataSourceDashboardScope = {
       organizationId: user.organizationId,
@@ -130,23 +133,43 @@ export class DataSourcesDashboardService {
     return rows.map((row) => row.data_source_kind);
   }
 
-  async list(user: User, query: ListDataSourcesV2QueryDto): Promise<ListDataSourcesV2ResponseDto> {
-    const ctx = await this.resolveScope(user, query.branch_id);
-    assertSortAllowed(query.sort, ctx.permissions.isEndUser);
-    ctx.scope.sort = query.sort;
-    ctx.scope.kind = query.kind;
-    if (query.search) return this.search(ctx, query);
-    if (query.folder_id) return this.folder(ctx, query);
-    return this.root(ctx, query);
+  list(user: User, query: ListDataSourcesV2QueryDto): Promise<ListDataSourcesV2ResponseDto> {
+    const mode = query.search ? 'search' : query.folder_id ? 'folder' : 'root';
+    return measureDashboardList('data-source', mode, async () => {
+      const ctx = await measureDashboardPhase('scope', () => this.resolveScope(user, query.branch_id));
+      assertSortAllowed(query.sort, ctx.permissions.isEndUser);
+      ctx.scope.sort = query.sort;
+      ctx.scope.kind = query.kind;
+      const result = mode === 'folder' ? await this.folder(ctx, query) : await this.rootOrSearch(ctx, query);
+      recordDashboardPage(query.page_size, result.items.length);
+      return result;
+    });
   }
 
-  private async root(ctx: EntryContext, query: ListDataSourcesV2QueryDto): Promise<ListDataSourcesV2ResponseDto> {
-    const [[counts], rows] = await Promise.all([
-      this.run<Counts>(rootCountsQuery(ctx.scope)),
-      this.run<DataSourceEntryRow>(rootPageQuery(ctx.scope, query.page_size, this.offset(query))),
-    ]);
+  private fetchPage<T>(phase: 'counts' | 'folder_header', summary: () => BuiltQuery, page: () => BuiltQuery) {
+    return measureDashboardPhase('fetch', () =>
+      Promise.all([
+        measureDashboardPhase(phase, () => this.run<T>(summary())),
+        measureDashboardPhase('page', () => this.run<DataSourceEntryRow>(page())),
+      ])
+    );
+  }
+
+  private async rootOrSearch(
+    ctx: EntryContext,
+    query: ListDataSourcesV2QueryDto
+  ): Promise<ListDataSourcesV2ResponseDto> {
+    const { search, page_size } = query;
+    const [[counts], rows] = await this.fetchPage<Counts>(
+      'counts',
+      () => (search ? searchCountsQuery(ctx.scope, search) : rootCountsQuery(ctx.scope)),
+      () =>
+        search
+          ? searchPageQuery(ctx.scope, search, page_size, this.offset(query))
+          : rootPageQuery(ctx.scope, page_size, this.offset(query))
+    );
     return this.response(query, {
-      items: await this.toEntries(rows, ctx),
+      items: await measureDashboardPhase('enrichment', () => this.toEntries(rows, ctx)),
       total: counts.pinned + counts.folders + counts.data_sources,
       counts,
       folder: null,
@@ -154,31 +177,17 @@ export class DataSourcesDashboardService {
   }
 
   private async folder(ctx: EntryContext, query: ListDataSourcesV2QueryDto): Promise<ListDataSourcesV2ResponseDto> {
-    const [[header], rows] = await Promise.all([
-      this.run<{ id: string; name: string; total: number; pinned: number }>(
-        folderHeaderQuery(ctx.scope, query.folder_id)
-      ),
-      this.run<DataSourceEntryRow>(folderPageQuery(ctx.scope, query.folder_id, query.page_size, this.offset(query))),
-    ]);
+    const [[header], rows] = await this.fetchPage<{ id: string; name: string; total: number; pinned: number }>(
+      'folder_header',
+      () => folderHeaderQuery(ctx.scope, query.folder_id),
+      () => folderPageQuery(ctx.scope, query.folder_id, query.page_size, this.offset(query))
+    );
     if (!header) throw new NotFoundException('Folder not found');
     return this.response(query, {
-      items: await this.toEntries(rows, ctx),
+      items: await measureDashboardPhase('enrichment', () => this.toEntries(rows, ctx)),
       total: header.total,
       counts: { pinned: header.pinned, folders: 0, data_sources: header.total - header.pinned },
       folder: { id: header.id, name: header.name },
-    });
-  }
-
-  private async search(ctx: EntryContext, query: ListDataSourcesV2QueryDto): Promise<ListDataSourcesV2ResponseDto> {
-    const [[counts], rows] = await Promise.all([
-      this.run<Counts>(searchCountsQuery(ctx.scope, query.search)),
-      this.run<DataSourceEntryRow>(searchPageQuery(ctx.scope, query.search, query.page_size, this.offset(query))),
-    ]);
-    return this.response(query, {
-      items: await this.toEntries(rows, ctx),
-      total: counts.pinned + counts.folders + counts.data_sources,
-      counts,
-      folder: null,
     });
   }
 

@@ -1,4 +1,4 @@
-import { useDashboardTelemetry } from './useDashboardTelemetry';
+import { useDashboardTelemetry } from '@/_hooks/useDashboardTelemetry';
 import { useLayoutEffect } from 'react';
 import { hashKey, useQuery, type UseQueryOptions } from '@tanstack/react-query';
 

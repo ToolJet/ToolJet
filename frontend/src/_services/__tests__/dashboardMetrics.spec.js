@@ -34,3 +34,17 @@ test('disabled samples are discarded and enabled visits share the existing flush
     }))
   );
 });
+
+test('wait timings share the readiness event without serializing the query identity', () => {
+  const send = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true });
+  window.public_config = { ENABLE_OTEL_FRONTEND: 'true' };
+  recordDashboardReady('data-source', 'folder', 'waited', 90, { fetchMs: 75, renderMs: 10, key: 'private' });
+  flush();
+  expect(JSON.parse(send.mock.calls[0][1].body).events[0].attrs).toEqual({
+    resource: 'data-source',
+    mode: 'folder',
+    source: 'waited',
+    fetchMs: 75,
+    renderMs: 10,
+  });
+});

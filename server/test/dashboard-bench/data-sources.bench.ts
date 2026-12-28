@@ -12,8 +12,11 @@ import {
 } from 'test-helper';
 import { seedQueries, seedSources, slowInsert } from './data-sources.fixtures';
 import { Load, measure } from './measure';
+import { observeDashboard } from './telemetry';
 
 jest.retryTimes(0);
+const telemetry = process.env.BENCH_OTEL;
+const observe = telemetry === 'on' ? observeDashboard() : undefined;
 const edition = process.env.TOOLJET_EDITION;
 const list = (value: string) => value.split(',').map(Number);
 const sizes = list(process.env.BENCH_SIZES ?? '100');
@@ -47,6 +50,10 @@ async function explain(load: Load) {
 
 /** @group platform */
 it('measures the data sources list under independent HTTP sessions', async () => {
+  if (telemetry !== undefined) {
+    expect(['on', 'off']).toContain(telemetry);
+    expect(Number.isSafeInteger(samples) && samples >= 100).toBe(true);
+  }
   expect(sizes.every((n, i) => [100, 1000, 10000].includes(n) && n > (sizes[i - 1] ?? 0))).toBe(true);
   expect(clients.every((n) => [1, 4, 16].includes(n))).toBe(true);
   const { app } = await initTestApp(edition === 'ee' ? { plan: 'basic' } : {});
@@ -114,6 +121,8 @@ it('measures the data sources list under independent HTTP sessions', async () =>
           ['folder', 50, { folder_id: folder.id }, 30],
         ] as const;
         for (const [mode, pageSize, params, total] of cases) {
+          // Compare matching pages in each mode when measuring instrumentation overhead.
+          if (telemetry && (pageSize !== 50 || mode === 'search-none')) continue;
           const load: Load = async (index) => {
             const start = performance.now();
             const result = await request(app.getHttpServer())
@@ -133,7 +142,16 @@ it('measures the data sources list under independent HTTP sessions', async () =>
           for (let i = 0; i < sessions.length; i++) controls.push((await load(i)).body);
           for (const concurrency of clients) {
             const rounds = Math.ceil(samples / concurrency);
-            report({ ...context, ...(await measure(load, controls, concurrency, rounds)) });
+            const label = mode.startsWith('search') ? 'search' : mode;
+            const before = await observe?.(label);
+            const result = await measure(load, controls, concurrency, rounds);
+            if (observe && before) {
+              const after = await observe(label);
+              // Two warmup batches also traverse the service.
+              expect(after.lists - before.lists).toBe(result.n + 2 * concurrency);
+              expect(after.queries - before.queries).toBeGreaterThanOrEqual(result.n);
+            }
+            report({ ...context, telemetry, ...result });
           }
         }
       }

@@ -1,14 +1,15 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { recordDashboardReady } from '@/_services/frontend-metrics.service';
-import type { TAppType } from '../helper';
+import type { TAppType } from '@/pages/AppsDashboard/helper';
 
 // Local identity only. The key includes private search/branch data and must never leave this hook.
 export function useDashboardTelemetry(
   key: string,
-  resource: TAppType,
-  mode: 'root' | 'search' | 'folder',
+  resource: TAppType | 'data-source',
+  mode: 'root' | 'search' | 'folder' | 'inline-folder',
   enabled: boolean,
-  ready: boolean
+  ready: boolean,
+  timing?: { started: number; received: number }
 ) {
   const visit = useMemo(() => (enabled ? { key, start: performance.now() } : null), [enabled, key]);
   const observed = useRef<typeof visit>(null);
@@ -19,6 +20,15 @@ export function useDashboardTelemetry(
     observed.current = visit;
     if (!ready) return;
     reported.current = visit;
-    recordDashboardReady(resource, mode, source, performance.now() - visit.start);
-  }, [visit, ready, resource, mode]);
+    const committed = performance.now();
+    const duration = committed - visit.start;
+    if (source === 'waited' && timing) {
+      recordDashboardReady(resource, mode, source, duration, {
+        fetchMs: timing.received - timing.started,
+        renderMs: committed - timing.received,
+      });
+    } else {
+      recordDashboardReady(resource, mode, source, duration);
+    }
+  }, [visit, ready, resource, mode, timing]);
 }
