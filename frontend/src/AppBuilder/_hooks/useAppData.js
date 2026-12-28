@@ -76,7 +76,7 @@ const useAppData = (
 ) => {
   const mounted = useMounted();
   const initModules = useStore((state) => state.initModules);
-  moduleMode && !mounted && initModules(moduleId);
+  useModuleStoreInit(moduleMode, moduleId);
   // Reset per-module slices on in-session pin change — stale graph references old-version IDs.
   const lastModuleVersionRef = useRef(versionId);
   const { state } = useLocation();
@@ -1384,6 +1384,21 @@ const useAppData = (
 };
 
 export default useAppData;
+
+/**
+ * Resets a module instance's store slices once, during its first render, before its mount effects run. Not on every
+ * render until `mounted` flips: a mount effect that writes the store (setThemeGlobals) re-renders the module before
+ * that state update, and a second reset then wipes what the effect set (globals.theme stayed undefined, TH-22). A
+ * version change resets through its own path; a remount is a new instance and resets again.
+ */
+export function useModuleStoreInit(moduleMode, moduleId) {
+  const initModules = useStore((state) => state.initModules);
+  const initializedRef = useRef(false);
+  if (moduleMode && !initializedRef.current) {
+    initModules(moduleId);
+    initializedRef.current = true;
+  }
+}
 
 export function isEmbeddedModuleInstance(mode, moduleMode) {
   // As of now this would be True only when Viewer is mounted by ModuleViewer for an embedded module (module
