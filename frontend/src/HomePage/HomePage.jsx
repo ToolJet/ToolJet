@@ -2341,7 +2341,7 @@ export class HomePageComponent extends React.Component {
                       <div className="import-dependent-info-alert" data-cy="import-info-alert">
                         <SolidIcon name="warning" width="16" fill="var(--indigo9)" />
                         <span>
-                          This app with its <strong>dependent modules &amp; data sources</strong> will be pulled
+                          This app with its <strong>dependent modules, data sources &amp; tables</strong> will be pulled
                         </span>
                       </div>
                     </>

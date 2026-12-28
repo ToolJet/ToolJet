@@ -46,6 +46,10 @@ export class InternalTableRelation extends BaseEntity {
   @Column({ name: 'dropped_in_git', type: 'boolean', default: false, insert: false, update: false })
   droppedInGit: boolean;
 
+  // A pull added the table and its history has not run to the end yet. Raw SQL only.
+  @Column({ name: 'pull_unfinished', type: 'boolean', default: false, insert: false, update: false })
+  pullUnfinished: boolean;
+
   @CreateDateColumn({ default: () => 'now()', name: 'created_at' })
   createdAt: Date;
 

@@ -30,6 +30,7 @@ import { gitSyncService } from '@/_services';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { AlertCircle } from 'lucide-react';
 import { PullConflictModal } from '@/_ui/WorkspaceBranchDropdown/WorkspacePullConflictModal';
+import { PushTablesLine } from '@/_ui/PushTablesLine';
 
 // AppGitVersionService.saveVersion (server/ee/app-git/services/versions.service.ts) throws a 409
 // with JSON.stringify({ code: 'UNCOMMITTED_CHANGES' }) as the message when the draft has been
@@ -119,6 +120,14 @@ const CreateVersionModal = ({
     if (showCreateAppVersion) setCodeBuildError(null);
   }, [showCreateAppVersion]);
   const saveError = codeBuildError ?? codeCheck.error;
+
+  // A tables notice, and the dialogs its pull can open, would fight this one for the screen: it waits until this closes.
+  useEffect(() => {
+    if (!showCreateAppVersion) return;
+    const hold = (held) => useWorkspaceBranchesStore.getState().actions?.holdTableNotice?.(held);
+    hold(true);
+    return () => hold(false);
+  }, [showCreateAppVersion]);
 
   const initializedVersionId = React.useRef(null);
   // A background refresh may replace every row object while the user types. Initialize
@@ -477,6 +486,7 @@ const CreateVersionModal = ({
             You cannot save a version of this resource without committing all the changes in it. Do you want to
             auto-commit the changes and then save the version?
           </div>
+          <PushTablesLine appId={appId} versionId={selectedVersionForCreation?.id} />
           <div className="d-flex justify-content-end mt-2" style={{ gap: '8px' }}>
             <ButtonSolid
               size="lg"

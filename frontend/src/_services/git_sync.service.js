@@ -1,6 +1,7 @@
 import config from 'config';
-import { authHeader, handleResponse } from '@/_helpers';
+import { authHeader, handleResponse, handleResponseWithoutValidation } from '@/_helpers';
 import { appendBranchParam } from '@/_helpers/active-branch';
+import { reportGitTables } from './gitTablesReport';
 
 export const gitSyncService = {
   create,
@@ -12,6 +13,7 @@ export const gitSyncService = {
   deleteConfig,
   getAppConfig,
   gitPush,
+  getPushTables,
   gitPull,
   importGitApp,
   checkForUpdates,
@@ -147,9 +149,18 @@ function gitPush(body, appId, versionId) {
     body: JSON.stringify(body),
   };
   // gitpush is guarded by AppResourceGuard which reads user.branchId from the query.
-  return fetch(appendBranchParam(`${config.apiUrl}/app-git/gitpush/${appId}/${versionId}`), requestOptions).then(
-    handleResponse
-  );
+  return fetch(appendBranchParam(`${config.apiUrl}/app-git/gitpush/${appId}/${versionId}`), requestOptions)
+    .then(handleResponse)
+    .then(reportGitTables({ branchName: body?.sourceBranch }));
+}
+
+// The tables a push of this version would carry. Only a preview, so no response may open a popup or leave the page.
+function getPushTables(appId, versionId) {
+  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  return fetch(
+    appendBranchParam(`${config.apiUrl}/app-git/${appId}/versions/${versionId}/tables`),
+    requestOptions
+  ).then(handleResponseWithoutValidation);
 }
 
 function getAppConfig(organizationId, versionId) {
@@ -214,7 +225,9 @@ function confirmPullChanges(body, appId) {
     credentials: 'include',
     body: JSON.stringify(body),
   };
-  return fetch(`${config.apiUrl}/app-git/gitpull/app/${appId}`, requestOptions).then(handleResponse);
+  return fetch(`${config.apiUrl}/app-git/gitpull/app/${appId}`, requestOptions)
+    .then(handleResponse)
+    .then(reportGitTables());
 }
 
 function importGitApp(body) {
@@ -224,7 +237,9 @@ function importGitApp(body) {
     credentials: 'include',
     body: JSON.stringify(body),
   };
-  return fetch(`${config.apiUrl}/app-git/gitpull/app`, requestOptions).then(handleResponse);
+  return fetch(`${config.apiUrl}/app-git/gitpull/app`, requestOptions)
+    .then(handleResponse)
+    .then(reportGitTables({ branchName: body?.gitBranchName }));
 }
 
 function setFinalizeConfig(organizationGitId, body) {

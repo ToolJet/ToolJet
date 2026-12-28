@@ -46,7 +46,31 @@ interface IPushOptions {
   onlyUnsyncedDatasources?: boolean;
 }
 
+export interface IMissingTable {
+  id: string;
+  name: string | null;
+  reason: 'in_git' | 'dropped_in_git' | 'not_in_git' | 'on_default_only';
+  usedBy: string[];
+}
+
+export interface ITableReportEntry {
+  coRelationId: string;
+  name: string;
+  reason: 'dropped_in_git' | 'not_updated';
+  message: string;
+}
+
+export interface ITableNotice {
+  organizationId?: string;
+  userId?: string;
+  branchName: string | null;
+  missingTables: IMissingTable[];
+  tableReport: ITableReportEntry[];
+}
+
 export interface IWorkspaceBranchesActions {
+  dismissTableNotice: (list: 'missingTables' | 'tableReport') => void;
+  holdTableNotice: (held: boolean) => void;
   initialize: (workspaceId: string) => Promise<void>;
   reinitialize: (workspaceId: string) => Promise<void>;
   fetchBranches: () => Promise<void>;
@@ -97,6 +121,8 @@ export interface IWorkspaceBranchesActions {
 // Add fields here as TS code needs them, and use this type for selectors in TS files.
 export interface IWorkspaceBranchesStore {
   tableDropRequest: ITableDropRequest | null;
+  tableNotice: ITableNotice | null;
+  tableNoticeHeld: boolean;
   branches: ICurrentBranch[];
   remoteBranches: { name: string }[];
   isPushing: boolean;

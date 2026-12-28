@@ -157,6 +157,13 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - A table is taken off a branch only by the attach that added it, while it still holds the attach lock. A later
   failure (the app import, a child table) leaves it: another request may be using it.
 - A pull changes the pulling branch's relations only, and never drops one that is not `is_synced`: the user drops it.
+  Bringing an app, module or workflow from git pulls only the tables it needs and drops none; a workflow's tables are
+  also added to the default branch where it lacks them.
+- `internal_table_relations.pull_unfinished`: a pull added the table to this branch and its history hasn't run to the
+  end. Set with the attach and cleared by the pull that finishes it, or by a drop. A copy of the table onto another
+  branch carries it; imports and tables made here never set it. An app pull treats such a table as absent, except
+  where it fills default from another branch's checkout; it is never taken off the branch for that, since its SQL may
+  already have changed other tables.
 - `internal_table_relations.is_synced`: true once the relation's chain was pushed to git; `record()`/`recordRawSql()` reset it to
   false on any authored migration (pending included). Promote/replay never touch it; only the workspace push sets it true.
   `viewTables` returns the development relation's value as `isSynced` (`is_synced` on the wire).

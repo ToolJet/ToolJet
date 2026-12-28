@@ -48,6 +48,17 @@ export interface OpenPullResult {
 export interface IPlatformGitPullService {
   hydrateStubApp(stubApp: any, user: any, branchId?: string, tagSha?: string, tagName?: string): Promise<any>;
   /**
+   * Brings the ToolJet Database tables an app, module or workflow needs from the checkout onto the branch.
+   * `legacyIds` are the tables the caller still has to import from the resource's own files.
+   */
+  pullTablesForApp(
+    organizationId: string,
+    branchId: string,
+    repoPath: string,
+    resource: { type: string; coRelationId: string },
+    mode: 'update' | 'addOnly'
+  ): Promise<{ reported: unknown[]; legacyIds: Set<string>; broughtTables: boolean }>;
+  /**
    * Run `fn` with every hydration inside it pinned to the branch's workspace pull commit,
    * instead of the branch HEAD. Runs `fn` unpinned when no workspace pull has been recorded.
    */

@@ -5,6 +5,7 @@ import { getBranchNameFromUrl, getTabBranch, setActiveBranch } from '@/_helpers/
 import { getGitRepoUrl, getGitDefaultBranch } from '@/_helpers/gitProviderConfig';
 import { queryClient } from '@/_helpers/queryClient';
 import { authenticationService } from '@/_services/authentication.service';
+import { onGitTables } from '@/_services/gitTablesReport';
 
 // The ToolJet Database page saves its open tabs and views per branch.
 function forgetBranchTableState(branchId) {
@@ -24,7 +25,49 @@ function readTableDrops(error) {
   }
 }
 
+// What a push or pull said about tables, until the user closes it. Kept in sessionStorage because several flows
+// reload the page right after.
+const TABLE_NOTICE_KEY = 'git_tables_notice';
+
+function readTableNotice() {
+  try {
+    return JSON.parse(sessionStorage.getItem(TABLE_NOTICE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+// Runs inside a push or pull that has already succeeded: a full or blocked storage must not fail it.
+function keepTableNotice(notice) {
+  try {
+    if (notice) sessionStorage.setItem(TABLE_NOTICE_KEY, JSON.stringify(notice));
+    else sessionStorage.removeItem(TABLE_NOTICE_KEY);
+  } catch (error) {
+    console.error('Failed to keep the tables notice:', error);
+  }
+  return { tableNotice: notice };
+}
+
+// Who is signed in, and where: a tab can outlive both.
+function currentViewer() {
+  const session = authenticationService.currentSessionValue;
+  return { organizationId: session?.current_organization_id, userId: session?.current_user?.id };
+}
+
+export function isTableNoticeFor(notice, branch) {
+  const { organizationId, userId } = currentViewer();
+  return (
+    notice.organizationId === organizationId && notice.userId === userId && notice.branchName === (branch?.name ?? null)
+  );
+}
+
+const mergeBy = (key, before = [], after = []) => [
+  ...new Map([...before, ...after].map((item) => [item[key], item])).values(),
+];
+
 const initialState = {
+  // True while a flow still has a step to finish, so the tables notice waits for it.
+  tableNoticeHeld: false,
   // { drops, answer(confirmed) } while a pull waits for the user to agree to the tables it would drop.
   tableDropRequest: null,
   branches: [],
@@ -186,8 +229,37 @@ export const useWorkspaceBranchesStore = create(
   zustandDevTools(
     (set, get) => ({
       ...initialState,
+      // Not in initialState: a reset must not lose it.
+      tableNotice: readTableNotice(),
 
       actions: {
+        addTableNotice(result, { branchId, branchName } = {}) {
+          const missingTables = result.missingTables ?? [];
+          const tableReport = result.tableReport ?? [];
+          if (!missingTables.length && !tableReport.length) return;
+          const { branches, currentBranch, tableNotice } = get();
+          const name = branchName ?? branches.find((b) => b.id === branchId)?.name ?? currentBranch?.name ?? null;
+          const from = { ...currentViewer(), branchName: name };
+          const before = tableNotice && isTableNoticeFor(tableNotice, { name }) ? tableNotice : null;
+          set(
+            keepTableNotice({
+              ...from,
+              missingTables: mergeBy('id', before?.missingTables, missingTables),
+              tableReport: mergeBy('coRelationId', before?.tableReport, tableReport),
+            })
+          );
+        },
+
+        // `list` is 'missingTables' or 'tableReport'.
+        dismissTableNotice(list) {
+          const notice = { ...get().tableNotice, [list]: [] };
+          set(keepTableNotice(notice.missingTables?.length || notice.tableReport?.length ? notice : null));
+        },
+
+        holdTableNotice(held) {
+          set({ tableNoticeHeld: held });
+        },
+
         async initialize(workspaceId) {
           if (get().isInitialized) return;
           set({ isLoading: true });
@@ -520,5 +592,14 @@ export const useWorkspaceBranchesStore = create(
 // ToolJet Database tables, rows and schema are separate per branch, but cached by table id, which branches share.
 // Dropped here so a switch made on any page leaves nothing of the old branch behind.
 useWorkspaceBranchesStore.subscribe((state, previous) => {
-  if (state.activeBranchId !== previous.activeBranchId) queryClient.removeQueries({ queryKey: ['tjdb'] });
+  if (state.activeBranchId === previous.activeBranchId) return;
+  queryClient.removeQueries({ queryKey: ['tjdb'] });
+  // The notice goes with the branch and workspace it came from. Judged only on a change: a push can report before the
+  // page has moved to the branch it pushed to.
+  const { tableNotice, currentBranch } = state;
+  if (tableNotice && currentBranch && !isTableNoticeFor(tableNotice, currentBranch)) {
+    useWorkspaceBranchesStore.setState(keepTableNotice(null));
+  }
 });
+
+onGitTables((result, from) => useWorkspaceBranchesStore.getState().actions.addTableNotice?.(result, from));

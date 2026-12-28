@@ -1,5 +1,7 @@
 /** @group database */
 import { AppImportExportService } from '@modules/apps/services/app-import-export.service';
+import { collectTjdbTableRefs } from '@modules/import-export-resources/service';
+import { ImportAppDto } from '@dto/import-resources.dto';
 
 // An imported app's ToolJet Database queries name tables by the exporting workspace's ids. Import
 // rewrites every table id to the importing workspace's table; one left behind makes the query fail
@@ -42,6 +44,25 @@ describe('AppImportExportService.replaceTooljetDbTableIds', () => {
 
       expect(result.table_id).toBe('unknown');
     });
+
+    it('should remap a leftover table id of a join query that has no join table', () => {
+      const result = service.replaceTooljetDbTableIds(
+        { operation: 'join_tables', table_id: 'old-orders' },
+        mapping,
+        'org-2'
+      );
+
+      expect(result).toEqual({ operation: 'join_tables', table_id: 'new-orders' });
+    });
+  });
+});
+
+describe('collectTjdbTableRefs', () => {
+  it('should list a table that only the sort of a join names', () => {
+    const dataQueries = [{ kind: 'tooljetdb', options: { join_table: { order_by: [{ table: 'sorted' }, {}] } } }];
+    const apps = [{ definition: { appV2: { dataQueries } } }] as unknown as ImportAppDto[];
+
+    expect([...collectTjdbTableRefs(apps)]).toEqual(['sorted']);
   });
 });
 

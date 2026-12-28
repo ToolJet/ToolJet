@@ -15,6 +15,7 @@ import { AppVersion, AppVersionStatus, AppVersionType } from 'src/entities/app_v
 import { skipAppEditingVersionHydration } from '@modules/apps/subscribers/apps.subscriber';
 import { DataQuery } from 'src/entities/data_query.entity';
 import { DataSource } from 'src/entities/data_source.entity';
+import { InternalTable } from '@entities/internal_table.entity';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
 import { DataSourceVersionOptions } from '@entities/data_source_version_options.entity';
 import { Credential } from '@entities/credential.entity';
@@ -2162,6 +2163,19 @@ export class AppImportExportService {
       importingDataQueryFolders,
       importingDataQueryFolderMappings,
     } = this.extractImportDataFromAppParams(appParams);
+
+    // Git files name a table by its co_relation_id, also for tables that don't come with this import.
+    if (!cloning && (isGitApp || source === 'git')) {
+      externalResourceMappings = {
+        ...externalResourceMappings,
+        tooljet_database: await this.withWorkspaceTables(
+          manager,
+          user.organizationId,
+          importingDataQueries,
+          externalResourceMappings['tooljet_database'] as Record<string, { id: string }>
+        ),
+      };
+    }
 
     // When importing multiple versions, skip branch-type versions — only import regular versions.
     // When importing a single branch-type version, allow it through (it will be adapted to
@@ -4597,6 +4611,28 @@ export class AppImportExportService {
     }
   }
 
+  /** `mapping` plus this workspace's tables that the queries name by co_relation_id; a live table before a dropped one. */
+  private async withWorkspaceTables(
+    manager: EntityManager,
+    organizationId: string,
+    dataQueries: { options?: unknown }[],
+    mapping: Record<string, { id: string }> = {}
+  ): Promise<Record<string, { id: string }>> {
+    const uuids = JSON.stringify(dataQueries.map((query) => query.options)).match(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+    );
+    const ids = [...new Set(uuids)].filter((id) => !mapping[id]);
+    if (!ids.length) return mapping;
+    const tables = await manager.find(InternalTable, {
+      where: { organizationId, co_relation_id: In(ids) },
+      withDeleted: true,
+      order: { deletedAt: { direction: 'DESC', nulls: 'FIRST' } },
+    });
+    const found: Record<string, { id: string }> = {};
+    for (const table of tables) found[table.co_relation_id] ??= { id: table.id };
+    return { ...found, ...mapping };
+  }
+
   // Entire function should be santised for Undefined values
   replaceTooljetDbTableIds(queryOptions, tooljetDatabaseMapping, organizationId: string) {
     let transformedQueryOptions = { ...queryOptions };
@@ -4611,11 +4647,15 @@ export class AppImportExportService {
         organizationId
       );
     }
-    if (queryOptions?.operation === 'join_tables') {
+    // With a join table, the remap above has covered table_id already.
+    if (queryOptions?.operation === 'join_tables' && 'join_table' in queryOptions) {
       return transformedQueryOptions;
     }
 
     const mappedTableId = tooljetDatabaseMapping[transformedQueryOptions.table_id]?.id;
+    if (queryOptions?.operation === 'join_tables') {
+      return mappedTableId ? { ...transformedQueryOptions, table_id: mappedTableId } : transformedQueryOptions;
+    }
     return {
       ...transformedQueryOptions,
       ...(mappedTableId && { table_id: mappedTableId }),

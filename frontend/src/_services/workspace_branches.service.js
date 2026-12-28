@@ -1,5 +1,6 @@
 import config from 'config';
 import { authHeader, handleResponse } from '@/_helpers';
+import { reportGitTables } from './gitTablesReport';
 
 export const workspaceBranchesService = {
   list,
@@ -123,7 +124,9 @@ function pullApp(appId, branchId, tagSha, tagName, tagDescription) {
     credentials: 'include',
     body: JSON.stringify(body),
   };
-  return fetch(`${config.apiUrl}/workspace-branches/pull-app`, requestOptions).then(handleResponse);
+  return fetch(`${config.apiUrl}/workspace-branches/pull-app`, requestOptions)
+    .then(handleResponse)
+    .then(reportGitTables({ branchId }));
 }
 
 function pullModule(moduleId, tagSha, tagName, tagDescription, branchId) {
@@ -140,7 +143,9 @@ function pullModule(moduleId, tagSha, tagName, tagDescription, branchId) {
     credentials: 'include',
     body: JSON.stringify(body),
   };
-  return fetch(`${config.apiUrl}/workspace-branches/pull-module`, requestOptions).then(handleResponse);
+  return fetch(`${config.apiUrl}/workspace-branches/pull-module`, requestOptions)
+    .then(handleResponse)
+    .then(reportGitTables({ branchId }));
 }
 
 function ensureAppDraft(appId, branchId, tagSha, tagName) {

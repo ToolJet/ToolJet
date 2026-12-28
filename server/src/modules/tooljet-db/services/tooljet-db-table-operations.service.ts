@@ -360,7 +360,7 @@ export class TooljetDbTableOperationsService {
   /** An older release drops a table without marking its relations, so their pins still hold names in the index. */
   protected async releaseStalePins(organizationId: string, names: string[], manager: EntityManager): Promise<void> {
     await manager.query(
-      `UPDATE internal_table_relations r SET dropped_at = it.deleted_at
+      `UPDATE internal_table_relations r SET dropped_at = it.deleted_at, pull_unfinished = false
          FROM internal_tables it
         WHERE it.id = r.internal_table_id AND it.organization_id = $1 AND it.deleted_at IS NOT NULL
           AND r.dropped_at IS NULL AND r.table_name = ANY($2::text[])`,
@@ -1039,9 +1039,10 @@ export class TooljetDbTableOperationsService {
     // Two branches dropping at once would each still see the other's relations live.
     await this.lockRegistryRow(payload.internalTable.id, appManager);
     // Only the relations handed in: a replayed drop must leave the table's other environments and branches alone.
-    await appManager.query(`UPDATE internal_table_relations SET dropped_at = now() WHERE id = ANY($1::uuid[])`, [
-      relations.map((relation) => relation.id),
-    ]);
+    await appManager.query(
+      `UPDATE internal_table_relations SET dropped_at = now(), pull_unfinished = false WHERE id = ANY($1::uuid[])`,
+      [relations.map((relation) => relation.id)]
+    );
 
     for (const relation of relations) {
       // ifExist: a relation row can outlive its physical table (e.g. a failed baseline).

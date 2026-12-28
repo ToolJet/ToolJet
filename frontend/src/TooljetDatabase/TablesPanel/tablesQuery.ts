@@ -32,14 +32,16 @@ export const useTablesQuery = (organizationId: string | null) =>
   });
 
 // Marks the list stale and refetches it. A create or a delete also changes the quota, so those ask for it too.
+const refreshTableList = (queryClient: QueryClient, organizationId: string | null, limit: boolean) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: tablesKey(organizationId) }),
+    limit && queryClient.invalidateQueries({ queryKey: tablesLimitKey(organizationId) }),
+  ]);
+
 export const useRefreshTables = (organizationId: string | null) => {
   const queryClient = useQueryClient();
   return useCallback(
-    ({ limit = false }: { limit?: boolean } = {}) =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: tablesKey(organizationId) }),
-        limit && queryClient.invalidateQueries({ queryKey: tablesLimitKey(organizationId) }),
-      ]),
+    ({ limit = false }: { limit?: boolean } = {}) => refreshTableList(queryClient, organizationId, limit),
     [queryClient, organizationId]
   );
 };
@@ -102,33 +104,33 @@ export function useTablesGitSyncState(tables: TjdbTable[], selectedTableId?: str
 
 type LiveNotification = { type?: string; metadata?: { source?: string; action?: string } };
 
-// A pull only queues a job, so the tables are read again when its notification arrives. A failed pull counts too: it
-// can have changed some of them.
+// After a pull changed tables: the list, the quota, and the open table's columns, rows and history.
+export async function refreshAfterPull(queryClient: QueryClient, organizationId: string | null) {
+  const tableIds = () => (queryClient.getQueryData<TjdbTable[]>(tablesKey(organizationId)) ?? []).map(({ id }) => id);
+  const before = tableIds();
+  await refreshTableList(queryClient, organizationId, true);
+  const after = new Set(tableIds());
+  const dropped = new Set<unknown>(before.filter((id) => !after.has(id)));
+  // A dropped table's tab is about to close; reading it would only fail.
+  await queryClient.invalidateQueries({
+    queryKey: ['tjdb'],
+    predicate: ({ queryKey }) =>
+      queryKey[1] !== 'tables' && queryKey[1] !== 'tables-limit' && !queryKey.some((part) => dropped.has(part)),
+  });
+}
+
+// A workspace pull only queues a job, so the tables are read again when its notification arrives. A failed pull counts
+// too: it can have changed some of them.
 export function useRefreshAfterPull(organizationId: string | null) {
   const queryClient = useQueryClient();
-  const refreshTables = useRefreshTables(organizationId);
 
   useEffect(() => {
-    const refresh = async () => {
-      const tableIds = () =>
-        (queryClient.getQueryData<TjdbTable[]>(tablesKey(organizationId)) ?? []).map(({ id }) => id);
-      const before = tableIds();
-      await refreshTables({ limit: true });
-      const after = new Set(tableIds());
-      const dropped = new Set<unknown>(before.filter((id) => !after.has(id)));
-      // The open table's columns, rows and history. A dropped table's tab is about to close; reading it would only fail.
-      await queryClient.invalidateQueries({
-        queryKey: ['tjdb'],
-        predicate: ({ queryKey }) =>
-          queryKey[1] !== 'tables' && queryKey[1] !== 'tables-limit' && !queryKey.some((part) => dropped.has(part)),
-      });
-    };
     const unsubscribe = subscribeLiveNotifications(({ type, metadata }: LiveNotification) => {
       if (metadata?.source !== 'git-sync' || metadata.action !== 'git-pull-branch') return;
-      if (type === 'success' || type === 'error') refresh();
+      if (type === 'success' || type === 'error') refreshAfterPull(queryClient, organizationId);
     });
     return () => {
       unsubscribe();
     };
-  }, [organizationId, queryClient, refreshTables]);
+  }, [organizationId, queryClient]);
 }

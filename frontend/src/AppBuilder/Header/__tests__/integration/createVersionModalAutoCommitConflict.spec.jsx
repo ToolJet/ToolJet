@@ -1,6 +1,7 @@
 // Auto-commit before Save version: a push name conflict opens the conflict modal, not a generic toast.
 import React from 'react';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import useStore from '@/AppBuilder/_stores/store';
 import CreateVersionModal from '@/AppBuilder/Header/CreateVersionModal';
 import { AppBuilderTestSession, defineAppBuilderScenario } from '@/test/app-builder';
@@ -49,6 +50,7 @@ const scenario = (pushRoute) =>
           json: { statusCode: 409, message: JSON.stringify({ code: 'UNCOMMITTED_CHANGES' }) },
         },
         { method: 'post', url: `*/app-git/gitpush/${APP_ID}/${VERSION_ID}`, ...pushRoute },
+        { url: `*/app-git/${APP_ID}/versions/${VERSION_ID}/tables`, json: { tables: ['orders'] } },
       ],
     },
   });
@@ -68,7 +70,12 @@ afterAll(() => {
   window.ResizeObserver = OriginalResizeObserver;
 });
 
-async function autoCommitWith(pushRoute) {
+function Harness(props) {
+  const [show, setShow] = React.useState(true);
+  return <CreateVersionModal {...props} showCreateAppVersion={show} setShowCreateAppVersion={setShow} />;
+}
+
+async function openPrompt(pushRoute) {
   const session = new AppBuilderTestSession({ scenario: scenario(pushRoute) });
   act(() =>
     useStore.setState({
@@ -79,10 +86,8 @@ async function autoCommitWith(pushRoute) {
       isEditorReadOnly: false,
     })
   );
-  session.render(
-    <CreateVersionModal
-      showCreateAppVersion
-      setShowCreateAppVersion={() => {}}
+  const view = session.render(
+    <Harness
       orgGit={{ git_https: { is_enabled: true, github_branch: 'main' } }}
       fetchingOrgGit={false}
       isBranchingEnabled={false}
@@ -95,8 +100,13 @@ async function autoCommitWith(pushRoute) {
   await screen.findByDisplayValue('draft-1');
   fireEvent.change(nameInput, { target: { value: 'v1' } });
   fireEvent.click(save);
+  await screen.findByRole('button', { name: 'Auto-commit & save' });
+  return view;
+}
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Auto-commit & save' }));
+async function autoCommitWith(pushRoute) {
+  await openPrompt(pushRoute);
+  fireEvent.click(screen.getByRole('button', { name: 'Auto-commit & save' }));
 }
 
 test('a push name conflict during auto-commit opens the conflict modal listing it', async () => {
@@ -113,4 +123,40 @@ test('any other push failure keeps the uncommitted-changes prompt open and shows
   expect(await screen.findByRole('button', { name: 'Auto-commit & save' })).toBeEnabled();
   expect(screen.getByText('Uncommitted changes detected')).toBeInTheDocument();
   expect(screen.queryByText(/cannot be pushed to git remote/i)).not.toBeInTheDocument();
+});
+
+test('the prompt names the tables the commit would carry', async () => {
+  await openPrompt({ status: 500, json: {} });
+
+  expect(await screen.findByText('This push includes tables: orders')).toBeInTheDocument();
+});
+
+const missingTables = [{ id: 't', name: 't', reason: 'not_in_git', usedBy: [] }];
+const held = () => useWorkspaceBranchesStore.getState().tableNoticeHeld;
+
+// The save behind the prompt is refused again here, so Save version stays open after the commit.
+test('the tables notice waits while Save version is open, also when the save after the commit fails', async () => {
+  await openPrompt({ json: { missingTables } });
+  expect(held()).toBe(true);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Auto-commit & save' }));
+  await waitFor(() => expect(useWorkspaceBranchesStore.getState().tableNotice).not.toBeNull());
+  // The commit has run and the save has asked again.
+  await screen.findByRole('button', { name: 'Auto-commit & save' });
+  expect(held()).toBe(true);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(held()).toBe(true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+  await waitFor(() => expect(held()).toBe(false));
+});
+
+test('closing the page part that holds the notice releases it', async () => {
+  const { unmount } = await openPrompt({ json: {} });
+  expect(held()).toBe(true);
+
+  unmount();
+
+  expect(held()).toBe(false);
 });

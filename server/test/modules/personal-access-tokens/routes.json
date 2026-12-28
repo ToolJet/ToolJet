@@ -31,6 +31,7 @@
   "apps | AppGit | git_get_app | GET | /gitsync/gitpull/app/:appId | version=(default) | src/modules/app-git/controller.ts | AppGitController.getAppMetaFile",
   "apps | AppGit | git_get_app_config | GET | /gitsync/:workspaceId/app/:versionId | version=(default) | src/modules/app-git/controller.ts | AppGitController.getAppConfig",
   "apps | AppGit | git_get_apps | GET | /gitsync/gitpull | version=(default) | src/modules/app-git/controller.ts | AppGitController.getAppsMetaFile",
+  "apps | AppGit | git_sync_app | GET | /gitsync/:appId/versions/:versionId/tables | version=(default) | src/modules/app-git/controller.ts | AppGitController.getPushTables",
   "apps | AppGit | git_sync_app | POST | /gitsync/gitpush/:appId/:versionId | version=(default) | src/modules/app-git/controller.ts | AppGitController.gitSyncApp",
   "apps | AppGit | git_update_app | POST | /gitsync/gitpull/app/:appId | version=(default) | src/modules/app-git/controller.ts | AppGitController.pullGitAppChanges",
   "apps | AppPermissions | create_component_permissions | POST | /app-permissions/:appId/components/:componentId | version=(default) | src/modules/app-permissions/controller.ts | AppPermissionsController.createComponentPermissions",

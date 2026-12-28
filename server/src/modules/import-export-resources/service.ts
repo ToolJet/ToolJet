@@ -26,6 +26,7 @@ interface ExportedJoinTable {
   from?: { name?: string };
   joins?: unknown;
   fields?: unknown;
+  order_by?: unknown;
   aggregates?: unknown;
   group_by?: unknown;
 }
@@ -65,10 +66,11 @@ export function collectTjdbTableRefs(apps: ImportAppDto[]): Set<string> {
       if (!options || (query.kind !== 'tooljetdb' && !tjdbDataSourceIds.has(query.dataSourceId))) continue;
       const tableId = options.table_id ?? options.tableId;
       if (tableId) refs.add(tableId);
-      const { from, joins, fields, aggregates, group_by } = asRecord(options.join_table) as ExportedJoinTable;
+      const { from, joins, fields, order_by, aggregates, group_by } = asRecord(options.join_table) as ExportedJoinTable;
       if (from?.name) refs.add(from.name);
       addTablesInJoinOperation(refs, asArray<Record<string, unknown>>(joins).filter(Boolean));
-      for (const field of asArray<{ table?: string }>(fields)) if (field?.table) refs.add(field.table);
+      for (const column of [...asArray<{ table?: string }>(fields), ...asArray<{ table?: string }>(order_by)])
+        if (column?.table) refs.add(column.table);
       for (const aggregate of Object.values(asRecord(aggregates))) {
         const aggregateTableId = asRecord(aggregate).table_id;
         if (typeof aggregateTableId === 'string') refs.add(aggregateTableId);
