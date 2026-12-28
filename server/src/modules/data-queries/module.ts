@@ -22,7 +22,6 @@ import { getImportPath, TOOLJET_EDITIONS } from '@modules/app/constants';
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { parsePositiveInt, readQueryStreamLimits } from './streams/limits';
 import { QueryStreamService } from './streams/query-stream.service';
-import { QueryStreamController } from './streams/controller';
 
 export class DataQueriesModule extends SubModule {
   static async register(configs?: { IS_GET_CONTEXT: boolean }, isMainImport: boolean = false): Promise<DynamicModule> {
@@ -30,13 +29,19 @@ export class DataQueriesModule extends SubModule {
     const cached = this.getCachedModule(cacheKey);
     if (cached) return cached;
 
-    const { DataQueriesController, DataQueriesService, DataQueriesUtilService, GitSyncQueryEditGuard } =
-      await this.getProviders(configs, 'data-queries', [
-        'controller',
-        'service',
-        'util.service',
-        'guards/git-sync-query-edit.guard',
-      ]);
+    const {
+      DataQueriesController,
+      DataQueriesService,
+      DataQueriesUtilService,
+      GitSyncQueryEditGuard,
+      QueryStreamController,
+    } = await this.getProviders(configs, 'data-queries', [
+      'controller',
+      'service',
+      'util.service',
+      'guards/git-sync-query-edit.guard',
+      'streams/controller',
+    ]);
 
     // Query response caching is EE/Cloud only. Skipped in migration/get-context mode so a
     // migration never opens the cache's Redis connection.

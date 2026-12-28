@@ -23,13 +23,15 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 | `repository.ts` | `getAll`, `getAllWithPermissions`, `getOneById`, `getQueriesByVersionId`, `createOne`, `deleteDataQueryEvents`, `findPublicParentAppForModuleQuery` |
 | `ability/app/`, `ability/data-source/` | two CASL guard factories: app-scoped (incl. workflow variant) and global-data-source-scoped |
 | `guards/` | `query-auth.guard.ts` (public-app-aware JWT), `validate-query-app.guard.ts`, `validate-query-source.guard.ts` |
-| `streams/` | Live queries over SSE. `controller.ts` (`QueryStreamController`): `POST :id/versions/:versionId/stream/:environmentId` (RUN_EDITOR) and `POST :id/stream` (RUN_VIEWER), same guards and feature keys as the two run routes. `query-stream.service.ts` (`QueryStreamService`, not `@Injectable`) is built by a factory provider in `module.ts` from the edition-resolved `DataQueriesService`/`DataQueriesUtilService` tokens; Nest still calls its `beforeApplicationShutdown` (ends open streams with `server_shutdown`). Audit: an admitted stream sets the same audit-log locals `runQuery` sets (status success, or failure on a plugin error; duration is the stream's lifetime), and `ResponseInterceptor` writes one `DATA_QUERY_RUN` entry when the handler completes, which for an `@Res()` stream is **when it closes**, not when it opens. A refused stream (400/403/429) throws before any write and is not audited, like a refused run; anonymous viewers are not audited |
+| `streams/` | Live queries over SSE. `controller.ts` (`QueryStreamController`): `POST :id/versions/:versionId/stream/:environmentId` (RUN_EDITOR) and `POST :id/stream` (RUN_VIEWER), same guards and feature keys as the two run routes; loaded through `getProviders`, so EE serves `ee/data-queries/streams/controller.ts`, whose editor route copies the EE `runQueryOnBuilder` guard list (keep them equal). `query-stream.service.ts` (`QueryStreamService`, not `@Injectable`) is built by a factory provider in `module.ts` from the edition-resolved `DataQueriesService`/`DataQueriesUtilService` tokens; Nest still calls its `beforeApplicationShutdown` (ends open streams with `server_shutdown`). Audit: an admitted stream sets the same audit-log locals `runQuery` sets (status success, or failure on a plugin error; duration is the stream's lifetime), and `ResponseInterceptor` writes one `DATA_QUERY_RUN` entry when the handler completes, which for an `@Res()` stream is **when it closes**, not when it opens. A refused stream (400/403/429) throws before any write and is not audited, like a refused run; anonymous viewers are not audited |
 | `services/status.service.ts` | `DataQueryStatus` — timing/status metadata attached to results and audit logs |
 
 ## Execution flow (runQuery)
 
 Steps 1-2 live in `resolveQueryExecution` (also used by streaming queries); editor-run option write-back lives in
-`DataQueriesService.applyAuthoredRunOptions`. `assertQueryAccess` is the query-permission hook (CE no-op).
+`DataQueriesService.applyAuthoredRunOptions`. `assertQueryAccess` is the query-permission hook: a CE no-op; the EE override holds every EE check made before
+the data source is reached (group data source run restriction, then App Permissions query limits) and EE `runQuery`
+calls it. A stream maps any refusal from it to 403, never 401.
 
 1. `AppEnvironmentUtilService.getOptions(dataSourceId, orgId, envId, branchId)` — picks the
    Environment-specific `data_source_options` row; `branchId` comes from `dataQuery.appVersion`
