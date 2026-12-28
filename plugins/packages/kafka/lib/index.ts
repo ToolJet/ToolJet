@@ -1,11 +1,12 @@
 // plugins/packages/kafka/lib/index.ts
-import { ConnectionTestResult, QueryError, QueryResult, QueryService } from '@tooljet-plugins/common';
+import { ConnectionTestResult, QueryError, QueryResult, QueryService, SubscribeContext } from '@tooljet-plugins/common';
 import { KafkaAdapter } from './adapter';
 import { buildClientConfig, parseBrokers } from './config';
 import { assertBrokersAllowed } from './brokers';
 import { isTopicAllowed } from './topics';
 import { QueryOptions, SourceOptions } from './types';
 import { createRdKafkaAdapter } from './rdkafka-adapter';
+import { runSubscription } from './subscribe';
 
 export function assertTopicAllowed(topic: string, sourceOptions: SourceOptions): void {
   if (!topic) throw new QueryError('Topic is required', 'Enter a topic', { code: 'TOPIC_REQUIRED', retryable: false });
@@ -44,6 +45,23 @@ export default class KafkaQueryService implements QueryService {
     } finally {
       await producer.disconnect().catch(() => undefined);
     }
+  }
+
+  async subscribe(
+    sourceOptions: SourceOptions,
+    queryOptions: QueryOptions,
+    _dataSourceId: string,
+    _dataSourceUpdatedAt: string,
+    context: SubscribeContext
+  ): Promise<void> {
+    if (queryOptions.operation !== 'subscribe') {
+      throw new QueryError('This operation does not stream', `Operation "${queryOptions.operation}" is not live`, {
+        code: 'NOT_STREAMING',
+        retryable: false,
+      });
+    }
+    assertTopicAllowed(queryOptions.topic, sourceOptions);
+    return runSubscription(this.adapter, sourceOptions, queryOptions, context);
   }
 
   async testConnection(sourceOptions: SourceOptions): Promise<ConnectionTestResult> {
