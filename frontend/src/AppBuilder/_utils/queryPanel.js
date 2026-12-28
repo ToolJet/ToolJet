@@ -131,6 +131,17 @@ function getEffectiveOptions(kind, options) {
 }
 
 /**
+ * A query streams when its plugin lists the selected operation in operations.json `streamingOperations`
+ * (e.g. Kafka "subscribe"). Marketplace plugins have no entry in allOperations and never stream.
+ */
+export function isStreamingQuery(query) {
+  if (!query?.kind) return false;
+  const schemaKey = query.kind.charAt(0).toUpperCase() + query.kind.slice(1);
+  const streaming = allOperations[schemaKey]?.streamingOperations;
+  return Array.isArray(streaming) && streaming.includes(query.options?.operation);
+}
+
+/**
  * For plugins using dropdown-component-flip, extract only the fields
  * belonging to the active selection using the schema.
  * Handles all flip key names: operation, resource, method, mode, data_type, etc.

@@ -122,6 +122,22 @@ const initialState = {
   codeEditorTabQueryIds: [],
 };
 
+// Which version and environment a run or a live stream targets. Released and public apps send no environment,
+// so the server picks the released one. The live selectedEnvironment wins over the per-module
+// currentAppEnvironmentId, which is frozen at mount for embedded modules.
+export const resolveRunTarget = (state, moduleId) => {
+  const { appStore, selectedEnvironment, isPublicAccess, currentVersionId } = state;
+  const { currentAppEnvironmentId, environmentId } = appStore.modules[moduleId]?.app ?? {};
+  const isReleasedApp = appStore.modules.canvas.app?.isReleasedApp;
+  // IMPORTANT: This logic needs to be changed when we implement the module versioning
+  // For a module, read the resolved DB version UUID from the loaded module state, not from the component
+  // property (which stores a stable version name for GitSync portability).
+  const versionId = moduleId !== 'canvas' ? appStore.modules[moduleId]?.app?.currentVersionId : currentVersionId;
+  const targetEnvironmentId =
+    isPublicAccess || isReleasedApp ? undefined : selectedEnvironment?.id || (currentAppEnvironmentId ?? environmentId);
+  return { versionId, environmentId: targetEnvironmentId };
+};
+
 export const createQueryPanelSlice = (set, get) => ({
   queryPanel: {
     ...initialState,
@@ -538,7 +554,6 @@ export const createQueryPanelSlice = (set, get) => ({
         queryPanel,
         setResolvedQuery,
         appStore,
-        isPublicAccess,
         currentVersionId,
         modeStore,
       } = get();
@@ -959,14 +974,7 @@ export const createQueryPanelSlice = (set, get) => ({
                 abortController?.signal
               );
         } else {
-          const isReleasedApp = appStore.modules.canvas.app?.isReleasedApp;
-          let versionId = currentVersionId;
-          // IMPORTANT: This logic needs to be changed when we implement the module versioning
-          if (moduleId !== 'canvas') {
-            // Read the resolved DB version UUID from the loaded module state, not from the
-            // component property (which stores a stable version name for GitSync portability).
-            versionId = get().appStore.modules[moduleId]?.app?.currentVersionId;
-          }
+          const { versionId, environmentId: runEnvironmentId } = resolveRunTarget(get(), moduleId);
           queryExecutionPromise = dataqueryService.run(
             queryId,
             options,
@@ -978,16 +986,7 @@ export const createQueryPanelSlice = (set, get) => ({
               ? query?.options
               : undefined,
             versionId,
-            (() => {
-              // send undefined if Public/Private released app
-              if (isPublicAccess || (isReleasedApp && !isPublicAccess)) {
-                return undefined;
-              }
-              // See comment above the workflows branch: prefer the live selectedEnvironment over
-              // the per-module currentAppEnvironmentId, which is frozen at initial mount for
-              // embedded modules and never follows subsequent environment switches.
-              return selectedEnvironment?.id || (currentAppEnvironmentId ?? environmentId);
-            })(),
+            runEnvironmentId,
             modeStore.modules.canvas.currentMode,
             abortController?.signal,
             refreshCache
