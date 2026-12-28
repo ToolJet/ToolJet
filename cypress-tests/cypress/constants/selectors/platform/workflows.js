@@ -32,14 +32,13 @@ export const workflowSelector = {
   workflowEndpointUrl: '[data-cy="endpoint-url-field"]',
   workflowTokenField: '[data-cy="workflow-token-field"]',
   showDSPopoverButton: '[data-cy="show-ds-popover-button"]',
+  syncExecutionToggle: '[data-cy="sync-workflow-execution-toggle-switch"]',
   workflowDataSourceOption: '[data-cy="ds-workflowsdefault"]',
   queryRenameInput: '[data-cy="query-rename-input"]',
   workflowDropdown: '[data-cy="workflow-dropdown"]',
   workflowSelectInput: 'input[id*="react-select"]',
-  workflowSelectControl: '[class*="__control"]',
-  workflowSelectOption: '[class*="__option"]',
   // The Workflows query now also has an Operation select next to the Workflow select,
-  // so the generic __control / __option selectors match both. These match only the Workflow select.
+  // so generic __control / __option selectors would match both. These match only the Workflow select.
   workflowQuerySelectControl: '.workflow-select[class*="__control"]',
   workflowQuerySelectOption: '.workflow-select[class*="__option"]',
   allWorkflowsLink: '[data-cy="all-workflows-link"]',
@@ -162,7 +161,6 @@ export const approvalSelector = {
 // The operation and workflow data-cy hooks are empty siblings of their Select.
 // Select's classNamePrefix is "<prefix> <theme> react-select", so its parts are separate classes.
 export const approvalQuerySelector = {
-  operationDropdown: '[data-cy="workflow-operation-dropdown"]',
   operationControl: ".workflow-operation-select.react-select__control",
   operationOption: ".workflow-operation-select.react-select__option",
   workflowField: '[data-cy="workflow-approvals-workflow"]',

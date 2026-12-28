@@ -3,13 +3,22 @@ import {
   workflowSelector,
   approvalQuerySelector,
 } from "Selectors/platform/workflows";
+import { commonWidgetSelector } from "Selectors/common";
 import { dataSourceSelector } from "Selectors/marketplace/dataSource";
-import { cleanupWorkflows, cleanupApps } from "Support/utils/workflows/workFlows";
+import {
+  cleanupWorkflows,
+  cleanupApps,
+  getWorkflowReference,
+} from "Support/utils/workflows/workFlows";
 import {
   createHumanWorkflow,
   runUntilWaiting,
+  asUser,
+  deleteApproverUsers,
+  getUserIdByEmail,
 } from "Support/utils/workflows/workflowApprovals";
 import { openQueriesPanel } from "Support/utils/appBuilder/querymanager/queries";
+import { humanText } from "Texts/platform/workflows";
 
 const SLOW_API = {
   responseTimeout: 60000,
@@ -21,20 +30,13 @@ const SLOW_API = {
 const WORKFLOWS_DATA_SOURCE = "workflowsdefault";
 const LIST_ROUTE = "/api/workflow-approvals?*";
 const RESOLVE_ROUTE = "/api/workflow-approvals/by-id/*/resolve";
+const RESULT_TEXT = "approvalresult";
 
 const data = {};
 
 // The query editor lists workflows by co_relation_id, so saved queries use it too.
-const getWorkflowCoRelationId = () =>
-  cy.getAuthHeaders().then((headers) =>
-    cy
-      .request({
-        url: `${Cypress.env("server_host")}/api/apps/${Cypress.env("workflowId")}`,
-        headers: { ...headers, "tj-workspace-id": Cypress.env("workspaceId") },
-        log: false,
-      })
-      .its("body.co_relation_id")
-  );
+const getHumanWorkflowReference = () =>
+  getWorkflowReference(data.workflowName, Cypress.env("workflowId"));
 
 const addApprovalQueryToApp = (queryName, options) =>
   cy.apiAddQueryToApp({
@@ -44,34 +46,41 @@ const addApprovalQueryToApp = (queryName, options) =>
     dsKind: "workflows",
   });
 
-const addWorkflowsQuery = () => {
-  openQueriesPanel();
-  cy.get(workflowSelector.showDSPopoverButton).should("be.visible").click();
-  // Picking the data source creates the query under a temporary id. When that save returns, the
-  // query panel is rebuilt with the real id, which closes an Operation menu opened before it.
-  // The first autosave can only be sent with the real id, so wait for it as well.
-  cy.intercept("POST", "/api/data-queries/data-sources/*/versions/*").as("workflowsQueryCreated");
-  cy.intercept("PATCH", "/api/data-queries/*/versions/*").as("workflowsQueryAutosaved");
-  // The picker slides in; click once the option has settled in view.
-  cy.get(workflowSelector.workflowDataSourceOption)
-    .should("be.visible")
-    .scrollIntoView()
-    .click();
-  cy.wait("@workflowsQueryCreated").its("response.statusCode").should("be.oneOf", [200, 201]);
-  cy.wait("@workflowsQueryAutosaved").its("response.statusCode").should("eq", 200);
-  cy.get(approvalQuerySelector.operationControl).should("be.visible");
-};
-
 const openSavedQuery = (queryName) => {
   openQueriesPanel();
   cy.get(dataSourceSelector.listQuery(queryName)).click();
 };
 
-const runPreview = (routeMethod, route) => {
+// A Text component bound to the query, the way an app shows a query's result.
+const addResultText = (value) =>
+  cy.apiAddComponentToApp(data.appName, RESULT_TEXT, {}, "Text", value);
+
+// The canvas is no longer empty once it has the Text, so wait for the Text instead.
+const openAppWithResultText = () =>
+  cy.then(() =>
+    cy.openApp(
+      "",
+      Cypress.env("workspaceId"),
+      Cypress.env("appId"),
+      commonWidgetSelector.draggableWidget(RESULT_TEXT)
+    )
+  );
+
+const resultText = () => cy.get(commonWidgetSelector.draggableWidget(RESULT_TEXT));
+
+const triggerQuery = (buttonSelector, routeMethod, route) => {
   cy.intercept(routeMethod, route).as("approvalOperation");
-  cy.get(dataSourceSelector.queryPreviewButton).click();
+  cy.get(buttonSelector).click();
   return cy.wait("@approvalOperation");
 };
+
+const runPreview = (routeMethod, route) =>
+  triggerQuery(dataSourceSelector.queryPreviewButton, routeMethod, route);
+
+// Preview only fills the preview panel. Run is what an app's own events use: it also sets the
+// query's data and error, which is what components on the canvas read.
+const runQuery = (routeMethod, route) =>
+  triggerQuery(dataSourceSelector.queryCreateAndRunButton, routeMethod, route);
 
 const pickOption = (controlSelector, optionSelector, label) => {
   cy.get(controlSelector).click();
@@ -84,17 +93,24 @@ describe("Workflows - approval queries in an app", SLOW_API, () => {
     cy.visit("/");
     data.workflowName = `${fake.lastName.toLowerCase()}-hitl-query`;
     data.appName = `${data.workflowName}-app`;
+    data.builderEmail = null;
   });
 
   afterEach(() => {
+    // A test may end signed in as the builder, who cannot delete the admin's workflow.
+    cy.apiLogin();
+    cy.visit("/");
     cleanupWorkflows([data.workflowName]);
     cleanupApps([data.appName]);
+    cy.then(() => {
+      if (data.builderEmail) deleteApproverUsers([data.builderEmail]);
+    });
   });
 
   it("A Workflows query offers Execute, List approvals and Resolve request, and starts on Execute", () => {
     cy.apiCreateApp(data.appName);
     cy.openApp();
-    addWorkflowsQuery();
+    cy.addWorkflowsQueryInApp();
 
     cy.get(approvalQuerySelector.operationControl)
       .should("be.visible")
@@ -130,10 +146,10 @@ describe("Workflows - approval queries in an app", SLOW_API, () => {
   it("List approvals built in the query editor returns the pending request of the chosen workflow", () => {
     createHumanWorkflow(data.workflowName);
     runUntilWaiting().then((request) => {
-      getWorkflowCoRelationId().then((coRelationId) => {
+      getHumanWorkflowReference().then((workflowReference) => {
         cy.apiCreateApp(data.appName);
         cy.openApp();
-        addWorkflowsQuery();
+        cy.addWorkflowsQueryInApp();
 
         pickOption(
           approvalQuerySelector.operationControl,
@@ -148,7 +164,7 @@ describe("Workflows - approval queries in an app", SLOW_API, () => {
 
         runPreview("GET", LIST_ROUTE).then(({ request: http, response }) => {
           const url = new URL(http.url);
-          expect(url.searchParams.get("workflow_id")).to.equal(coRelationId);
+          expect(url.searchParams.get("workflow_id")).to.equal(workflowReference);
           expect(url.searchParams.getAll("status")).to.deep.equal(["pending"]);
           expect(response.statusCode).to.equal(200);
 
@@ -180,18 +196,16 @@ describe("Workflows - approval queries in an app", SLOW_API, () => {
         outcome: "approved",
         resolveInput: [],
       });
-      cy.openApp();
+      addResultText("{{queries.approveRequest.data.requestId}}");
+      openAppWithResultText();
       openSavedQuery("approveRequest");
 
-      runPreview("POST", RESOLVE_ROUTE).then(({ request: http, response }) => {
+      runQuery("POST", RESOLVE_ROUTE).then(({ request: http, response }) => {
         expect(http.url).to.include(`/by-id/${request.id}/resolve`);
         expect(http.body.outcome).to.equal("approved");
         expect(response.statusCode).to.equal(201);
       });
-      cy.get(dataSourceSelector.previewTabRaw).click();
-      cy.get(dataSourceSelector.previewTabRawContainer)
-        .should("contain.text", "resolved")
-        .and("contain.text", request.id);
+      resultText().should("contain.text", request.id);
 
       cy.apiWaitForExecutionStatus("success", request.executionId);
       cy.apiGetExecutionNode("response_approved", request.executionId).then(
@@ -262,11 +276,11 @@ describe("Workflows - approval queries in an app", SLOW_API, () => {
     createHumanWorkflow(data.workflowName);
     runUntilWaiting().then((firstRequest) => {
       runUntilWaiting().then((secondRequest) => {
-        getWorkflowCoRelationId().then((coRelationId) => {
+        getHumanWorkflowReference().then((workflowReference) => {
           cy.apiCreateApp(data.appName);
           addApprovalQueryToApp("secondPage", {
             operation: "listApprovals",
-            approvalWorkflowId: coRelationId,
+            approvalWorkflowId: workflowReference,
             approvalStatuses: ["pending"],
             page: "2",
             perPage: "1",
@@ -283,10 +297,11 @@ describe("Workflows - approval queries in an app", SLOW_API, () => {
               perPage: 1,
               total: 2,
             });
-            expect(response.body.requests).to.have.length(1);
-            expect([firstRequest.id, secondRequest.id]).to.include(
-              response.body.requests[0].id
-            );
+            // Newest first, so page 1 holds the second request and page 2 the first one.
+            expect(secondRequest.id).to.not.equal(firstRequest.id);
+            expect(response.body.requests.map((row) => row.id)).to.deep.equal([
+              firstRequest.id,
+            ]);
           });
         });
       });
@@ -301,19 +316,22 @@ describe("Workflows - approval queries in an app", SLOW_API, () => {
         .should("equal", 201);
       cy.apiWaitForExecutionStatus("success", request.executionId);
 
-      getWorkflowCoRelationId().then((coRelationId) => {
+      getHumanWorkflowReference().then((workflowReference) => {
         cy.apiCreateApp(data.appName);
         addApprovalQueryToApp("pendingApprovals", {
           operation: "listApprovals",
-          approvalWorkflowId: coRelationId,
+          approvalWorkflowId: workflowReference,
           approvalStatuses: ["pending"],
         });
         addApprovalQueryToApp("resolvedApprovals", {
           operation: "listApprovals",
-          approvalWorkflowId: coRelationId,
+          approvalWorkflowId: workflowReference,
           approvalStatuses: ["resolved"],
         });
-        cy.openApp();
+        addResultText(
+          "{{queries.resolvedApprovals.data.requests[0].id}} {{queries.resolvedApprovals.data.requests[0].resolvedOutcome}}"
+        );
+        openAppWithResultText();
 
         openSavedQuery("pendingApprovals");
         runPreview("GET", LIST_ROUTE)
@@ -321,7 +339,7 @@ describe("Workflows - approval queries in an app", SLOW_API, () => {
           .should("have.length", 0);
 
         openSavedQuery("resolvedApprovals");
-        runPreview("GET", LIST_ROUTE).then(({ response }) => {
+        runQuery("GET", LIST_ROUTE).then(({ response }) => {
           expect(response.body.requests).to.have.length(1);
           const row = response.body.requests[0];
           expect(row.id).to.equal(request.id);
@@ -329,7 +347,88 @@ describe("Workflows - approval queries in an app", SLOW_API, () => {
           expect(row.resolvedOutcome).to.equal("approved");
           expect(row.canResolve).to.equal(false);
         });
+        resultText().should("contain.text", `${request.id} approved`);
       });
+    });
+  });
+
+  it("Resolving a request that was already resolved is refused in the app, and the run keeps its first decision", () => {
+    createHumanWorkflow(data.workflowName);
+    runUntilWaiting().then((request) => {
+      cy.apiCreateApp(data.appName);
+      addApprovalQueryToApp("approveRequest", {
+        operation: "resolveRequest",
+        requestId: request.id,
+        outcome: "approved",
+        resolveInput: [],
+      });
+      addApprovalQueryToApp("rejectRequest", {
+        operation: "resolveRequest",
+        requestId: request.id,
+        outcome: "rejected",
+        resolveInput: [],
+      });
+      addResultText("{{queries.rejectRequest.error.message}}");
+      openAppWithResultText();
+
+      openSavedQuery("approveRequest");
+      runQuery("POST", RESOLVE_ROUTE).its("response.statusCode").should("equal", 201);
+      cy.apiWaitForExecutionToFinish(request.executionId);
+
+      openSavedQuery("rejectRequest");
+      runQuery("POST", RESOLVE_ROUTE).then(({ response }) => {
+        expect(response.statusCode).to.equal(409);
+        expect(response.body.message).to.equal(humanText.requestNotPendingError);
+      });
+      resultText().should("contain.text", humanText.requestNotPendingError);
+
+      cy.apiGetExecutionNode("response_approved", request.executionId)
+        .its("executed")
+        .should("equal", true);
+      cy.apiGetExecutionNode("response_rejected", request.executionId)
+        .its("executed")
+        .should("equal", false);
+    });
+  });
+
+  it("A builder who is not an approver is refused in the app, and the request stays pending", () => {
+    data.builderEmail = fake.email.toLowerCase();
+    cy.apiFullUserOnboarding(fake.firstName, data.builderEmail, "builder");
+    cy.apiLogin();
+    getUserIdByEmail("dev@tooljet.io").then((adminId) =>
+      createHumanWorkflow(data.workflowName, {
+        human: {
+          approvers: { users: [adminId], groups: [], dynamic: "", tokenBypass: true },
+        },
+      })
+    );
+    runUntilWaiting().then((request) => {
+      asUser(data.builderEmail);
+      cy.visit("/");
+      cy.apiCreateApp(data.appName);
+      addApprovalQueryToApp("approveRequest", {
+        operation: "resolveRequest",
+        requestId: request.id,
+        outcome: "approved",
+        resolveInput: [],
+      });
+      addResultText("{{queries.approveRequest.error.message}}");
+      openAppWithResultText();
+      openSavedQuery("approveRequest");
+
+      runQuery("POST", RESOLVE_ROUTE).then(({ response }) => {
+        expect(response.statusCode).to.equal(403);
+        expect(response.body.message).to.equal(humanText.notAuthorizedError);
+      });
+      resultText().should("contain.text", humanText.notAuthorizedError);
+
+      cy.apiLogout();
+      cy.apiLogin();
+      cy.apiListApprovals({ status: "pending", execution_id: request.executionId })
+        .its("body.requests")
+        .should((requests) =>
+          expect(requests.map((row) => row.id)).to.deep.equal([request.id])
+        );
     });
   });
 });
