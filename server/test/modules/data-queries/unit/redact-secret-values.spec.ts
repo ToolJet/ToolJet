@@ -54,4 +54,8 @@ describe('redactSecretValues', () => {
     expect(redactSecretValues(null, [SECRET])).toBeNull();
     expect(redactSecretValues(undefined, [SECRET])).toBeUndefined();
   });
+
+  it('scrubs a secret that holds a quote or a backslash', () => {
+    expect(redactSecretValues({ a: 'x pa"ss\\word y' }, ['pa"ss\\word'])).toEqual({ a: 'x [REDACTED] y' });
+  });
 });

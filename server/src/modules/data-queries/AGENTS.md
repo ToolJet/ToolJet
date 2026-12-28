@@ -74,6 +74,9 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
   (`tj_param_N`) only where it cannot be written safely. A marker is never written inside
   quotes: a quoted value that cannot be escaped refuses the query with a `QueryError`. A new SQL plugin needs
   an entry there with its string rules, and must pass `query_params` to its driver as real bindings.
+- `{{globals.server.*}}` is filled in by the server only; `parseQueryOptions` drops it from the request's options.
+  In SQL, `currentUser` details are written by `bindSqlParams` as values (`NULL` with no user), while constants and
+  secrets are written as SQL.
 - Delete removes query events first (`deleteDataQueryEvents`) inside the same transaction.
 - `after*` history hooks are fire-and-forget — never await them in request flow.
 - Never abbreviate `data_source` as `ds`.
