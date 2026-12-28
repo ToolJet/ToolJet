@@ -11,7 +11,11 @@ import {
   updateEntity,
   findEntity,
   resolveOrSeedDefaultBranch,
+  createAdmin,
+  createDataQuery,
   saveEntity,
+  seedDashboardApp,
+  seedDashboardDataSource,
   getEntityRepository,
 } from 'test-helper';
 import { DataSource } from 'src/entities/data_source.entity';
@@ -605,6 +609,37 @@ describe('DataSourcesController', () => {
       expect(onForeign.body).not.toHaveProperty('dependent_queries');
       expect(onOwn.statusCode).toBe(200);
       expect(onOwn.body).toMatchObject({ datasources: 1, dependent_queries: expect.any(Number) });
+    });
+
+    it('should count only the queries on the requested branch, and all of them without one', async () => {
+      const admin = await createAdmin(nestApp, 'ds-linked-count@tooljet.io');
+      const organizationId = admin.workspace.id;
+      const seed = (name: string) => seedDashboardDataSource(nestApp, { organizationId, name });
+      const { dataSource: used } = await seed('Used');
+      const { dataSource: unused } = await seed('Unused');
+      const main = await resolveOrSeedDefaultBranch(organizationId);
+      const feature = await saveEntity(WorkspaceBranch, { organizationId, name: 'feature' } as WorkspaceBranch);
+      for (const [name, branchId, queries] of [
+        ['On main', main.id, 1],
+        ['On feature', feature.id, 2],
+      ] as const) {
+        const { version } = await seedDashboardApp(nestApp, { user: admin.user, name, branchId });
+        for (let i = 0; i < queries; i++)
+          await createDataQuery(nestApp, { name: `q${i}`, dataSource: used, appVersion: version });
+      }
+      const linked = async (id: string, query = '') =>
+        (
+          await request(nestApp.getHttpServer())
+            .get(`/api/data-sources/dependent-queries/${id}${query}`)
+            .set('tj-workspace-id', organizationId)
+            .set('Cookie', admin.cookie)
+            .expect(200)
+        ).body;
+
+      expect(await linked(unused.id, `?branch_id=${main.id}`)).toEqual({ datasources: 1, dependent_queries: 0 });
+      expect(await linked(used.id, `?branch_id=${main.id}`)).toEqual({ datasources: 1, dependent_queries: 1 });
+      expect(await linked(used.id, `?branch_id=${feature.id}`)).toEqual({ datasources: 1, dependent_queries: 2 });
+      expect(await linked(used.id)).toEqual({ datasources: 1, dependent_queries: 3 });
     });
   });
 

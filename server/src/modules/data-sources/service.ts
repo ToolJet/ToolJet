@@ -464,21 +464,8 @@ export class DataSourcesService implements IDataSourcesService {
     if (branchId) await this.dataSourcesUtilService.findWorkspaceBranchOrFail(branchId, organizationId);
   }
 
-  async findQueriesLinkedToDatasource(datasourceId: string, organizationId: string, branchId?: string) {
-    const dataSourceDetails = await this.dataSourcesRepository.getQueriesByDatasourceId(
-      datasourceId,
-      organizationId,
-      branchId || null
-    );
-    if (dataSourceDetails.length == 0) return { datasources: 0, dependent_queries: 0 };
-
-    const queries = [];
-    dataSourceDetails.forEach((datasourceDetail) => {
-      const { dataQueries = [] } = datasourceDetail;
-      if (dataQueries.length) queries.push(...dataQueries);
-    });
-
-    return { datasources: dataSourceDetails.length, dependent_queries: queries.length };
+  findQueriesLinkedToDatasource(datasourceId: string, organizationId: string, branchId?: string) {
+    return this.dataSourcesRepository.countQueriesByDatasourceId(datasourceId, organizationId, branchId);
   }
 
   async findDatasourcesAndQueriesOfMarketplacePlugin(pluginId: string) {

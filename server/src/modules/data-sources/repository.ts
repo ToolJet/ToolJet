@@ -401,20 +401,22 @@ export class DataSourcesRepository extends Repository<DataSource> {
     return this.manager.find(DataSource, { where: { pluginId }, relations: ['dataQueries'] });
   }
 
-  getQueriesByDatasourceId(datasourceId: string, organizationId: string, branchId?: string | null) {
-    if (branchId) {
-      return this.manager
-        .createQueryBuilder(DataSource, 'ds')
-        .leftJoinAndSelect(
-          'ds.dataQueries',
-          'dq',
-          `dq.app_version_id IN (SELECT av.id FROM app_versions av WHERE ${appVersionOnBranch('av', 'branchId')})`,
-          { branchId }
-        )
-        .where('ds.id = :datasourceId', { datasourceId })
-        .andWhere('ds.organization_id = :organizationId', { organizationId })
-        .getMany();
-    }
-    return this.manager.find(DataSource, { where: { id: datasourceId, organizationId }, relations: ['dataQueries'] });
+  // Counts in SQL: hydrating every linked query costs more than every delete check that reads them.
+  countQueriesByDatasourceId(datasourceId: string, organizationId: string, branchId?: string | null) {
+    return this.manager
+      .createQueryBuilder(DataSource, 'ds')
+      .leftJoin(
+        'ds.dataQueries',
+        'dq',
+        branchId
+          ? `dq.app_version_id IN (SELECT av.id FROM app_versions av WHERE ${appVersionOnBranch('av', 'branchId')})`
+          : undefined,
+        { branchId }
+      )
+      .select('COUNT(DISTINCT ds.id)::int', 'datasources')
+      .addSelect('COUNT(dq.id)::int', 'dependent_queries')
+      .where('ds.id = :datasourceId', { datasourceId })
+      .andWhere('ds.organization_id = :organizationId', { organizationId })
+      .getRawOne<{ datasources: number; dependent_queries: number }>();
   }
 }
