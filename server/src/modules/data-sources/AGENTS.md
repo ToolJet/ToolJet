@@ -62,6 +62,7 @@ Owns Data Source connections: creating/configuring connectors (Postgres, REST AP
 ## Dashboard v2 list
 
 - `GET /api/v2/data-sources?page&page_size&folder_id&search&branch_id` mirrors apps' `GET /api/v2/apps` (`apps/dashboard/`): `queries.ts` CTEs (`visible_data_sources`, `visible_folders`, `pins`) reuse apps' `SqlParams`, `PIN_ORDER`, `entryOrder(sort)`, `likePattern`.
+- List telemetry uses `@otel/dashboard-metrics` with resource `data-source` and mode `root`, `search` or `folder`. The `scope` phase includes `branch`, `permissions` and `git`. The `fetch` phase times parallel `counts` (or `folder_header`) and `page` reads, so their durations overlap. `enrichment` follows. Successful lists record returned row count as a histogram and requested page size on the list span. Never label with IDs, search text or SQL.
 - Rules in `dashboard/actions.ts` (pure, unit-tested): visibility copies `allGlobalDS`, folder visibility copies `FolderDataSourcesService.filterFoldersByPermissions`, folder actions copy `FoldersService.checkFolderManagePermission` / `assertFolderDeletable`. A data source's row on a branch = its active DSV there, else (no row at all there) the default branch's active DSV.
 - `DataSourcesDashboardService` is factory-provided (edition-resolved `GitSyncConfigsUtilService`).
 - Sample data source is listed for every caller, whatever their grants (as `allGlobalDS` appends it), with `actions.edit` / `actions.delete` false; static and local-scope rows never are.
