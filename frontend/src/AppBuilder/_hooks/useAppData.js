@@ -26,6 +26,7 @@ import {
   clearAllPeriodicTimers,
   clearModulePeriodicTimers,
 } from '@/AppBuilder/_stores/slices/componentsSlice';
+import { closeAllQueryStreams, closeModuleQueryStreams } from '@/AppBuilder/_utils/queryStreams';
 import { useStopPeriodicRunsOnContextChange } from './useStopPeriodicRunsOnContextChange';
 import useRouter from '@/_hooks/use-router';
 import { canEditModule } from '@/modules/Modules/helpers/modulePermissions';
@@ -122,6 +123,7 @@ const useAppData = (
   const computePageSettings = useStore((state) => state.computePageSettings);
   const setGlobalSettings = useStore((state) => state.setGlobalSettings);
   const runOnLoadQueries = useStore((state) => state.dataQuery.runOnLoadQueries);
+  const resumeLiveQueries = useStore((state) => state.dataQuery.resumeLiveQueries);
   const handleEvent = useStore((state) => state.eventsSlice.handleEvent);
   const clearSelectedComponents = useStore((state) => state.clearSelectedComponents);
   const setCurrentPageHandle = useStore((state) => state.setCurrentPageHandle);
@@ -220,9 +222,18 @@ const useAppData = (
   // when leaving the app (and on environment / version / restore changes, further down). A placed module
   // instance stops only its own timers when it unmounts (deleted, or its page left), since its
   // queries stay in the store after it's gone. Its on-load queries restart polling if it mounts again.
+  // Live-query streams close at the same points, or they would hold broker connections open.
   useEffect(() => {
-    if (moduleMode && moduleId !== 'canvas') return () => clearModulePeriodicTimers(moduleId);
-    return () => clearAllPeriodicTimers();
+    if (moduleMode && moduleId !== 'canvas') {
+      return () => {
+        clearModulePeriodicTimers(moduleId);
+        closeModuleQueryStreams(moduleId);
+      };
+    }
+    return () => {
+      clearAllPeriodicTimers();
+      closeAllQueryStreams();
+    };
   }, [moduleMode, moduleId]);
 
   useEffect(() => {
@@ -1100,14 +1111,17 @@ const useAppData = (
 
         const currentPageEvents = events.filter((event) => event.target === 'page' && event.sourceId === currentPageId);
         if (isPageSwitchRef.current) {
-          // Page switch: skip runOnLoadQueries and only fire onPageLoad.
+          // Page switch: skip runOnLoadQueries and only fire onPageLoad. The exception is run-on-page-load
+          // live queries, whose streams the switch closed; they resume without firing load events.
           // Running runOnLoadQueries here would create an infinite loop if any
           // runOnPageLoad query has a success/failure event that navigates to another
           // page — each navigation would re-trigger queries which re-trigger navigation.
           // Apps that need data refresh on navigation should trigger queries from the
           // onPageLoad event instead of relying on runOnPageLoad.
           isPageSwitchRef.current = false;
-          handleEvent('onPageLoad', currentPageEvents, {}, moduleId);
+          resumeLiveQueries(moduleId).then(() => {
+            handleEvent('onPageLoad', currentPageEvents, {}, moduleId);
+          });
         } else {
           runOnLoadQueries(moduleId).then(() => {
             handleEvent('onPageLoad', currentPageEvents, {}, moduleId);

@@ -908,6 +908,7 @@ export const createQueryPanelSlice = (set, get) => ({
           queryEvents,
           shouldSetPreviewData,
           preview: runOptions?.streamPreview === true,
+          resumed: runOptions?.resumeStream === true,
           callbackFns,
           parameters,
         });
@@ -1225,6 +1226,7 @@ export const createQueryPanelSlice = (set, get) => ({
       queryEvents = [],
       shouldSetPreviewData = false,
       preview = false,
+      resumed = false, // reopened after a page switch: the app's load events don't fire again
       callbackFns,
       parameters,
     }) => {
@@ -1339,7 +1341,7 @@ export const createQueryPanelSlice = (set, get) => ({
           }
           if (!opened) {
             opened = true;
-            onEvent('onDataQuerySuccess', queryEvents, {}, mode, moduleId);
+            if (!resumed) onEvent('onDataQuerySuccess', queryEvents, {}, mode, moduleId);
             callbackFns?.onSuccess?.({ status: 'ok', data: [...saved.buffer] });
           }
         },
@@ -1372,7 +1374,7 @@ export const createQueryPanelSlice = (set, get) => ({
             error,
             isQuerySuccessLog: false,
           });
-          onEvent('onDataQueryFailure', queryEvents);
+          if (!resumed) onEvent('onDataQueryFailure', queryEvents);
           callbackFns?.onFailure?.(error);
         },
       });
