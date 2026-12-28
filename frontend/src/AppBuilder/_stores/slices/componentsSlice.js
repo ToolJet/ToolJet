@@ -40,7 +40,7 @@ import {
   resolveInputCanvasAlignment,
   resolveInputCanvasLabelLength,
 } from './componentsSliceUtils';
-import { extractQueryReferences } from '@/AppBuilder/_utils/queryPanel';
+import { extractQueryReferences, isStreamingQuery } from '@/AppBuilder/_utils/queryPanel';
 import { createDefaultFlexChildLayout } from '@/AppBuilder/Widgets/FlexContainer/flexContainer.utils';
 import { isSdkComponentType } from '@/AppBuilder/_helpers/sdkComponentTypes';
 import { packSlotRestrictionType, restrictedTypeOf } from '@/AppBuilder/_helpers/packDropRestrictions';
@@ -413,7 +413,8 @@ export function clearAllPeriodicTimers() {
 export function reconcileQueryPeriodicRun(queryId, moduleId, getStore, { allowStart = true } = {}) {
   const store = getStore();
   const query = store.dataQuery?.queries?.modules?.[moduleId]?.find((q) => q.id === queryId);
-  if (!query || pausedPeriodicQueries.has(periodicKey(moduleId, queryId))) {
+  // A live query streams continuously: a periodic re-run would close and reopen its stream every tick.
+  if (!query || isStreamingQuery(query) || pausedPeriodicQueries.has(periodicKey(moduleId, queryId))) {
     clearPeriodicTimer(queryId, { moduleId });
     return;
   }

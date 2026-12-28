@@ -11,6 +11,7 @@ import { seedApp } from '@/test/app-builder';
 import { dataqueryService } from '@/_services';
 import { openQueryStream } from '@/AppBuilder/_utils/queryStreamClient';
 import { closeAllQueryStreams, getStreamState } from '@/AppBuilder/_utils/queryStreams';
+import { clearAllPeriodicTimers } from '@/AppBuilder/_stores/slices/componentsSlice';
 
 const state = () => useStore.getState();
 
@@ -205,5 +206,72 @@ describe('streaming queries in the store', () => {
       isStreaming: false,
       error: expect.objectContaining({ message: expect.stringContaining('snapshot') }),
     });
+  });
+
+  it('a pending-save preview of a live query does not leave the preview header running', async () => {
+    useStore.setState((st) => {
+      st.dataQuery.queryUpdates = { q1: Promise.resolve() };
+    });
+    const pending = state().queryPanel.previewQuery(query, false, {}, 'canvas');
+    expect(state().queryPanel.isPreviewQueryLoading).toBe(true);
+    useStore.setState((st) => {
+      st.dataQuery.queryUpdates = {};
+    });
+    await pending;
+    expect(openQueryStream).toHaveBeenCalledTimes(1);
+    expect(state().queryPanel.isPreviewQueryLoading).toBe(false);
+  });
+
+  it("passes the run's resolved parameters to each batch's transformation", async () => {
+    const withParams = {
+      ...query,
+      options: {
+        ...query.options,
+        parameters: [{ name: 'x', defaultValue: 'fallback' }],
+        enableTransformation: true,
+        transformationLanguage: 'javascript',
+        transformations: { javascript: 'return data' },
+      },
+    };
+    state().dataQuery.setQueries([withParams], 'canvas');
+    const { runTransformation } = stub();
+    await state().queryPanel.runQuery('q1', 'events', undefined, 'edit', { x: 42 });
+    callbacks.onOpen({ maxBufferSize: 10 });
+    await callbacks.onMessages([{ v: 1 }], 0);
+    expect(runTransformation.mock.calls[0][6]).toEqual({ x: 42 });
+
+    await state().queryPanel.runQuery('q1', 'events', undefined, 'edit');
+    callbacks.onOpen({ maxBufferSize: 10 });
+    await callbacks.onMessages([{ v: 2 }], 0);
+    expect(runTransformation.mock.calls[1][6]).toEqual({ x: 'fallback' });
+  });
+
+  it('"Run periodically" does not re-run a live query (no reopen, no second success event)', async () => {
+    jest.useFakeTimers();
+    try {
+      state().dataQuery.setQueries(
+        [{ ...query, options: { ...query.options, runPeriodically: true, queryRunInterval: 1000 } }],
+        'canvas'
+      );
+      const { onEvent } = stub();
+      await state().queryPanel.runQuery('q1', 'events', undefined, 'edit');
+      callbacks.onOpen({ maxBufferSize: 10 });
+      jest.advanceTimersByTime(5000);
+      expect(openQueryStream).toHaveBeenCalledTimes(1);
+      expect(close).not.toHaveBeenCalled();
+      expect(eventCount(onEvent, 'onDataQuerySuccess')).toBe(1);
+    } finally {
+      clearAllPeriodicTimers();
+      jest.useRealTimers();
+    }
+  });
+
+  // QUERY_STREAM_MAX_BUFFER_SIZE=0 is accepted by the server; slice(-0) would keep everything.
+  it('a buffer size of 0 keeps no messages in data but still exposes each batch', async () => {
+    const { onEvent } = start();
+    callbacks.onOpen({ maxBufferSize: 0 });
+    await callbacks.onMessages([{ v: 1 }, { v: 2 }], 0);
+    expect(queryState()).toMatchObject({ data: [], rawData: [{ v: 1 }, { v: 2 }] });
+    expect(eventCount(onEvent, 'onMessage')).toBe(1);
   });
 });

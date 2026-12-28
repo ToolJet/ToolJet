@@ -97,6 +97,9 @@ const clearedQueryResult = () => ({
 // can't run a query as it was then, so live queries don't stream there.
 const isRenderingHistorySnapshot = () =>
   !!getPreviewQueryParams().snapshot && window.location.pathname.includes('/applications/');
+// Newest `max` items. A size of 0 (the server accepts it) keeps nothing: slice(-0) would keep the whole array and the
+// buffer would grow without bound. With 0, data stays empty and each batch is still exposed as rawData / onMessage.
+const lastItems = (items, max) => (max > 0 ? items.slice(-max) : []);
 const SNAPSHOT_STREAM_MESSAGE = "Live queries don't stream while viewing an app history snapshot.";
 
 const initialState = {
@@ -906,6 +909,7 @@ export const createQueryPanelSlice = (set, get) => ({
           shouldSetPreviewData,
           preview: runOptions?.streamPreview === true,
           callbackFns,
+          parameters,
         });
       }
 
@@ -1222,6 +1226,7 @@ export const createQueryPanelSlice = (set, get) => ({
       shouldSetPreviewData = false,
       preview = false,
       callbackFns,
+      parameters,
     }) => {
       const state = get();
       const { setResolvedQuery } = state;
@@ -1274,7 +1279,8 @@ export const createQueryPanelSlice = (set, get) => ({
           language,
           query,
           mode,
-          moduleId
+          moduleId,
+          parameters
         );
         return out?.status === 'failed' ? null : out;
       };
@@ -1325,7 +1331,7 @@ export const createQueryPanelSlice = (set, get) => ({
         onOpen: ({ maxBufferSize: max }) => {
           if (!active) return;
           maxBufferSize = max;
-          saved.buffer = saved.buffer.slice(-max);
+          saved.buffer = lastItems(saved.buffer, max);
           publish({ isLoading: false, isStreaming: true, streamStatus: 'open' });
           if (shouldSetPreviewData) {
             setPreviewLoading(false);
@@ -1344,7 +1350,7 @@ export const createQueryPanelSlice = (set, get) => ({
             saved.dropped += dropped;
             const batch = await transform(messages);
             if (batch === null || !active) return;
-            saved.buffer = [...saved.buffer, ...(Array.isArray(batch) ? batch : [batch])].slice(-maxBufferSize);
+            saved.buffer = lastItems([...saved.buffer, ...(Array.isArray(batch) ? batch : [batch])], maxBufferSize);
             publish({ rawData: messages });
             if (shouldSetPreviewData) setPreviewData([...saved.buffer]);
             onEvent('onMessage', queryEvents, {}, mode, moduleId);
@@ -1425,6 +1431,9 @@ export const createQueryPanelSlice = (set, get) => ({
       // Live queries preview by streaming into the preview panel (capped by the server's preview duration). The
       // editor's unsaved options were flushed by the wait above, so runQuery reads the current query from the store.
       if (isStreamingQuery(query)) {
+        // The pending-save wait above set the header's running state; a stream settles through the preview panel's
+        // loading instead (startQueryStream), so nothing else would clear this one.
+        setIsPreviewQueryLoading(false);
         return get().queryPanel.runQuery(
           query.id,
           query.name,
