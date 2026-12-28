@@ -178,6 +178,11 @@ export const FEATURES: FeaturesConfig = {
       isPublic: true,
       auditLogsKey: FEATURE_KEY.LIST_WORKSPACE_USERS_V2,
     },
+    [FEATURE_KEY.ADD_WORKSPACE_USER_V2]: {
+      auditLogsKey: 'ADD_WORKSPACE_USER',
+      license: LICENSE_FIELD.EXTERNAL_API,
+      isPublic: true,
+    },
     [FEATURE_KEY.GET_WORKSPACE_USER_V2]: {
       license: LICENSE_FIELD.EXTERNAL_API,
       isPublic: true,
