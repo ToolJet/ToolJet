@@ -25,7 +25,7 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 | `guards/` | `query-auth.guard.ts` (public-app-aware JWT), `validate-query-app.guard.ts`, `validate-query-source.guard.ts` |
 | `streams/controller.ts` | `QueryStreamController`: `POST :id/versions/:versionId/stream/:environmentId` (RUN_EDITOR) and `POST :id/stream` (RUN_VIEWER), same guards and feature keys as the two run routes. Loaded through `getProviders`, so each edition serves its own controller; keep its guards equal to that edition's run routes |
 | `streams/query-stream.service.ts` | `QueryStreamService`: one plugin `subscribe()` per open response; admission, SSE headers, abort on disconnect/max duration/shutdown, audit |
-| `streams/sse-pump.ts` | `SsePump`: SSE frames (`open`, `messages`, `error`, `end`), batching, per-stream rate limit (drops and counts), value truncation, heartbeat, max-duration timer |
+| `streams/sse-pump.ts` | `SsePump`: SSE frames (`open`, `messages`, `error`, `end`), batching, per-stream rate limit and slow-client backpressure (drop and count), value truncation, heartbeat, max-duration timer |
 | `streams/admission.ts` | `StreamAdmission`: open-stream counters per pod, workspace and principal (user id, or `ip:<address>`) |
 | `streams/limits.ts` | `readQueryStreamLimits`: every `QUERY_STREAM_*` variable and default (`.env.example`); `parsePositiveInt` |
 | `services/status.service.ts` | `DataQueryStatus` — timing/status metadata attached to results and audit logs |
@@ -58,11 +58,13 @@ A query streams when its plugin has `subscribe()` (`isStreamingService`); the fr
 3. `resolveQueryExecution`; 400 if the plugin does not stream (Query Library consumer queries included), and for
    multi-auth sources on public apps.
 4. `StreamAdmission.tryAcquire`; over a limit, 429 `{statusCode, code: 'STREAM_LIMIT', limit: 'user'|'workspace'|'pod', message, ...}`.
-5. SSE headers, `open { maxBufferSize }` frame (sent **before** the plugin connects to its source), then
-   `plugin.subscribe(sourceOptions, queryOptions, id, updatedAt, {user?, app?, signal,
-   limits: {maxInitialMessages}, resumeFrom?, emit, reportDropped})`. `subscribe()` resolves, never rejects, once
-   `signal` has aborted. A normal return ends with `end {reason: 'source_closed'}`; a throw sends
-   `error {code, message, retryable}` from `QueryError.data`.
+5. SSE headers and timers (heartbeat, max duration), then `plugin.subscribe(sourceOptions, queryOptions, id,
+   updatedAt, {user?, app?, signal, limits: {maxInitialMessages}, resumeFrom?, emit, reportDropped, ready})`. The
+   `open { maxBufferSize }` frame is sent only when the plugin calls `ready()` (Kafka: after partitions are
+   assigned), or with its first `emit`/`reportDropped`; the app fires `onDataQuerySuccess` on it. `subscribe()`
+   resolves, never rejects, once `signal` has aborted. A normal return ends with `end {reason: 'source_closed'}`; a
+   throw sends `error {code, message, retryable}` from `QueryError.data` (before `open` if the source never
+   connected).
 6. Response `close`, max duration (`end max_duration`) or `beforeApplicationShutdown` (`end server_shutdown`) abort
    the signal and release the slot.
 
@@ -184,14 +186,19 @@ A query streams when its plugin has `subscribe()` (`isStreamingService`); the fr
 - Errors before the first write (400/403) throw normally. The 429 is written to the response directly, because
   `AllExceptionsFilter` would drop `limit` and `code`.
 - `compression()` buffers SSE, so every write is followed by `res.flush()`. Listen to `res` `close`, not `req`.
-- Zero is a valid limit value; timer floors (flush 10 ms, heartbeat and max duration 1000 ms) are in `sse-pump.ts`.
-- **Kafka plugin:** bootstrap brokers are checked for SSRF before any connection and advertised brokers before any
-  produce or fetch (same approach as the SMTP plugin). Known limitation: librdkafka opens a TCP connection and sends
-  ApiVersion to advertised brokers during connect, before that check (the JS binding has no hook). Broker entries
-  other than `host`, `host:port` or bracketed IPv6 are rejected.
+- Zero is a valid limit value; timer floors (flush 10 ms, heartbeat and max duration 1000 ms) and the ceiling
+  (2147483647 ms, Node's largest timer) are in `sse-pump.ts`. A batch is dropped and counted while
+  `res.writableLength` exceeds `QUERY_STREAM_MAX_WRITE_BUFFER_BYTES`.
+- **Kafka plugin:** bootstrap brokers are checked for SSRF before any connection. Advertised brokers are checked on
+  a short-lived producer (no `group.id`, so no group coordinator lookup) before a consumer is created, and test
+  connection uses only that producer. Known limitation: they are checked once, when the stream opens; later metadata
+  changes and DNS rebinding are not re-checked, and the consumer then connects (ApiVersion, SASL) to the brokers and
+  coordinator it learns. Broker entries other than `host`, `host:port` or bracketed IPv6, and Client IDs outside
+  `[A-Za-z0-9._-]{1,255}`, are rejected.
 - Kafka consumers assign and seek; no group is joined, but librdkafka needs a `group.id`, and group-authorization
-  errors are ignored. Losing topic authorization mid-stream ends the stream with an error. During a broker outage the
-  stream stays open and silent until the brokers return or max duration. Idle poll is 100 ms.
+  errors are ignored. Authentication, topic authorization or fatal errors end the stream with a non-retryable error
+  (`AUTHORIZATION_FAILED`, `FATAL_ERROR`); only a consumer in a bad state is a retryable `SOURCE_ERROR`. During a
+  broker outage the stream stays open and silent until the brokers return or max duration. Idle poll is 100 ms.
 - A Query belongs to an **App Version**, not an App — every CRUD route is version-scoped.
 - Query name unique per app version — enforced via `pg_advisory_xact_lock` in `assertUniqueQueryName`
   (service.ts), not a DB constraint; keep name changes inside `dbTransactionWrap`.

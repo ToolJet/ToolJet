@@ -102,7 +102,7 @@ Library queries (kind `library`) take a variant of this path: the browser resolv
 
 #### Live (streaming) queries
 
-The browser opens one `POST /api/data-queries/:id/stream` (viewer) or `.../:id/versions/:versionId/stream/:environmentId` (editor) per live query; the response is a long-lived `text/event-stream` held by the web pod that received it (`server/src/modules/data-queries/streams/`; client `frontend/src/AppBuilder/_utils/queryStreamClient.js`). Guards, feature keys, environment options and credential resolution are those of a run. Per-pod in-memory limits apply (`QUERY_STREAM_*`); no Redis or worker is involved. The plugin's `subscribe()` connects from that pod straight to the source: Kafka uses one consumer per open stream, assigns partitions and seeks, joins no consumer group and commits no offsets (`plugins/packages/kafka/lib/subscribe.ts`). The browser holds the last offsets and sends them as `resumeFrom` when it reconnects (network error, 5xx, `max_duration`, `server_shutdown`, retryable error), so reconnects can land on any pod.
+The browser opens one `POST /api/data-queries/:id/stream` (viewer) or `.../:id/versions/:versionId/stream/:environmentId` (editor) per live query; the response is a long-lived `text/event-stream` held by the web pod that received it (`server/src/modules/data-queries/streams/`; client `frontend/src/AppBuilder/_utils/queryStreamClient.js`). Guards, feature keys, environment options and credential resolution are those of a run. Per-pod in-memory limits apply (`QUERY_STREAM_*`); no Redis or worker is involved. The plugin's `subscribe()` connects from that pod straight to the source: Kafka uses one consumer per open stream, assigns partitions and seeks, joins no consumer group and commits no offsets (`plugins/packages/kafka/lib/subscribe.ts`). The browser holds the last offsets and sends them as `resumeFrom` when it reconnects (network error, 5xx, `max_duration` except for editor previews, `server_shutdown`, retryable error), so reconnects can land on any pod. The editor route saves the authored options it receives; the client sends them on the first accepted connect only.
 
 ### 4. Operate on ToolJet Database
 
@@ -156,12 +156,12 @@ Built-in plugins under `plugins/packages/` cover SQL/NoSQL databases, REST/Graph
 | Invalid/expired session or insufficient permission | Guards return authorization errors before service execution. |
 | Public/private or unreleased app mismatch | App access guards and release validation prevent hydration. |
 | Query timeout, connector error, OAuth refresh requirement, or throttling | Data query services return structured failed/`needs_oauth` states; throttler limits per-app runs. |
-| Live query: broker unreachable or authentication fails when the stream opens | `error` frame, not retryable; `onDataQueryFailure` (`kafka/lib/subscribe.ts`). |
+| Live query: broker unreachable, authentication fails, advertised broker refused or topic missing when the stream opens | `error` frame, not retryable, and no `open` frame before it (`open` waits for `SubscribeContext.ready()`, sent after partitions are assigned); `onDataQueryFailure`, never a success first (`kafka/lib/subscribe.ts`, `streams/sse-pump.ts`). |
 | Live query: broker outage mid-stream | The stream stays open and silent while librdkafka retries, until the brokers return or max duration (`kafka/lib/rdkafka-adapter.ts`). |
-| Live query: authentication or topic authorization lost mid-stream | `error` frame marked retryable; the client reconnects with backoff, and stops if the new open fails non-retryably. |
+| Live query: authentication or topic authorization lost mid-stream | `error` frame, not retryable (`AUTHORIZATION_FAILED`); the client stops. A consumer in a bad state is a retryable `SOURCE_ERROR`; the reconnect backoff only starts over after a `messages` frame or 30 s open. |
 | Live query: pod restart or deploy | `end server_shutdown`; the client reconnects (backoff up to 30 s) and resumes from its offsets, capped by `QUERY_STREAM_MAX_INITIAL_MESSAGES` per partition. |
 | Live query: topic deleted | `end source_closed`; no reconnect. |
-| Live query: busy topic | Messages beyond the per-stream rate are dropped and counted (`droppedCount`). |
+| Live query: busy topic or slow client | Messages beyond the per-stream rate, or while the response holds more than `QUERY_STREAM_MAX_WRITE_BUFFER_BYTES` unsent, are dropped and counted (`droppedCount`). |
 | Live query: access revoked while open | Takes effect at the next reconnect, at most `QUERY_STREAM_MAX_DURATION_MS` later. |
 | Live query: over a stream limit | 429 `STREAM_LIMIT`; the client does not retry. |
 | PostgREST or ToolJet DB schema/data error | `PostgrestProxyService` translates failures to `QueryError`; ToolJet DB exception filters normalize responses. |

@@ -99,7 +99,7 @@ App-definition imports reject malformed declared-variable maps, reserved names, 
 
 1. A Builder adds a Kafka data source and a Subscribe query, then binds a Table to `queries.<name>.data`.
 2. With Run on page load (or an event), viewers of the app see new messages appear without refreshing.
-3. Switching pages closes the stream; a run-on-page-load live query resumes from its last offsets on the new page (`frontend/src/AppBuilder/_hooks/useAppData.js`, `dataQuerySlice.resumeLiveQueries`).
+3. Switching pages closes the stream; a run-on-page-load live query that was streaming resumes from its last offsets on the new page (`frontend/src/AppBuilder/_hooks/useAppData.js`, `dataQuerySlice.resumeLiveQueries`).
 
 ## Confirmed business rules
 
