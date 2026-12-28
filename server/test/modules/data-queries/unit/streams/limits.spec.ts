@@ -16,6 +16,7 @@ describe('readQueryStreamLimits', () => {
       maxMessageBytes: 65_536,
       maxBufferSize: 1000,
       maxInitialMessages: 100,
+      maxWriteBufferBytes: 1_048_576,
     });
   });
 
@@ -27,6 +28,7 @@ describe('readQueryStreamLimits', () => {
       QUERY_STREAM_MAX_PER_USER: 'abc',
       QUERY_STREAM_MAX_DURATION_MS: '-5',
       QUERY_STREAM_MAX_INITIAL_MESSAGES: '7',
+      QUERY_STREAM_MAX_WRITE_BUFFER_BYTES: '2048',
     };
     const limits = readQueryStreamLimits((k) => env[k]);
     expect(limits.enabled).toBe(false);
@@ -35,5 +37,6 @@ describe('readQueryStreamLimits', () => {
     expect(limits.maxPerUser).toBe(5);
     expect(limits.maxDurationMs).toBe(3_600_000);
     expect(limits.maxInitialMessages).toBe(7);
+    expect(limits.maxWriteBufferBytes).toBe(2048);
   });
 });

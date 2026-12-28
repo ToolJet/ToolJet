@@ -33,12 +33,14 @@ describe('QueryStreamController on server shutdown', () => {
   }, 60_000);
 
   it('should refuse a stream over the limit with 429, and end the open one with server_shutdown on close', async () => {
-    // A source that never ends on its own: it waits for the abort signal.
+    // A source that connects at once (ready, so the open frame is sent) and never ends on its own.
     const plugin = {
       run: jest.fn(),
       subscribe: jest.fn(
-        (_sourceOptions: object, _queryOptions: object, _id: string, _updatedAt: unknown, ctx: SubscribeContext) =>
-          new Promise<void>((resolve) => ctx.signal.addEventListener('abort', () => resolve()))
+        (_sourceOptions: object, _queryOptions: object, _id: string, _updatedAt: unknown, ctx: SubscribeContext) => {
+          ctx.ready?.();
+          return new Promise<void>((resolve) => ctx.signal.addEventListener('abort', () => resolve()));
+        }
       ),
     };
     jest.spyOn(PluginsServiceSelector.prototype, 'getService').mockResolvedValue(plugin as unknown as never);

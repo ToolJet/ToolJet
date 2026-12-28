@@ -12,6 +12,7 @@ function fakeRes() {
   res.setHeader = jest.fn();
   res.flushHeaders = jest.fn();
   res.write = jest.fn((c: string) => res.chunks.push(c));
+  res.writableLength = 0;
   res.flush = jest.fn();
   res.end = jest.fn();
   res.json = jest.fn();
@@ -297,7 +298,8 @@ describe('QueryStreamService', () => {
     );
     const res1 = fakeRes();
     await failing.service.stream(params(res1, fakeReq()));
-    expect(events(res1)).toEqual(['open', 'error']);
+    // The source never became ready, so no open frame: the app must not report success.
+    expect(events(res1)).toEqual(['error']);
     expect(res1.chunks.join('')).toContain('"retryable":true');
     expect(failing.service.openCount).toBe(0);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('broker down'));
@@ -307,6 +309,75 @@ describe('QueryStreamService', () => {
     const res2 = fakeRes();
     await ending.service.stream(params(res2, fakeReq()));
     expect(res2.chunks.join('')).toContain('"reason":"source_closed"');
+  });
+
+  it('sends open only once the plugin reports the source ready', async () => {
+    let ctx: any;
+    const { service } = setup(
+      {},
+      jest.fn(async (_s, _q, _id, _u, context) => {
+        ctx = context;
+        await new Promise<void>((resolve) => context.signal.addEventListener('abort', () => resolve()));
+      })
+    );
+    const res = fakeRes();
+    const done = service.stream(params(res, fakeReq()));
+    await tick(30);
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/event-stream');
+    expect(events(res)).toEqual([]);
+    ctx.ready();
+    ctx.ready();
+    ctx.emit([{ value: 1 }]);
+    await tick(30);
+    expect(events(res)).toEqual(['open', 'messages']);
+    expect(frames(res, 'open')).toEqual([{ maxBufferSize: 50 }]);
+    res.emit('close');
+    await done;
+  });
+
+  it('sends a non-retryable error and no open frame when the source fails before it is ready', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { service } = setup(
+      {},
+      jest.fn(async () => {
+        await tick(15);
+        throw Object.assign(new Error('Could not connect to Kafka'), {
+          data: { code: 'CONNECT_FAILED', retryable: false },
+        });
+      })
+    );
+    const res = fakeRes();
+    await service.stream(params(res, fakeReq()));
+    expect(events(res)).toEqual(['error']);
+    expect(frames(res, 'error')).toEqual([
+      { code: 'CONNECT_FAILED', message: 'Could not connect to Kafka', retryable: false },
+    ]);
+    warn.mockRestore();
+  });
+
+  it('drops batches while the response buffer is over QUERY_STREAM_MAX_WRITE_BUFFER_BYTES', async () => {
+    let ctx: any;
+    const { service } = setup(
+      { QUERY_STREAM_MAX_WRITE_BUFFER_BYTES: '100' },
+      jest.fn(async (_s, _q, _id, _u, context) => {
+        ctx = context;
+        context.ready();
+        await new Promise<void>((resolve) => context.signal.addEventListener('abort', () => resolve()));
+      })
+    );
+    const res = fakeRes();
+    const done = service.stream(params(res, fakeReq()));
+    await tick(30);
+    res.writableLength = 101;
+    ctx.emit([{ value: 1 }, { value: 2 }]);
+    await tick(30);
+    expect(events(res)).toEqual(['open']);
+    res.writableLength = 0;
+    ctx.emit([{ value: 3 }]);
+    await tick(30);
+    expect(frames(res, 'messages')).toEqual([{ messages: [{ value: 3 }], dropped: 2 }]);
+    res.emit('close');
+    await done;
   });
 
   it('ends a preview at the preview max duration and aborts the subscription', async () => {

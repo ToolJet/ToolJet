@@ -23,6 +23,8 @@ export interface QueryStreamLimits {
   maxMessageBytes: number;
   maxBufferSize: number;
   maxInitialMessages: number;
+  /** Bytes the response may hold unsent (a slow client) before batches are dropped and counted. */
+  maxWriteBufferBytes: number;
 }
 
 export function readQueryStreamLimits(get: (key: string) => unknown): QueryStreamLimits {
@@ -40,5 +42,6 @@ export function readQueryStreamLimits(get: (key: string) => unknown): QueryStrea
     maxMessageBytes: int('QUERY_STREAM_MAX_MESSAGE_BYTES', 65_536),
     maxBufferSize: int('QUERY_STREAM_MAX_BUFFER_SIZE', 1000),
     maxInitialMessages: int('QUERY_STREAM_MAX_INITIAL_MESSAGES', 100),
+    maxWriteBufferBytes: int('QUERY_STREAM_MAX_WRITE_BUFFER_BYTES', 1_048_576),
   };
 }

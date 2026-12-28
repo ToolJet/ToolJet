@@ -206,6 +206,9 @@ export class QueryStreamService implements BeforeApplicationShutdown {
             (res as Response & { flush?: () => void }).flush?.();
           },
           end: () => res.end(),
+          get writableLength() {
+            return res.writableLength;
+          },
         },
         this.limits
       );
@@ -222,14 +225,14 @@ export class QueryStreamService implements BeforeApplicationShutdown {
         return;
       }
 
-      pump.open(
-        effectiveBufferSize(parsedQueryOptions['buffer_size'], this.limits.maxBufferSize),
-        body.preview ? this.limits.previewMaxDurationMs : this.limits.maxDurationMs,
-        () => {
-          finish();
-          pump.end('max_duration');
-        }
-      );
+      pump.start(body.preview ? this.limits.previewMaxDurationMs : this.limits.maxDurationMs, () => {
+        finish();
+        pump.end('max_duration');
+      });
+      // The open frame waits for the source (e.g. Kafka partitions assigned): the app reports success on it. A plugin
+      // that never calls ready() gets it with its first delivery.
+      const maxBufferSize = effectiveBufferSize(parsedQueryOptions['buffer_size'], this.limits.maxBufferSize);
+      const ready = () => pump.sendOpen(maxBufferSize);
 
       try {
         await plugin.subscribe(
@@ -243,8 +246,15 @@ export class QueryStreamService implements BeforeApplicationShutdown {
             signal: controller.signal,
             limits: { maxInitialMessages: this.limits.maxInitialMessages },
             resumeFrom: body.resumeFrom,
-            emit: (messages: StreamMessage[]) => pump.push(messages),
-            reportDropped: (count: number) => pump.reportDropped(count),
+            ready,
+            emit: (messages: StreamMessage[]) => {
+              ready();
+              pump.push(messages);
+            },
+            reportDropped: (count: number) => {
+              ready();
+              pump.reportDropped(count);
+            },
           }
         );
         if (!controller.signal.aborted) pump.end('source_closed');

@@ -1,10 +1,11 @@
-// server/src/modules/data-queries/streams/sse-pump.ts
 import type { StreamMessage } from '@tooljet/plugins/dist/packages/common/lib';
 import { QueryStreamLimits } from './limits';
 
 export interface SseWriter {
   write(chunk: string): void;
   end(): void;
+  /** Bytes written but not yet sent to the client (Node's `res.writableLength`). */
+  readonly writableLength: number;
 }
 
 export type StreamEndReason = 'max_duration' | 'server_shutdown' | 'source_closed';
@@ -13,10 +14,18 @@ export type StreamEndReason = 'max_duration' | 'server_shutdown' | 'source_close
 const MIN_FLUSH_INTERVAL_MS = 10;
 const MIN_HEARTBEAT_MS = 1000;
 const MIN_DURATION_MS = 1000;
+// Node fires a longer timer after 1 ms (TimeoutOverflowWarning), so an env value past ~24.8 days would expire at once.
+const MAX_TIMER_MS = 2_147_483_647;
+
+const timerDelay = (ms: number, floor: number) => Math.min(Math.max(ms, floor), MAX_TIMER_MS);
 
 /**
  * Owns one stream's response body: SSE framing, batching, the per-stream rate limit, value truncation,
- * heartbeats and the max-duration timer. It never queues without bound: past the rate it drops and counts.
+ * heartbeats and the max-duration timer. It never queues without bound: past the rate, or while a slow client
+ * leaves more than maxWriteBufferBytes unsent, it drops and counts.
+ *
+ * start() runs the timers as soon as the response is open; the `open` frame waits for sendOpen(), which the
+ * service calls once the plugin reports its source ready. Messages pushed before that are held, not sent.
  */
 export class SsePump {
   private queue: StreamMessage[] = [];
@@ -25,12 +34,13 @@ export class SsePump {
   private windowCount = 0;
   private timers: Array<ReturnType<typeof setTimeout>> = [];
   private closed = false;
+  private opened = false;
 
   constructor(
     private readonly writer: SseWriter,
     private readonly limits: Pick<
       QueryStreamLimits,
-      'flushIntervalMs' | 'heartbeatMs' | 'maxMessagesPerSecond' | 'maxMessageBytes'
+      'flushIntervalMs' | 'heartbeatMs' | 'maxMessagesPerSecond' | 'maxMessageBytes' | 'maxWriteBufferBytes'
     >,
     private readonly now: () => number = Date.now
   ) {}
@@ -39,15 +49,20 @@ export class SsePump {
     return this.closed;
   }
 
-  open(maxBufferSize: number, durationMs: number, onExpire: () => void): void {
+  /** Heartbeats, batching and the max duration, from the moment the response is open. */
+  start(durationMs: number, onExpire: () => void): void {
     if (this.closed) return;
     this.windowStart = this.now();
+    this.timers.push(setInterval(() => this.flush(), timerDelay(this.limits.flushIntervalMs, MIN_FLUSH_INTERVAL_MS)));
+    this.timers.push(setInterval(() => this.heartbeat(), timerDelay(this.limits.heartbeatMs, MIN_HEARTBEAT_MS)));
+    this.timers.push(setTimeout(onExpire, timerDelay(durationMs, MIN_DURATION_MS)));
+  }
+
+  /** The `open` frame, once: the source is connected. Idempotent. */
+  sendOpen(maxBufferSize: number): void {
+    if (this.closed || this.opened) return;
+    this.opened = true;
     this.send('open', { maxBufferSize });
-    const flushMs = Math.max(this.limits.flushIntervalMs, MIN_FLUSH_INTERVAL_MS);
-    const heartbeatMs = Math.max(this.limits.heartbeatMs, MIN_HEARTBEAT_MS);
-    this.timers.push(setInterval(() => this.flush(), flushMs));
-    this.timers.push(setInterval(() => this.heartbeat(), heartbeatMs));
-    this.timers.push(setTimeout(onExpire, Math.max(durationMs, MIN_DURATION_MS)));
   }
 
   push(messages: StreamMessage[]): void {
@@ -66,7 +81,13 @@ export class SsePump {
   }
 
   flush(): void {
-    if (this.closed || (this.queue.length === 0 && this.dropped === 0)) return;
+    if (this.closed || !this.opened || (this.queue.length === 0 && this.dropped === 0)) return;
+    // A client that reads slower than the stream produces: drop rather than let the response buffer grow.
+    if (this.writer.writableLength > this.limits.maxWriteBufferBytes) {
+      this.dropped += this.queue.length;
+      this.queue = [];
+      return;
+    }
     this.send('messages', { messages: this.queue, dropped: this.dropped });
     this.queue = [];
     this.dropped = 0;
