@@ -34,6 +34,13 @@ import { ListTablesDto } from './dto';
 import { DataSourceTypes, SAMPLE_SQL_DISABLED_KEY } from '@modules/data-sources/constants';
 import { SQL_PARAMETERIZED_PLUGINS, bindSqlParams } from './sql-param-binding';
 
+/** What resolveQueryExecution has resolved so far; filled in place, so it survives a throw midway. */
+export interface QueryResolutionProgress {
+  effectiveIsPublic?: boolean;
+  effectiveAppName?: string;
+  environmentId?: string;
+}
+
 @Injectable()
 export class DataQueriesUtilService implements IDataQueriesUtilService {
   constructor(
@@ -96,66 +103,27 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     // Hoist these variables to function scope for access in finally block
     let dataSource: DataSource;
     let appToUse: App | NonNullable<NonNullable<DataQueryExecutionOptions['library']>['standalone']>;
-    let effectiveAppName: string | undefined;
-    let effectiveIsPublic: boolean | undefined;
-    let resolvedEnvironmentId: string | undefined;
+    // Filled by resolveQueryExecution as it goes, so the finally block sees what was resolved before a throw.
+    const resolution: QueryResolutionProgress = {};
 
     try {
+      // Assigned before resolving so the finally block's metrics still see them if resolution throws.
       dataSource = dataQuery?.dataSource;
-      // Use passed app parameter first, fallback to dataQuery.app (which may be undefined)
       appToUse = opts?.library?.standalone || app || dataQuery?.app;
-      if (!(dataSource && appToUse)) {
-        throw new UnauthorizedException();
-      }
-      const organizationId = user ? user.organizationId : appToUse.organizationId;
-
-      // Lazy-load appVersion: branchId drives env resolution; isPublic and appName
-      // carry the branch-specific metadata for non-workflows (workflows keep these on apps.*).
-      if (!opts?.library?.standalone && !dataQuery.appVersion && dataQuery.appVersionId) {
-        dataQuery.appVersion = await dbTransactionWrap(async (manager: EntityManager) => {
-          return manager.findOne(AppVersion, {
-            where: { id: dataQuery.appVersionId },
-            select: ['id', 'versionType', 'branchId', 'isPublic', 'appName'],
-          });
-        });
-      }
-
-      // Branch-aware: resolve branchId from appVersion when version type is 'branch'
-      // default branch version type is version
-      const branchId = opts?.library ? undefined : dataQuery?.appVersion?.branchId || undefined;
-
-      // Every type carries isPublic/appName on its own app_versions row now — use the
-      // dataQuery's own version row directly.
-      const metaSource: { isPublic?: boolean; appName?: string } | undefined = opts?.library?.standalone
-        ? { isPublic: false, appName: opts.library.standalone.name }
-        : dataQuery?.appVersion;
-      effectiveIsPublic = metaSource?.isPublic;
-      effectiveAppName = metaSource?.appName;
-      // Removed: appVersionId path — released (VERSION-type) versions now use is_default DSV.
-      // const appVersionId = dataQuery?.appVersion?.versionType !== AppVersionType.BRANCH ? dataQuery?.appVersion?.id : undefined;
-
-      const dataSourceOptions = await this.appEnvironmentUtilService.getOptions(
-        dataSource.id,
-        organizationId,
-        envId,
-        branchId
-      );
-      const environmentId = dataSourceOptions.environmentId;
-      resolvedEnvironmentId = environmentId;
-
-      dataSource.options = dataSourceOptions.options;
-
-      let { sourceOptions, parsedQueryOptions, service } = await this.fetchServiceAndParsedParams(
-        dataSource,
+      const resolved = await this.resolveQueryExecution(
+        user,
         dataQuery,
         queryOptions,
-        organizationId,
-        environmentId,
-        user,
+        envId,
+        app,
         opts,
-        dataSourceOptions.id,
-        collectedSecretValues
+        collectedSecretValues,
+        resolution
       );
+      const { organizationId, dataSourceOptions, effectiveIsPublic, branchId } = resolved;
+      const environmentId = dataSourceOptions.environmentId;
+
+      let { sourceOptions, parsedQueryOptions, service } = resolved;
       collectCredentialValues(sourceOptions, credentialValues);
 
       const isTooljetManagedApp = sourceOptions['oauth_type'] === 'tooljet_app';
@@ -478,7 +446,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         const enrichedMetadata = {
           ...queryMetadata,
           appId: appToUse?.id || 'unknown',
-          appName: effectiveAppName || 'unknown',
+          appName: resolution.effectiveAppName || 'unknown',
           dataSourceType: dataSource?.kind || 'unknown',
         };
 
@@ -500,7 +468,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           appName: appToUse?.name,
           dataSourceType: dataSource?.kind,
           appMode: mode,
-          environmentId: resolvedEnvironmentId,
+          environmentId: resolution.environmentId,
         });
       }
     }
@@ -601,6 +569,100 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         limit: listTablesOptions?.limit,
       }
     );
+  }
+
+  /**
+   * Everything a run needs before calling the plugin: the query's version (lazy-loaded for its branch),
+   * the Environment- and branch-specific data source options, decrypted source options, resolved query
+   * options, and the plugin service. Shared by runQuery and streaming queries.
+   * A Query Library run (`opts.library`) always uses default-branch options; a standalone one has no app
+   * version and runs as a private app named after the library query.
+   */
+  async resolveQueryExecution(
+    user: User | undefined,
+    dataQuery: any,
+    queryOptions: object,
+    envId?: string,
+    app?: App,
+    opts?: DataQueryExecutionOptions,
+    collectedSecretValues: string[] = [],
+    progress: QueryResolutionProgress = {}
+  ) {
+    const dataSource: DataSource = dataQuery?.dataSource;
+    // Use passed app parameter first, fallback to dataQuery.app (which may be undefined)
+    const appToUse: App | NonNullable<NonNullable<DataQueryExecutionOptions['library']>['standalone']> =
+      opts?.library?.standalone || app || dataQuery?.app;
+    if (!(dataSource && appToUse)) {
+      throw new UnauthorizedException();
+    }
+    const organizationId = user ? user.organizationId : appToUse.organizationId;
+
+    // Lazy-load appVersion: branchId drives env resolution; isPublic and appName
+    // carry the branch-specific metadata for non-workflows (workflows keep these on apps.*).
+    if (!opts?.library?.standalone && !dataQuery.appVersion && dataQuery.appVersionId) {
+      dataQuery.appVersion = await dbTransactionWrap(async (manager: EntityManager) => {
+        return manager.findOne(AppVersion, {
+          where: { id: dataQuery.appVersionId },
+          select: ['id', 'versionType', 'branchId', 'isPublic', 'appName'],
+        });
+      });
+    }
+
+    // Branch-aware: resolve branchId from appVersion when version type is 'branch'
+    // default branch version type is version
+    const branchId = opts?.library ? undefined : dataQuery?.appVersion?.branchId || undefined;
+
+    // Every type carries isPublic/appName on its own app_versions row now — use the
+    // dataQuery's own version row directly.
+    const metaSource: { isPublic?: boolean; appName?: string } | undefined = opts?.library?.standalone
+      ? { isPublic: false, appName: opts.library.standalone.name }
+      : dataQuery?.appVersion;
+    progress.effectiveIsPublic = metaSource?.isPublic;
+    progress.effectiveAppName = metaSource?.appName;
+    // Removed: appVersionId path — released (VERSION-type) versions now use is_default DSV.
+    // const appVersionId = dataQuery?.appVersion?.versionType !== AppVersionType.BRANCH ? dataQuery?.appVersion?.id : undefined;
+
+    const dataSourceOptions = await this.appEnvironmentUtilService.getOptions(
+      dataSource.id,
+      organizationId,
+      envId,
+      branchId
+    );
+    progress.environmentId = dataSourceOptions.environmentId;
+    dataSource.options = dataSourceOptions.options;
+
+    const { sourceOptions, parsedQueryOptions, service } = await this.fetchServiceAndParsedParams(
+      dataSource,
+      dataQuery,
+      queryOptions,
+      organizationId,
+      dataSourceOptions.environmentId,
+      user,
+      opts,
+      dataSourceOptions.id,
+      collectedSecretValues
+    );
+
+    return {
+      dataSource,
+      dataSourceOptions,
+      organizationId,
+      branchId,
+      app: appToUse,
+      effectiveIsPublic: metaSource?.isPublic,
+      effectiveAppName: metaSource?.appName,
+      sourceOptions,
+      parsedQueryOptions,
+      service,
+    };
+  }
+
+  /**
+   * Query-level permission check for a run. CE has no query permissions, so this allows everything.
+   * EE overrides it with the App Permissions check that its runQuery applies (view mode, code apps).
+   */
+  async assertQueryAccess(user: User, dataQuery: any, app: App, mode?: string): Promise<void> {
+    return;
   }
 
   async fetchServiceAndParsedParams(

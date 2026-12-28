@@ -27,6 +27,9 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 
 ## Execution flow (runQuery)
 
+Steps 1-2 live in `resolveQueryExecution` (also used by streaming queries); editor-run option write-back lives in
+`DataQueriesService.applyAuthoredRunOptions`. `assertQueryAccess` is the query-permission hook (CE no-op).
+
 1. `AppEnvironmentUtilService.getOptions(dataSourceId, orgId, envId, branchId)` — picks the
    Environment-specific `data_source_options` row; `branchId` comes from `dataQuery.appVersion`
    (lazy-loaded), making credential resolution git-branch-aware.
