@@ -109,3 +109,44 @@ maybe('Kafka plugin against a real broker', () => {
     expect(Date.now() - started).toBeLessThan(15_000);
   }, 30_000);
 });
+
+// Opt-in, against a broker with StandardAuthorizer where the client's principal may not use the consumer group:
+//   KAFKA_AUTHORIZER_CLASS_NAME=org.apache.kafka.metadata.authorizer.StandardAuthorizer,
+//   KAFKA_ALLOW_EVERYONE_IF_NO_ACL_FOUND=true, then
+//   kafka-acls.sh --add --deny-principal User:ANONYMOUS --operation All --group tooljet-stream  (the group subscribe uses)
+//   KAFKA_TEST_ACL_BROKERS=localhost:9392 SSRF_PROTECTION_ENABLED=false npx jest packages/kafka/__tests__/integration.test.ts
+const aclBrokers = process.env.KAFKA_TEST_ACL_BROKERS;
+const maybeAcl = aclBrokers ? describe : describe.skip;
+
+maybeAcl('Kafka plugin against a broker that denies the consumer group', () => {
+  const source = { brokers: aclBrokers, sasl_mechanism: 'none' as const, tls_enabled: false };
+
+  it('still streams, because assign() needs no group permission', async () => {
+    const topic = `tj-it-acl-${Date.now()}`;
+    const service = new KafkaQueryService();
+    await service.run(source, { operation: 'produce', topic, value: '{"i":0}' });
+
+    const controller = new AbortController();
+    const received: any[] = [];
+    const onError = jest.fn();
+    const done = service
+      .subscribe(source, { operation: 'subscribe', topic, value_format: 'json' }, 'id', 'u', {
+        signal: controller.signal,
+        limits: { maxInitialMessages: 100 },
+        emit: (m) => received.push(...m),
+        reportDropped: jest.fn(),
+      })
+      .catch(onError);
+    await sleep(3000);
+    for (let i = 1; i <= 5; i++) {
+      await service.run(source, { operation: 'produce', topic, value: `{"i":${i}}` });
+      await sleep(500);
+    }
+    await sleep(2000);
+    controller.abort();
+    await done;
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(received.map((m) => m.value.i)).toEqual([1, 2, 3, 4, 5]);
+  }, 40_000);
+});

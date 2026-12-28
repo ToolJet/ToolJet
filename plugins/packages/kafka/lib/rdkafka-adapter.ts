@@ -7,6 +7,11 @@ import { KafkaAdapter, KafkaConsumerHandle, KafkaProducerHandle, RawKafkaMessage
 // Bounds connect, metadata, watermark and delivery waits. The connect timeout is what bounds a pending connect (the
 // socket setup timeout alone does not), and a disconnect cannot cancel a pending connect, so it is kept short.
 const TIMEOUT_MS = 10_000;
+// Pull loop: how many messages one consume() call returns at most, how long it waits for the first one (so an idle
+// stream does not spin), and how long to back off after an error that is retried.
+const CONSUME_BATCH = 100;
+const CONSUME_WAIT_MS = 500;
+const CONSUME_ERROR_BACKOFF_MS = 1_000;
 
 // Errors from `event.error` arrive with code -1 and only the message tells them apart (seen against a real broker), so
 // both the code and the message are checked.
@@ -92,6 +97,8 @@ export function createRdKafkaAdapter(): KafkaAdapter {
         toLibrdkafkaConfig({
           // Test connection passes no group.id, and the consumer will not connect without one. Partitions are only
           // ever assign()ed and offsets never committed, so the group is never joined or created on the broker.
+          // librdkafka still looks up the group coordinator; on a cluster with ACLs that lookup can fail with
+          // "Group authorization failed", which the pull loop below ignores because assign() needs no group ACL.
           'group.id': 'tooljet',
           'enable.auto.commit': false,
           // The topic is confirmed to exist before consuming, so a missing one is not waited on for 30 s.
@@ -102,6 +109,7 @@ export function createRdKafkaAdapter(): KafkaAdapter {
       );
       await connectClient(consumer);
       let disconnecting: Promise<void> | null = null;
+      let backoffTimer: NodeJS.Timeout | null = null;
 
       const partitionIds = async (topic: string): Promise<number[]> => {
         // allTopics defaults to true, which returns every topic and never reports an unknown one.
@@ -152,20 +160,51 @@ export function createRdKafkaAdapter(): KafkaAdapter {
             else if (isNonRecoverable(error)) finish(() => handlers.onError(error));
           };
 
-          consumer.on('data', (message: RawKafkaMessage) => {
-            if (!finished) handlers.onMessage(message);
-          });
+          // A pull loop rather than flowing consume(): the flowing loop stops for good on any consume error other
+          // than unknown topic / topic authorization (e.g. a group authorization failure from the coordinator lookup)
+          // and reports it only on disconnect. consume(n, cb) reports each error with its real code and the loop
+          // decides whether to go on.
+          const pull = () => {
+            backoffTimer = null;
+            if (finished || disconnecting) return;
+            try {
+              consumer.consume(CONSUME_BATCH, (error: any, messages: RawKafkaMessage[]) => {
+                if (finished || disconnecting) return;
+                if (error) {
+                  onError(error);
+                  if (!finished) backoffTimer = setTimeout(pull, CONSUME_ERROR_BACKOFF_MS);
+                  return;
+                }
+                for (const message of messages ?? []) {
+                  if (finished || disconnecting) return;
+                  handlers.onMessage(message);
+                }
+                // Each call waits up to CONSUME_WAIT_MS for a first message, so this does not spin when idle.
+                setImmediate(pull);
+              });
+            } catch (error) {
+              // Throws only on a client in a bad state (e.g. no longer connected), which does not recover.
+              if (!disconnecting) finish(() => handlers.onError(error));
+            }
+          };
+
+          // Transient errors (code -1) arrive here; they are retried by librdkafka and mostly ignored by onError.
           consumer.on('event.error', onError);
-          // assign() only, never subscribe() or commit(): no consumer group is created on the broker.
+          // The library sends unknown-topic and topic-authorization consume errors here in flowing mode; listened to
+          // as well in case they arrive this way.
+          consumer.on('warning', onError);
+          consumer.setDefaultConsumeTimeout(CONSUME_WAIT_MS);
+          // Otherwise every batch waits the full CONSUME_WAIT_MS for more messages after the first (measured: each
+          // message arrived about 500 ms late). With this, a call returns as soon as one message is ready.
+          consumer.setDefaultIsTimeoutOnlyForFirstMessage(true);
+          // assign() only, never subscribe() or commit(): the group is never joined.
           consumer.assign(starts.map((s) => ({ topic, partition: s.partition, offset: s.offset })));
-          // Errors from the consume loop come through this callback, not through `event.error`.
-          consumer.consume((error: any) => {
-            if (error) onError(error);
-          });
+          pull();
         },
 
         disconnect() {
           // Idempotent: a second librdkafka disconnect would emit `disconnected` again.
+          if (backoffTimer) clearTimeout(backoffTimer);
           disconnecting ??= disconnectClient(consumer);
           return disconnecting;
         },
