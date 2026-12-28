@@ -48,7 +48,7 @@ function listing(firstRow: typeof counts | typeof header, failure?: Error, page:
   return { service, ranInParallel: () => parallel };
 }
 
-/** @group data-sources */
+/** @group platform */
 describe('DataSourcesDashboardService list telemetry', () => {
   const exporter = new InMemorySpanExporter();
   const provider = new NodeTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
