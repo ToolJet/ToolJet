@@ -35,6 +35,7 @@ By default, the ToolJet API is disabled. To enable the API, add these variables 
 | :-----------------------: | :---------------------------------------------: |
 |    ENABLE_EXTERNAL_API    |                `true` or `false`                |
 | EXTERNAL_API_ACCESS_TOKEN | `<access_token>` (To authenticate API requests) |
+| EXTERNAL_API_AUDIT_READS  | `true` or `false` (default `false`). Records read requests in the audit log |
 
 ## Security
 
@@ -53,6 +54,31 @@ curl -X GET 'https://your-tooljet-instance.com/api/ext/users' \
 ```
 
 </details>
+
+## Audit Logs
+
+Requests that change users, roles, groups or user metadata are recorded in the audit log. By default the entry is attributed to the workspace's oldest active admin (or, if there is none, its oldest invited admin), because the access token does not identify a person.
+
+To attribute a request to the person who triggered it, send their user ID or email in the `tj-on-behalf-of` header. The entry is then recorded against that user, and its metadata shows that it came through the ToolJet API. The header only changes who the entry is attributed to; it does not change permissions. An unknown user returns `400`.
+
+When calling the API from a ToolJet app, set the header in the REST API query to `{{globals.server.currentUser.email}}`. The value is resolved on the server, so app users cannot change it. Do not use `{{globals.currentUser.email}}`, which is resolved in the browser.
+
+With `EXTERNAL_API_AUDIT_READS=true`, these read requests are also recorded, each under its own action:
+
+| Request | Action |
+| --- | --- |
+| Get user by ID | `GET_USER` |
+| Get all workspaces | `GET_ALL_WORKSPACES` |
+| Get user metadata | `GET_USER_METADATA` |
+| Get workspace users by groups | `GET_WORKSPACE_USERS_BY_GROUPS` |
+| List groups | `LIST_GROUPS` |
+| Get group | `GET_GROUP` |
+| Get all workspace apps | `GET_ALL_WORKSPACE_APPS` |
+| Export a ToolJet Database table | `EXPORT_TJDB_TABLE_AS_CSV` |
+| List workspace users (v2) | `LIST_WORKSPACE_USERS_V2` |
+| Get workspace user (v2) | `GET_WORKSPACE_USER_V2` |
+
+Get user by ID is recorded under that user's default workspace, or the first workspace they belong to. Get all workspaces is recorded only when `tj-on-behalf-of` is sent, under that user's workspace chosen the same way.
 
 ## API Endpoints
 
@@ -427,7 +453,7 @@ curl -X GET 'https://your-tooljet-instance.com/api/ext/users' \
 ### Replace User Workspace
 
     - **Description:** Updates a specific workspace relation associated with a user.
-    - **URL:** `/api/ext/user/:id/workspaces/:workspaceId`
+    - **URL:** `/api/ext/user/:id/workspace/:workspaceId`
     - **Method:** PATCH
     - **Authorization:** `Basic <access_token>`
     - **Content-Type:** `application/json`
@@ -460,6 +486,85 @@ curl -X GET 'https://your-tooljet-instance.com/api/ext/users' \
 </details>
     - **Note:** If no body is given or body is an empty object, it will not do anything.
     - **Response:** `200 OK`
+
+### Workspace Users (v2)
+
+These endpoints use the same external API authentication described above. Identify a workspace by its ID, slug, or name and a user by their ID or email.
+
+#### List Workspace Users
+
+- **URL:** `/api/v2/ext/workspaces/:workspaceIdentifier/users`
+- **Method:** `GET`
+- **Query Parameters:**
+    - `search` (optional): Search by name or email, ignoring case.
+    - `status` (optional): `active`, `invited`, or `archived`.
+    - `role` (optional): `admin`, `builder`, or `end-user`.
+    - `page` (optional): Page number, defaults to 1.
+    - `per_page` (optional): Results per page, defaults to 20, maximum 100.
+- **Response:** `200 OK` with `data` (an array of workspace users) and `pagination` containing `page`, `per_page`, and `total_count`.
+
+#### Get Workspace User
+
+- **URL:** `/api/v2/ext/workspaces/:workspaceIdentifier/users/:userIdentifier`
+- **Method:** `GET`
+- **Response:** `200 OK` with the workspace user, or `404 Not Found`.
+
+#### Update Workspace User Metadata
+
+- **URL:** `/api/v2/ext/workspaces/:workspaceIdentifier/users/:userIdentifier`
+- **Method:** `PATCH`
+- **Request Body:**
+
+```json
+{
+  "userDetails": [{"key": "team", "value": "support"}]
+}
+```
+
+A non-empty `userDetails` array replaces the user's workspace metadata.
+- **Response:** `200 OK` with the updated workspace user.
+
+#### Add Existing User to Workspace
+
+- **URL:** `/api/v2/ext/workspaces/:workspaceIdentifier/users`
+- **Method:** `POST`
+- **Request Body:**
+
+```json
+{
+  "email": "user@example.com",
+  "role": "builder",
+  "status": "invited",
+  "groups": [{"name": "Support"}]
+}
+```
+
+Provide exactly one of `email` or `userId`. The user must already have an account. The optional `role` defaults to `end-user` and accepts `admin`, `builder`, or `end-user`. The optional `status` defaults to `invited` and accepts `invited` or `active`. The optional `groups` array accepts custom groups identified by ID or name. Each item must be an object with a non-empty UUID string `id` and/or a non-empty string `name`. Repeated selectors for the same custom group are assigned once. For an archived workspace membership, the request restores membership, retains the previous role if omitted, and replaces custom groups only when an array is supplied (`null` is treated as omitted). If retained custom groups conflict with the resolved end-user role, the request is rejected until compatible groups are supplied (an empty array clears them) or a different role is chosen.
+
+- **Response:** `201 Created`
+
+```json
+{
+  "id": "a6f93070-9a27-457a-a66c-4d13899a57ea",
+  "name": "Example User",
+  "email": "user@example.com",
+  "role": "builder",
+  "status": "invited",
+  "userDetails": [],
+  "inviteUrl": "https://tooljet.example.com/organization-invitations/example-token",
+  "groups": [{"id": "55ddd741-5de3-477b-afc3-54a24a6253dc", "name": "Support"}]
+}
+```
+
+The same workspace-user fields appear in list, get, and metadata update responses. The `groups` array contains custom groups in the workspace. The `inviteUrl` is null when there is no outstanding invitation. Accounts that have completed setup receive a workspace invitation link (`/organization-invitations/<workspace-token>?oid=<workspace-id>`) and must sign in to accept it. Accounts that have never completed setup receive an account-setup link (`/invitations/<account-token>/workspaces/<workspace-token>?oid=<workspace-id>`). In SSO-only workspaces where form login is disabled, the invitation sign-in flow may be unavailable. Setting `status: "active"` grants workspace access immediately and returns a null invitation link. The user must have completed account setup. Otherwise the request is rejected with `400`; add them as `invited` to get an account setup link.
+
+- **Error Responses:**
+    - `400 Bad Request`: Invalid input, inactive workspace, archived account, invalid group assignment, or adding or restoring a user who owns apps in the workspace as an end user (the default role) before transferring ownership.
+    - `403 Forbidden`: Token or feature access is not allowed.
+    - `404 Not Found`: User or workspace does not exist.
+    - `409 Conflict`: User is already an active or invited member of the workspace, or membership was modified concurrently. Retry the request after a concurrent modification.
+    - `422 Unprocessable Entity`: The database rejected the request.
+    - `451 Unavailable for Legal Reasons`: The licensed user seat limit has been exceeded. Seat validation covers builder and total seats under the instance license.
 
 ### Export Application
 
