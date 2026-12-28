@@ -239,6 +239,7 @@ export class User extends BaseEntity {
   organizationIds?: Array<string>;
   isPasswordLogin: boolean;
   isSSOLogin: boolean;
+  ssoType?: string;
   sessionId: string;
   roleGroup: USER_ROLE;
   workspaceAuthentication?: WorkspaceAuthentication;
