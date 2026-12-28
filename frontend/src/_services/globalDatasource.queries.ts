@@ -29,10 +29,10 @@ function shareListResult(previous: unknown, incoming: unknown) {
   return shared;
 }
 
-async function fetchPage(params: DataSourcesQueryParams, signal: AbortSignal, workspaceId: string | null) {
+async function fetchPage(params: DataSourcesQueryParams, signal: AbortSignal | undefined, workspaceId: string | null) {
   const started = performance.now();
   const page: DataSourceListResponse = await globalDatasourceService.getAllV2(params, { signal, workspaceId });
-  if (!signal.aborted && page && typeof page === 'object')
+  if (!signal?.aborted && page && typeof page === 'object')
     fetchedPages.set(page, { started, received: performance.now() });
   return page;
 }
