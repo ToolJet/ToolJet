@@ -261,19 +261,19 @@
 
 /* ----- dark: the product's dark theme, when the docs are dark ----- */
 [data-theme='dark'] .tj-ui {
-  --c-text: #cfd3d8;
-  --c-soft: #858c94;
-  --c-mute: #545b64;
+  --c-text: #d4d4d8;
+  --c-soft: #8e8f97;
+  --c-mute: #55565e;
   --c-blue: #4a6dd9;
-  --c-line: #2b3036;
-  --c-line-2: #3c434b;
+  --c-line: #25262c;
+  --c-line-2: #33343b;
   --c-raise: 0 1px 1px #000, 0 0 1px rgba(0, 0, 0, 0.9);
-  --c-bg: #1e2226;
-  --c-bg-2: #2b3036;
-  --c-bg-3: #3c434b;
-  --c-app: #121518;
-  --c-canvas: #16191d;
-  --c-canvas-2: #16191d;
+  --c-bg: #16171c;
+  --c-bg-2: #25262c;
+  --c-bg-3: #33343b;
+  --c-app: #0f1014;
+  --c-canvas: #121317;
+  --c-canvas-2: #121317;
   --c-link: #7b97f0;
   --c-blue-soft: rgba(74, 109, 217, 0.18);
   --c-blue-line: rgba(74, 109, 217, 0.5);

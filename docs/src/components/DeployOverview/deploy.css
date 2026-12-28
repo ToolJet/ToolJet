@@ -34,7 +34,7 @@
 
 /* ---------- 1. what you need ---------- */
 .dp-needs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 8px 0 16px; }
-.dp-need { padding: 14px 16px 16px; border: 1px solid var(--ifm-toc-border-color); border-radius: 12px; background: var(--ifm-card-background-color); }
+.dp-need { padding: 14px 16px 16px; border: 1px solid var(--ifm-toc-border-color); border-radius: 12px; background: var(--tj-surface, var(--ifm-card-background-color)); }
 .dp-need[data-optional] { border-style: dashed; }
 .dp-need__head { display: flex; align-items: center; gap: 10px; }
 .dp-need__head i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: rgba(67, 104, 227, 0.1); color: #4368e3; }
@@ -46,9 +46,10 @@
 .dp-need dd { margin: 0; color: var(--ifm-font-color-base); }
 [data-theme='dark'] .dp-need__head i { background: rgba(74, 109, 217, 0.18); color: #7b97f0; }
 [data-theme='dark'] .dp-need__tag { background: #1c3326; color: #6fd394; }
+[data-theme='dark'] .dp-need[data-optional] .dp-need__tag { background: rgba(255, 255, 255, 0.08); color: #a1a1aa; }
 
 /* ---------- 3. where to run it ---------- */
-.dp-platforms { margin: 8px 0 44px; border: 1px solid var(--ifm-toc-border-color); border-radius: 12px; background: var(--ifm-card-background-color); overflow: hidden; }
+.dp-platforms { margin: 8px 0 44px; border: 1px solid var(--ifm-toc-border-color); border-radius: 12px; background: var(--tj-surface, var(--ifm-card-background-color)); overflow: hidden; }
 .dp-group { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 18px; align-items: center; padding: 14px 16px; }
 .dp-group + .dp-group { border-top: 1px solid var(--ifm-toc-border-color); }
 .dp-group__text { display: flex; flex-direction: column; gap: 2px; }
@@ -59,7 +60,7 @@ a.dp-platform, a.dp-ai__more { text-decoration: none !important; }
 a.dp-platform { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px 6px 8px; border: 1px solid var(--ifm-toc-border-color); border-radius: 9px; background: var(--tj-bg, var(--ifm-background-color)); color: inherit; text-decoration: none; transition: border-color 0.2s, box-shadow 0.2s; }
 a.dp-platform:hover { border-color: #4d72fa; box-shadow: 0 4px 12px rgba(77, 114, 250, 0.1); color: inherit; text-decoration: none; }
 .markdown .dp-platform img { width: 22px; height: 22px; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
-[data-theme='dark'] .markdown .dp-platform img { padding: 2px; border-radius: 6px; background: #e4e7eb; }
+[data-theme='dark'] .markdown .dp-platform img { padding: 2px; border-radius: 6px; background: #e4e4e7; }
 .dp-platform b { font-size: 13.5px; font-weight: 600; color: var(--ifm-font-color-base); }
 .dp-platform svg { color: #4d72fa; opacity: 0.6; transition: transform 0.2s, opacity 0.2s; }
 .dp-platform:hover svg { opacity: 1; transform: translateX(2px); }
@@ -93,7 +94,7 @@ a.dp-ai__more:hover { text-decoration: none; }
 
 /* ---------- 6. upgrading ---------- */
 .dp-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin: 8px 0 16px; padding: 0; list-style: none; }
-.markdown .dp-steps li, .markdown .dp-steps li + li { position: relative; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 14px 16px; border: 1px solid var(--ifm-toc-border-color); border-radius: 12px; background: var(--ifm-card-background-color); }
+.markdown .dp-steps li, .markdown .dp-steps li + li { position: relative; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 14px 16px; border: 1px solid var(--ifm-toc-border-color); border-radius: 12px; background: var(--tj-surface, var(--ifm-card-background-color)); }
 .dp-steps li + li::before { content: ''; position: absolute; top: 50%; left: -25px; width: 22px; height: 2px; background: repeating-linear-gradient(90deg, #4d72fa 0 6px, transparent 6px 10px); background-size: 20px 2px; animation: dp-wire 0.8s linear infinite; }
 .dp-steps li + li::after { content: ''; position: absolute; top: 50%; left: -9px; width: 7px; height: 7px; border: solid #4d72fa; border-width: 2px 2px 0 0; transform: translateY(-50%) rotate(45deg); }
 .dp-steps b { display: flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 600; }
@@ -185,30 +186,30 @@ a.dp-ai__more:hover { text-decoration: none; }
 .dp-code__foot span + span { margin-left: 18px; }
 
 /* ---------- dark: the scenes take ToolJet's dark theme ---------- */
-[data-theme='dark'] .dp-desk { background: linear-gradient(160deg, #1a1e22 0%, #0e1013 100%); }
-[data-theme='dark'] .dp-term { background: #121518; box-shadow: 0 0 0 1px #2b3036, 0 30px 60px -20px rgba(0, 0, 0, 0.8); }
-[data-theme='dark'] .dp-term__bar { background: #1e2226; color: #858c94; }
-[data-theme='dark'] .dp-browser { background: #181b1f; box-shadow: 0 0 0 1px #2b3036, 0 30px 70px -20px rgba(0, 0, 0, 0.8); }
-[data-theme='dark'] .dp-browser__bar { background: #121518; }
-[data-theme='dark'] .dp-browser__tab { background: #181b1f; color: #e4e7eb; }
-[data-theme='dark'] .dp-browser__url { border-bottom-color: #2b3036; background: #181b1f; }
-[data-theme='dark'] .dp-browser__url span { background: #24292e; color: #cfd3d8; }
-[data-theme='dark'] .dp-setup { background: #181b1f; color: #e4e7eb; }
-[data-theme='dark'] .dp-field__box { border-color: #3c434b; background: #1e2226; }
-[data-theme='dark'] .dp-field__box em { color: #6a727c; }
-[data-theme='dark'] .dp-setup__submit { background: #2b3036; color: #6a727c; }
+[data-theme='dark'] .dp-desk { background: linear-gradient(160deg, #15161b 0%, #0b0c0f 100%); }
+[data-theme='dark'] .dp-term { background: #0f1014; box-shadow: 0 0 0 1px #25262c, 0 30px 60px -20px rgba(0, 0, 0, 0.8); }
+[data-theme='dark'] .dp-term__bar { background: #16171c; color: #8e8f97; }
+[data-theme='dark'] .dp-browser { background: #141519; box-shadow: 0 0 0 1px #25262c, 0 30px 70px -20px rgba(0, 0, 0, 0.8); }
+[data-theme='dark'] .dp-browser__bar { background: #0f1014; }
+[data-theme='dark'] .dp-browser__tab { background: #141519; color: #e4e4e7; }
+[data-theme='dark'] .dp-browser__url { border-bottom-color: #25262c; background: #141519; }
+[data-theme='dark'] .dp-browser__url span { background: #1c1d22; color: #d4d4d8; }
+[data-theme='dark'] .dp-setup { background: #141519; color: #e4e4e7; }
+[data-theme='dark'] .dp-field__box { border-color: #33343b; background: #16171c; }
+[data-theme='dark'] .dp-field__box em { color: #6b6c74; }
+[data-theme='dark'] .dp-setup__submit { background: #25262c; color: #6b6c74; }
 [data-theme='dark'] .dp-setup__submit[data-on] { background: #4a6dd9; color: #fff; }
 [data-theme='dark'] .dp-setup__form u { color: #7b97f0; }
-[data-theme='dark'] .dp-setup__art { background: #1e2226; }
+[data-theme='dark'] .dp-setup__art { background: #16171c; }
 [data-theme='dark'] .dp-setup__art li span { background: rgba(255, 255, 255, 0.05); box-shadow: none; }
-[data-theme='dark'] .dp-setup__art small { color: #858c94; }
-[data-theme='dark'] .dp-code { background: #1e2226; color: #cfd3d8; }
-[data-theme='dark'] :is(.dp-code__bar, .dp-code__rail, .dp-code__tab) { background: #121518; }
-[data-theme='dark'] .dp-code__side { background: #181b1f; }
-[data-theme='dark'] .dp-code__side span[data-on] { background: #2b3036; }
-[data-theme='dark'] .dp-code__tab span { border-top-color: #4a6dd9; background: #1e2226; color: #e4e7eb; }
-[data-theme='dark'] .dp-code__lines > div > span { color: #545b64; }
-[data-theme='dark'] .dp-code__term { border-top-color: #2b3036; background: #1e2226; }
+[data-theme='dark'] .dp-setup__art small { color: #8e8f97; }
+[data-theme='dark'] .dp-code { background: #16171c; color: #d4d4d8; }
+[data-theme='dark'] :is(.dp-code__bar, .dp-code__rail, .dp-code__tab) { background: #0f1014; }
+[data-theme='dark'] .dp-code__side { background: #141519; }
+[data-theme='dark'] .dp-code__side span[data-on] { background: #25262c; }
+[data-theme='dark'] .dp-code__tab span { border-top-color: #4a6dd9; background: #16171c; color: #e4e4e7; }
+[data-theme='dark'] .dp-code__lines > div > span { color: #55565e; }
+[data-theme='dark'] .dp-code__term { border-top-color: #25262c; background: #16171c; }
 [data-theme='dark'] .dp-code__foot { background: #4a6dd9; }
 
 /* ---------- narrow screens ---------- */

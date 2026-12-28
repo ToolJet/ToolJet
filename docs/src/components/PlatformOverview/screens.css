@@ -15,15 +15,15 @@
   --po-rest-b: #fff;
 }
 [data-theme='dark'] .tj-ui {
-  --pw-bg: #121518;
-  --pw-dot: #2b3036;
-  --pw-edge: #545b64;
+  --pw-bg: #0f1014;
+  --pw-dot: #25262c;
+  --pw-edge: #55565e;
   --pw-ok: #3fa86b;
   --pw-ok-row: rgba(63, 168, 107, 0.1);
   --pw-ok-tile: rgba(63, 168, 107, 0.18);
-  --pg-bg: #16191d;
-  --po-rest-a: #cfd3d8;
-  --po-rest-b: #1b1f24;
+  --pg-bg: #121317;
+  --po-rest-a: #d4d4d8;
+  --po-rest-b: #16171c;
 }
 
 /* ----- shared bits ----- */
