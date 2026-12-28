@@ -23,15 +23,18 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 | `repository.ts` | `getAll`, `getAllWithPermissions`, `getOneById`, `getQueriesByVersionId`, `createOne`, `deleteDataQueryEvents`, `findPublicParentAppForModuleQuery` |
 | `ability/app/`, `ability/data-source/` | two CASL guard factories: app-scoped (incl. workflow variant) and global-data-source-scoped |
 | `guards/` | `query-auth.guard.ts` (public-app-aware JWT), `validate-query-app.guard.ts`, `validate-query-source.guard.ts` |
-| `streams/` | Live queries over SSE. `controller.ts` (`QueryStreamController`): `POST :id/versions/:versionId/stream/:environmentId` (RUN_EDITOR) and `POST :id/stream` (RUN_VIEWER), same guards and feature keys as the two run routes; loaded through `getProviders`, so EE serves `ee/data-queries/streams/controller.ts`, whose editor route copies the EE `runQueryOnBuilder` guard list (keep them equal). `query-stream.service.ts` (`QueryStreamService`, not `@Injectable`) is built by a factory provider in `module.ts` from the edition-resolved `DataQueriesService`/`DataQueriesUtilService` tokens; Nest still calls its `beforeApplicationShutdown` (ends open streams with `server_shutdown`). Audit: an admitted stream sets the same audit-log locals `runQuery` sets (status success, or failure on a plugin error; duration is the stream's lifetime), and `ResponseInterceptor` writes one `DATA_QUERY_RUN` entry when the handler completes, which for an `@Res()` stream is **when it closes**, not when it opens. A refused stream is not audited, like a refused run; anonymous viewers are not audited. 400/403 throw before any write. A limit refusal is written to the response directly (not thrown, because `AllExceptionsFilter` would drop `limit`): 429 with the filter's fields plus `code: 'STREAM_LIMIT'` and `limit` (`pod`, `workspace` or `user`) |
+| `streams/controller.ts` | `QueryStreamController`: `POST :id/versions/:versionId/stream/:environmentId` (RUN_EDITOR) and `POST :id/stream` (RUN_VIEWER), same guards and feature keys as the two run routes. Loaded through `getProviders`, so each edition serves its own controller; keep its guards equal to that edition's run routes |
+| `streams/query-stream.service.ts` | `QueryStreamService`: one plugin `subscribe()` per open response; admission, SSE headers, abort on disconnect/max duration/shutdown, audit |
+| `streams/sse-pump.ts` | `SsePump`: SSE frames (`open`, `messages`, `error`, `end`), batching, per-stream rate limit (drops and counts), value truncation, heartbeat, max-duration timer |
+| `streams/admission.ts` | `StreamAdmission`: open-stream counters per pod, workspace and principal (user id, or `ip:<address>`) |
+| `streams/limits.ts` | `readQueryStreamLimits`: every `QUERY_STREAM_*` variable and default (`.env.example`); `parsePositiveInt` |
 | `services/status.service.ts` | `DataQueryStatus` — timing/status metadata attached to results and audit logs |
 
 ## Execution flow (runQuery)
 
 Steps 1-2 live in `resolveQueryExecution` (also used by streaming queries); editor-run option write-back lives in
-`DataQueriesService.applyAuthoredRunOptions`. `assertQueryAccess` is the query-permission hook: a CE no-op; the EE override holds every EE check made before
-the data source is reached (group data source run restriction, then App Permissions query limits) and EE `runQuery`
-calls it. A stream maps any refusal from it to 403, never 401.
+`DataQueriesService.applyAuthoredRunOptions`. `assertQueryAccess` is the query-permission hook: a CE no-op; the EE
+override holds EE-only pre-run access checks.
 
 1. `AppEnvironmentUtilService.getOptions(dataSourceId, orgId, envId, branchId)` — picks the
    Environment-specific `data_source_options` row; `branchId` comes from `dataQuery.appVersion`
@@ -43,6 +46,25 @@ calls it. A stream maps any refusal from it to 403, never 401.
    in a `vm` context (cached); else built-in `new allPlugins[kind]()` from `@tooljet/plugins/dist/server`.
 3. `service.run(sourceOptions, parsedQueryOptions, '${dataSourceId}-${environmentId}', updatedAt, ctx)` —
    the third arg is the plugin connection-cache key; env-scoped so environments never share connections.
+
+## Execution flow (stream)
+
+A query streams when its plugin has `subscribe()` (`isStreamingService`); the frontend decides from
+`streamingOperations` in the plugin's `operations.json`. Kafka (`plugins/packages/kafka`) is the only one so far.
+
+1. Guards as for a run (controller), then `QueryStreamService.stream`: 403 if `QUERY_STREAM_ENABLED=false`; editor
+   route writes back options (`applyAuthoredRunOptions`).
+2. `assertQueryAccess`; any refusal becomes 403, never 401.
+3. `resolveQueryExecution`; 400 if the plugin does not stream (Query Library consumer queries included), and for
+   multi-auth sources on public apps.
+4. `StreamAdmission.tryAcquire`; over a limit, 429 `{statusCode, code: 'STREAM_LIMIT', limit: 'user'|'workspace'|'pod', message, ...}`.
+5. SSE headers, `open { maxBufferSize }` frame (sent **before** the plugin connects to its source), then
+   `plugin.subscribe(sourceOptions, queryOptions, id, updatedAt, {user?, app?, signal,
+   limits: {maxInitialMessages}, resumeFrom?, emit, reportDropped})`. `subscribe()` resolves, never rejects, once
+   `signal` has aborted. A normal return ends with `end {reason: 'source_closed'}`; a throw sends
+   `error {code, message, retryable}` from `QueryError.data`.
+6. Response `close`, max duration (`end max_duration`) or `beforeApplicationShutdown` (`end server_shutdown`) abort
+   the signal and release the slot.
 
 ## Query libraries
 
@@ -143,6 +165,33 @@ calls it. A stream maps any refusal from it to 403, never 401.
 
 ## Invariants & gotchas
 
+- **Streams:** `QueryStreamService` is deliberately not `@Injectable`: `module.ts` builds it with a factory because
+  `DataQueriesService`/`DataQueriesUtilService` are edition-routed classes registered under their own tokens. Nest
+  still calls its `beforeApplicationShutdown`.
+- Stream limits are **counted per pod**, in memory; there is no Redis or worker involved.
+- Stream routes reuse the `RUN_EDITOR`/`RUN_VIEWER` feature keys, so abilities and public-app handling are exactly
+  those of a run. There are no `STREAM_*` keys.
+- A new run or stream route must also be added to the migration gate's `ASYNC_MODE_WRITE_ALLOWLIST`
+  (`app/middlewares/migration-gate.middleware.ts`), the PAT viewer-write exception
+  (`personal-access-tokens/interceptors/pat-scope.interceptor.ts`) and the PAT route snapshots
+  (`test/modules/personal-access-tokens/{routes,viewer-routes}.json`).
+- Anonymous viewers are keyed by `request-ip` `getClientIp(req)` (`X-Forwarded-For` etc.), not `req.ip`: there is no
+  trust-proxy setting. The value is client-spoofable, so the per-IP limit is best effort (workspace and pod caps
+  still apply); a `null` IP shares one bucket.
+- Audit: an admitted stream writes one `DATA_QUERY_RUN` entry when it **closes** (`ResponseInterceptor` runs on
+  handler completion), with status failure on a plugin error. Refused streams and anonymous viewers write none.
+  Streams do not emit the OTel query metric.
+- Errors before the first write (400/403) throw normally. The 429 is written to the response directly, because
+  `AllExceptionsFilter` would drop `limit` and `code`.
+- `compression()` buffers SSE, so every write is followed by `res.flush()`. Listen to `res` `close`, not `req`.
+- Zero is a valid limit value; timer floors (flush 10 ms, heartbeat and max duration 1000 ms) are in `sse-pump.ts`.
+- **Kafka plugin:** bootstrap brokers are checked for SSRF before any connection and advertised brokers before any
+  produce or fetch (same approach as the SMTP plugin). Known limitation: librdkafka opens a TCP connection and sends
+  ApiVersion to advertised brokers during connect, before that check (the JS binding has no hook). Broker entries
+  other than `host`, `host:port` or bracketed IPv6 are rejected.
+- Kafka consumers assign and seek; no group is joined, but librdkafka needs a `group.id`, and group-authorization
+  errors are ignored. Losing topic authorization mid-stream ends the stream with an error. During a broker outage the
+  stream stays open and silent until the brokers return or max duration. Idle poll is 100 ms.
 - A Query belongs to an **App Version**, not an App — every CRUD route is version-scoped.
 - Query name unique per app version — enforced via `pg_advisory_xact_lock` in `assertUniqueQueryName`
   (service.ts), not a DB constraint; keep name changes inside `dbTransactionWrap`.
