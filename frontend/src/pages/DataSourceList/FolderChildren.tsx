@@ -53,7 +53,7 @@ export default function FolderChildren({ folder, scope }: { folder: FolderEntry;
     'inline-folder',
     true,
     folderQuery.isSuccess && !folderQuery.isPlaceholderData,
-    getListTiming(folderQuery.data?.pages[0])
+    getListTiming(folderQuery.data)
   );
   const { data, error, hasNextPage, fetchNextPage, refetch } = folderQuery;
   const scrollContainerRef = useRef<HTMLDivElement>(null);

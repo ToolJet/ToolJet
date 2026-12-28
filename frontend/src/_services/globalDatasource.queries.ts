@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions, replaceEqualDeep } from '@tanstack/react-query';
 
 import { dataSourceFolderService } from '@/_services/dataSourceFolder.service';
 import { globalDatasourceService } from '@/_services/globalDatasource.service';
@@ -6,14 +6,34 @@ import { globalDatasourceService } from '@/_services/globalDatasource.service';
 import type { DataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
 import type { DataSourceListResponse, DataSourcesQueryParams } from './types/globalDatasource.types';
 
-// Keep fetch boundaries local to the exact response. Neither cache keys nor timestamps go on the wire.
-const timings = new WeakMap<DataSourceListResponse, { started: number; received: number }>();
-export const getListTiming = (page?: DataSourceListResponse) => page && timings.get(page);
+type ListTiming = { started: number; received: number };
+const fetchedPages = new WeakMap<object, ListTiming>();
+const committedResults = new WeakMap<object, ListTiming>();
+export const getListTiming = (result?: object) => result && committedResults.get(result);
+
+// React Query may reuse the previous result or assemble a new one from shared rows.
+// Associate the latest fetch with that exact result, leaving its shape and row identities intact.
+function shareListResult(previous: unknown, incoming: unknown) {
+  if (!incoming || typeof incoming !== 'object') return incoming;
+  const shared = replaceEqualDeep(previous, incoming);
+  // Infinite refreshes fetch pages in sequence. Only newly fetched pages contribute to this update.
+  const pages: object[] = 'pages' in incoming && Array.isArray(incoming.pages) ? incoming.pages : [incoming];
+  let timing: ListTiming | undefined;
+  for (const page of pages) {
+    const fetched = fetchedPages.get(page);
+    if (!fetched) continue;
+    fetchedPages.delete(page);
+    timing = { started: timing?.started ?? fetched.started, received: fetched.received };
+  }
+  if (timing) committedResults.set(shared, timing);
+  return shared;
+}
 
 async function fetchPage(params: DataSourcesQueryParams, signal: AbortSignal, workspaceId: string | null) {
   const started = performance.now();
   const page: DataSourceListResponse = await globalDatasourceService.getAllV2(params, { signal, workspaceId });
-  if (!signal.aborted && page) timings.set(page, { started, received: performance.now() });
+  if (!signal.aborted && page && typeof page === 'object')
+    fetchedPages.set(page, { started, received: performance.now() });
   return page;
 }
 
@@ -25,6 +45,7 @@ export const dataSourcesQueryOptions = (
   const queryParams = { branchId, pageSize, pageNo, folderId, search: search?.trim() || undefined };
 
   return queryOptions<DataSourceListResponse>({
+    structuralSharing: shareListResult,
     queryKey: ['dataSourcesV2', { ...queryParams, ...scope }],
     queryFn: ({ signal }) => fetchPage(queryParams, signal, scope.workspaceId),
   });
@@ -39,6 +60,7 @@ export const dataSourcesInfiniteQueryOptions = (
   const queryParams = { branchId, pageSize, folderId };
 
   return infiniteQueryOptions({
+    structuralSharing: shareListResult,
     queryKey: ['dataSourcesV2', { ...queryParams, ...scope }, 'infinite'],
     queryFn: ({ pageParam, signal }): Promise<DataSourceListResponse> =>
       fetchPage({ ...queryParams, pageNo: pageParam }, signal, scope.workspaceId),
