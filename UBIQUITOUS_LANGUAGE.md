@@ -91,9 +91,10 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **Workspace Secret** | An encrypted workspace constant for sensitive data; masked in frontend; syntax: `{{secrets.name}}` | — |
 | **Environment-Specific Configuration** | Constants and secrets can hold different values per environment (dev/staging/prod) | — |
 | **Inspector** | The Runtime Drawer tab for viewing runtime state: a split view with an entity list (sections: Queries, Components, Globals, Variables, Page, Constants) beside the selected entity's values | Debugger (separate tab) |
-| **Debugger** | The Runtime Drawer tab listing runtime logs (errors, warnings, info, success) from queries, transformations, events and component validation, filterable by level and page, beside the selected log's details | Console (the browser console is separate) |
+| **Debugger** | The Runtime Drawer tab where Builders inspect runtime logs and traces by page | Console (the browser console is separate) |
+| **Performance recording** | An in-memory timeline of one page load or interaction in Preview. Builders start it from Preview settings → Profiler or the Performance tab in the Runtime Drawer. `PerformanceResults` shows timings, findings and measured activity. | Profiler |
 | **Trace** | One Debugger entry for something that started work in the editor (an event such as a click, a page load, a query's own On success/On failure, or an interaction in a Code mode app), listing its steps (ran, skipped, failed, waiting, delayed, cancelled) and the values that changed while it ran. Shown under the Debugger's "Traces" filter (`_stores/utils/trace.ts`, `log.type === 'trace'`) | Click trace, page load trace |
-| **Runtime Drawer** | The collapsible bottom App-Builder panel containing Inspector and Debugger. In the UI it is always called by its open tab ("Open inspector", "Close debugger"), never "runtime panel" (`RUNTIME_PANEL_ITEMS`, `getRuntimeToggleLabel`) | Query Panel (legacy bottom panel) |
+| **Runtime Drawer** | The collapsible bottom App-Builder panel containing Inspector, Debugger and Performance. In the UI it is always called by its open tab ("Open inspector", "Close debugger"), never "runtime panel" (`RUNTIME_PANEL_ITEMS`, `getRuntimeToggleLabel`) | Query Panel (legacy bottom panel) |
 | **Transformation** | A JavaScript/Python transform applied to query results before binding to components | — |
 
 ## Versioning & Deployment

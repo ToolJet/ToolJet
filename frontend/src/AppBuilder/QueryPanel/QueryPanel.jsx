@@ -1,6 +1,6 @@
 import LibraryQueryDependencyWarning from '@/AppBuilder/QueryLibrary/LibraryQueryDependencyWarning';
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bug, PanelBottomClose, PanelBottomOpen, ScanSearch } from 'lucide-react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Activity, Bug, PanelBottomClose, PanelBottomOpen, ScanSearch } from 'lucide-react';
 import cx from 'classnames';
 import { shallow } from 'zustand/shallow';
 
@@ -16,6 +16,7 @@ import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { useCodePanelEdge } from '@/AppBuilder/_helpers/codeModeHooks';
 import {
   RUNTIME_PANEL_ITEMS,
+  RUNTIME_PANEL_COLLAPSED_HEIGHT,
   PANEL_MOTION,
   getRuntimePanelContentStyle,
   getRuntimePanelCommittedHeight,
@@ -25,9 +26,10 @@ import {
   getRuntimeToggleLabel,
 } from '@/AppBuilder/panelLayout';
 
-const RUNTIME_PANEL_ICONS = { inspect: ScanSearch, debugger: Bug };
+const PerformancePanel = lazy(() => import('./Performance/PerformancePanel'));
+const RUNTIME_PANEL_ICONS = { inspect: ScanSearch, debugger: Bug, performance: Activity };
 
-const getDragTop = (clientY) => Math.min(Math.max((clientY / window.innerHeight) * 100, 45), 92);
+const MIN_PERFORMANCE_HEIGHT = 200;
 
 export const QueryPanel = ({ darkMode }) => {
   const { moduleId, appType } = useModuleContext();
@@ -46,24 +48,49 @@ export const QueryPanel = ({ darkMode }) => {
   const setActiveTab = useStore((state) => state.queryPanel.setRuntimePanelTab);
   // -1 / 1 when moving left / right across the tabs; drives the content's enter slide.
   const [tabDirection, setTabDirection] = useState(0);
+  const tabBar = useRef(null);
   const tabRefs = useRef({});
+  const [compactTabs, setCompactTabs] = useState(false);
   const [tabIndicator, setTabIndicator] = useState(null);
   const [renderPanelContent, setRenderPanelContent] = useState(isQueryPaneExpanded);
   const panelPreferences = useRef(
     JSON.parse(localStorage.getItem('runtimePanelPreferences')) ?? { isExpanded: false, panelTop: 70 }
   );
-  const panelRef = useRef(null);
-  const [height, setHeight] = useState(panelPreferences.current.panelTop ?? 70);
-  const [isResizeHandleActive, setResizeHandleActive] = useState(false);
-  const [windowSize] = useWindowResize();
+  const drag = useRef(null);
+  const resizeHandle = useRef(null);
+  const [regularTop, setRegularTop] = useState(panelPreferences.current.panelTop ?? 70);
+  const debuggerFilters = useRef(null);
+  const performanceOpen = activeTab === 'performance';
+  const [performanceTop, setPerformanceTop] = useState(null);
+  const [{ height: viewportHeight }] = useWindowResize();
+  // The drawer top is a viewport percentage. Keep 200px of Performance content above the tab bar
+  // and leave at least 15% of the viewport for Preview, as in standalone Profiler.
+  const minTop = performanceOpen ? 15 : 45;
+  const maxTop = performanceOpen
+    ? Math.max(minTop, 100 - ((MIN_PERFORMANCE_HEIGHT + RUNTIME_PANEL_COLLAPSED_HEIGHT) * 100) / viewportHeight)
+    : 92;
+  const getDragTop = (clientY) => Math.min(maxTop, Math.max(minTop, (clientY / viewportHeight) * 100));
+  const preferredTop = performanceTop ?? Math.min(regularTop, 52);
+  const panelTop = performanceOpen ? Math.min(preferredTop, maxTop) : regularTop;
+  const setPanelTop = performanceOpen ? setPerformanceTop : setRegularTop;
+  const [lastCapture, setLastCapture] = useState(null);
+  const captureKey = useStore((state) =>
+    [
+      state.appStore.modules.canvas.app.appId,
+      state.editingVersion?.id,
+      state.selectedEnvironment?.id,
+      state.modules.canvas.currentPageId,
+    ].join(':')
+  );
+  useEffect(() => setLastCapture(null), [captureKey]);
 
   useQueryAutosave();
 
   // A drag commits once, on release, so the canvas does not re-layout on every move.
   useEffect(() => {
     if (isDraggingQueryPane) return;
-    setQueryPanelHeight(getRuntimePanelCommittedHeight(isQueryPaneExpanded, height, windowSize.height));
-  }, [windowSize.height, isQueryPaneExpanded, isDraggingQueryPane, height, setQueryPanelHeight]);
+    setQueryPanelHeight(getRuntimePanelCommittedHeight(isQueryPaneExpanded, panelTop, viewportHeight));
+  }, [viewportHeight, isQueryPaneExpanded, isDraggingQueryPane, panelTop, setQueryPanelHeight]);
 
   useEffect(() => {
     if (isQueryPaneExpanded) {
@@ -103,37 +130,59 @@ export const QueryPanel = ({ darkMode }) => {
     if (!isQueryPaneExpanded) setIsQueryPaneExpanded(true);
   };
 
+  // The query and code sidebars can leave as little as 226px for the drawer, even on a wide screen.
+  useLayoutEffect(() => {
+    if (!window.ResizeObserver) return;
+    const observer = new ResizeObserver(([entry]) => setCompactTabs(entry.contentRect.width < 350));
+    observer.observe(tabBar.current);
+    return () => observer.disconnect();
+  }, []);
+
   // Sliding underline: measured from the active tab so it glides between tabs of different widths.
   useLayoutEffect(() => {
     const tab = tabRefs.current[activeTab];
     if (tab) setTabIndicator({ left: tab.offsetLeft, width: tab.offsetWidth });
-  }, [activeTab, unreadErrorCount]);
+  }, [activeTab, unreadErrorCount, compactTabs]);
 
-  const onMouseMove = useCallback(
-    (event) => {
-      if (!panelRef.current) return;
-      const panelTop = Math.round(panelRef.current.getBoundingClientRect().top);
-      const overHandle = event.clientY >= panelTop && event.clientY <= panelTop + 3;
-      if (overHandle !== isResizeHandleActive) setResizeHandleActive(overHandle);
-      if (isDraggingQueryPane) setHeight(getDragTop(event.clientY));
-    },
-    [isDraggingQueryPane, isResizeHandleActive]
-  );
+  const commitTop = (top) => {
+    setPanelTop(top);
+    if (!performanceOpen) persistPanel(true, top);
+  };
 
-  useEventListener('mousemove', onMouseMove);
-  useEventListener(
-    'mouseup',
-    (event) => {
-      if (!isDraggingQueryPane) return;
-      // Taken from the release point, because `height` is a render behind when the last move and the
-      // release land in the same frame.
-      const panelTop = getDragTop(event.clientY);
-      setIsDraggingQueryPane(false);
-      setHeight(panelTop);
-      persistPanel(true, panelTop);
-    },
-    document
-  );
+  const startResize = (event) => {
+    if (!isQueryPaneExpanded || drag.current || event.button !== 0) return;
+    // The top border belongs to the drawer itself. Everything below the handle remains interactive.
+    const onBorder =
+      event.target === event.currentTarget && event.clientY <= event.currentTarget.getBoundingClientRect().top + 3;
+    if (event.target !== resizeHandle.current && !onBorder) return;
+    event.preventDefault();
+    const { pointerId, clientY } = event;
+    // Capture before the pointer can cross into the recording iframe and take the release with it.
+    if (pointerId != null) resizeHandle.current.setPointerCapture(pointerId);
+    const offset = pointerId == null ? 0 : clientY - (panelTop * viewportHeight) / 100;
+    drag.current = { pointerId, offset, top: panelTop };
+    setIsDraggingQueryPane(true);
+  };
+
+  const moveResize = (event) => {
+    const active = drag.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    active.top = getDragTop(event.clientY - active.offset);
+    setPanelTop(active.top);
+  };
+
+  const endResize = (event) => {
+    const active = drag.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    drag.current = null;
+    // The last move and release can share a frame. Cancel and capture loss have no useful coordinates.
+    const released = event.type === 'pointerup' || event.type === 'mouseup';
+    commitTop(released ? getDragTop(event.clientY - active.offset) : active.top);
+    setIsDraggingQueryPane(false);
+  };
+
+  useEventListener('mousemove', moveResize);
+  useEventListener('mouseup', endResize, document);
 
   const rightPanelOffset = {
     right: getRuntimePanelRightOffset(isRightSidebarOpen, activeRightSideBarTab, queryPanelWidth, codePanelLeft),
@@ -152,25 +201,26 @@ export const QueryPanel = ({ darkMode }) => {
   return (
     <div className={cx('runtime-panel', { 'dark-theme theme-dark': darkMode })}>
       <LibraryQueryDependencyWarning darkMode={darkMode} />
-      <div className="query-pane runtime-panel-bar" style={runtimePanelBarStyle}>
+      <div ref={tabBar} className="query-pane runtime-panel-bar" style={runtimePanelBarStyle}>
         {RUNTIME_PANEL_ITEMS.map(({ id, label }) => {
           const Icon = RUNTIME_PANEL_ICONS[id];
           return (
-            <button
-              key={id}
-              ref={(node) => {
-                tabRefs.current[id] = node;
-              }}
-              className={cx('runtime-panel-tab', { active: activeTab === id })}
-              onClick={() => selectTab(id)}
-              data-cy={`runtime-panel-tab-${id}`}
-            >
-              {Icon && <Icon size={14} aria-hidden="true" />}
-              <span>{label}</span>
-              {id === 'debugger' && unreadErrorCount > 0 && (
-                <span className="runtime-panel-badge">{unreadErrorCount}</span>
-              )}
-            </button>
+            <ToolTip key={id} message={label} show={compactTabs}>
+              <button
+                ref={(node) => {
+                  tabRefs.current[id] = node;
+                }}
+                className={cx('runtime-panel-tab', { active: activeTab === id, 'is-compact': compactTabs })}
+                onClick={() => selectTab(id)}
+                data-cy={`runtime-panel-tab-${id}`}
+              >
+                {Icon && <Icon size={14} aria-hidden="true" />}
+                <span className={compactTabs ? 'visually-hidden' : undefined}>{label}</span>
+                {id === 'debugger' && unreadErrorCount > 0 && (
+                  <span className="runtime-panel-badge">{unreadErrorCount}</span>
+                )}
+              </button>
+            </ToolTip>
           );
         })}
         {tabIndicator && (
@@ -193,20 +243,38 @@ export const QueryPanel = ({ darkMode }) => {
         </ToolTip>
       </div>
       <div
-        ref={panelRef}
         className={cx('tj-panel query-pane runtime-panel-content', isQueryPaneExpanded ? 'expanded' : 'collapsed')}
         data-state={isQueryPaneExpanded ? 'open' : 'closed'}
+        data-resizing={isDraggingQueryPane}
         style={{
-          ...getRuntimePanelContentStyle(isQueryPaneExpanded, height),
+          ...getRuntimePanelContentStyle(isQueryPaneExpanded, panelTop),
           ...rightPanelOffset,
-          cursor: isDraggingQueryPane || isResizeHandleActive ? 'row-resize' : 'default',
         }}
-        onMouseDown={(event) => {
-          if (!isResizeHandleActive) return;
-          event.preventDefault();
-          setIsDraggingQueryPane(true);
-        }}
+        onPointerDown={startResize}
+        onMouseDown={startResize}
       >
+        {isQueryPaneExpanded && (
+          <div
+            ref={resizeHandle}
+            className="runtime-panel-resize"
+            role="separator"
+            aria-label="Resize runtime panel"
+            aria-orientation="horizontal"
+            aria-valuemin={Math.round(100 - maxTop)}
+            aria-valuemax={100 - minTop}
+            aria-valuenow={Math.round(100 - panelTop)}
+            tabIndex={0}
+            onPointerMove={moveResize}
+            onPointerUp={endResize}
+            onPointerCancel={endResize}
+            onLostPointerCapture={endResize}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+              event.preventDefault();
+              commitTop(getDragTop((panelTop * viewportHeight) / 100 + (event.key === 'ArrowUp' ? -16 : 16)));
+            }}
+          />
+        )}
         {renderPanelContent && (
           <FallbackBoundary label="Runtime panel" location="Runtime Panel" darkMode={darkMode} resetKeys={[activeTab]}>
             <div className="runtime-panel-body">
@@ -224,7 +292,20 @@ export const QueryPanel = ({ darkMode }) => {
                     onClose={toggleRuntimePanel}
                   />
                 )}
-                {activeTab === 'debugger' && <RuntimeDebugger darkMode={darkMode} onClose={toggleRuntimePanel} />}
+                {activeTab === 'debugger' && (
+                  <RuntimeDebugger darkMode={darkMode} onClose={toggleRuntimePanel} filtersRef={debuggerFilters} />
+                )}
+                {performanceOpen && (
+                  <Suspense fallback={<div className="runtime-inspector" />}>
+                    <PerformancePanel
+                      key={captureKey}
+                      onClose={toggleRuntimePanel}
+                      recording={lastCapture?.key === captureKey ? lastCapture.result : null}
+                      onRecording={(result) => setLastCapture(result ? { key: captureKey, result } : null)}
+                      previewBottom={100 - panelTop}
+                    />
+                  </Suspense>
+                )}
               </div>
             </div>
           </FallbackBoundary>

@@ -1,0 +1,164 @@
+.preview-profiler-button,
+.preview-profiler .preview-profiler__bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-default);
+  line-height: 18px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--interactive-hover);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--indigo9);
+    outline-offset: 1px;
+  }
+}
+
+.preview-profiler-button {
+  margin-left: 12px;
+  color: var(--indigo11);
+  background: var(--background-accent-weak);
+  white-space: nowrap;
+}
+
+.preview-settings-overlay {
+  max-width: calc(100vw - 16px);
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.preview-profiler {
+  position: fixed;
+  inset: auto 12px 12px auto;
+  z-index: 1500;
+  width: min(540px, calc(100vw - 24px));
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--background-surface-layer-01, var(--base));
+  color: var(--text-default);
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  box-shadow:
+    0 6px 24px rgba(16, 24, 40, 0.12),
+    0 1px 4px rgba(16, 24, 40, 0.08);
+  font-size: 12px;
+  line-height: 18px;
+
+  &.has-results {
+    width: 100%;
+    height: clamp(310px, 46vh, 640px);
+    inset: auto 0 0;
+    border-radius: 10px 10px 0 0;
+    overflow: hidden;
+  }
+  .preview-profiler__resize {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 2;
+    height: 6px;
+    cursor: row-resize;
+    touch-action: none;
+    &:focus {
+      outline: none;
+    }
+    // Keyboard focus only; pointer users see just the cursor.
+    &:focus-visible {
+      box-shadow: inset 0 1px 0 var(--background-accent-strong);
+    }
+  }
+  .preview-profiler__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border-weak);
+    strong {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-right: auto;
+      font-weight: 600;
+      font-size: 13px;
+      svg {
+        color: var(--indigo11);
+      }
+    }
+    .preview-profiler__primary {
+      background: var(--background-accent-strong);
+      color: var(--text-on-solid);
+      &:hover {
+        background: var(--indigo10);
+      }
+    }
+    .preview-profiler__secondary {
+      border-color: var(--border-default);
+    }
+    .preview-profiler__stop {
+      background: var(--background-error-weak);
+      color: var(--red11);
+    }
+  }
+  .preview-profiler__actions,
+  .preview-profiler__status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .preview-profiler__status {
+    color: var(--text-medium);
+  }
+  .preview-profiler__dot {
+    display: inline-block;
+    height: 8px;
+    width: 8px;
+    border-radius: 50%;
+    background: var(--red9);
+  }
+  .preview-profiler__notice {
+    padding: 6px 12px;
+    background: var(--background-warning-weak);
+  }
+  .preview-profiler__confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 8px 12px;
+    background: var(--background-warning-weak);
+    span {
+      flex: 1 1 240px;
+    }
+  }
+  p {
+    margin: 0;
+    padding: 10px 12px;
+    color: var(--text-medium);
+    font-size: inherit;
+    line-height: inherit;
+  }
+  @media (max-width: 580px) {
+    .preview-profiler__actions,
+    .preview-profiler__status {
+      order: 1;
+      width: 100%;
+      flex-wrap: wrap;
+      button {
+        flex-grow: 1;
+      }
+    }
+  }
+}

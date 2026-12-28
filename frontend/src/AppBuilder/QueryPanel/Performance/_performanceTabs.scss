@@ -1,0 +1,52 @@
+// Standalone Preview loads the results tabs without the editor toolbar.
+@mixin control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  border-radius: 6px;
+  white-space: nowrap;
+
+  &:enabled:hover {
+    background: var(--interactive-hover);
+  }
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+
+@mixin bar {
+  display: flex;
+  align-items: center;
+  padding: 5px 10px;
+  gap: 6px;
+  min-height: 42px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border-weak);
+
+  button {
+    @include control;
+  }
+
+  button[aria-selected='true'] {
+    color: var(--editor-text-accent, var(--indigo11));
+    &,
+    &:hover {
+      background: var(--background-accent-weak);
+    }
+  }
+
+  @container (max-width: 740px) {
+    gap: 3px;
+    padding-inline: 5px;
+    button {
+      padding-inline: 6px;
+    }
+  }
+}

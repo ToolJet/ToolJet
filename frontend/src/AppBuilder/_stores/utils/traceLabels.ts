@@ -1,5 +1,5 @@
 import { componentTypeDefinitionMap } from '@/AppBuilder/WidgetManager';
-import { ActionTypes } from '@/AppBuilder/RightSideBar/Inspector/ActionTypes';
+import { getActionName } from '@/AppBuilder/RightSideBar/Inspector/ActionTypes';
 import { componentSource, querySource } from './logSource';
 import { formatTraceValue } from './trace';
 import type { TraceTrigger } from './trace';
@@ -11,10 +11,6 @@ import type { TraceTrigger } from './trace';
 
 // The App Builder store is untyped JS.
 type State = any;
-
-const ACTION_NAMES: Record<string, string> = Object.fromEntries(
-  ActionTypes.map((action: { id: string; name: string }) => [action.id, action.name])
-);
 
 const componentName = (state: State, id: string | undefined, moduleId: string) =>
   id ? state.getComponentDefinition?.(id, moduleId)?.component?.name : undefined;
@@ -87,7 +83,7 @@ const keyText = (key: unknown) => (typeof key === 'string' ? key.replace(/^{{\s*
 /** A step's name for an event action: 'Run query saveOrder', 'Close modal modal1', 'Set variable cartCount'. */
 export const actionStepLabel = (state: State, event: any, moduleId = 'canvas'): string => {
   const actionId = event?.actionId;
-  const name = ACTION_NAMES[actionId] ?? actionId ?? 'Action';
+  const name = getActionName(actionId);
   switch (actionId) {
     case 'run-query':
     case 'reset-query':

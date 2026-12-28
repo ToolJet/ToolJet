@@ -87,6 +87,13 @@ sequenceDiagram
 4. `AppsController.releaseVersion` calls `AppsService.release`, which validates environment/version constraints and sets the released version.
 5. `RootRouter` loads the isolated `ViewerApp` bundle for `/applications/:slug`. Access guards resolve public/private access; `useAppData` hydrates the released definition; `Viewer` renders `AppCanvas`.
 
+#### Profile a draft in Preview
+
+1. The editor’s `QueryPanel` loads `frontend/src/AppBuilder/QueryPanel/Performance/PerformancePanel.jsx` when the Performance tab opens. Starting a recording opens the saved draft in a same-origin Preview iframe. `Viewer` connects the frame to its owner through `previewConnection.js` and the `tooljet:profile` event.
+2. In a standalone, authenticated version preview, `Viewer/PreviewProfiler.jsx` offers the same recorder to app editors through Preview settings. Interaction recording uses the existing app. For page load, a scoped request in session storage survives one reload and expires after 60 seconds. The recorder starts during Viewer loading. Changing the app, version, environment or branch resets the scope; switching pages keeps it.
+3. `recorder.js` collects timings in the Preview document. Load recordings use navigation time as their origin. Interaction recordings begin with the first app click or key press. Preview controls are excluded. Event and query hooks in `eventsSlice.js` and `queryPanelSlice.js` carry recording-local parent references alongside optional editor trace context. Recorded source IDs let the editor open the original definition through `navigateToLog`. Preview creates no editor traces.
+4. `analysis.js` turns the finished recording into up to three metrics, deterministic findings and chronological timeline items (individual query runs, consecutive actions from a dispatch, individual browser tasks). The lazy results panel also reads the current Visual Builder dependency graph via `usageFindings.js` for possible unused definitions. The latest result stays in memory in `PreviewProfiler` or the editor’s `QueryPanel`. Neither surface persists or uploads recordings.
+
 ### 3. Execute a connector query
 
 1. Builder or viewer calls `DataQueriesController.runQueryOnBuilder` or `runQuery`.

@@ -107,7 +107,7 @@ const tooljetDbJoinSortSource = fs.readFileSync(
 describe('AB-PANEL-001 app builder panel composition', () => {
   // Break this catches: a migrated surface is accidentally restored to the old right or bottom navigation.
   it('keeps build navigation on the left and runtime diagnostics in the bottom drawer', () => {
-    expect(RUNTIME_PANEL_ITEMS.map(({ id }) => id)).toEqual(['inspect', 'debugger']);
+    expect(RUNTIME_PANEL_ITEMS.map(({ id }) => id)).toEqual(['inspect', 'debugger', 'performance']);
     expect(RUNTIME_PANEL_COLLAPSED_HEIGHT).toBe(38);
     expect(EDITOR_CANVAS_WIDTH).toBe('calc(100% - 54px)');
   });
@@ -669,10 +669,12 @@ describe('AB-PANEL-NAMES panel and drawer names', () => {
     expect(getPanelCloseLabel('tooljetai')).toBe('Close AI chat');
   });
 
-  // UC-23: the drawer is called Inspector or Debugger at every entry point.
+  // UC-23: the drawer uses its active tab name at every entry point.
   it('names the drawer after its tab, and each search box after what it searches', () => {
     expect(getRuntimeToggleLabel(true, 'inspect')).toBe('Close inspector');
     expect(getRuntimeToggleLabel(false, 'debugger')).toBe('Open debugger');
+    expect(getRuntimeToggleLabel(false, 'performance')).toBe('Open performance');
+    expect(getRuntimeToggleLabel(true, 'performance')).toBe('Close performance');
     expect(getRuntimeSearchName('inspect')).toBe('Search inspector');
     expect(getRuntimeSearchName('debugger')).toBe('Search logs');
   });

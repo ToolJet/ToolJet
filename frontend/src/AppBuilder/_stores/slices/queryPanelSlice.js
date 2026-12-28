@@ -36,6 +36,7 @@ import * as compareGuard from '@ee/modules/CodeMode/AppBuilder/CodeDiff/compareG
 import * as strictMode from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComponent/isolation/strictMode';
 import { classifyWorkflowEvent, syncWorkflowOutcome } from './workflowQueryResults';
 import { querySource } from '@/AppBuilder/_stores/utils/logSource';
+import { isRecording, startActivity } from '@/AppBuilder/QueryPanel/Performance/recorder';
 import { stepRef, summarizeResult } from '@/AppBuilder/_stores/utils/trace';
 import { createQueryConsole } from '@/AppBuilder/_stores/utils/queryConsole';
 
@@ -102,7 +103,7 @@ const clearedQueryResult = () => ({
 
 const initialState = {
   isQueryPaneExpanded: runtimePanelPreferences?.isExpanded ?? false,
-  // The runtime drawer's tab ('inspect' | 'debugger').
+  // The runtime drawer's tab ('inspect' | 'debugger' | 'performance').
   runtimePanelTab: 'inspect',
   isDraggingQueryPane: false,
   // eslint-disable-next-line no-constant-binary-expression
@@ -395,7 +396,12 @@ export const createQueryPanelSlice = (set, get) => ({
         'setAsyncQueryRuns'
       ),
 
-    onQueryConfirmOrCancel: (queryConfirmationData, isConfirm = false, mode = 'edit', moduleId = 'canvas') => {
+    onQueryConfirmOrCancel: (
+      queryConfirmationData,
+      isConfirm = false,
+      mode = queryConfirmationData.mode ?? 'edit',
+      moduleId = queryConfirmationData.moduleId ?? 'canvas'
+    ) => {
       const { queryPanel, dataQuery, setResolvedQuery } = get();
       const { runQuery } = queryPanel;
       const { queryConfirmationList } = dataQuery;
@@ -421,7 +427,7 @@ export const createQueryPanelSlice = (set, get) => ({
           undefined,
           undefined,
           queryConfirmationData.shouldSetPreviewData,
-          false,
+          queryConfirmationData.isOnLoad ?? false,
           moduleId,
           undefined,
           queryConfirmationData.runOptions
@@ -620,8 +626,10 @@ export const createQueryPanelSlice = (set, get) => ({
       const traceStep = runOptions?.trace;
       const updateTraceStep = (step, patch) => step && get().debugger.updateTraceStep(step, patch);
       const settleTraceStep = (step, patch) => step && get().debugger.settleTraceStep(step, patch);
-      const nested = (via) =>
-        traceStep ? { trace: { traceId: traceStep.traceId, parentStepId: traceStep.stepId, via } } : {};
+      const nested = (via) => ({
+        ...(traceStep && { trace: { traceId: traceStep.traceId, parentStepId: traceStep.stepId, via } }),
+        ...(finish?.ref && { profileParent: finish.ref }),
+      });
       // The run's Debugger entries name its step, so the trace and the entries link to each other.
       const logEntry = (entry) => get().debugger.log(traceStep ? { ...entry, traceStep: stepRef(traceStep) } : entry);
 
@@ -743,6 +751,9 @@ export const createQueryPanelSlice = (set, get) => ({
           queryName,
           shouldSetPreviewData,
           parameters,
+          mode,
+          moduleId,
+          isOnLoad,
           confirmationMessage,
           // Kept so Yes resumes the same kind of run: a refresh stays a refresh.
           runOptions,
@@ -779,6 +790,25 @@ export const createQueryPanelSlice = (set, get) => ({
         });
       }
 
+      // A trace may describe waiting or skipped work. Preview only times actual invocations.
+      const profile = runOptions?.profile;
+      const finish = isRecording()
+        ? startActivity({
+            kind: query.kind === 'runjs' ? 'js' : 'query',
+            name: query.name,
+            entityId: query.id,
+            moduleId,
+            source: profile?.source,
+            dispatch: profile?.dispatch,
+            trigger: isOnLoad
+              ? 'Run on page load'
+              : shouldSetPreviewData
+                ? 'Query editor'
+                : profile?.trigger ||
+                  (appStore.modules[moduleId].app.buildMode === 'code' ? 'React app' : 'App action'),
+          })
+        : null;
+
       // Handler for transformation and completion of query results
       const processQueryResults = async (data, rawData = null) => {
         let finalData = data?.data;
@@ -786,6 +816,7 @@ export const createQueryPanelSlice = (set, get) => ({
 
         if (dataQuery.options.enableTransformation) {
           const language = query.options.transformationLanguage;
+          const transformStart = finish && performance.now();
           finalData = await runTransformation(
             finalData,
             query.options.transformations?.[language] ?? query.options.transformation,
@@ -796,13 +827,17 @@ export const createQueryPanelSlice = (set, get) => ({
             parameters
           );
 
+          finish?.measure('transform', performance.now() - transformStart);
           if (finalData.status === 'failed') {
             handleFailure(finalData);
             return finalData;
           }
         }
 
-        if (obsolete()) return { status: 'aborted' };
+        if (obsolete()) {
+          finish?.('cancelled');
+          return { status: 'aborted' };
+        }
         if (shouldSetPreviewData) {
           setPreviewLoading(false);
           setPreviewData(finalData, data?.metadata?.cache);
@@ -841,6 +876,7 @@ export const createQueryPanelSlice = (set, get) => ({
           moduleId
         );
         const successData = { status: 'ok', data: finalData };
+        finish?.();
         updateTraceStep(traceStep, { status: 'ok', summary: summarizeResult(finalData) });
         onEvent('onDataQuerySuccess', queryEvents, nested('On success'), mode, moduleId);
         if (callbackFns?.onSuccess) callbackFns.onSuccess(successData);
@@ -850,7 +886,10 @@ export const createQueryPanelSlice = (set, get) => ({
       // Handler for query failures
       const handleFailure = (errorData) => {
         toastIfQueryRunRestricted(errorData);
-        if (obsolete()) return { status: 'aborted' };
+        if (obsolete()) {
+          finish?.('cancelled');
+          return { status: 'aborted' };
+        }
         if (shouldSetPreviewData) {
           setPreviewLoading(false);
           setPreviewData(errorData);
@@ -908,8 +947,9 @@ export const createQueryPanelSlice = (set, get) => ({
           moduleId
         );
 
+        finish?.(errorData?.status === 'cancelled' ? 'cancelled' : 'error');
         updateTraceStep(traceStep, { status: 'failed', reason: failureReason(errorData) });
-        onEvent('onDataQueryFailure', queryEvents, nested('On failure'));
+        onEvent('onDataQueryFailure', queryEvents, nested('On failure'), mode, moduleId);
         if (callbackFns?.onFailure) callbackFns.onFailure(errorData);
         return errorData;
       };
@@ -944,6 +984,7 @@ export const createQueryPanelSlice = (set, get) => ({
           !(appStore.modules.canvas.app?.isPublic && modeStore.modules.canvas.currentMode === 'view');
 
         let queryExecutionPromise = null;
+        let requestStart = null;
         const libraryBlocker = libraryRunBlocker(get(), query);
         if (libraryBlocker) {
           queryExecutionPromise = Promise.resolve(libraryFailure({ message: libraryBlocker }));
@@ -957,7 +998,8 @@ export const createQueryPanelSlice = (set, get) => ({
             mode,
             parameters,
             moduleId,
-            nested('RunJS').trace
+            nested('RunJS').trace,
+            finish?.ref
           );
         } else if (query.kind === 'runpy') {
           queryExecutionPromise = executeRunPycode(query.options?.code, query, false, mode, queryState, moduleId);
@@ -1028,6 +1070,7 @@ export const createQueryPanelSlice = (set, get) => ({
             // component property (which stores a stable version name for GitSync portability).
             versionId = get().appStore.modules[moduleId]?.app?.currentVersionId;
           }
+          if (finish) requestStart = performance.now();
           queryExecutionPromise = dataqueryService.run(
             queryId,
             options,
@@ -1058,8 +1101,13 @@ export const createQueryPanelSlice = (set, get) => ({
         queryExecutionPromise
           .then(async (data) => {
             if (obsolete()) {
+              finish?.('cancelled');
               resolve({ status: 'aborted' });
               return;
+            }
+            if (requestStart !== null) {
+              finish.measure('request', performance.now() - requestStart);
+              finish.measure('server', data?.metadata?.queryRunTimeMs);
             }
             if (data.status === 'needs_oauth') {
               localStorage.setItem('currentAppEnvironmentIdForOauth', selectedEnvironment?.id);
@@ -1176,12 +1224,14 @@ export const createQueryPanelSlice = (set, get) => ({
           })
           .catch((e) => {
             if (obsolete()) {
+              finish?.('cancelled');
               resolve({ status: 'aborted' });
               return;
             }
             // User-initiated abort — clear loading silently, log to debugger, do not fire failure events
             if (isAbortError(e)) {
               setResolvedQuery(queryId, { isLoading: false, ...clearedQueryResult() }, moduleId);
+              finish?.('cancelled');
               updateTraceStep(traceStep, { status: 'cancelled', reason: 'Aborted' });
               logEntry({
                 logLevel: 'warning',
@@ -2096,7 +2146,8 @@ export const createQueryPanelSlice = (set, get) => ({
       mode = '',
       parameters = {},
       moduleId = 'canvas',
-      trace = null // where the code's actions go in a trace: under the RunJS query's step
+      trace = null, // where the code's actions go in a trace: under the RunJS query's step
+      profileParent
     ) => {
       if (strictMode.isStrict?.()) return { status: 'failed', message: strictMode.STRICT_REFUSAL };
       const { queryPanel, dataQuery, getAllExposedValues, eventsSlice } = get();
@@ -2119,7 +2170,7 @@ export const createQueryPanelSlice = (set, get) => ({
         parameters = {};
       }
 
-      const actions = generateAppActions(queryId, mode, isPreview, moduleId, trace);
+      const actions = generateAppActions(queryId, mode, isPreview, moduleId, trace, profileParent);
 
       const queryDetails = dataQuery.queries.modules?.[moduleId].find((q) => q.id === queryId);
 
@@ -2416,8 +2467,7 @@ export const createQueryPanelSlice = (set, get) => ({
         state.queryPanel.deletingQueryId = queryId;
       }),
     // Shows the selected query's editor in the right panel, even when that query was already selected
-    // (setSelectedQuery only opens the panel for a new selection). The bottom drawer holds the
-    // Inspector and Debugger, so it is left as the user had it.
+    // (setSelectedQuery only opens the panel for a new selection). Leave the bottom drawer on its current tab.
     revealQueryEditor: () =>
       set((state) => {
         state.activeRightSideBarTab = RIGHT_SIDE_BAR_TAB.QUERY;

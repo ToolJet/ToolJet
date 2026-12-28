@@ -175,6 +175,10 @@ export const ActionTypes = [
   },
 ];
 
+// Share definition labels between Traces and Performance without exposing resolved action values.
+const actionNames = new Map(ActionTypes.map(({ id, name }) => [id, name]));
+export const getActionName = (actionId) => actionNames.get(actionId) ?? actionId ?? 'Action';
+
 // Refresh is an editor choice, persisted as a normal query run with its existing flag.
 // Keeping the execution contract preserves query parameters, references and saved apps.
 export const getEventActionId = (event) =>
