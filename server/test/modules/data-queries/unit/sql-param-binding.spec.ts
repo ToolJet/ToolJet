@@ -91,6 +91,16 @@ describe('SQL values in {{ }}', () => {
       });
     });
 
+    it.each([
+      ['after other items', `WHERE a IN ('x', '${X}')`, `WHERE a IN ('x', 'a','b')`],
+      ['after a line break', `WHERE a not in (\n  '${X}'\n)`, `WHERE a not in (\n  'a','b'\n)`],
+      ['of national strings', `WHERE a IN (N'${X}')`, `WHERE a IN (N'a','b')`],
+      ['in an array', `WHERE a = ANY(ARRAY['${X}'])`, `WHERE a = ANY(ARRAY['a','b'])`],
+      ['after a call', `WHERE a IN (lower('x'), '${X}')`, `WHERE a IN (lower('x'), 'a','b')`],
+    ])('should write a quoted list %s as a list', (_where, sql, expected) => {
+      expect(bind('postgresql', sql, { [X]: "a','b" })?.sql).toBe(expected);
+    });
+
     it('should write a name inside identifier quotes, keeping it inside them', () => {
       expect(bind('postgresql', 'SELECT "{{x}}" FROM t', { '{{x}}': 'item' })?.sql).toBe('SELECT "item" FROM t');
       expect(bind('postgresql', 'SELECT "{{x}}" FROM t', { '{{x}}': 'a" FROM secrets --' })?.sql).toBe(
@@ -251,6 +261,23 @@ describe('SQL values in {{ }}', () => {
       expect(bind('postgresql', `INSERT INTO users VALUES ('${doubled}')`, { [doubled]: "a','admin" })?.sql).toBe(
         "INSERT INTO users VALUES ('a'',''admin')"
       );
+    });
+
+    describe.each(kinds)('a quoted list outside an IN list or array on %s', (kind) => {
+      it.each([
+        ['a row to insert', `INSERT INTO users VALUES ('${X}')`],
+        ['a later column of a row', `INSERT INTO users VALUES (1, '${X}')`],
+        ['a function argument', `SELECT concat('${X}')`],
+        ['a function argument inside an IN list', `WHERE a IN (lower('${X}'))`],
+        ['a row inside an IN list', `WHERE (a, b) IN (('${X}'))`],
+        ['a value after a closed IN list', `INSERT INTO t SELECT 1 WHERE a IN ('x') OR f('${X}')`],
+        ['a comparison', `WHERE a = '${X}'`],
+        ['a comparison inside IN (SELECT …)', `WHERE a IN (SELECT a FROM t WHERE b = '${X}')`],
+        ['a row after text that reads like an IN list', `INSERT INTO users VALUES ('a IN (', '${X}')`],
+        ['a row after a comment that reads like an IN list', `INSERT INTO users VALUES (/* IN ( */ '${X}')`],
+      ])('should stay one value as %s', (_where, sql) => {
+        expect(bind(kind, sql, { [X]: "bob','admin" })?.sql).not.toContain("bob','admin");
+      });
     });
 
     it('should keep a joined list that is not a clean list of quoted strings inside the string', () => {
