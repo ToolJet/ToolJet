@@ -5,4 +5,6 @@
 export const DATA_QUERY_EVENTS_META = {
   onDataQuerySuccess: { displayName: 'Query Success' },
   onDataQueryFailure: { displayName: 'Query Failure' },
+  // Live (streaming) queries only: fires once per batch of messages; the batch is queries.<name>.rawData.
+  onMessage: { displayName: 'Message received' },
 };

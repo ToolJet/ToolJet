@@ -90,11 +90,13 @@ export const RestAPIToggles = {
   },
 };
 
-export const mockDataQueryAsComponent = (events) => {
+export const mockDataQueryAsComponent = (events, { streaming = false } = {}) => {
+  // eslint-disable-next-line no-unused-vars
+  const { onMessage, ...nonStreamingEvents } = DATA_QUERY_EVENTS_META;
   return {
     component: { component: { definition: { events: events } } },
     componentMeta: {
-      events: DATA_QUERY_EVENTS_META,
+      events: streaming ? DATA_QUERY_EVENTS_META : nonStreamingEvents,
     },
   };
 };

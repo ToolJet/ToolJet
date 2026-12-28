@@ -244,7 +244,7 @@ function buildDetail(
         name: query.name,
         query,
         usage: { uses: [], usedBy: [], triggeredBy: [] },
-        ownEvents: { onSuccess: [], onFailure: [] },
+        ownEvents: { onSuccess: [], onFailure: [], onMessage: [] },
         loadTriggers: { appLoad: false, pageLoad: false },
       });
     if (!item) return null;
@@ -263,7 +263,7 @@ function buildDetail(
           'Events',
           subSectionIcons.events,
           'triggers',
-          [...item.ownEvents.onSuccess, ...item.ownEvents.onFailure],
+          [...item.ownEvents.onSuccess, ...item.ownEvents.onFailure, ...item.ownEvents.onMessage],
           {
             showCount: false,
             eventSourceIsSubject: true,

@@ -28,6 +28,7 @@ const ACTION_LABELS = ActionTypes.reduce<Record<string, string>>((acc, action) =
 const NON_WIDGET_EVENT_LABELS: Record<string, string> = {
   onDataQuerySuccess: 'Query success',
   onDataQueryFailure: 'Query failure',
+  onMessage: 'Message received',
   onPageLoad: 'On page load',
 };
 
