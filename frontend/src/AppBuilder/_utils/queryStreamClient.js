@@ -1,6 +1,6 @@
 // frontend/src/AppBuilder/_utils/queryStreamClient.js
 import { fetchEventSource as defaultFetchEventSource } from '@microsoft/fetch-event-source';
-import { authHeader } from '@/_helpers';
+import { authHeader, handleResponse } from '@/_helpers';
 
 const MAX_BACKOFF_MS = 30000;
 
@@ -17,7 +17,7 @@ const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * One live query stream: POST + text/event-stream, read with fetch-event-source. The library's own retry is
  * turned off (onerror rethrows). This loop decides: reconnect with backoff on network loss and on
- * end max_duration / server_shutdown or a retryable error frame. Stop on any HTTP error, a non-retryable
+ * end max_duration / server_shutdown, a retryable error frame or a 5xx. Stop on a 4xx, a non-retryable
  * error frame, end source_closed, or close(). Each reconnect sends resumeFrom so the server fills the gap.
  */
 export function openQueryStream({
@@ -52,7 +52,11 @@ export function openQueryStream({
         openWhenHidden: true,
         onopen: async (response) => {
           if (!response.ok) {
-            const data = await response.json().catch(() => ({}));
+            // A 401 gets the same session-expiry handling as a query run; handleResponse always rejects here.
+            const data =
+              response.status === 401
+                ? await handleResponse(response).catch((rejection) => rejection?.data)
+                : await response.json().catch(() => ({}));
             throw new StreamHttpError(response.status, data);
           }
         },
@@ -86,8 +90,10 @@ export function openQueryStream({
       });
     } catch (err) {
       if (closed) return { stop: true, silent: true };
-      if (err instanceof StreamHttpError) {
-        return { stop: true, error: { status: err.status, code: err.body?.code, message: err.message } };
+      // 4xx is final; a 5xx (e.g. a load balancer mid-deploy) reconnects like a network error.
+      if (err instanceof StreamHttpError && err.status >= 400 && err.status < 500) {
+        const { code, limit } = err.body || {};
+        return { stop: true, error: { status: err.status, code, limit, message: err.message } };
       }
       // A stop already read from a frame still counts if the connection then breaks.
       return outcome;

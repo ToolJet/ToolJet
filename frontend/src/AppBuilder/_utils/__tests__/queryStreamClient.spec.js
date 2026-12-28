@@ -1,8 +1,11 @@
 // frontend/src/AppBuilder/_utils/__tests__/queryStreamClient.spec.js
 import { openQueryStream } from '@/AppBuilder/_utils/queryStreamClient';
-import { authHeader } from '@/_helpers';
+import { authHeader, handleResponse } from '@/_helpers';
 
-jest.mock('@/_helpers', () => ({ authHeader: jest.fn(() => ({ 'tj-workspace-id': 'w1' })) }));
+jest.mock('@/_helpers', () => ({
+  authHeader: jest.fn(() => ({ 'tj-workspace-id': 'w1' })),
+  handleResponse: jest.fn(() => Promise.reject({ data: { message: 'Unauthorized' }, statusCode: 401 })),
+}));
 
 // A scripted fetchEventSource: each call plays the next script, then resolves (server closed the response).
 function scripted(scripts) {
@@ -146,6 +149,8 @@ describe('openQueryStream', () => {
 });
 
 describe('openQueryStream reconnect and stop rules', () => {
+  beforeEach(() => jest.clearAllMocks());
+
   const opened = ['open', { maxBufferSize: 1 }];
 
   it('retries after a retryable error frame, server_shutdown, and a response that closes without end', async () => {
@@ -182,8 +187,57 @@ describe('openQueryStream reconnect and stop rules', () => {
     expect(cb.onError).toHaveBeenCalledWith({
       status: 429,
       code: undefined,
+      limit: undefined,
       message: 'Too many open live queries (user limit)',
     });
+    expect(cb.onStatus).toHaveBeenLastCalledWith('error');
+    expect(fes).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes on code and limit from a 429 body that has them', async () => {
+    const { fes } = scripted([{ http: 429, body: { code: 'STREAM_LIMIT', limit: 'user', message: 'Too many' } }]);
+    const { cb } = open(fes);
+    await tick();
+    expect(cb.onError).toHaveBeenCalledWith({ status: 429, code: 'STREAM_LIMIT', limit: 'user', message: 'Too many' });
+  });
+
+  it('reconnects on a 5xx, with backoff and resume offsets', async () => {
+    const { fes, calls } = scripted([
+      { frames: [opened, ['messages', { messages: [{ partition: 0, offset: 4 }] }]] },
+      { http: 502 },
+      { http: 503 },
+      { frames: [opened], hang: true },
+    ]);
+    const sleep = jest.fn(() => Promise.resolve());
+    const { cb, handle } = open(fes, { sleep });
+    await tick();
+    await tick();
+    expect(fes).toHaveBeenCalledTimes(4);
+    expect(calls[3].resumeFrom).toEqual({ 0: 4 });
+    expect(sleep.mock.calls.map((c) => c[0])).toEqual([1000, 2000, 4000]);
+    expect(cb.onError).not.toHaveBeenCalled();
+    handle.close();
+  });
+
+  it('stops on a 403', async () => {
+    const { fes } = scripted([{ http: 403, body: { message: 'You do not have access to this query' } }]);
+    const { cb } = open(fes);
+    await tick();
+    expect(fes).toHaveBeenCalledTimes(1);
+    expect(cb.onError).toHaveBeenCalledWith(expect.objectContaining({ status: 403 }));
+    expect(cb.onStatus).toHaveBeenLastCalledWith('error');
+    expect(handleResponse).not.toHaveBeenCalled();
+  });
+
+  it('handles a 401 like a normal query run (session expiry) and stops', async () => {
+    const { fes } = scripted([{ http: 401 }]);
+    const { cb } = open(fes);
+    await tick();
+    expect(handleResponse).toHaveBeenCalledTimes(1);
+    expect(handleResponse).toHaveBeenCalledWith(expect.objectContaining({ status: 401 }));
+    expect(fes).toHaveBeenCalledTimes(1);
+    expect(cb.onError).toHaveBeenCalledWith(expect.objectContaining({ status: 401, message: 'Unauthorized' }));
+    expect(cb.onStatus).toHaveBeenLastCalledWith('error');
   });
 
   it('doubles the backoff up to 30 s and starts over after a successful open', async () => {
