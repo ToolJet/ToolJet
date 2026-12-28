@@ -58,7 +58,12 @@ afterAll(async () => {
   } catch {
     // ignore — cleanup best-effort
   }
-  // Close cached apps per file: a live BullMQ worker would take the next file's jobs.
-  await closeAllCachedApps().catch(() => {});
-  await destroyAllDataSources().catch(() => {});
 });
+
+// Jest creates a new runtime for every spec file. Wait for the final spec hook,
+// then close the cached apps before running another file. Apps go first: their shutdown hooks
+// and active jobs still need the pools. destroyAllDataSources() covers an app that failed to close.
+(globalThis as typeof globalThis & { tooljetTestCleanup?: () => Promise<void> }).tooljetTestCleanup = async () => {
+  await closeAllCachedApps();
+  await destroyAllDataSources();
+};

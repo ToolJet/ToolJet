@@ -16,7 +16,7 @@ const isCE = process.env.TOOLJET_EDITION === 'ce' || !existsSync(join(__dirname,
 // Per-tree options. `roots`, `rootDir` and the `test-helper` mapping are set per project by editionProjects().
 const shared: Config.InitialProjectOptions = {
   moduleFileExtensions: ['js', 'json', 'ts', 'node'],
-  testEnvironment: 'node',
+  testEnvironment: '<rootDir>/test/jest-test-environment.cjs',
   globalSetup: '<rootDir>/test/jest-global-setup.ts',
   globalTeardown: '<rootDir>/test/jest-global-teardown.ts',
   setupFiles: ['<rootDir>/test/jest-setup.ts'],
