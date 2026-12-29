@@ -10,7 +10,7 @@ import {
 import { User } from '@entities/user.entity';
 import { Organization } from 'src/entities/organization.entity';
 import { SSOConfigs } from 'src/entities/sso_config.entity';
-import { EntityManager } from 'typeorm';
+import { EntityManager, IsNull } from 'typeorm';
 import { USER_STATUS, WORKSPACE_USER_STATUS } from '@modules/users/constants/lifecycle';
 import { isSuperAdmin, generateNextNameAndSlug, validatePasswordDomain } from 'src/helpers/utils.helper';
 import { dbTransactionWrap, getConnectionInstance } from 'src/helpers/database.helper';
@@ -222,8 +222,13 @@ export class AuthService implements IAuthService {
 
       const permissionData = await this.sessionUtilService.getPermissionDataToAuthorize(user, manager);
 
+      // Matches the default this request started with, so a workspace switch made meanwhile is kept.
       if (!user.oauthAppId && !user.isPATLogin && user.defaultOrganizationId !== user.organizationId)
-        await this.userRepository.updateOne(user.id, { defaultOrganizationId: user.organizationId }, manager);
+        await this.userRepository.updateOne(
+          { id: user.id, defaultOrganizationId: user.defaultOrganizationId ?? IsNull() },
+          { defaultOrganizationId: user.organizationId },
+          manager
+        );
 
       // This is a browser response boundary. Do not expose stored IdP tokens to a workspace token,
       // render or OAuth session (sso-exposure.ts), or mutate the shared permission data used by

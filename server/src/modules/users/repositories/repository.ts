@@ -168,12 +168,16 @@ export class UserRepository extends Repository<User> {
     }, manager || this.manager);
   }
 
-  async updateOne(userId: string, updatableParams: Partial<User>, manager?: EntityManager): Promise<void> {
+  async updateOne(
+    criteria: string | FindOptionsWhere<User>,
+    updatableParams: Partial<User>,
+    manager?: EntityManager
+  ): Promise<void> {
     if (updatableParams.password) {
       updatableParams.password = bcrypt.hashSync(updatableParams.password, 10);
     }
     await dbTransactionWrap((manager: EntityManager) => {
-      return updateSecurityEntity(manager, User, userId, updatableParams);
+      return updateSecurityEntity(manager, User, criteria, updatableParams);
     }, manager || this.manager);
   }
 

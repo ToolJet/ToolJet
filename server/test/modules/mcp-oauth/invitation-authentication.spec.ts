@@ -139,7 +139,7 @@ describe('Invitation login cannot mint OAuth authentication evidence', () => {
     if (viewer) expect(auth.userRepository.updateOne).not.toHaveBeenCalled();
     else
       expect(auth.userRepository.updateOne).toHaveBeenCalledWith(
-        owner.id,
+        { id: owner.id, defaultOrganizationId: 'different-default' },
         { defaultOrganizationId: workspace.id },
         expect.anything()
       );
