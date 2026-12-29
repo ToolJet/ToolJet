@@ -559,6 +559,31 @@ describe('SQL values in {{ }}', () => {
     });
   });
 
+  describe('long queries', () => {
+    const long = 'k'.repeat(2000);
+
+    it('should parse a query with 100k brackets quickly', () => {
+      const rows = Array(100_000).fill('(1)').join(',');
+      const start = performance.now();
+      bind('postgresql', `INSERT INTO t VALUES ${X},${rows}`, { [X]: '(1)' });
+      expect(performance.now() - start).toBeLessThan(3000);
+    });
+
+    it.each([
+      ['a list in IN', `SELECT ${long} WHERE a IN ('${X}')`, `SELECT ${long} WHERE a IN ('a','b')`],
+      ['one value after a name ending in IN', `SELECT ${long}IN ('${X}')`, `SELECT ${long}IN ('a'',''b')`],
+    ])('should still write %s after a long text', (_name, sql, expected) => {
+      expect(bind('postgresql', sql, { [X]: "a','b" })?.sql).toBe(expected);
+    });
+
+    it('should not take the cut end of a long text for its start', () => {
+      const gap = ' '.repeat(254);
+      expect(bind('postgresql', `SELECT ${long}IN${gap}('${X}')`, { [X]: "a','b" })?.sql).toBe(
+        `SELECT ${long}IN${gap}('a'',''b')`
+      );
+    });
+  });
+
   describe('numberLiteral', () => {
     it.each([
       [7, '7'],
