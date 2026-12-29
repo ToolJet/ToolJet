@@ -79,7 +79,7 @@ export default class DataSourceSchemaManager {
   }
 
   getSourceMetadata() {
-    const { name, kind, type } = this.schema['tj:source'];
+    const { name, kind, type, exposedVariables } = this.schema['tj:source'];
 
     if (!name || !kind || !type) {
       throw new Error('Schema is missing required source metadata');
@@ -90,11 +90,12 @@ export default class DataSourceSchemaManager {
       kind,
       type,
       options: this._getOptionsMetadata(),
-      // Can remove exposed variables?
+      // A manifest can declare extra query variables (e.g. Kafka's isStreaming) on top of the defaults.
       exposedVariables: {
         isLoading: false,
         data: {},
         rawData: {},
+        ...exposedVariables,
       },
     };
   }

@@ -1,0 +1,805 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kafka datasource",
+  "description": "A schema defining Kafka datasource",
+  "type": "object",
+  "tj:version": "1.0.0",
+  "tj:source": {
+    "name": "Kafka",
+    "kind": "kafka",
+    "type": "database",
+    "exposedVariables": {
+      "isLoading": false,
+      "data": [],
+      "rawData": [],
+      "isStreaming": false,
+      "streamStatus": "closed",
+      "droppedCount": 0
+    }
+  },
+  "properties": {
+    "brokers": {
+      "type": "string",
+      "title": "Brokers",
+      "description": "Comma-separated host:port list",
+      "default": "localhost:9092"
+    },
+    "kafka_client_id": {
+      "type": "string",
+      "title": "Kafka client ID",
+      "description": "Client ID sent to the brokers",
+      "default": "tooljet"
+    },
+    "sasl_mechanism": {
+      "type": "string",
+      "title": "Authentication",
+      "description": "SASL mechanism",
+      "enum": ["none", "plain", "scram-sha-256", "scram-sha-512", "oauthbearer"],
+      "default": "none"
+    },
+    "username": {
+      "type": "string",
+      "title": "Username",
+      "description": "SASL username"
+    },
+    "password": {
+      "type": "string",
+      "title": "Password",
+      "description": "SASL password"
+    },
+    "tls_enabled": {
+      "type": "boolean",
+      "title": "SSL/TLS",
+      "description": "Connect over TLS",
+      "default": false
+    },
+    "tls_certificate": {
+      "type": "string",
+      "title": "SSL certificate",
+      "description": "Certificates to use for TLS",
+      "enum": ["none", "ca_certificate", "client_certificate"],
+      "default": "none"
+    },
+    "tls_reject_unauthorized": {
+      "type": "boolean",
+      "title": "Verify server certificate",
+      "description": "Reject brokers whose certificate cannot be verified",
+      "default": true
+    },
+    "ca_cert": {
+      "type": "string",
+      "title": "CA cert",
+      "description": "PEM-encoded CA certificate"
+    },
+    "client_cert": {
+      "type": "string",
+      "title": "Client cert",
+      "description": "PEM-encoded client certificate"
+    },
+    "client_key": {
+      "type": "string",
+      "title": "Client key",
+      "description": "PEM-encoded client private key"
+    },
+    "auth_type": {
+      "type": "string",
+      "title": "Authentication type",
+      "default": "oauth2"
+    },
+    "grant_type": {
+      "type": "string",
+      "title": "Grant type",
+      "default": "client_credentials"
+    },
+    "access_token_url": {
+      "type": "string",
+      "title": "Access token URL"
+    },
+    "client_id": {
+      "type": "string",
+      "title": "Client ID"
+    },
+    "client_secret": {
+      "type": "string",
+      "title": "Client secret"
+    },
+    "scopes": {
+      "type": "string",
+      "title": "Scope",
+      "default": ""
+    },
+    "audience": {
+      "type": "string",
+      "title": "Audience"
+    },
+    "client_auth": {
+      "type": "string",
+      "title": "Client authentication",
+      "enum": ["header", "body"],
+      "default": "body"
+    },
+    "access_token_custom_headers": {
+      "type": "array",
+      "title": "Access token URL custom headers",
+      "default": [["", ""]]
+    },
+    "oauth_extensions": {
+      "type": "array",
+      "title": "SASL extensions",
+      "description": "Key-value pairs sent with the token",
+      "default": [["", ""]]
+    },
+    "allowed_topics": {
+      "type": "string",
+      "title": "Allowed topics",
+      "description": "Comma-separated topic names or prefixes ending in *",
+      "default": ""
+    }
+  },
+  "tj:encrypted": ["password", "ca_cert", "client_cert", "client_key", "client_secret"],
+  "required": ["brokers", "sasl_mechanism"],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "sasl_mechanism": {
+            "enum": ["plain", "scram-sha-256", "scram-sha-512"]
+          }
+        }
+      },
+      "then": {
+        "required": ["username", "password"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "sasl_mechanism": {
+            "const": "oauthbearer"
+          }
+        }
+      },
+      "then": {
+        "required": ["access_token_url", "client_id", "client_secret"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "tls_enabled": {
+            "const": true
+          },
+          "tls_certificate": {
+            "const": "ca_certificate"
+          }
+        },
+        "required": ["tls_enabled", "tls_certificate"]
+      },
+      "then": {
+        "required": ["ca_cert"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "tls_enabled": {
+            "const": true
+          },
+          "tls_certificate": {
+            "const": "client_certificate"
+          }
+        },
+        "required": ["tls_enabled", "tls_certificate"]
+      },
+      "then": {
+        "required": ["client_cert", "client_key"]
+      }
+    }
+  ],
+  "tj:ui:properties": {
+    "sasl_mechanism": {
+      "order": 30,
+      "$ref": "#/properties/sasl_mechanism",
+      "key": "sasl_mechanism",
+      "label": "Authentication",
+      "description": "SASL mechanism",
+      "widget": "dropdown-component-flip",
+      "list": [
+        {
+          "value": "none",
+          "name": "None"
+        },
+        {
+          "value": "plain",
+          "name": "SASL PLAIN"
+        },
+        {
+          "value": "scram-sha-256",
+          "name": "SCRAM-SHA-256"
+        },
+        {
+          "value": "scram-sha-512",
+          "name": "SCRAM-SHA-512"
+        },
+        {
+          "value": "oauthbearer",
+          "name": "OAuth 2.0 (OAUTHBEARER)"
+        }
+      ],
+      "commonFields": {
+        "brokers": {
+          "order": 10,
+          "$ref": "#/properties/brokers",
+          "key": "brokers",
+          "label": "Brokers",
+          "description": "broker1:9092,broker2:9092",
+          "widget": "text-v3",
+          "required": true,
+          "help_text": "Comma-separated host:port list. Default Kafka port is 9092"
+        },
+        "kafka_client_id": {
+          "order": 20,
+          "$ref": "#/properties/kafka_client_id",
+          "key": "kafka_client_id",
+          "label": "Kafka client ID",
+          "description": "tooljet",
+          "widget": "text-v3",
+          "help_text": "Sent to the brokers; letters, digits, \".\", \"_\" or \"-\""
+        }
+      }
+    },
+    "none": {
+      "tls_enabled": {
+        "order": 60,
+        "$ref": "#/properties/tls_enabled",
+        "key": "tls_enabled",
+        "label": "SSL/TLS",
+        "description": "Connect over TLS",
+        "widget": "toggle-flip",
+        "help_text": "Encrypt the connection to the Kafka brokers",
+        "default": false,
+        "true": {
+          "tls_certificate": {
+            "order": 70,
+            "$ref": "#/properties/tls_certificate",
+            "key": "tls_certificate",
+            "label": "SSL certificate",
+            "description": "Certificates to use for TLS",
+            "widget": "dropdown-component-flip",
+            "list": [
+              {
+                "value": "none",
+                "name": "None (system CAs)"
+              },
+              {
+                "value": "ca_certificate",
+                "name": "CA certificate"
+              },
+              {
+                "value": "client_certificate",
+                "name": "Client certificate (mutual TLS)"
+              }
+            ]
+          },
+          "none": {},
+          "ca_certificate": {
+            "ca_cert": {
+              "order": 80,
+              "$ref": "#/properties/ca_cert",
+              "key": "ca_cert",
+              "label": "CA cert",
+              "description": "Enter CA certificate (PEM)",
+              "widget": "password-v3-textarea"
+            }
+          },
+          "client_certificate": {
+            "ca_cert": {
+              "order": 80,
+              "$ref": "#/properties/ca_cert",
+              "key": "ca_cert",
+              "label": "CA cert",
+              "description": "Enter CA certificate (PEM)",
+              "widget": "password-v3-textarea",
+              "help_text": "Optional. Leave empty to use the system CAs"
+            },
+            "client_cert": {
+              "order": 90,
+              "$ref": "#/properties/client_cert",
+              "key": "client_cert",
+              "label": "Client cert",
+              "description": "Enter client certificate (PEM)",
+              "widget": "password-v3-textarea"
+            },
+            "client_key": {
+              "order": 100,
+              "$ref": "#/properties/client_key",
+              "key": "client_key",
+              "label": "Client key",
+              "description": "Enter client private key (PEM)",
+              "widget": "password-v3-textarea"
+            }
+          },
+          "tls_reject_unauthorized": {
+            "order": 110,
+            "$ref": "#/properties/tls_reject_unauthorized",
+            "key": "tls_reject_unauthorized",
+            "label": "Verify server certificate",
+            "description": "Reject brokers whose certificate cannot be verified",
+            "widget": "toggle-v2",
+            "default": true
+          }
+        },
+        "false": {}
+      },
+      "allowed_topics": {
+        "order": 200,
+        "$ref": "#/properties/allowed_topics",
+        "key": "allowed_topics",
+        "label": "Allowed topics",
+        "description": "Comma-separated topic names or prefixes ending in *",
+        "widget": "text-v3",
+        "help_text": "Empty allows every topic the Kafka user can read"
+      }
+    },
+    "plain": {
+      "username": {
+        "order": 40,
+        "$ref": "#/properties/username",
+        "key": "username",
+        "label": "Username",
+        "description": "Enter SASL username",
+        "widget": "text-v3",
+        "required": true
+      },
+      "password": {
+        "order": 50,
+        "$ref": "#/properties/password",
+        "key": "password",
+        "label": "Password",
+        "description": "Enter SASL password",
+        "widget": "password-v3",
+        "required": true,
+        "help_text": "Supports secrets (e.g. {{secrets.kafka_password}})"
+      },
+      "tls_enabled": {
+        "order": 60,
+        "$ref": "#/properties/tls_enabled",
+        "key": "tls_enabled",
+        "label": "SSL/TLS",
+        "description": "Connect over TLS",
+        "widget": "toggle-flip",
+        "help_text": "Encrypt the connection to the Kafka brokers",
+        "default": false,
+        "true": {
+          "tls_certificate": {
+            "order": 70,
+            "$ref": "#/properties/tls_certificate",
+            "key": "tls_certificate",
+            "label": "SSL certificate",
+            "description": "Certificates to use for TLS",
+            "widget": "dropdown-component-flip",
+            "list": [
+              {
+                "value": "none",
+                "name": "None (system CAs)"
+              },
+              {
+                "value": "ca_certificate",
+                "name": "CA certificate"
+              },
+              {
+                "value": "client_certificate",
+                "name": "Client certificate (mutual TLS)"
+              }
+            ]
+          },
+          "none": {},
+          "ca_certificate": {
+            "ca_cert": {
+              "order": 80,
+              "$ref": "#/properties/ca_cert",
+              "key": "ca_cert",
+              "label": "CA cert",
+              "description": "Enter CA certificate (PEM)",
+              "widget": "password-v3-textarea"
+            }
+          },
+          "client_certificate": {
+            "ca_cert": {
+              "order": 80,
+              "$ref": "#/properties/ca_cert",
+              "key": "ca_cert",
+              "label": "CA cert",
+              "description": "Enter CA certificate (PEM)",
+              "widget": "password-v3-textarea",
+              "help_text": "Optional. Leave empty to use the system CAs"
+            },
+            "client_cert": {
+              "order": 90,
+              "$ref": "#/properties/client_cert",
+              "key": "client_cert",
+              "label": "Client cert",
+              "description": "Enter client certificate (PEM)",
+              "widget": "password-v3-textarea"
+            },
+            "client_key": {
+              "order": 100,
+              "$ref": "#/properties/client_key",
+              "key": "client_key",
+              "label": "Client key",
+              "description": "Enter client private key (PEM)",
+              "widget": "password-v3-textarea"
+            }
+          },
+          "tls_reject_unauthorized": {
+            "order": 110,
+            "$ref": "#/properties/tls_reject_unauthorized",
+            "key": "tls_reject_unauthorized",
+            "label": "Verify server certificate",
+            "description": "Reject brokers whose certificate cannot be verified",
+            "widget": "toggle-v2",
+            "default": true
+          }
+        },
+        "false": {}
+      },
+      "allowed_topics": {
+        "order": 200,
+        "$ref": "#/properties/allowed_topics",
+        "key": "allowed_topics",
+        "label": "Allowed topics",
+        "description": "Comma-separated topic names or prefixes ending in *",
+        "widget": "text-v3",
+        "help_text": "Empty allows every topic the Kafka user can read"
+      }
+    },
+    "scram-sha-256": {
+      "username": {
+        "order": 40,
+        "$ref": "#/properties/username",
+        "key": "username",
+        "label": "Username",
+        "description": "Enter SASL username",
+        "widget": "text-v3",
+        "required": true
+      },
+      "password": {
+        "order": 50,
+        "$ref": "#/properties/password",
+        "key": "password",
+        "label": "Password",
+        "description": "Enter SASL password",
+        "widget": "password-v3",
+        "required": true,
+        "help_text": "Supports secrets (e.g. {{secrets.kafka_password}})"
+      },
+      "tls_enabled": {
+        "order": 60,
+        "$ref": "#/properties/tls_enabled",
+        "key": "tls_enabled",
+        "label": "SSL/TLS",
+        "description": "Connect over TLS",
+        "widget": "toggle-flip",
+        "help_text": "Encrypt the connection to the Kafka brokers",
+        "default": false,
+        "true": {
+          "tls_certificate": {
+            "order": 70,
+            "$ref": "#/properties/tls_certificate",
+            "key": "tls_certificate",
+            "label": "SSL certificate",
+            "description": "Certificates to use for TLS",
+            "widget": "dropdown-component-flip",
+            "list": [
+              {
+                "value": "none",
+                "name": "None (system CAs)"
+              },
+              {
+                "value": "ca_certificate",
+                "name": "CA certificate"
+              },
+              {
+                "value": "client_certificate",
+                "name": "Client certificate (mutual TLS)"
+              }
+            ]
+          },
+          "none": {},
+          "ca_certificate": {
+            "ca_cert": {
+              "order": 80,
+              "$ref": "#/properties/ca_cert",
+              "key": "ca_cert",
+              "label": "CA cert",
+              "description": "Enter CA certificate (PEM)",
+              "widget": "password-v3-textarea"
+            }
+          },
+          "client_certificate": {
+            "ca_cert": {
+              "order": 80,
+              "$ref": "#/properties/ca_cert",
+              "key": "ca_cert",
+              "label": "CA cert",
+              "description": "Enter CA certificate (PEM)",
+              "widget": "password-v3-textarea",
+              "help_text": "Optional. Leave empty to use the system CAs"
+            },
+            "client_cert": {
+              "order": 90,
+              "$ref": "#/properties/client_cert",
+              "key": "client_cert",
+              "label": "Client cert",
+              "description": "Enter client certificate (PEM)",
+              "widget": "password-v3-textarea"
+            },
+            "client_key": {
+              "order": 100,
+              "$ref": "#/properties/client_key",
+              "key": "client_key",
+              "label": "Client key",
+              "description": "Enter client private key (PEM)",
+              "widget": "password-v3-textarea"
+            }
+          },
+          "tls_reject_unauthorized": {
+            "order": 110,
+            "$ref": "#/properties/tls_reject_unauthorized",
+            "key": "tls_reject_unauthorized",
+            "label": "Verify server certificate",
+            "description": "Reject brokers whose certificate cannot be verified",
+            "widget": "toggle-v2",
+            "default": true
+          }
+        },
+        "false": {}
+      },
+      "allowed_topics": {
+        "order": 200,
+        "$ref": "#/properties/allowed_topics",
+        "key": "allowed_topics",
+        "label": "Allowed topics",
+        "description": "Comma-separated topic names or prefixes ending in *",
+        "widget": "text-v3",
+        "help_text": "Empty allows every topic the Kafka user can read"
+      }
+    },
+    "scram-sha-512": {
+      "username": {
+        "order": 40,
+        "$ref": "#/properties/username",
+        "key": "username",
+        "label": "Username",
+        "description": "Enter SASL username",
+        "widget": "text-v3",
+        "required": true
+      },
+      "password": {
+        "order": 50,
+        "$ref": "#/properties/password",
+        "key": "password",
+        "label": "Password",
+        "description": "Enter SASL password",
+        "widget": "password-v3",
+        "required": true,
+        "help_text": "Supports secrets (e.g. {{secrets.kafka_password}})"
+      },
+      "tls_enabled": {
+        "order": 60,
+        "$ref": "#/properties/tls_enabled",
+        "key": "tls_enabled",
+        "label": "SSL/TLS",
+        "description": "Connect over TLS",
+        "widget": "toggle-flip",
+        "help_text": "Encrypt the connection to the Kafka brokers",
+        "default": false,
+        "true": {
+          "tls_certificate": {
+            "order": 70,
+            "$ref": "#/properties/tls_certificate",
+            "key": "tls_certificate",
+            "label": "SSL certificate",
+            "description": "Certificates to use for TLS",
+            "widget": "dropdown-component-flip",
+            "list": [
+              {
+                "value": "none",
+                "name": "None (system CAs)"
+              },
+              {
+                "value": "ca_certificate",
+                "name": "CA certificate"
+              },
+              {
+                "value": "client_certificate",
+                "name": "Client certificate (mutual TLS)"
+              }
+            ]
+          },
+          "none": {},
+          "ca_certificate": {
+            "ca_cert": {
+              "order": 80,
+              "$ref": "#/properties/ca_cert",
+              "key": "ca_cert",
+              "label": "CA cert",
+              "description": "Enter CA certificate (PEM)",
+              "widget": "password-v3-textarea"
+            }
+          },
+          "client_certificate": {
+            "ca_cert": {
+              "order": 80,
+              "$ref": "#/properties/ca_cert",
+              "key": "ca_cert",
+              "label": "CA cert",
+              "description": "Enter CA certificate (PEM)",
+              "widget": "password-v3-textarea",
+              "help_text": "Optional. Leave empty to use the system CAs"
+            },
+            "client_cert": {
+              "order": 90,
+              "$ref": "#/properties/client_cert",
+              "key": "client_cert",
+              "label": "Client cert",
+              "description": "Enter client certificate (PEM)",
+              "widget": "password-v3-textarea"
+            },
+            "client_key": {
+              "order": 100,
+              "$ref": "#/properties/client_key",
+              "key": "client_key",
+              "label": "Client key",
+              "description": "Enter client private key (PEM)",
+              "widget": "password-v3-textarea"
+            }
+          },
+          "tls_reject_unauthorized": {
+            "order": 110,
+            "$ref": "#/properties/tls_reject_unauthorized",
+            "key": "tls_reject_unauthorized",
+            "label": "Verify server certificate",
+            "description": "Reject brokers whose certificate cannot be verified",
+            "widget": "toggle-v2",
+            "default": true
+          }
+        },
+        "false": {}
+      },
+      "allowed_topics": {
+        "order": 200,
+        "$ref": "#/properties/allowed_topics",
+        "key": "allowed_topics",
+        "label": "Allowed topics",
+        "description": "Comma-separated topic names or prefixes ending in *",
+        "widget": "text-v3",
+        "help_text": "Empty allows every topic the Kafka user can read"
+      }
+    },
+    "oauthbearer": {
+      "oauth": {
+        "order": 40,
+        "key": "oauth",
+        "widget": "react-component-oauth",
+        "description": "OAuth 2.0 client credentials for SASL/OAUTHBEARER",
+        "oauth_configs": {
+          "allowed_auth_types": ["oauth2"],
+          "allowed_grant_types": ["client_credentials"],
+          "allowed_field_groups": {
+            "client_credentials": [
+              "access_token_url",
+              "access_token_custom_headers",
+              "client_id",
+              "client_secret",
+              "scopes",
+              "audience",
+              "client_auth"
+            ]
+          },
+          "allowed_scope_field": false
+        }
+      },
+      "oauth_extensions": {
+        "order": 55,
+        "$ref": "#/properties/oauth_extensions",
+        "key": "oauth_extensions",
+        "label": "SASL extensions",
+        "description": "Key-value pairs sent with the token",
+        "widget": "react-component-headers",
+        "help_text": "Optional. Confluent Cloud needs logicalCluster and identityPoolId"
+      },
+      "tls_enabled": {
+        "order": 60,
+        "$ref": "#/properties/tls_enabled",
+        "key": "tls_enabled",
+        "label": "SSL/TLS",
+        "description": "Connect over TLS",
+        "widget": "toggle-flip",
+        "help_text": "Encrypt the connection to the Kafka brokers",
+        "default": false,
+        "true": {
+          "tls_certificate": {
+            "order": 70,
+            "$ref": "#/properties/tls_certificate",
+            "key": "tls_certificate",
+            "label": "SSL certificate",
+            "description": "Certificates to use for TLS",
+            "widget": "dropdown-component-flip",
+            "list": [
+              {
+                "value": "none",
+                "name": "None (system CAs)"
+              },
+              {
+                "value": "ca_certificate",
+                "name": "CA certificate"
+              },
+              {
+                "value": "client_certificate",
+                "name": "Client certificate (mutual TLS)"
+              }
+            ]
+          },
+          "none": {},
+          "ca_certificate": {
+            "ca_cert": {
+              "order": 80,
+              "$ref": "#/properties/ca_cert",
+              "key": "ca_cert",
+              "label": "CA cert",
+              "description": "Enter CA certificate (PEM)",
+              "widget": "password-v3-textarea"
+            }
+          },
+          "client_certificate": {
+            "ca_cert": {
+              "order": 80,
+              "$ref": "#/properties/ca_cert",
+              "key": "ca_cert",
+              "label": "CA cert",
+              "description": "Enter CA certificate (PEM)",
+              "widget": "password-v3-textarea",
+              "help_text": "Optional. Leave empty to use the system CAs"
+            },
+            "client_cert": {
+              "order": 90,
+              "$ref": "#/properties/client_cert",
+              "key": "client_cert",
+              "label": "Client cert",
+              "description": "Enter client certificate (PEM)",
+              "widget": "password-v3-textarea"
+            },
+            "client_key": {
+              "order": 100,
+              "$ref": "#/properties/client_key",
+              "key": "client_key",
+              "label": "Client key",
+              "description": "Enter client private key (PEM)",
+              "widget": "password-v3-textarea"
+            }
+          },
+          "tls_reject_unauthorized": {
+            "order": 110,
+            "$ref": "#/properties/tls_reject_unauthorized",
+            "key": "tls_reject_unauthorized",
+            "label": "Verify server certificate",
+            "description": "Reject brokers whose certificate cannot be verified",
+            "widget": "toggle-v2",
+            "default": true
+          }
+        },
+        "false": {}
+      },
+      "allowed_topics": {
+        "order": 200,
+        "$ref": "#/properties/allowed_topics",
+        "key": "allowed_topics",
+        "label": "Allowed topics",
+        "description": "Comma-separated topic names or prefixes ending in *",
+        "widget": "text-v3",
+        "help_text": "Empty allows every topic the Kafka user can read"
+      }
+    }
+  }
+}

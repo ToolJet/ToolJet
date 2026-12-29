@@ -4,6 +4,8 @@ import { v4 as uuidv4 } from 'uuid';
 import _, { isEmpty, throttle } from 'lodash';
 import { toast } from 'react-hot-toast';
 import { isQueryRunnable } from '@/_helpers/utils';
+import { isStreamingQuery } from '@/AppBuilder/_utils/queryPanel';
+import { takeQueryStreamsToResume } from '@/AppBuilder/_utils/queryStreams';
 import { replaceQueryOptionsEntityReferencesWithIds } from '@/AppBuilder/_stores/utils';
 import { normalizeQueryTransformationOptions } from '@/AppBuilder/_stores/utils/appDataCaseConversion';
 import {
@@ -573,7 +575,16 @@ export const createDataQuerySlice = (set, get) => ({
           });
         });
     }, 500),
-    runOnLoadQueries: async (moduleId = 'canvas', queryList = null) => {
+    // A page switch closes live queries but skips runOnLoadQueries, so reopen the run-on-page-load ones here: only
+    // those whose stream was still running at the switch (not one that had failed, ended or been aborted).
+    resumeLiveQueries: (moduleId = 'canvas') => {
+      const wasRunning = new Set(takeQueryStreamsToResume(moduleId));
+      const liveQueries = (get().dataQuery.queries.modules[moduleId] ?? []).filter(
+        (query) => wasRunning.has(query.id) && isStreamingQuery(query)
+      );
+      return get().dataQuery.runOnLoadQueries(moduleId, liveQueries, { resumeStream: true });
+    },
+    runOnLoadQueries: async (moduleId = 'canvas', queryList = null, runOptions = undefined) => {
       let queries = Array.isArray(queryList) ? queryList : get().dataQuery.queries.modules[moduleId];
       if (
         !Array.isArray(queryList) &&
@@ -618,7 +629,9 @@ export const createDataQuerySlice = (set, get) => ({
               undefined,
               false,
               true,
-              moduleId
+              moduleId,
+              undefined,
+              runOptions
             );
           }
         }

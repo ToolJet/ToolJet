@@ -491,7 +491,7 @@ export const createEventsSlice = (set, get) => ({
         await executeActionsForEventId(eventName, events, mode, customVariables, moduleId, sourceSubContainerIndex);
       }
 
-      if (['onDataQuerySuccess', 'onDataQueryFailure'].includes(eventName)) {
+      if (['onDataQuerySuccess', 'onDataQueryFailure', 'onMessage'].includes(eventName)) {
         if (!events || !Array.isArray(events) || events.length === 0) return;
         await executeActionsForEventId(eventName, events, mode, customVariables, moduleId);
       }
@@ -532,6 +532,7 @@ export const createEventsSlice = (set, get) => ({
         const sourceMap = {
           onDataQueryFailure: 'query',
           onDataQuerySuccess: 'query',
+          onMessage: 'query',
           onPageLoad: 'page',
         };
 

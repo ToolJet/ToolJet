@@ -337,6 +337,7 @@ const sidebars = {
             'data-sources/graphql',
             'data-sources/grpc',
             'data-sources/influxdb',
+            'data-sources/kafka',
             'data-sources/mailgun',
             'data-sources/mariadb',
             'data-sources/minio',

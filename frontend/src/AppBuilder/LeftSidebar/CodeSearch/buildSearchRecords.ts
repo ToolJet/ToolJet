@@ -123,6 +123,7 @@ const walkLeaves = (value: Saved, path: string[], visit: (path: string[], text: 
 const NON_WIDGET_EVENT_NAMES: Record<string, string> = {
   onDataQuerySuccess: 'Query Success',
   onDataQueryFailure: 'Query Failure',
+  onMessage: 'Message received',
   onPageLoad: 'On page load',
 };
 // Ids are indexed by their display names (Event, Action) below. `component` is the owner's widget

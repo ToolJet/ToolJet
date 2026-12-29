@@ -52,6 +52,7 @@ export function getDependencySections(state: any, moduleId = 'canvas'): Dependen
       usage.triggeredBy.length +
       ownEvents.onSuccess.length +
       ownEvents.onFailure.length +
+      ownEvents.onMessage.length +
       (loadTriggers.appLoad ? 1 : 0) +
       (loadTriggers.pageLoad ? 1 : 0);
     if (total === 0) return;

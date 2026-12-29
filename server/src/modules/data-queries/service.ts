@@ -424,6 +424,36 @@ export class DataQueriesService implements IDataQueriesService {
       dataQuery.dataSource?.kind
     );
 
+    await this.applyAuthoredRunOptions(user, dataQuery, options, ability, dataSource, response, mode, app, appAbility);
+
+    return this.runAndGetResult(
+      user,
+      dataQuery,
+      resolvedOptions,
+      response,
+      environmentId,
+      mode,
+      app,
+      runExecutionOptions(updateDataQueryDto)
+    );
+  }
+
+  /**
+   * The editor-run authoring convenience: when this caller may author the query, the posted options replace
+   * the saved ones (saved unless the upgrade gate pauses writes) and are used for this run. Shared by query
+   * runs and streaming queries opened from the editor.
+   */
+  async applyAuthoredRunOptions(
+    user: User,
+    dataQuery: DataQuery,
+    options: object,
+    ability: AppAbility,
+    dataSource: DataSource,
+    response: Response,
+    mode?: string,
+    app?: App,
+    appAbility?: AppAbility
+  ): Promise<void> {
     // Persisting options on run is an EDITOR authoring convenience.
     // This endpoint is also hit by app preview, and there the user is consuming, not editing,
     // so the loaded options must NOT be written back. An app-pinned session (an app token, or an AI connection made
@@ -451,28 +481,17 @@ export class DataQueriesService implements IDataQueriesService {
         const kind = dataQuery.dataSource?.kind;
         if (writeTouchesLibrary([kind], [{ kind, options: optionsToSave, previous: dataQuery }]))
           await dbTransactionWrap(async (manager: EntityManager) => {
-            const stored = await readLibraryConsumerForWrite(manager, { id: dataQueryId }, optionsToSave);
-            if (!stored) throw new EntityNotFoundError(DataQuery, { id: dataQueryId });
+            const stored = await readLibraryConsumerForWrite(manager, { id: dataQuery.id }, optionsToSave);
+            if (!stored) throw new EntityNotFoundError(DataQuery, { id: dataQuery.id });
             await this.lockLibraryConsumers(manager, user, [
               { kind: stored.dataSource?.kind, options: optionsToSave, previous: stored },
             ]);
-            await this.dataQueryRepository.updateOne(dataQueryId, { options: optionsToSave }, manager);
+            await this.dataQueryRepository.updateOne(dataQuery.id, { options: optionsToSave }, manager);
           });
-        else await this.dataQueryRepository.updateOne(dataQueryId, { options: optionsToSave });
+        else await this.dataQueryRepository.updateOne(dataQuery.id, { options: optionsToSave });
       }
       dataQuery['options'] = optionsToSave;
     }
-
-    return this.runAndGetResult(
-      user,
-      dataQuery,
-      resolvedOptions,
-      response,
-      environmentId,
-      mode,
-      app,
-      runExecutionOptions(updateDataQueryDto)
-    );
   }
 
   /**

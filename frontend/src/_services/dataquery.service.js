@@ -7,6 +7,7 @@ export const dataqueryService = {
   create,
   getAll,
   run,
+  streamUrl,
   runLibrary,
   getLibraryDefinition,
   addToLibrary,
@@ -132,6 +133,14 @@ function run(queryId, resolvedOptions, options, versionId, environmentId, mode, 
     signal,
   };
   return fetch(url, requestOptions).then(handleResponse);
+}
+
+// Live queries: same routing as run (editor route with an environment, released/public viewer route without).
+function streamUrl(queryId, versionId, environmentId, mode) {
+  if (!versionId || !environmentId || environmentId === 'undefined') {
+    return `${config.apiUrl}/data-queries/${queryId}/stream`;
+  }
+  return `${config.apiUrl}/data-queries/${queryId}/versions/${versionId}/stream/${environmentId}?mode=${mode}`;
 }
 
 // The editor runs in the selected environment (with its access check); public/released apps use the viewer route.

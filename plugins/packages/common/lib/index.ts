@@ -30,6 +30,7 @@ import {
   checkIfContentTypeIsMultipartFormData,
   checkIfContentTypeIsJson,
   validateAndSetRequestOptionsBasedOnAuthType,
+  getTokenForClientCredentialsGrant,
 } from './oauth';
 import {
   validateUrlForSSRF,
@@ -40,6 +41,8 @@ import {
   queryErrorMessage,
 } from './ssrf-protection';
 import { QueryBuilder, QueryBuilderError, createQueryBuilder } from './queryBuilder';
+
+export { StreamMessage, SubscribeContext, isStreamingService } from './stream.types';
 
 export {
   QueryError,
@@ -67,6 +70,7 @@ export {
   checkIfContentTypeIsMultipartFormData,
   checkIfContentTypeIsJson,
   validateAndSetRequestOptionsBasedOnAuthType,
+  getTokenForClientCredentialsGrant,
   fetchHttpsCertsForCustomCA,
   redactHeaders,
   cookiesToString,

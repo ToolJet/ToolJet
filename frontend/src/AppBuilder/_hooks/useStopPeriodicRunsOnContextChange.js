@@ -1,12 +1,16 @@
 import { useEffect } from 'react';
 import { usePrevious } from '@dnd-kit/utilities';
 import { clearAllPeriodicTimers } from '@/AppBuilder/_stores/slices/componentsSlice';
+import { closeAllQueryStreams } from '@/AppBuilder/_utils/queryStreams';
 
 /**
  * Stops "Run this query periodically" polling when the editor's data context changes: environment,
  * version, or restore. Nothing should keep running against the new context unasked; a fresh Run, or
  * a run-on-page-load query, starts polling again. A hot reload changes none of these, so polling
  * carries on through it.
+ *
+ * Live queries close on the same changes, and their offsets and buffers are forgotten: they belong to
+ * the old data source configuration.
  *
  * Kept apart from useAppData's reload pipeline because that pipeline skips modules, while the
  * standalone module editor ('canvas') switches environments too. A placed module instance doesn't
@@ -32,7 +36,10 @@ export function useStopPeriodicRunsOnContextChange({
     const isVersionChanged =
       versionId && previousVersionId && versionId != previousVersionId && selectedVersionId === versionId;
     const isRestored = restoreTimestamp != previousRestoreTimestamp;
-    if (isEnvChanged || isVersionChanged || isRestored) clearAllPeriodicTimers();
+    if (isEnvChanged || isVersionChanged || isRestored) {
+      clearAllPeriodicTimers();
+      closeAllQueryStreams({ forgetState: true });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [environmentId, versionId, restoreTimestamp]);
 }

@@ -127,6 +127,7 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **App-Level Data Source** | A data source scoped to a single app | "local" type (code term, not user-facing) |
 | **Data Source Version** | A branch-aware version row of a data source (`DataSourceVersion`; `is_default`, `branch_id`); its per-Environment options/credentials live in `DataSourceVersionOptions` — there is no single "the options", always resolve with an environment | DSV/DSVO (code shorthand) |
 | **Query** | A parameterized operation against a data source; created in the Query Panel | Data Query (formal alias, use when distinguishing from SQL queries) |
+| **Live query** | A query whose run keeps a server-held subscription open and pushes batches of messages to the app (e.g. Kafka Subscribe). In code it is a streaming query: `streamingOperations` (operations.json), `subscribe()` (plugin), `QueryStreamService` (server) | Streaming query (code term) |
 | **Query Panel** | The App-Builder left contextual panel for creating and managing the query list | Bottom Query Panel (legacy) |
 | **Query Manager** | The query-list surface in the left contextual panel | — |
 | **Query Editor** | The right configuration panel for writing and configuring the selected query | — |

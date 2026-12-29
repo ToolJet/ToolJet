@@ -253,6 +253,27 @@ Configurations for instance level SSO.
 | SSO_ACCEPTED_DOMAINS         | comma separated email domains that supports SSO authentication |
 | SSO_DISABLE_SIGNUPS          | Disable user sign up if authenticated user does not exist      |
 
+### Live Queries (Optional)
+
+Limits for live (streaming) queries such as [Kafka](/docs/data-sources/kafka) Subscribe. All counts are per server process: processes do not share counters. Values are read when the server starts.
+
+| Variable | Default | Description |
+| -------- | ------- | ----------- |
+| QUERY_STREAM_ENABLED | `true` | `false` turns live (streaming) queries off; stream requests get 403. |
+| QUERY_STREAM_MAX_PER_POD | `200` | Open streams per server process. |
+| QUERY_STREAM_MAX_PER_WORKSPACE | `50` | Open streams per workspace, per server process. |
+| QUERY_STREAM_MAX_PER_USER | `5` | Open streams per user (per client IP for anonymous viewers), per server process. |
+| QUERY_STREAM_MAX_DURATION_MS | `3600000` | The server closes a stream after this long (minimum 1000) and the app reconnects, which re-checks access. |
+| QUERY_STREAM_PREVIEW_MAX_DURATION_MS | `60000` | How long an editor preview streams (minimum 1000). The preview then stops; it does not reconnect. |
+| QUERY_STREAM_HEARTBEAT_MS | `25000` | Keep-alive interval (minimum 1000). |
+| QUERY_STREAM_FLUSH_INTERVAL_MS | `250` | Batching window (minimum 10). |
+| QUERY_STREAM_MAX_MESSAGES_PER_SECOND | `200` | Per stream. Extra messages are dropped and counted. |
+| QUERY_STREAM_MAX_MESSAGE_BYTES | `65536` | Larger message values are replaced by `null`. |
+| QUERY_STREAM_MAX_BUFFER_SIZE | `1000` | Upper limit of the **Keep last** buffer of a live query, and the size used when **Keep last** is empty or 0. `0` keeps no messages in `data` (`rawData` still has each batch). |
+| QUERY_STREAM_MAX_INITIAL_MESSAGES | `100` | Upper limit of messages replayed per partition when a stream opens or resumes. |
+| QUERY_STREAM_MAX_WRITE_BUFFER_BYTES | `1048576` | Unsent bytes a stream's response may hold (a slow client) before batches are dropped and counted. |
+| KAFKA_OAUTH_TOKEN_TIMEOUT_MS | `10000` | How long a Kafka data source's request to its OAuth token endpoint may take before the query fails with an authorization error. |
+
 ### Enable Cookie Forwarding to REST API (Optional)
 
 By default, the ToolJet server does not forward cookies along with the REST API requests. You can enable this functionality by setting the `FORWARD_RESTAPI_COOKIES` environment variable to `true`. This option is available only in the self-hosted version of ToolJet.

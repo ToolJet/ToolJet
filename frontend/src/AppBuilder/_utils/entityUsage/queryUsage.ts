@@ -123,12 +123,13 @@ export function getQueryUsage(
 }
 
 /**
- * The query's own success/failure event handlers, in execution order
+ * The query's own success/failure/message event handlers, in execution order
  * (sorted by event index — sequence matters, so no dedupe and no name sort).
  */
 export function getQueryOwnEvents(state: any, queryId: string, moduleId = 'canvas') {
   const onSuccess: UsageEntry[] = [];
   const onFailure: UsageEntry[] = [];
+  const onMessage: UsageEntry[] = [];
 
   getEvents(state, moduleId)
     .filter((evt: any) => evt?.sourceId === queryId && evt?.event)
@@ -145,9 +146,10 @@ export function getQueryOwnEvents(state: any, queryId: string, moduleId = 'canva
       };
       if (action.eventId === 'onDataQuerySuccess') onSuccess.push(entry);
       else if (action.eventId === 'onDataQueryFailure') onFailure.push(entry);
+      else if (action.eventId === 'onMessage') onMessage.push(entry);
     });
 
-  return { onSuccess, onFailure };
+  return { onSuccess, onFailure, onMessage };
 }
 
 export type RunsOnLoadSections = {

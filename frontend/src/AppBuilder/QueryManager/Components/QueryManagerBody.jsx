@@ -34,6 +34,7 @@ import { getSubpath } from '@/_helpers/routes';
 import { appendBranchName } from '@/_helpers/active-branch';
 import { SquarePen } from 'lucide-react';
 import useStore from '@/AppBuilder/_stores/store';
+import { isStreamingQuery } from '@/AppBuilder/_utils/queryPanel';
 import {
   isQueryLibraryMode,
   isLibraryQueryLocked,
@@ -316,7 +317,9 @@ export const BaseQueryManagerBody = ({
   };
 
   const renderEventManager = () => {
-    const queryComponent = mockDataQueryAsComponent(options?.events || []);
+    const queryComponent = mockDataQueryAsComponent(options?.events || [], {
+      streaming: isStreamingQuery({ kind: selectedQuery?.kind, options }),
+    });
     return (
       <div
         className={cx('d-flex query-option-field', {

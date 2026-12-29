@@ -3,7 +3,10 @@
  * in the app editor and in the standalone module editor (QC05: the module editor kept polling and
  * its ticks ran against the newly selected environment). A fresh Run starts one loop again.
  *
- * NO MOCKS: the real store and periodic scheduler; the observable is the run requests MSW receives.
+ * The same changes close live-query streams and forget their offsets.
+ *
+ * Real store and periodic scheduler; the observable is the run requests MSW receives. Only
+ * closeAllQueryStreams is replaced, to observe the live-query half.
  */
 import '@/test/setupMsw';
 import { http, HttpResponse } from 'msw';
@@ -14,6 +17,12 @@ import { resetAllStores } from '@/AppBuilder/_stores/utils';
 import { reconcileQueryPeriodicRun, clearAllPeriodicTimers } from '@/AppBuilder/_stores/slices/componentsSlice';
 import { useStopPeriodicRunsOnContextChange } from '@/AppBuilder/_hooks/useStopPeriodicRunsOnContextChange';
 import { seedApp } from '@/test/app-builder';
+import { closeAllQueryStreams } from '@/AppBuilder/_utils/queryStreams';
+
+jest.mock('@/AppBuilder/_utils/queryStreams', () => ({
+  ...jest.requireActual('@/AppBuilder/_utils/queryStreams'),
+  closeAllQueryStreams: jest.fn(),
+}));
 
 const state = () => useStore.getState();
 const INTERVAL = 1000;
@@ -76,6 +85,7 @@ describe('periodic polling stops when the editor data context changes', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     runRequests = 0;
+    closeAllQueryStreams.mockClear();
     server.use(
       http.post('*/data-queries/:queryId/run', () => {
         runRequests += 1;
@@ -101,8 +111,10 @@ describe('periodic polling stops when the editor data context changes', () => {
       run();
       await elapse(3 * INTERVAL);
       expect(runRequests).toBe(3);
+      expect(closeAllQueryStreams).not.toHaveBeenCalled();
 
       rerender({ ...context, ...moduleEditor, environmentId: 'env-staging' });
+      expect(closeAllQueryStreams).toHaveBeenCalledWith({ forgetState: true });
       await elapse(10 * INTERVAL);
       expect(runRequests).toBe(3);
 
@@ -132,6 +144,7 @@ describe('periodic polling stops when the editor data context changes', () => {
       rerender({ ...context, ...moduleEditor });
       await elapse(2 * INTERVAL);
       expect(runRequests).toBe(2);
+      expect(closeAllQueryStreams).not.toHaveBeenCalled();
     });
   });
 
@@ -150,6 +163,7 @@ describe('periodic polling stops when the editor data context changes', () => {
       rerender({ ...context, ...appEditor, ...change });
       await elapse(3 * INTERVAL);
       expect(runRequests).toBe(0);
+      expect(closeAllQueryStreams).toHaveBeenCalledWith({ forgetState: true });
     });
 
     test('a version id selectedVersion has not caught up with (clone) keeps polling', async () => {
@@ -160,6 +174,7 @@ describe('periodic polling stops when the editor data context changes', () => {
       rerender({ ...context, ...appEditor, versionId: 'v2' });
       await elapse(2 * INTERVAL);
       expect(runRequests).toBe(2);
+      expect(closeAllQueryStreams).not.toHaveBeenCalled();
     });
   });
 
@@ -174,6 +189,7 @@ describe('periodic polling stops when the editor data context changes', () => {
     instance.rerender({ ...context, moduleMode: true, moduleId: 'module-a', environmentId: 'env-staging' });
     await elapse(INTERVAL);
     expect(runRequests).toBe(1);
+    expect(closeAllQueryStreams).not.toHaveBeenCalled();
 
     // ...the app's switch stops every timer, the instance's included.
     app.rerender({ ...context, moduleMode: false, moduleId: 'canvas', environmentId: 'env-staging' });

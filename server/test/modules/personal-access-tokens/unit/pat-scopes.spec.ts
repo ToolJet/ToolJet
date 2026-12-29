@@ -602,6 +602,21 @@ describe('PatScopeInterceptor — app-pinned render session', () => {
     );
   });
 
+  it("lets the app's live queries stream on both stream routes, and nothing past them", () => {
+    expect(
+      run(MODULES.DATA_QUERY, undefined, { method: 'POST', originalUrl: '/api/data-queries/abc-123/stream' })
+    ).toBe('HANDLED');
+    expect(
+      run(MODULES.DATA_QUERY, undefined, {
+        method: 'POST',
+        originalUrl: '/api/data-queries/abc-123/versions/v-1/stream/env-1?mode=edit',
+      })
+    ).toBe('HANDLED');
+    expect(() =>
+      run(MODULES.DATA_QUERY, undefined, { method: 'POST', originalUrl: '/api/data-queries/abc-123/stream/extra' })
+    ).toThrow(ForbiddenException);
+  });
+
   it('denies library conversion and library execution endpoints to app-pinned sessions', () => {
     for (const path of [
       '/api/data-queries/q/versions/v/add-to-library',

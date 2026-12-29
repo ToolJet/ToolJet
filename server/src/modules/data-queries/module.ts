@@ -20,12 +20,8 @@ import { AppScopedThrottlerGuard } from './throttler/app-scoped-throttler.guard'
 import { QueryLibraryModule } from '@modules/query-library/module';
 import { getImportPath, TOOLJET_EDITIONS } from '@modules/app/constants';
 import { getTooljetEdition } from '@helpers/utils.helper';
-
-function parsePositiveInt(raw: unknown, fallback: number): number {
-  if (raw === undefined || raw === null || raw === '') return fallback;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : fallback;
-}
+import { parsePositiveInt, readQueryStreamLimits } from './streams/limits';
+import { QueryStreamService } from './streams/query-stream.service';
 
 export class DataQueriesModule extends SubModule {
   static async register(configs?: { IS_GET_CONTEXT: boolean }, isMainImport: boolean = false): Promise<DynamicModule> {
@@ -33,13 +29,19 @@ export class DataQueriesModule extends SubModule {
     const cached = this.getCachedModule(cacheKey);
     if (cached) return cached;
 
-    const { DataQueriesController, DataQueriesService, DataQueriesUtilService, GitSyncQueryEditGuard } =
-      await this.getProviders(configs, 'data-queries', [
-        'controller',
-        'service',
-        'util.service',
-        'guards/git-sync-query-edit.guard',
-      ]);
+    const {
+      DataQueriesController,
+      DataQueriesService,
+      DataQueriesUtilService,
+      GitSyncQueryEditGuard,
+      QueryStreamController,
+    } = await this.getProviders(configs, 'data-queries', [
+      'controller',
+      'service',
+      'util.service',
+      'guards/git-sync-query-edit.guard',
+      'streams/controller',
+    ]);
 
     // Query response caching is EE/Cloud only. Skipped in migration/get-context mode so a
     // migration never opens the cache's Redis connection.
@@ -111,10 +113,23 @@ export class DataQueriesModule extends SubModule {
         DataQueryFolderMappingRepository,
         AppScopedThrottlerGuard,
         GitSyncQueryEditGuard,
+        {
+          // Factory, not class injection: DataQueriesService / DataQueriesUtilService here are the
+          // edition-resolved classes from getProviders (EE subclasses on EE), so DI resolves on every edition.
+          provide: QueryStreamService,
+          inject: [ConfigService, DataQueriesUtilService, DataQueriesService, DataQueryRepository],
+          useFactory: (config: ConfigService, util, service, repository: DataQueryRepository) =>
+            new QueryStreamService(
+              readQueryStreamLimits((key) => config.get(key)),
+              util,
+              service,
+              repository
+            ),
+        },
         ...cacheProviders,
       ],
       exports: [DataQueriesUtilService, DataQueriesService, ...cacheExports],
-      controllers: isMainImport ? [DataQueriesController] : [],
+      controllers: isMainImport ? [DataQueriesController, QueryStreamController] : [],
     });
   }
 }
