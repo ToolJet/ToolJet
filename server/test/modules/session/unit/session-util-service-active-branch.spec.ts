@@ -7,6 +7,7 @@ const mockManager = {
 };
 jest.mock('src/helpers/database.helper', () => ({
   dbTransactionWrap: jest.fn((cb: (manager: any) => Promise<any>) => cb(mockManager)),
+  getConnectionInstance: () => ({ manager: mockManager }),
 }));
 
 import { SessionUtilService } from '@modules/session/util.service';

@@ -15,7 +15,7 @@ import { LicenseCountsService } from '@modules/licensing/services/count.service'
 import License from '@modules/licensing/configs/License';
 import { MetadataType } from './types';
 import { IMetaUtilService } from './interfaces/IUtilService';
-import { dbTransactionWrap } from '@helpers/database.helper';
+import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 @Injectable()
 export class MetadataUtilService implements IMetaUtilService {
@@ -93,7 +93,7 @@ export class MetadataUtilService implements IMetaUtilService {
         createdAt: metadata?.createdAt,
       };
       return data;
-    });
+    }, getConnectionInstance().manager);
   }
 
   async finishInstallation(params: {
