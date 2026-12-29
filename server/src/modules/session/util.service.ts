@@ -633,6 +633,8 @@ export class SessionUtilService {
     organizationId?: string,
     options?: { fixedExpiry?: boolean }
   ): Promise<void> {
+    if (!userId || !sessionId) throw new UnauthorizedException();
+
     await dbTransactionWrap(async (manager: EntityManager) => {
       const session: UserSessions = await manager.findOne(UserSessions, {
         where: {
