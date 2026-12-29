@@ -44,6 +44,7 @@ recorded in `User.source` (`SOURCE` enum, `@modules/users/constants/lifecycle.ts
 ## Invariants & gotchas
 
 - Cookie/JWT issuance is session-module territory: `SessionUtilService.generateLoginResultPayload()` sets `tj_auth_token`; controllers must use `@Res({ passthrough: true })` or the response hangs.
+- SSO sign-in passes `ssoType: sso` in `extraData`; it lands in the JWT (`JWTPayload.ssoType`, newest SSO login wins, inherited on workspace switch). EE `OidcRefreshService` refreshes stored OIDC tokens only for `openid` sessions (or legacy sessions without `ssoType`) and only against an enabled, resolvable OIDC config — leftover OIDC tokens from an earlier provider never log a Google/GitHub/SAML/LDAP session out.
 - Guard layering: `FeatureAbilityGuard` is class-level on every controller; auth routes use their own `AuthGuard('jwt')` subclasses (not session's `JwtAuthGuard`); oauth sign-in uses session's `OrganizationAuthGuard`.
 - Invite-redirect login (`redirectTo` starts with `/organization-invitations/` or `/invitations/`) authenticates against `INVITED` workspace status and downgrades to global login (`organizationId` cleared).
 - Global login auto-creates "My workspace" only when super admin or `ALLOW_PERSONAL_WORKSPACE` instance setting is `'true'`; archived workspaces are excluded from login resolution.
