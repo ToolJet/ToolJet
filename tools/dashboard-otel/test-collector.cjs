@@ -16,11 +16,18 @@ const leaky = [
   'some.future.attribute',
 ].map((key) => str(key, `${CANARY} ${key}`));
 
+const rawNames = [
+  `GET /api/invite/a1b2c3d4-${CANARY}?token=${CANARY}`,
+  `GET /api/invite/${CANARY}`,
+  `GET /api/${CANARY}/7`,
+  `GET /${CANARY}\n/${CANARY}`,
+  `GET ?token=${CANARY}`,
+];
 const span = {
   traceId: '5b8efff798038103d269b633813fc60c',
   spanId: 'eee19b7ec3c1b174',
   traceState: `vendor=${CANARY}`,
-  name: `GET /api/invite/a1b2c3d4-${CANARY}?token=${CANARY}`,
+  name: 'dashboard.list',
   kind: 2,
   startTimeUnixNano: '1700000000000000000',
   endTimeUnixNano: '1700000001000000000',
@@ -31,7 +38,7 @@ const span = {
 const payload = {
   resourceSpans: [{
     resource: { attributes: [str('service.name', 'tooljet-local'), str('process.command_args', CANARY)] },
-    scopeSpans: [{ scope: { name: 'test' }, spans: [span] }],
+    scopeSpans: [{ scope: { name: 'test' }, spans: [span, ...rawNames.map((name) => ({ ...span, name }))] }],
   }],
 };
 
@@ -59,13 +66,13 @@ const logs = () => {
     }
     assert.ok(response?.ok, `Collector did not accept the span\n${logs()}`);
     let output = '';
-    for (let i = 0; i < 50 && !output.includes('Span #0'); i++) {
+    for (let i = 0; i < 50 && !output.includes(`Span #${rawNames.length}`); i++) {
       await sleep(200);
       output = logs();
     }
-    assert.ok(output.includes('Span #0'), `No span exported\n${output}`);
-    assert.ok(!output.includes(CANARY), `Secret reached the exporter\n${output}`);
-    for (const kept of ['tooljet.dashboard.phase: Str(scope)', 'http.method: Str(GET)', 'service.name: Str(tooljet-local)']) {
+    assert.ok(output.includes(`Span #${rawNames.length}`), `Spans missing\n${output}`);
+    assert.ok(!output.toLowerCase().includes(CANARY), `Secret reached the exporter\n${output}`);
+    for (const kept of [': dashboard.list', ': GET /{path}', 'tooljet.dashboard.phase: Str(scope)', 'http.method: Str(GET)', 'service.name: Str(tooljet-local)']) {
       assert.ok(output.includes(kept), `Missing ${kept}\n${output}`);
     }
     console.log(`ok: ${leaky.length} sensitive attributes, span events, status text and raw paths removed`);

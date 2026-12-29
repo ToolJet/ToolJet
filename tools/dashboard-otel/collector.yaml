@@ -30,7 +30,8 @@ processors:
       - nestjs.type
       - nestjs.controller
       - nestjs.callback
-  # Events carry exception text. Status messages repeat it. Span names can hold a raw request path.
+  # Events carry exception text. Status messages repeat it. Span names can hold a raw request path, which
+  # looks the same as a route template, so both are cut. The controller span still names the endpoint.
   filter/events:
     error_mode: propagate
     traces:
@@ -42,8 +43,7 @@ processors:
         statements:
           - set(status.message, "")
           - set(trace_state, "")
-          - replace_pattern(name, "/[^/ ]*[0-9][^/ ]{7,}", "/{id}")
-          - replace_pattern(name, "\\?.*$", "")
+          - replace_pattern(name, "(?s)[/?].*", "/{path}")
 exporters:
   prometheus:
     endpoint: 0.0.0.0:8889
