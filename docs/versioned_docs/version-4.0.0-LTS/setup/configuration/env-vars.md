@@ -66,8 +66,10 @@ ToolJet uses PostgREST v12.2.0 to serve ToolJet Database as an API. To change ot
 
 | Variable | Description |
 |---|---|
+| `PGRST_HOST` | Where ToolJet reaches PostgREST, as `host:port`, for example `localhost:3001`. When it starts with `localhost:`, the ToolJet container starts PostgREST itself, on `PGRST_SERVER_PORT`. |
+| `PGRST_SERVER_PORT` | The port PostgREST listens on. When PostgREST runs in the ToolJet container, use the port from `PGRST_HOST`, for example `3001`. |
 | `PGRST_JWT_SECRET` | The JWT secret for PostgREST. Generate one with `openssl rand -hex 32`. Without it, PostgREST refuses authentication requests. |
-| `PGRST_DB_URI` | The connection string for ToolJet Database, built from the values above: `postgres://TOOLJET_DB_USER:TOOLJET_DB_PASS@TOOLJET_DB_HOST:5432/TOOLJET_DB`. With Docker Compose and its built-in PostgreSQL, the host is `postgres`. |
+| `PGRST_DB_URI` | The connection string for ToolJet Database, built from the values above: `postgres://TOOLJET_DB_USER:TOOLJET_DB_PASS@TOOLJET_DB_HOST:5432/TOOLJET_DB`. With Docker Compose and its built-in PostgreSQL, the host is `postgres`. URL-encode any `@`, `:`, `/` or `#` in the username or password, for example `@` as `%40`. |
 | `PGRST_LOG_LEVEL` | PostgREST's log level. Use `info`. |
 | `PGRST_DB_PRE_CONFIG` | Use `postgrest.pre_config`. |
 
@@ -87,7 +89,7 @@ Add these only when you connect ToolJet to an external Redis: when you run more 
 |---|---|---|
 | `REDIS_HOST` | Required with an external Redis. Its host. | Unset |
 | `REDIS_PORT` | Required with an external Redis. Its port. | Unset |
-| `REDIS_USER` | Redis username. | Unset |
+| `REDIS_USERNAME` | Redis username, for Redis ACL users. | Unset |
 | `REDIS_PASSWORD` | Redis password. | Unset |
 | `REDIS_DB` | Redis database number. | `0` |
 | `REDIS_TLS` | `true` connects to Redis over TLS. | `false` |
