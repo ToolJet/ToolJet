@@ -17,9 +17,11 @@ import { User as UserEntity } from '@entities/user.entity';
 import { InitModule } from '@modules/app/decorators/init-module';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { User } from '@modules/app/decorators/user.decorator';
+import { UserPermissionsDecorator } from '@modules/app/decorators/user-permission.decorator';
+import { UserPermissions } from '@modules/ability/types';
 import { MODULES } from '@modules/app/constants/modules';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
-import { FeatureAbilityGuard } from '../ability/guard';
+import { DashboardReadAbilityGuard, FeatureAbilityGuard } from '../ability/guard';
 import { ValidateDataSourceGuard } from '../guards/validate-query-source.guard';
 import { FEATURE_KEY } from '../constants';
 import { DataSourcesBulkService } from './bulk.service';
@@ -46,18 +48,26 @@ export class DataSourcesDashboardController {
   ) {}
 
   @InitFeature(FEATURE_KEY.GET)
-  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, DashboardReadAbilityGuard)
   @Get()
-  list(@User() user: UserEntity, @Query() query: ListDataSourcesV2QueryDto): Promise<ListDataSourcesV2ResponseDto> {
-    return this.dashboardService.list(user, query);
+  list(
+    @User() user: UserEntity,
+    @Query() query: ListDataSourcesV2QueryDto,
+    @UserPermissionsDecorator() permissions: UserPermissions
+  ): Promise<ListDataSourcesV2ResponseDto> {
+    return this.dashboardService.list(user, query, permissions);
   }
 
   @InitFeature(FEATURE_KEY.GET)
-  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, DashboardReadAbilityGuard)
   @Get('kinds')
-  async kinds(@User() user: UserEntity, @Query() query: BranchQueryDto): Promise<DataSourceKindsResponseDto> {
+  async kinds(
+    @User() user: UserEntity,
+    @Query() query: BranchQueryDto,
+    @UserPermissionsDecorator() permissions: UserPermissions
+  ): Promise<DataSourceKindsResponseDto> {
     return plainToInstance(DataSourceKindsResponseDto, {
-      kinds: await this.dashboardService.kinds(user, query.branch_id),
+      kinds: await this.dashboardService.kinds(user, query.branch_id, permissions),
     });
   }
 
