@@ -145,13 +145,13 @@ describe("ToolJet Database — custom group permissions", () => {
           cy.apiUpdateUserRole(builder, "end-user");
           loginAs(builder);
           expectNoDatabasePage();
-          tjdbProxy("POST", ownId, ws.envs.development, { body: { name: "demoted" } }).its("status").should("eq", 403);
+          tjdbProxy("POST", ownId, ws.envs.development, { body: { code: "demoted" } }).its("status").should("eq", 403);
           loginAs();
           cy.apiUpdateUserRole(builder, "builder");
           loginAs(builder);
           openDatabasePage();
           expectDatabasePage({ tables: [own] });
-          tjdbProxy("POST", ownId, ws.envs.development, { body: { name: "promoted" } }).its("status").should("eq", 201);
+          tjdbProxy("POST", ownId, ws.envs.development, { body: { code: "promoted" } }).its("status").should("eq", 201);
 
           loginAs();
           tooljetDatabaseRequest("DELETE", `/table/${own}`).its("status").should("eq", 200);
@@ -424,7 +424,7 @@ describe("ToolJet Database — custom group permissions", () => {
             expectQueryLocked(true, { previewEnabled: false });
             // one joined table without Build with locks the whole saved join
             openQuery("q_joined");
-            expectQueryLocked(true, { previewEnabled: true });
+            expectQueryLocked(true, { previewEnabled: false });
 
             loginAs();
             cy.then(() => {

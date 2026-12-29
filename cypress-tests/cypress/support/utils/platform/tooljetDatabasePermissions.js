@@ -380,8 +380,9 @@ export const previewQuery = () => {
 export const expectPicker = (offered, notOffered = [], { joining = false } = {}) => {
   const picker = joining ? tjdbQuerySelectors.joiningPicker : tjdbQuerySelectors.tablePicker;
   cy.get(picker).first().click();
-  offered.forEach((name) => cy.get(picker).first().parent().should("contain.text", name));
-  notOffered.forEach((name) => cy.get(picker).first().parent().should("not.contain.text", name));
+  cy.get(tjdbQuerySelectors.tablePickerMenu).should("be.visible").as("pickerMenu");
+  offered.forEach((name) => cy.get("@pickerMenu").should("contain.text", name));
+  notOffered.forEach((name) => cy.get("@pickerMenu").should("not.contain.text", name));
   cy.get("body").type("{esc}");
 };
 

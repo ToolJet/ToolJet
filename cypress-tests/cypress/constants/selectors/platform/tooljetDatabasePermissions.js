@@ -45,6 +45,7 @@ export const tjdbQuerySelectors = {
   preview: dataSourceSelector.queryPreviewButton,
   previewContent: '[data-cy="preview-content"]',
   tablePicker: '.tooljetdb-table-picker [data-cy="show-ds-popover-button"]',
+  tablePickerMenu: ".tjdb-workflow-query-editor-popover-index", // picker options open in a body-level popover
   popoverButton: '[data-cy="show-ds-popover-button"]',
   popover: ".popover", // the table and relation pickers render in a popover without a data-cy
   joiningPicker: '[data-cy="tjdb-joining-table-picker"]',
