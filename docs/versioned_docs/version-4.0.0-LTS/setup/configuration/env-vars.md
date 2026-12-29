@@ -272,11 +272,6 @@ The supported codes are English (`en`), French (`fr`), Spanish (`es`), Italian (
 
 ### GitSync {#configure-gitsync-via-environment-variables}
 
-:::warning BETA
-This feature is currently in beta and is not recommended for production use.
-For full setup instructions, provider-specific keys, and Docker Compose examples, see [Configure GitSync via Environment Variables](/docs/beta/beta/gitsync-env-vars).
-:::
-
 You can configure GitSync with environment variables instead of the ToolJet UI, which is useful when you want to automate or version-control your GitSync configuration. ToolJet supports **GitHub (HTTPS)**, **GitLab** and **Git (SSH)**. For example, these variables configure GitSync with GitHub (HTTPS):
 
 | Variable | Description | Default |
@@ -286,6 +281,8 @@ You can configure GitSync with environment variables instead of the ToolJet UI, 
 | `GITHUB_APP_ID` | Your GitHub App ID. | Unset |
 | `GITHUB_INSTALLATION_ID` | The installation ID of your GitHub App. | Unset |
 | `GITHUB_PRIVATE_KEY` | The private key generated when you created the GitHub App. Escape newlines as `\n`. | Unset |
+
+For the full setup steps, the keys for GitLab and Git (SSH), and Docker Compose examples, see [Configure GitSync via Environment Variables](/docs/beta/beta/gitsync-env-vars).
 
 </EnvGroup>
 
