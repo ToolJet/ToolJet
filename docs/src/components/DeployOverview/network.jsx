@@ -1,44 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Database, Globe, Network, Server } from 'lucide-react';
+import React, { useState } from 'react';
+import { Database, Globe, Network, Server } from 'lucide-react';
 import Art from '../Quickstart/ui/art';
+import { Field, Output } from './kit';
 
 /* HTTP proxy and subpath pages: a flow of what goes through the proxy, and two builders
    that turn what you type into the environment variables to set. */
-
-/* A code block with a copy button, for the lines a builder produces. */
-function Output({ label, text, lang = 'env' }) {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef(null);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = () => {
-    navigator.clipboard?.writeText(text).then(() => {
-      setCopied(true);
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCopied(false), 1600);
-    }).catch(() => {});
-  };
-  return (
-    <div className="dp-out">
-      <div className="dp-out__bar">
-        <span>{label}</span>
-        <button type="button" className="dp-cmd__copy" onClick={copy} aria-label={`Copy ${label}`}>
-          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-      </div>
-      <pre className="dp-out__code" data-lang={lang}>{text}</pre>
-    </div>
-  );
-}
-
-function Field({ label, hint, children }) {
-  return (
-    <label className="dp-field-row">
-      <span className="dp-field-row__label">{label}{hint && <small>{hint}</small>}</span>
-      {children}
-    </label>
-  );
-}
 
 /* ---------- HTTP proxy: what goes through it ---------- */
 

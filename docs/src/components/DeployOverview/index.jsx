@@ -16,6 +16,7 @@ export { Sizer, Hosts } from './sizing';
 export { TagAnatomy } from './versions';
 export { TryCommand, TryParts } from './try';
 export { ProxyFlow, ProxyBuilder, SubpathBuilder } from './network';
+export { PlatformMap, SetupBuilder, Workers, Steps, PortRules } from './platforms';
 
 /* The numbered sections of the page, in order. Ids match the headings. */
 const STEPS = [
