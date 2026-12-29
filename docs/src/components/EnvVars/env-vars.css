@@ -24,6 +24,10 @@ a.ev-card:hover { border-color: #4d72fa; box-shadow: 0 4px 12px rgba(77, 114, 25
 .ev-search:focus-within { border-color: #4368e3; box-shadow: 0 0 0 3px rgba(67, 104, 227, 0.14); }
 .ev-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; font-size: 14.5px; color: var(--ifm-font-color-base); outline: none; }
 .ev-search input::placeholder { color: var(--ifm-color-emphasis-500); }
+/* The bar shows focus around itself, so the input needs neither the site's own focus ring nor the
+   browser's clear button: the Clear button does that job. */
+.ev-search input:focus, .ev-search input:focus-visible { border-radius: 0; box-shadow: none; outline: none; }
+.ev-search input::-webkit-search-cancel-button, .ev-search input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
 .ev-count { flex: none; font-size: 13px; color: var(--ifm-color-emphasis-700); white-space: nowrap; }
 .ev-clear { flex: none; padding: 5px 10px; border: 1px solid var(--ifm-toc-border-color); border-radius: 7px; background: var(--tj-surface, #fff); font: inherit; font-size: 13px; color: var(--ifm-color-emphasis-800); cursor: pointer; }
 .ev-clear:hover { border-color: #4368e3; color: #3e63dd; }
