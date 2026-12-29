@@ -37,6 +37,8 @@ import * as strictMode from '@ee/modules/CodeMode/AppBuilder/Widgets/LibraryComp
 import { classifyWorkflowEvent, syncWorkflowOutcome } from './workflowQueryResults';
 import { querySource } from '@/AppBuilder/_stores/utils/logSource';
 import { stepRef, summarizeResult } from '@/AppBuilder/_stores/utils/trace';
+import { planQuerySuccess } from '@/AppBuilder/_stores/utils/tracePlan';
+import { queryPanelTrigger } from '@/AppBuilder/_stores/utils/traceLabels';
 import { createQueryConsole } from '@/AppBuilder/_stores/utils/queryConsole';
 
 const BLOCKED_WRITE_MESSAGE = compareGuard.BLOCKED_WRITE_MESSAGE ?? '';
@@ -67,6 +69,19 @@ const failureReason = (errorData) => {
   );
   if (!text) return 'Failed';
   return text.length > 200 ? `${text.slice(0, 199)}…` : text;
+};
+
+// The trace step of a query run or previewed from the query panel: under `trace` when a previewed RunJS query runs it,
+// else the first step of a new trace. Null outside the editor, and in the library editor, which has no Debugger.
+const beginQueryPanelStep = (get, query, button, moduleId, trace = null) => {
+  if (!query || isQueryLibraryMode(get())) return null;
+  const context = trace ?? get().debugger?.startTrace?.(queryPanelTrigger(query, button), moduleId);
+  if (!context) return null;
+  return get().debugger.beginTraceStep(context, {
+    kind: 'query',
+    label: `${button} query ${query.name}`,
+    query: querySource(query.id),
+  });
 };
 
 const resolveLibraryDefault = (value) => resolveReferences(value, undefined);
@@ -616,7 +631,21 @@ export const createQueryPanelSlice = (set, get) => ({
 
       let parameters = userSuppliedParameters;
 
-      // The trace step this run belongs to (an event action, a page load, a Code mode call): it says how the run went.
+      // In the library editor a shown saved version runs with its own options, which are never written to the draft.
+      const query = withViewedLibraryVersion(
+        get(),
+        dataQuerySlice.queries.modules?.[moduleId].find((query) => query.id === queryId)
+      );
+
+      // Run on the query panel (only it sets the preview): nothing else traces this run, so it starts a trace. Kept in
+      // the run options, so a run the user has to confirm goes on in the same step.
+      if (shouldSetPreviewData && !runOptions?.trace) {
+        const step = beginQueryPanelStep(get, query, 'Run', moduleId);
+        if (step) runOptions = { ...runOptions, trace: step };
+      }
+
+      // The trace step this run belongs to (an event action, a page load, a Code mode call, Run on the query panel): it
+      // says how the run went.
       const traceStep = runOptions?.trace;
       const updateTraceStep = (step, patch) => step && get().debugger.updateTraceStep(step, patch);
       const settleTraceStep = (step, patch) => step && get().debugger.settleTraceStep(step, patch);
@@ -625,11 +654,10 @@ export const createQueryPanelSlice = (set, get) => ({
       // The run's Debugger entries name its step, so the trace and the entries link to each other.
       const logEntry = (entry) => get().debugger.log(traceStep ? { ...entry, traceStep: stepRef(traceStep) } : entry);
 
-      // In the library editor a shown saved version runs with its own options, which are never written to the draft.
-      const query = withViewedLibraryVersion(
-        get(),
-        dataQuerySlice.queries.modules?.[moduleId].find((query) => query.id === queryId)
-      );
+      // Its On success actions are known before it ends: the trace lists them as not started.
+      if (traceStep)
+        get().debugger.planTraceSteps(nested('On success').trace, planQuerySuccess(get(), queryId, moduleId));
+
       const isSavedLibraryVersion = !!viewedSavedLibraryVersion(get(), queryId);
       const events = eventsSlice?.module?.[moduleId]?.events || [];
       const queryEvents = events.filter((event) => event.target === 'data_query' && event.sourceId === queryId);
@@ -1240,7 +1268,8 @@ export const createQueryPanelSlice = (set, get) => ({
       calledFromQuery = false,
       userSuppliedParameters = {},
       moduleId = 'canvas',
-      callbackFns = undefined
+      callbackFns = undefined,
+      trace = null // the trace of the previewed RunJS query that runs this one; without it the preview starts its own
     ) => {
       const { eventsSlice, queryPanel, appStore, currentVersionId } = get();
       const librarySession = get().queryLibrary.sessionId;
@@ -1269,7 +1298,7 @@ export const createQueryPanelSlice = (set, get) => ({
         setPreviewLoading(true);
         setIsPreviewQueryLoading(true);
         return queryUpdatePromise.then(() =>
-          get().queryPanel.previewQuery(query, calledFromQuery, userSuppliedParameters, moduleId, callbackFns)
+          get().queryPanel.previewQuery(query, calledFromQuery, userSuppliedParameters, moduleId, callbackFns, trace)
         );
       }
       const { onEvent } = eventsSlice;
@@ -1322,7 +1351,11 @@ export const createQueryPanelSlice = (set, get) => ({
         queries: get().getQueryNameIdMapping(),
       });
 
-      return new Promise(function (resolve, reject) {
+      const traceStep = beginQueryPanelStep(get, query, 'Preview', moduleId, trace);
+      const settleTraceStep = (patch) => traceStep && get().debugger.settleTraceStep(traceStep, patch);
+      const failTraceStep = (errorData) => settleTraceStep({ status: 'failed', reason: failureReason(errorData) });
+
+      const preview = new Promise(function (resolve, reject) {
         // Create AbortController only for fetch-based preview kinds. See runQuery for rationale.
         const isAbortable = !ABORT_UNSUPPORTED_KINDS.has(query.kind);
         const abortController = isAbortable ? new AbortController() : null;
@@ -1337,7 +1370,15 @@ export const createQueryPanelSlice = (set, get) => ({
         } else if (query.kind === 'runjs' && isQueryLibraryMode(get())) {
           queryExecutionPromise = get().queryPanel.runLibraryEditorJS(query, parameters, moduleId);
         } else if (query.kind === 'runjs') {
-          queryExecutionPromise = executeMultilineJS(query.options.code, query?.id, true, '', parameters);
+          queryExecutionPromise = executeMultilineJS(
+            query.options.code,
+            query?.id,
+            true,
+            '',
+            parameters,
+            undefined,
+            traceStep ? { traceId: traceStep.traceId, parentStepId: traceStep.stepId, via: 'RunJS' } : undefined
+          );
         } else if (query.kind === 'runpy') {
           queryExecutionPromise = executeRunPycode(query.options.code, query, true, 'edit', queryState);
         } else if (query.kind === 'workflows') {
@@ -1490,6 +1531,7 @@ export const createQueryPanelSlice = (set, get) => ({
                 resolve,
               });
 
+              if (error) failTraceStep(error);
               if (!error && completionPromise) {
                 try {
                   // This early resolution pattern is temporary - once the UI fully supports
@@ -1542,6 +1584,8 @@ export const createQueryPanelSlice = (set, get) => ({
                 }
 
                 toastIfQueryRunRestricted(errorData);
+                // Said here: what the preview resolves with doesn't always say it failed.
+                failTraceStep(errorData);
                 onEvent('onDataQueryFailure', queryEvents);
                 if (callbackFns?.onFailure) {
                   const failureData = { status: data.status, data: finalData };
@@ -1585,6 +1629,7 @@ export const createQueryPanelSlice = (set, get) => ({
                     return;
                   }
                   if (finalData?.status === 'failed') {
+                    failTraceStep(finalData);
                     onEvent('onDataQueryFailure', queryEvents);
                     setPreviewLoading(false);
                     setIsPreviewQueryLoading(false);
@@ -1620,6 +1665,7 @@ export const createQueryPanelSlice = (set, get) => ({
               setPreviewLoading(false);
               setIsPreviewQueryLoading(false);
               get().debugger.log({
+                ...(traceStep && { traceStep: stepRef(traceStep) }),
                 logLevel: 'warning',
                 type: 'query',
                 kind: query.kind,
@@ -1646,6 +1692,14 @@ export const createQueryPanelSlice = (set, get) => ({
             }
           });
       });
+      if (traceStep) {
+        preview.then((result) => {
+          if (result?.status === 'aborted') settleTraceStep({ status: 'cancelled', reason: 'Aborted' });
+          else if (result?.status === 'failed') failTraceStep({ message: result.message, ...result.data });
+          else settleTraceStep({ status: 'ok', summary: summarizeResult(result?.data) });
+        }, failTraceStep);
+      }
+      return preview;
     },
 
     executeRunPycode: async (code, query, isPreview, mode, currentState, _moduleId = 'canvas') => {

@@ -1,12 +1,18 @@
 // What the Debugger shows for a trace (see _stores/utils/trace.ts): its steps as numbered rows, nested steps under the
 // step that started them, the warnings and how to get the intended result, and for a page load which steps ran
 // together and which was slowest. Pure: the component only draws these rows.
-import { formatDuration } from '@/AppBuilder/_stores/utils/trace';
-import type { Trace, TraceStep, TraceStepStatus } from '@/AppBuilder/_stores/utils/trace';
+import { formatDuration, isOpenStatus, queryNameIn } from '@/AppBuilder/_stores/utils/trace';
+import { isPlannedStep } from '@/AppBuilder/_stores/utils/tracePlan';
+import type { PlannedStep, Trace, TraceStep, TraceStepStatus } from '@/AppBuilder/_stores/utils/trace';
 import type { LogSource } from '@/AppBuilder/_stores/utils/logSource';
 
+/** A step's status, or that of one known to come: it hasn't started, or its turn never came. */
+export type RowStatus = TraceStepStatus | 'notStarted' | 'notRun';
+
+export type RowStep = Omit<TraceStep, 'status'> & { status: RowStatus };
+
 export interface TraceRow {
-  step: TraceStep;
+  step: RowStep;
   /** '3', or '3.1' for the first step under step 3. */
   number: string;
   depth: number;
@@ -19,7 +25,7 @@ export interface TraceRow {
   warning?: { text: string; fix: string };
 }
 
-export const STATUS_LABELS: Record<TraceStepStatus, string> = {
+export const STATUS_LABELS: Record<RowStatus, string> = {
   running: 'running',
   ok: 'ran',
   failed: 'failed',
@@ -27,15 +33,23 @@ export const STATUS_LABELS: Record<TraceStepStatus, string> = {
   waiting: 'waiting',
   delayed: 'delayed',
   cancelled: 'cancelled',
+  notStarted: 'not started',
+  notRun: "didn't run",
 };
 
-const durationOf = (step: TraceStep) => {
+const durationOf = (step: RowStep) => {
   if (step.endedAt === undefined || !['ok', 'failed'].includes(step.status)) return undefined;
   return step.endedAt - step.startedAt;
 };
 
+/** How long something still running has run, in whole seconds: "42 s", "1 min 5 s". */
+export const formatElapsed = (ms: number) => {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+};
+
 // A step its trace could tell the steps after it about: one that failed or waits for a confirmation.
-const warningFor = (step: TraceStep, numbers: Map<string, string>) => {
+const warningFor = (step: RowStep, numbers: Map<string, string>) => {
   const warning = step.warning;
   if (!warning) return undefined;
   const number = numbers.get(warning.stepId) ?? '?';
@@ -62,12 +76,11 @@ const pageLoadNotes = (steps: TraceStep[]) => {
       (other) =>
         other !== step && other.startedAt < (step.endedAt as number) && step.startedAt < (other.endedAt as number)
     );
-    if (together.length)
-      list.push(`ran together with ${together.map((other) => other.label.replace(/^Run query /, '')).join(', ')}`);
+    if (together.length) list.push(`ran together with ${together.map((other) => queryNameIn(other.label)).join(', ')}`);
     else if (index > 0) {
       const previous = timed[index - 1];
       if (step.startedAt >= (previous.endedAt as number))
-        list.push(`started after ${previous.label.replace(/^Run query /, '')} finished`);
+        list.push(`started after ${queryNameIn(previous.label)} finished`);
     }
     notes.set(step.id, list);
   });
@@ -76,6 +89,15 @@ const pageLoadNotes = (steps: TraceStep[]) => {
     slowest = timed.reduce((worst, step) => ((durationOf(step) ?? 0) > (durationOf(worst) ?? 0) ? step : worst)).id;
   }
   return { notes, slowest };
+};
+
+// Whether a step known to come can still run, from the step it comes under (none: a top step).
+const plannedStatus = (trace: Trace, planned: PlannedStep, parent: TraceStep | undefined): RowStatus => {
+  const ahead = trace.status === 'running' ? 'notStarted' : 'notRun';
+  if (!parent) return ahead;
+  if (isOpenStatus(parent.status) || parent.status === 'waiting') return 'notStarted';
+  if (parent.status === 'ok') return ahead;
+  return parent.status === 'failed' && planned.via !== 'On success' ? ahead : 'notRun';
 };
 
 /** The rows of a trace's step list, parents before their nested steps. */
@@ -90,19 +112,52 @@ export const traceRows = (trace: Trace | undefined): TraceRow[] => {
   }
 
   const numbers = new Map<string, string>();
-  const ordered: { step: TraceStep; number: string; depth: number; groupLabel?: string }[] = [];
-  const walk = (parentId: string | undefined, prefix: string, depth: number) => {
+  const ordered: { step: RowStep; number: string; depth: number; groupLabel?: string }[] = [];
+  // Adds a list of sibling rows; `nest` adds what goes under each, given its number.
+  const addRows = (steps: RowStep[], prefix: string, depth: number, nest: (index: number, number: string) => void) => {
     let lastVia: string | undefined;
-    (children.get(parentId) ?? []).forEach((step, index) => {
+    steps.forEach((step, index) => {
       const number = prefix ? `${prefix}.${index + 1}` : String(index + 1);
       numbers.set(step.id, number);
       const groupLabel = depth > 0 && step.via && step.via !== lastVia ? step.via : undefined;
       lastVia = step.via;
       ordered.push({ step, number, depth, groupLabel });
-      walk(step.id, number, depth + 1);
+      nest(index, number);
     });
   };
-  walk(undefined, '', 0);
+  const plannedRow = ({ planned: _next, ...step }: PlannedStep, status: RowStatus, id: string): RowStep => ({
+    ...step,
+    id,
+    status,
+    startedAt: trace.startedAt,
+  });
+  const walkPlanned = (planned: PlannedStep[], status: RowStatus, parentId: string, prefix: string, depth: number) => {
+    const rows = planned.map((step, index) => plannedRow(step, status, `${parentId}/${index}`));
+    addRows(rows, prefix, depth, (index, number) =>
+      walkPlanned(planned[index].planned ?? [], status, rows[index].id, number, depth + 1)
+    );
+  };
+  // The steps under `parent` that began, in the order they did, then the ones known to come.
+  const walk = (parent: TraceStep | undefined, planned: PlannedStep[], prefix: string, depth: number) => {
+    const begun = children.get(parent?.id) ?? [];
+    // Past the step limit a step that ran has no row: what is left of the plan can't be told from it.
+    const ahead = trace.truncated ? [] : planned.filter((item) => !begun.some((step) => isPlannedStep(item, step)));
+    const rows = ahead.map((item, index) =>
+      plannedRow(item, plannedStatus(trace, item, parent), `${parent?.id ?? 'top'}/${index}`)
+    );
+    addRows([...begun, ...rows], prefix, depth, (index, number) => {
+      const step = begun[index];
+      if (step) {
+        // One that hasn't run its query (skipped, delayed) has only the chain it was planned with.
+        const next = step.planned ?? planned.find((item) => isPlannedStep(item, step))?.planned ?? [];
+        walk(step, next, number, depth + 1);
+      } else {
+        const at = index - begun.length;
+        walkPlanned(ahead[at].planned ?? [], rows[at].status, rows[at].id, number, depth + 1);
+      }
+    });
+  };
+  walk(undefined, trace.planned ?? [], '', 0);
 
   const page = trace.trigger.kind === 'pageLoad' ? pageLoadNotes(children.get(undefined) ?? []) : undefined;
   return ordered.map(({ step, number, depth, groupLabel }) => ({
@@ -127,7 +182,7 @@ export interface StepLink {
 }
 
 /** Where a step links to: the action that runs it, the query it runs, the line of code that asked for it. */
-export const stepLinks = (step: TraceStep): StepLink[] => {
+export const stepLinks = (step: Pick<TraceStep, 'source' | 'query'>): StepLink[] => {
   const links: StepLink[] = [];
   const source = step.source;
   if (source?.kind === 'event') links.push({ label: 'Open action', short: 'Action', kind: 'action', target: source });
