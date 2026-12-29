@@ -170,6 +170,8 @@ describe('DashboardAppsController', () => {
       } as any);
       try {
         const res = await list(nestApp, admin.cookie, admin.workspace.id, { type: 'front-end' });
+        // Supplying a manager keeps the branch read out of a separate transaction.
+        expect(spy).toHaveBeenCalledWith(admin.workspace.id, undefined, { manager: expect.anything() });
         const byId = new Map(res.body.items.map((i: { id: string }) => [i.id, i]));
         expect(byId.get(synced.id)).toMatchObject({
           git: { synced: true, version_synced: true, stub: false, push_version_id: syncedVersion.id },
