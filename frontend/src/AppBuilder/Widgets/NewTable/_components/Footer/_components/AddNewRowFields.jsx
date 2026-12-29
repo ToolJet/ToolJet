@@ -11,8 +11,9 @@ import { SCROLL_AREA_CLASS } from '../../../_utils/addNewRowTheme';
 // large (40), so each Rocket control below overrides its height and font size.
 // The family is never set here: the table renders in the page's IBM Plex Sans, and the Inter-based `tw-font-*`
 // typography utilities would put the form in a different font. Native controls do not inherit a family on their
-// own (the CSS reset is off), so they ask for it.
-const FONT_INHERIT_CLASS = '[font-family:inherit]';
+// own (the CSS reset is off), so they ask for it. Written as a `tw-font-*` class so that `cn` drops the Rocket
+// input's own `tw-font-body-default`, which would also override the 14px size below the md breakpoint.
+const FONT_INHERIT_CLASS = 'tw-font-[family-name:inherit]';
 // The shadcn Input/Textarea base also carries `md:tw-text-sm`, which beats a plain `tw-text-lg` at desktop widths.
 const TEXT_SIZE_CLASS = 'tw-text-lg md:tw-text-lg';
 const CONTROL_SIZE_CLASS = `tw-h-9 ${TEXT_SIZE_CLASS} ${FONT_INHERIT_CLASS}`;
