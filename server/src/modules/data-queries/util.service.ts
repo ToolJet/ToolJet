@@ -26,6 +26,7 @@ import { AbortControllerHandler } from '@helpers/abortqueryhandler.helper';
 import { AppVersion } from '@entities/app_version.entity';
 import { ListTablesDto } from './dto';
 import { DataSourceTypes, SAMPLE_SQL_DISABLED_KEY } from '@modules/data-sources/constants';
+import { SQL_PARAMETERIZED_PLUGINS, bindSqlParams } from './sql-param-binding';
 
 @Injectable()
 export class DataQueriesUtilService implements IDataQueriesUtilService {
@@ -603,7 +604,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       environmentId,
       user,
       opts,
-      collectedSecretValues
+      collectedSecretValues,
+      dataSource?.kind
     );
     const service = await this.pluginsSelectorService.getService(dataSource.pluginId, dataSource.kind);
 
@@ -676,7 +678,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     environmentId?: string,
     user?: User,
     opts?: DataQueryExecutionOptions,
-    collectedSecretValues?: string[]
+    collectedSecretValues?: string[],
+    pluginKind?: string
   ): Promise<object> {
     // If workflow bundle context is available, use the enhanced template resolution
     if (opts?.workflow?.bundleContent || opts?.workflow?.isolate || opts?.workflow?.context) {
@@ -703,12 +706,21 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         organization_id,
         environmentId,
         user,
-        collectedSecretValues
+        collectedSecretValues,
+        pluginKind
       );
     }
 
     // Fallback to original logic for non-bundle contexts
-    return this.parseQueryOptionsInternal(object, options, organization_id, environmentId, user, collectedSecretValues);
+    return this.parseQueryOptionsInternal(
+      object,
+      options,
+      organization_id,
+      environmentId,
+      user,
+      collectedSecretValues,
+      pluginKind
+    );
   }
 
   private async parseQueryOptionsInternal(
@@ -717,7 +729,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     organization_id: string,
     environmentId?: string,
     user?: User,
-    collectedSecretValues?: string[]
+    collectedSecretValues?: string[],
+    pluginKind?: string
   ): Promise<object> {
     const stack: any[] = [{ obj: object, key: null, parent: null }];
 
@@ -773,6 +786,27 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           resolvedValue = resolvingConstant;
           if (parent && key !== null) {
             parent[key] = resolvedValue;
+          }
+        }
+
+        // SQL injection prevention: inside a SQL-mode query, bind user-supplied {{}} values as
+        // named parameters instead of interpolating them into the SQL text. Runs after (b) so
+        // constants/secrets/globals.server are already resolved server-side and never bound
+        // from client-supplied values.
+        const sqlParamConfig = SQL_PARAMETERIZED_PLUGINS[pluginKind ?? ''];
+        if (sqlParamConfig?.fields.includes(key) && sqlParamConfig.isSql(parent)) {
+          const existingParams = Array.isArray(parent.query_params) ? parent.query_params : [];
+          const binding = bindSqlParams(
+            resolvedValue,
+            options as Record<string, unknown>,
+            sqlParamConfig,
+            parent,
+            existingParams
+          );
+          if (binding) {
+            parent[key] = binding.sql;
+            parent.query_params = binding.params;
+            continue;
           }
         }
 
