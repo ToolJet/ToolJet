@@ -17,7 +17,6 @@ import { InitModule } from '@modules/app/decorators/init-module';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { MODULES } from '@modules/app/constants/modules';
 import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
-import { ValidAppGuard } from '@modules/apps/guards/valid-app.guard';
 import { AppDecorator } from '@modules/app/decorators/app.decorator';
 import { User } from '@modules/app/decorators/user.decorator';
 import { UserPermissionsDecorator } from '@modules/app/decorators/user-permission.decorator';
@@ -27,6 +26,7 @@ import { App } from '@entities/app.entity';
 import { FEATURE_KEY } from './constants';
 import { FeatureAbilityGuard } from './ability/guard';
 import { ValidateCommentThreadGuard } from './guards/validate-comment-thread.guard';
+import { ValidCommentAppGuard } from './guards/valid-comment-app.guard';
 import { CommentsService } from './service';
 import {
   CommentBodyDto,
@@ -47,7 +47,7 @@ import {
 const canModerate = (permissions: UserPermissions) => !!(permissions?.isAdmin || permissions?.isSuperAdmin);
 
 /**
- * Routes on an app use ValidAppGuard; routes on a thread or comment use ValidateCommentThreadGuard. Both set the app
+ * Routes on an app use ValidCommentAppGuard; routes on a thread or comment use ValidateCommentThreadGuard. Both set the app
  * that FeatureAbilityGuard checks. The CE service answers 501.
  */
 @Controller()
@@ -59,14 +59,14 @@ export class CommentsController {
 
   @Get('apps/:id/comment-threads')
   @InitFeature(FEATURE_KEY.LIST_THREADS)
-  @UseGuards(ValidAppGuard, FeatureAbilityGuard)
+  @UseGuards(ValidCommentAppGuard, FeatureAbilityGuard)
   async listThreads(@AppDecorator() app: App, @Query() query: ListThreadsQueryDto): Promise<ThreadListResponseDto> {
     return plainToInstance(ThreadListResponseDto, await this.commentsService.listThreads(app, query));
   }
 
   @Post('apps/:id/comment-threads')
   @InitFeature(FEATURE_KEY.CREATE_THREAD)
-  @UseGuards(ValidAppGuard, FeatureAbilityGuard)
+  @UseGuards(ValidCommentAppGuard, FeatureAbilityGuard)
   async createThread(
     @AppDecorator() app: App,
     @User() user: UserEntity,
@@ -78,7 +78,7 @@ export class CommentsController {
   /** People the caller can mention in a comment on this app. */
   @Get('apps/:id/comment-people')
   @InitFeature(FEATURE_KEY.LIST_PEOPLE)
-  @UseGuards(ValidAppGuard, FeatureAbilityGuard)
+  @UseGuards(ValidCommentAppGuard, FeatureAbilityGuard)
   async listPeople(@AppDecorator() app: App, @Query() query: PeopleQueryDto): Promise<CommentPeopleResponseDto> {
     return plainToInstance(CommentPeopleResponseDto, await this.commentsService.listPeople(app, query));
   }

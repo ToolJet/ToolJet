@@ -133,6 +133,8 @@ export const PAT_UNASSIGNED_MODULES: MODULES[] = [
   MODULES.WORKSPACE_CONTEXT, // whole-workspace inventory; no token client uses it
   MODULES.APP_USAGE_ANALYTICS, // admin dashboard reads; not granted to tokens pending a decision
   MODULES.APP_COMMENTS, // builders' comments in the editor; not granted to tokens pending a decision
+  MODULES.THREAD, // builders' comments in the editor; not granted to tokens pending a decision
+  MODULES.COMMENT, // builders' comments in the editor; not granted to tokens pending a decision
   // Uploads and publishes JS bundles that execute inside every app that uses them.
   MODULES.CUSTOM_COMPONENT_LIBRARIES,
 ];

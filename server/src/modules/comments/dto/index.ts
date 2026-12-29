@@ -11,6 +11,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -18,7 +19,15 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { CommentAnchorType, CommentThreadStatus } from '@entities/app_comment_thread.entity';
-import { ANCHOR_TYPES, COMMENT_BODY_MAX_LENGTH, MENTIONS_MAX, THREAD_STATUSES } from '../constants';
+import {
+  ANCHOR_INDEX_MAX,
+  CANVAS_OFFSET_Y_MAX,
+  ANCHOR_TYPES,
+  COMMENT_BODY_MAX_LENGTH,
+  COMMENT_SEARCH_MAX_LENGTH,
+  MENTIONS_MAX,
+  THREAD_STATUSES,
+} from '../constants';
 
 // ---- Shared by requests and responses ----
 
@@ -49,6 +58,29 @@ export class SourceLocationDto {
   @IsInt()
   @Min(0)
   index: number;
+
+  /** The element's call sites from its own outwards ("file:line:col"): which instance of a shared component it is. */
+  @Expose()
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12)
+  @IsString({ each: true })
+  @MaxLength(1100, { each: true })
+  chain?: string[];
+}
+
+/** What the element said and was called when the pin was placed, checked before the pin is drawn on a match. */
+@Exclude()
+export class ElementFingerprintDto {
+  @Expose()
+  @IsString()
+  @MaxLength(200)
+  text: string;
+
+  @Expose()
+  @IsString()
+  @MaxLength(200)
+  label: string;
 }
 
 /** React Builder anchors, tried in this order when the pin is drawn. */
@@ -66,6 +98,19 @@ export class CodeAnchorsDto {
   @IsNotEmpty()
   @MaxLength(2048)
   selector: string;
+
+  @Expose()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ElementFingerprintDto)
+  fingerprint?: ElementFingerprintDto;
+
+  /** How many elements shared the anchor's call site (or selector) when it was placed: more than one is a list. */
+  @Expose()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  group?: number;
 }
 
 // ---- Requests ----
@@ -91,6 +136,7 @@ export class ThreadAnchorDto {
 
   @IsInt()
   @Min(0)
+  @Max(ANCHOR_INDEX_MAX)
   anchorIndex: number;
 
   @IsNumber()
@@ -100,12 +146,21 @@ export class ThreadAnchorDto {
 
   @IsNumber()
   @Min(0)
-  @Max(100)
+  @Max(CANVAS_OFFSET_Y_MAX)
   offsetY: number;
 
-  @ValidateIf((anchor: ThreadAnchorDto) => anchor.pageCoRelationId !== null)
+  /** A page reference as returned by the API: the page's co_relation_id, or its own id when its version is released. */
+  @ValidateIf((anchor: ThreadAnchorDto) => anchor.pageCoRelationId != null)
   @IsUUID()
-  pageCoRelationId: string | null;
+  pageCoRelationId?: string | null;
+
+  /**
+   * The page a canvas anchor sits on, when the client has no reference for it yet. The thread stores the page's
+   * reference as `pageCoRelationId`; a page of this app is required.
+   */
+  @ValidateIf((anchor: ThreadAnchorDto) => anchor.pageId != null)
+  @IsUUID()
+  pageId?: string | null;
 
   @ValidateIf((anchor: ThreadAnchorDto) => anchor.anchorType === 'code')
   @IsString()
@@ -115,7 +170,7 @@ export class ThreadAnchorDto {
 
 export class CommentBodyDto {
   @IsString()
-  @IsNotEmpty()
+  @Matches(/\S/, { message: 'body must not be empty' })
   @MaxLength(COMMENT_BODY_MAX_LENGTH)
   body: string;
 
@@ -155,6 +210,12 @@ export class ListThreadsQueryDto {
   @IsOptional()
   @IsIn(THREAD_STATUSES)
   status?: CommentThreadStatus;
+
+  /** Keeps threads with a comment containing this text, case-insensitively. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(COMMENT_SEARCH_MAX_LENGTH)
+  q?: string;
 }
 
 // ---- Responses ----
@@ -188,6 +249,8 @@ export class ThreadResponseDto {
   @Expose() anchorRef: string | null;
   @Expose() @Type(() => CodeAnchorsDto) anchors: CodeAnchorsDto | null;
   @Expose() anchorIndex: number;
+  /** False when no version of the app has the anchored component or page any more. */
+  @Expose() anchorInApp: boolean;
   @Expose() offsetX: number;
   @Expose() offsetY: number;
   @Expose() status: CommentThreadStatus;
@@ -209,6 +272,8 @@ export class ThreadSummaryResponseDto extends ThreadResponseDto {
   @Expose() @Type(() => CommentResponseDto) firstComment: CommentResponseDto;
   @Expose() commentCount: number;
   @Expose() lastActivityAt: Date;
+  /** Distinct users mentioned in any comment of the thread. */
+  @Expose() mentionedUserIds: string[];
 }
 
 @Exclude()
@@ -217,12 +282,11 @@ export class ThreadListResponseDto {
   @Expose() @Type(() => ThreadSummaryResponseDto) threads: ThreadSummaryResponseDto[];
 }
 
-/** Someone who can be mentioned: an active member of the workspace who can view the app. */
+/** Someone who can be mentioned: an active member of the workspace who can edit the app. */
 @Exclude()
 export class CommentPersonDto {
   @Expose() id: string;
   @Expose() name: string;
-  @Expose() email: string;
 }
 
 @Exclude()

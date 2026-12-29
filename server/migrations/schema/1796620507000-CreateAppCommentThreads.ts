@@ -17,7 +17,7 @@ export class CreateAppCommentThreads1796620507000 implements MigrationInterface 
         anchors jsonb NULL,
         anchor_index integer NOT NULL DEFAULT 0 CHECK (anchor_index >= 0),
         offset_x double precision NOT NULL CHECK (offset_x BETWEEN 0 AND 100),
-        offset_y double precision NOT NULL CHECK (offset_y BETWEEN 0 AND 100),
+        offset_y double precision NOT NULL CHECK (offset_y >= 0),
         status varchar(16) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
         created_by uuid NULL,
         created_at timestamp NOT NULL DEFAULT now(),

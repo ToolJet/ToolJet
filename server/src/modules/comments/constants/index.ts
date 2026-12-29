@@ -15,12 +15,13 @@ export const ANCHOR_TYPES = ['component', 'code', 'canvas'] as const;
 export const THREAD_STATUSES = ['open', 'resolved'] as const;
 
 export const COMMENT_BODY_MAX_LENGTH = 10000;
+export const COMMENT_SEARCH_MAX_LENGTH = 200;
+export const ANCHOR_INDEX_MAX = 100000;
+/** A canvas anchor's offsetY is pixels from the canvas top; the other anchors' offsets are percentages (0-100). */
+export const CANVAS_OFFSET_Y_MAX = 1000000;
 export const MENTIONS_MAX = 50;
 /** How many people a mention search returns. */
 export const PEOPLE_MAX = 10;
 
-/** What users with view access to the app may do: read threads, nothing else. */
-export const READ_FEATURES = [FEATURE_KEY.LIST_THREADS, FEATURE_KEY.GET_THREAD];
-
-/** What users with edit access to the app may do. Author-only rules (editing a comment) are checked in the service. */
+/** What users with edit access to the app may do; others get nothing. Author-only rules (editing a comment) are checked in the service. */
 export const ALL_FEATURES = Object.values(FEATURE_KEY);

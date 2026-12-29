@@ -186,6 +186,8 @@ export const Viewer = ({
                 'mobile-view': currentLayout === 'mobile',
               })}
               style={{
+                // Room for the docked comments panel, which spans the full height: the header gives way too.
+                paddingRight: commentsPanelWidth || undefined,
                 '--preview-header-height': !isReleasedVersionId
                   ? currentLayout === 'mobile'
                     ? '44px'
@@ -198,7 +200,7 @@ export const Viewer = ({
                   {currentLayout === 'desktop' && !moduleMode && (
                     <PreviewHeader showHeader={showHeader} currentLayout={currentLayout} darkMode={darkMode} />
                   )}
-                  <div className="sub-section" style={{ paddingRight: commentsPanelWidth || undefined }}>
+                  <div className="sub-section">
                     <div className="main">
                       <div
                         className="canvas-container align-items-center"

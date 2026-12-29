@@ -4,7 +4,7 @@ import { authHeader, handleResponse } from '@/_helpers';
 /**
  * Comment threads pinned to an app being built, and their comments (EE; CE answers 501).
  * Create a thread with `{ anchor, comment }`: anchor `{ anchorType, componentId, anchors, anchorIndex, offsetX,
- * offsetY, pageCoRelationId, route }`, comment `{ body, mentions }`.
+ * offsetY, pageCoRelationId, pageId (a canvas anchor: the page's uuid, so the server can mint its co_relation_id), route }`, comment `{ body, mentions }`.
  */
 export const commentsService = {
   listThreads,
@@ -27,8 +27,10 @@ const request = (method, path, body) =>
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).then(handleResponse);
 
-function listThreads(appId, status) {
-  return request('GET', `/apps/${appId}/comment-threads${status ? `?status=${status}` : ''}`);
+/** `q` searches the text of every comment of a thread, replies included (on the server). */
+function listThreads(appId, { status, q } = {}) {
+  const query = new URLSearchParams({ ...(status && { status }), ...(q && { q }) }).toString();
+  return request('GET', `/apps/${appId}/comment-threads${query ? `?${query}` : ''}`);
 }
 
 function createThread(appId, anchor, comment) {
