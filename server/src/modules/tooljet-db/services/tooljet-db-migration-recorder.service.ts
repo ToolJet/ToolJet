@@ -400,7 +400,11 @@ export class TooljetDbMigrationRecorderService {
       const columns = reconcileColumns(snapshot, current.configurations);
       snapshot.columns.forEach((column) => (column.uuid = columns.column_names[column.name]));
 
-      await transactionManager.update(InternalTableRelation, { id: current.id }, { configurations: { columns } as any });
+      await transactionManager.update(
+        InternalTableRelation,
+        { id: current.id },
+        { configurations: { columns } as any }
+      );
       // Authoring-time truth: a replay finds it written and leaves it.
       await transactionManager.update(
         InternalTableMigration,
