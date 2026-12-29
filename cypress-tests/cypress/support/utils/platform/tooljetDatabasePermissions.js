@@ -175,7 +175,7 @@ export const addTjdbRow = (groupId, options = {}) =>
 
 export const grantTjdb = (groupId, options = {}) =>
   addTjdbRow(groupId, options).then((response) => {
-    expect(response.status, `grant ToolJet Database: ${JSON.stringify(response.body).slice(0, 200)}`).to.eq(201);
+    expect(response.status, `grant ToolJet Database: ${String(JSON.stringify(response.body ?? null)).slice(0, 200)}`).to.eq(201);
   });
 
 /**
@@ -304,8 +304,8 @@ export const createTableFromUi = (name) => {
   cy.get(tjdb.createButton).click();
   return cy.wait("@createTable").then((call) => {
     expect(call.response.statusCode, "create table from the UI").to.eq(201);
-    cy.get(tjdb.tableItem(name)).should("be.visible");
-    return call.response.body.result.id;
+    const tableId = call.response.body.result.id;
+    return cy.get(tjdb.tableItem(name)).should("be.visible").then(() => tableId);
   });
 };
 
@@ -414,7 +414,7 @@ export const isRunRestricted = (body, table) =>
  * @tjUsage expectRun(response, ws.t1.name, "restricted")
  */
 export const expectRun = (response, table, outcome) => {
-  const text = JSON.stringify(response.body).slice(0, 300);
+  const text = String(JSON.stringify(response.body ?? null)).slice(0, 300);
   if (outcome === "ok") {
     expect(response.status, text).to.be.oneOf([200, 201]);
     expect(response.body.status, text).to.eq("ok");
