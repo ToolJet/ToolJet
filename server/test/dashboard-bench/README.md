@@ -79,3 +79,14 @@ BENCH_FILE=auth BENCH_CLIENTS=1,4 BENCH_SAMPLES=100 server/test/dashboard-bench/
 
 Compare the same command before and after a change. Each client signs in as a different admin in one workspace. The benchmark reads the workspace list and a 50-item page of 100 data sources, both with the default branch inferred and with its ID supplied explicitly. Each combination gets at least `BENCH_SAMPLES` observations, rounded up to a whole batch. The workspace list includes handler work, so its timings cover more than JWT validation. SQL totals include transaction statements and session updates.
 
+
+## Granular app and module permissions (CE)
+
+```sh
+BENCH_FILE=grants BENCH_GRANTS=1000 BENCH_SAMPLES=100 server/test/dashboard-bench/run.sh ce
+```
+
+Each resource type gets a separate workspace. One builder starts with no visible apps of that type and receives one group grant covering 1,000 of 1,001 resources. The fixture replaces the default workspace-wide grant in the disposable clone. It checks the stored links, total, actions and first page, then compares each response to the serial control. Permission row counts come from replaying the membership SELECT outside timed requests. SQL totals include the whole HTTP request. The grant count is the number of linked apps, not the number of groups.
+
+Use `BENCH_TYPE=front-end` or `BENCH_TYPE=module` to run one case. `BENCH_TYPE=workflow` checks the CE empty result when workflow permissions are unavailable and skips timings. It requires the workflow visibility fix.
+
