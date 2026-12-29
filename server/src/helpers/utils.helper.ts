@@ -816,9 +816,10 @@ export async function resolveSourceOptionsForOAuth(
 
 // Scrubs resolved secret values by value anywhere in a tree (metadata headers, URL params, resolved URL).
 export function redactSecretValues<T>(value: T, secretValues: string[] = []): T {
-  const valuesToRedact = (secretValues || []).filter(
-    (secret): secret is string => typeof secret === 'string' && secret.length > 0
-  );
+  // The search runs on JSON text, where a quote or backslash in the secret is written with a backslash.
+  const valuesToRedact = (secretValues || [])
+    .filter((secret): secret is string => typeof secret === 'string' && secret.length > 0)
+    .flatMap((secret) => [JSON.stringify(secret).slice(1, -1), secret]);
   if (valuesToRedact.length === 0 || value === undefined || value === null) return value;
 
   let serialized: string;
