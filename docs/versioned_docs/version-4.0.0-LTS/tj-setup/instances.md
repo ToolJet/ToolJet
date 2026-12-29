@@ -32,5 +32,3 @@ Check out the [setup guide](/docs/setup/) to explore the different options avail
 The diagram below illustrates the multi-instance setup.
 
 <img style={{ marginBottom:'15px' }} className="screenshot-full img-l" src="/img/tooljet-setup/instance/multi-instance.png" alt="Marketplace Plugin: Amazon Redshift" />
-
-If you’d like to discuss your use case or need assistance, reach out via [support](mailto:support@tooljet.com).

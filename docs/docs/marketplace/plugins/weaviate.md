@@ -13,7 +13,7 @@ Before following this guide, it is assumed that you have already completed the p
 
 ### Cloud
 
-To connect with Weaviate Cloud, you will need the **Instance URL** and the **API Key**, which can be generated from **[Weaviate Console](https://weaviate.io/developers/wcs/connect)**.
+To connect with Weaviate Cloud, you will need the **Instance URL** and the **API Key**, which can be generated from **[Weaviate Console](https://docs.weaviate.io/cloud/manage-clusters/connect)**.
 
 <img className="screenshot-full" src="/img/marketplace/plugins/weaviate/cloud-config.png" alt="Weaviate Configuration" />
 

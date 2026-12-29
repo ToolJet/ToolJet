@@ -179,7 +179,3 @@ return sum(product["price"] for product in data["products"] if product["category
 Just like other dynamic values, you can refer the data returned by **Run Python code** queries using double curly braces`{{}}`.
 
 For instance, if you have a **Run Python code** query named _updatedProductInfo_, you can pass `{{queries.updatedProductInfo.data}}` under the **Data** property of a Table component to populate it with the data returned by the _updatedProductInfo_ query.
-
-:::info
-Issues with writing custom Python code? Ask in our [Slack community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA).
-:::

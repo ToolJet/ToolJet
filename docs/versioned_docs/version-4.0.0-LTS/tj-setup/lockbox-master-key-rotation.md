@@ -492,13 +492,3 @@ If you lose the old encryption key:
 - If truly lost and no backup exists, database restoration from backup may be required
 
 </details>
-
---------
-
-## Support
-
-If you encounter issues during migration:
-
-- **Community**: Join our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- **Email**: hello@tooljet.com
-- **GitHub Issues**: [Report bugs](https://github.com/ToolJet/ToolJet/issues)

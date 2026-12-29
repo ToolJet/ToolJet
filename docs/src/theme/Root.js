@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useLocation, useHistory } from "@docusaurus/router";
+import { MotionProvider } from "@site/src/components/Motion";
+import RouteEffects from "@site/src/components/Motion/RouteEffects";
 
 const GOOGLE_TRANSLATE_SCRIPT_ID = "tooljet-google-translate-script";
 const GOOGLE_TRANSLATE_CALLBACK = "tooljetGoogleTranslateInit";
@@ -179,5 +181,10 @@ export default function Root({ children }) {
     };
   }, [initializeTranslate, translationRequested]);
 
-  return <>{children}</>;
+  return (
+    <MotionProvider>
+      <RouteEffects />
+      {children}
+    </MotionProvider>
+  );
 }

@@ -194,6 +194,10 @@ Refer to the [request paramters](https://docs.couchbase.com/server/current/n1ql-
 ```
 </details>
 
+:::info
+Learn how to [pass dynamic values in SQL queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+:::
+
 ### FTS Search
 
 This operation performs Full-Text Search queries against a Couchbase FTS index.

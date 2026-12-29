@@ -52,12 +52,3 @@ When a user attempts to run a query they don't have permission to access, admin 
 3. In the **Run Only If** property, add: `{{queries.<query_name>.response.statusCode === 401}}`.
 4. Configure appropriate actions like showing an error message, redirecting users, or logging the access attempt.
    <img className="screenshot-full img-l" style={{ marginTop: '15px' }} src="/img/app-builder/permissions/query-denied.png" alt="Query Permission Denied Handling" />
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)

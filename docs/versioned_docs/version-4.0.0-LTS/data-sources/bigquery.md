@@ -74,6 +74,10 @@ How to get a Private key?
 4. Enter the SQL query and configure optional parameters if required.
 5. Click on the **Preview** button to preview the output or Click on the **Run** button to trigger the query.
 
+:::info
+Learn how to [pass dynamic values in SQL queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+:::
+
 ### SQL Parameter Syntax
 
 When using parameters in BigQuery SQL queries, use the `@parameter_name` syntax for named parameters. Unlike other SQL data sources in ToolJet, BigQuery does not use the `:parameter_name` syntax.

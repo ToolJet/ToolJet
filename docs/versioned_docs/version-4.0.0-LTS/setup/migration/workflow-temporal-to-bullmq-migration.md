@@ -786,11 +786,3 @@ Monitor workflow performance using:
 Redis 6.x or higher is required. Redis 7.x is recommended for best performance and features.
 
 </details>
-
-## Support
-
-If you encounter issues during migration:
-
-- **Community**: Join our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- **Email**: hello@tooljet.com
-- **GitHub Issues**: [Report bugs](https://github.com/ToolJet/ToolJet/issues)

@@ -91,7 +91,7 @@ Open **Security** in the left sidebar, or click the security chip in the editor'
 | <div style={{ width:"190px"}}> Result </div> | <div style={{ width:"260px"}}> What It Means </div> | <div style={{ width:"200px"}}> What to Do </div> |
 |:---------- | :---------- | :---------- |
 | No issues | Every check ran and found nothing open. | Nothing to fix. |
-| N issues to review | Open findings, none of them blocking. | Review them. Nothing blocks the release. |
+| ***N*** issues to review | Open findings, none of them blocking. | Review them. Nothing blocks the release. |
 | Blocks release | A finding, or a check that couldn't run, fails the workspace's policy. | Fix the issue, or click **Check again** if a check couldn't run. |
 | Code changed since the last check | The code changed after the last check. | Click **Check again** before release. |
 

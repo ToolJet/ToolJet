@@ -25,6 +25,7 @@
     "autoprefixer": "^10.4.20",
     "clsx": "^2.0.0",
     "lucide-react": "^0.436.0",
+    "motion": "^12.42.1",
     "plugin-image-zoom": "github:flexanalytics/plugin-image-zoom",
     "postcss": "^8.4.41",
     "prism-react-renderer": "^2.1.0",

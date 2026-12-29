@@ -3,15 +3,17 @@ set -e
 
 # Configuration
 DOCKER_REPO="tooljet/tooljet"
-MARKDOWN_FILE="docs/versioned_docs/version-3.16.0-LTS/setup/overview/choose-your-tooljet.mdx"
+MARKDOWN_FILE="docs/versioned_docs/version-4.0.0-LTS/setup/overview/choose-your-tooljet.mdx"
 TABLE_HEADER="| Version | Release Date | Docker Pull Command |"
 TABLE_DIVIDER="|---------|--------------|----------------------|"
 DRY_RUN=false
 
-# Current LTS line — update CURRENT_LTS_PREFIX when a new LTS series starts (e.g. v3.21)
-CURRENT_LTS_PREFIX="v3.20"
-CURRENT_LTS_TAG_PATTERN="^v3\\.20\\.[0-9]+-lts$"
-CURRENT_LTS_MAX=6
+# Current LTS line. When a new LTS series starts, update MARKDOWN_FILE to the new docs version
+# and CURRENT_LTS_PREFIX / CURRENT_LTS_TAG_PATTERN to the new tags (e.g. v4.1).
+# Rows of older LTS lines in the table are kept as they are and never updated here.
+CURRENT_LTS_PREFIX="v4.0"
+CURRENT_LTS_TAG_PATTERN="^v4\\.0\\.[0-9]+-lts$"
+CURRENT_LTS_MAX=4
 
 # Enhanced logging function
 log() {
@@ -126,7 +128,7 @@ get_lts_tags() {
     fi
 
     log "📋 LTS tags (sorted):"
-    printf '   %s\n' "${tags[@]}"
+    printf '   %s\n' "${tags[@]}" >&2
     
     printf '%s\n' "${tags[@]}"
 }
@@ -273,7 +275,7 @@ ${full_body}"
 
     awk -v tbl="$new_table" '
         /^### Latest Patch$/ { print; print ""; print tbl; skip=1; next }
-        /^### Base Versions$/ { skip=0 }
+        /^### Base Versions$/ { skip=0; print "" }
         !skip { print }
     ' "$MARKDOWN_FILE" > "$tmp_md"
 

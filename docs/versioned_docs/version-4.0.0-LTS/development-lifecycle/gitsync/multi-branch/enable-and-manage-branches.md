@@ -41,7 +41,7 @@ Branches are always created in the Git repository as well, so ToolJet and the re
 
 The branch starts from the current head of the default branch.
 
-<img className="screenshot-full img-m" src="/img/development-lifecycle/branching/multi-branch/create-branch-modal.png" alt="Create branch modal on the dashboard, with the branch name field and a note that a branch can only be created from main" />
+<img className="screenshot-full img-s" src="/img/development-lifecycle/branching/multi-branch/create-branch-modal.png" alt="Create branch modal on the dashboard, with the branch name field and a note that a branch can only be created from main" />
 
 ### From Inside an Application
 
@@ -82,7 +82,7 @@ Importing is the only way to bring in a branch created outside ToolJet. It will 
 1. Open the branch dropdown and select **Switch branch**.
 2. Search for or select the branch you want.
 
-<img className="screenshot-full img-m" src="/img/development-lifecycle/branching/multi-branch/switch-branch-modal.png" alt="Switch branch modal listing the default branch and a feature branch, with options to view the git repo or create a new branch" />
+<img className="screenshot-full img-s" src="/img/development-lifecycle/branching/multi-branch/switch-branch-modal.png" alt="Switch branch modal listing the default branch and a feature branch, with options to view the git repo or create a new branch" />
 
 The list shows branches ToolJet already tracks. A branch created directly in Git after your workspace was connected does not appear here until you import it, so use the import step above to bring it in.
 
@@ -106,23 +106,25 @@ Branches cannot be renamed. Create a new branch under the wanted name instead.
 
 | Action | Default branch | Feature branch |
 |:-------|:---------------|:---------------|
-| Create applications, modules, and datasources | No, use a pull request | Yes |
-| Edit applications and modules | No, use a pull request | Yes |
+| Create applications, modules, workflows, and datasources | No, use a pull request | Yes |
+| Edit applications, modules, and workflows | No, use a pull request | Yes |
 | Commit to Git | No | Yes |
 | Pull from Git | Yes | Yes |
 | Use AI features | No | Yes |
 | Delete branch | No | Yes |
 | Rename branch | Not supported | Not supported |
 
+Schedules and the workflow's **Enable** toggle can still be changed on the default branch, see [Workflows](./overview.md#workflows).
+
 ## Disable Branching
 
-Turn the **Branching** toggle off to return the workspace to single-branch mode. Applications, modules, and datasources can then be created and edited directly on the default branch again.
+Turn the **Branching** toggle off to return the workspace to single-branch mode. Applications, modules, workflows, and datasources can then be created and edited directly on the default branch again.
 
 Existing feature branches are not deleted when branching is disabled, and the branch list shows only the default branch until branching is turned back on.
 
 ## License Behavior
 
-If your license expires or stops covering GitSync, branching is **not** turned off for you and your branches are preserved. Instead, ToolJet freezes the resources it manages: applications, modules, and datasources become read-only, and the App Builder and Module Builder open in a locked state with no editing available.
+If your license expires or stops covering GitSync, branching is **not** turned off for you and your branches are preserved. Instead, ToolJet freezes the resources it manages: applications, modules, workflows, and datasources become read-only. The App Builder, Module Builder, and workflow editor open in a locked state with no editing available.
 
 A banner tells you which case applies, whether the license has expired or is invalid, or the license is valid but no longer covers GitSync.
 
@@ -130,12 +132,3 @@ There are two ways out of the frozen state:
 
 - **Apply a valid license.** Once a license that includes branching is in place, everything unfreezes and your branches, commits, and versions continue to work exactly as before.
 - **Turn the toggle off yourself.** If you do not plan to renew, turn off **Branching** to continue on a single branch, or turn off **GitSync** entirely. Editing resumes on the default branch as soon as you do.
-
-<br/>
----
-
-## Need Help?
-
-- Reach out via our [Slack Community](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA)
-- Or email us at [support@tooljet.com](mailto:support@tooljet.com)
-- Found a bug? Please report it via [GitHub Issues](https://github.com/ToolJet/ToolJet/issues)

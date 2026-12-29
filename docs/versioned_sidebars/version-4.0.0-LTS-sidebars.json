@@ -8,6 +8,7 @@
       "collapsible": false,
       "items": [
         "doc-home-page",
+        "getting-started/quickstart-guide",
         "getting-started/platform-overview",
         {
           "type": "category",
@@ -212,11 +213,6 @@
             "build-with-ai/mcp/supported-tools",
             "build-with-ai/mcp/security"
           ]
-        },
-        {
-          "type": "ref",
-          "id": "app-builder/react-builder/overview",
-          "label": "React Builder"
         },
         "build-with-ai/privacy"
       ]
@@ -854,12 +850,27 @@
           "type": "category",
           "label": "Connecting Data Sources",
           "items": [
-            "app-builder/connecting-with-data-sources/creating-managing-queries",
+            {
+              "type": "category",
+              "label": "Creating and Managing Queries",
+              "link": {
+                "type": "doc",
+                "id": "app-builder/connecting-with-data-sources/creating-managing-queries"
+              },
+              "items": [
+                "app-builder/connecting-with-data-sources/creating-managing-queries",
+                "app-builder/connecting-with-data-sources/preview-and-run",
+                "app-builder/connecting-with-data-sources/query-folders",
+                "app-builder/connecting-with-data-sources/query-settings",
+                "app-builder/connecting-with-data-sources/query-permissions",
+                "app-builder/connecting-with-data-sources/use-custom-parameters"
+              ]
+            },
             "app-builder/connecting-with-data-sources/accessing-query-results",
             "app-builder/connecting-with-data-sources/transforming-data",
             "app-builder/connecting-with-data-sources/binding-data-to-components",
-            "app-builder/connecting-with-data-sources/run-query-at-specified-intervals",
-            "app-builder/connecting-with-data-sources/use-custom-parameters"
+            "app-builder/connecting-with-data-sources/sql-query-values",
+            "app-builder/connecting-with-data-sources/query-library"
           ]
         },
         {
@@ -927,6 +938,7 @@
             "data-sources/databricks",
             "data-sources/dynamodb",
             "data-sources/elasticsearch",
+            "data-sources/fujitsupostgres",
             {
               "type": "category",
               "label": "Google Cloud Storage",
@@ -1098,6 +1110,19 @@
         },
         "tooljet-db/data-types",
         "tooljet-db/table-operations",
+        {
+          "type": "category",
+          "label": "Migrations",
+          "link": {
+            "type": "doc",
+            "id": "tooljet-db/migrations/overview"
+          },
+          "items": [
+            "tooljet-db/migrations/overview",
+            "tooljet-db/migrations/run-migrations"
+          ]
+        },
+        "tooljet-db/manage-data",
         "tooljet-db/querying-tooljet-db"
       ]
     },
@@ -1115,6 +1140,16 @@
           "items": [
             "workflows/nodes/start-trigger",
             "workflows/nodes/agent",
+            {
+              "type": "category",
+              "label": "Human-in-the-loop",
+              "items": [
+                "workflows/nodes/human-in-the-loop/overview",
+                "workflows/nodes/human-in-the-loop/configuration",
+                "workflows/nodes/human-in-the-loop/responding-to-approvals",
+                "workflows/nodes/human-in-the-loop/example-refund-approval"
+              ]
+            },
             {
               "type": "category",
               "label": "Logic Nodes",
@@ -1155,7 +1190,8 @@
             "workflows/versions-env/version-control",
             "workflows/versions-env/environments"
           ]
-        }
+        },
+        "workflows/execution-limitations"
       ]
     },
     {

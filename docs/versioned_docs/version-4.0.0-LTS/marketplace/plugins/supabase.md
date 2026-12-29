@@ -36,6 +36,10 @@ Before following this guide, it is assumed that you have already completed the p
 Query results can be transformed using transformations. Read our [transformations documentation](/docs/app-builder/custom-code/transform-data).
 :::
 
+:::info
+Learn how to [pass dynamic values in SQL queries](/docs/app-builder/connecting-with-data-sources/sql-query-values).
+:::
+
 ## Supported Operations
 
 You can create query for Supabase data source to perform several operations such as:
