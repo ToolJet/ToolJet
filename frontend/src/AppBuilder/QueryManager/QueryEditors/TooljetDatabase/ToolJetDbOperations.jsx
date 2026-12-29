@@ -250,18 +250,19 @@ const ToolJetDbOperations = ({
 
   useEffect(() => {
     // A query on a table that isn't here is left as stored, so it works again once the table arrives.
-    if (mounted && columns.length > 0 && missingTableIds.length === 0) {
+    if (mounted && operation === 'delete_rows' && columns.length > 0 && missingTableIds.length === 0) {
       const primaryKeyColumn = columns.find((col) => col.isPrimaryKey);
       if (primaryKeyColumn?.accessor) {
-        setDeleteRowsOptions((prev) => ({
-          ...prev,
-          order_column: primaryKeyColumn.accessor,
-          order_column_id: primaryKeyColumn.column_id,
-        }));
+        // The same object back when nothing differs: opening a query must not save it.
+        setDeleteRowsOptions((prev) =>
+          prev.order_column === primaryKeyColumn.accessor && prev.order_column_id === primaryKeyColumn.column_id
+            ? prev
+            : { ...prev, order_column: primaryKeyColumn.accessor, order_column_id: primaryKeyColumn.column_id }
+        );
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [columns, missingTableIds.length === 0]);
+  }, [operation, columns, missingTableIds.length === 0]);
 
   useEffect(() => {
     if (skipJoinTableUpdateRef.current) {

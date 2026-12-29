@@ -4,6 +4,8 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import useStore from '@/AppBuilder/_stores/store';
 import CreateVersionModal from '@/AppBuilder/Header/CreateVersionModal';
+import { toast } from 'react-hot-toast';
+import { TablesBehindDialog } from '@/_ui/TablesBehindDialog';
 import { AppBuilderTestSession, defineAppBuilderScenario } from '@/test/app-builder';
 
 const APP_ID = 'app-1';
@@ -72,7 +74,12 @@ afterAll(() => {
 
 function Harness(props) {
   const [show, setShow] = React.useState(true);
-  return <CreateVersionModal {...props} showCreateAppVersion={show} setShowCreateAppVersion={setShow} />;
+  return (
+    <>
+      <CreateVersionModal {...props} showCreateAppVersion={show} setShowCreateAppVersion={setShow} />
+      <TablesBehindDialog />
+    </>
+  );
 }
 
 async function openPrompt(pushRoute) {
@@ -159,4 +166,25 @@ test('closing the page part that holds the notice releases it', async () => {
   unmount();
 
   expect(held()).toBe(false);
+});
+
+test('saying no to a push without its tables commits nothing and saves no version', async () => {
+  const success = jest.spyOn(toast, 'success');
+  const error = jest.spyOn(toast, 'error');
+  const behind = { code: 'TABLES_BEHIND', tables: ['orders'], overwrites: [] };
+  await openPrompt({ status: 409, json: { statusCode: 409, message: JSON.stringify(behind) } });
+  const fetchSpy = jest.spyOn(window, 'fetch');
+  error.mockClear();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Auto-commit & save' }));
+  await screen.findByRole('dialog', { name: 'Git has newer table changes' });
+  // The prompt steps aside: it holds the focus the question needs.
+  expect(screen.queryByText('Uncommitted changes detected')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  expect(await screen.findByRole('button', { name: 'Auto-commit & save' })).toBeEnabled();
+  expect(success).not.toHaveBeenCalled();
+  expect(error).not.toHaveBeenCalled();
+  // One push, no second try at saving the version.
+  expect(fetchSpy.mock.calls.filter(([, init]) => ['POST', 'PUT'].includes(init?.method))).toHaveLength(1);
 });

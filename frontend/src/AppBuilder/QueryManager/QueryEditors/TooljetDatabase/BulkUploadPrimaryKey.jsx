@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { isEqual } from 'lodash';
 import { useToolJetDbOperationsContext } from './ToolJetDbOperationsContext';
 import { resolveReferences } from '@/AppBuilder/CodeEditor/utils';
 import CodeHinter from '@/AppBuilder/CodeEditor';
@@ -17,10 +18,15 @@ export const BulkUploadPrimaryKey = () => {
     const primaryKeyColumns = columns.filter((column) => column?.isPrimaryKey);
     const primaryKeys = primaryKeyColumns.map((column) => column?.accessor);
 
-    handlePrimaryKeyOptionChangedForBulkUpdate(
-      primaryKeys,
-      primaryKeyColumns.map((column) => column?.column_id)
-    );
+    const columnIds = primaryKeyColumns.map((column) => column?.column_id);
+
+    // Opening a query must not save it.
+    if (
+      isEqual(bulkUpdatePrimaryKey?.primary_key, primaryKeys) &&
+      isEqual(bulkUpdatePrimaryKey?.primary_key_ids, columnIds)
+    )
+      return;
+    handlePrimaryKeyOptionChangedForBulkUpdate(primaryKeys, columnIds);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columns]);
 

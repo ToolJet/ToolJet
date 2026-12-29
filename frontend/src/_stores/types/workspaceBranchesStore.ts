@@ -1,3 +1,5 @@
+import type { TablesBehind } from '@/_services/gitTablesReport';
+
 interface IOrgGitConfig {
   id: string;
   git_type: string;
@@ -40,6 +42,10 @@ export interface ITableDropRequest {
   answer: (confirmed: boolean) => void;
 }
 
+export interface ITablesBehindRequest extends TablesBehind {
+  answer: (confirmed: boolean) => void;
+}
+
 // Server responses of the git calls are not typed yet, hence `unknown`; narrow at the call site.
 interface IPushOptions {
   deletionOnly?: boolean;
@@ -49,7 +55,7 @@ interface IPushOptions {
 export interface IMissingTable {
   id: string;
   name: string | null;
-  reason: 'in_git' | 'dropped_in_git' | 'not_in_git' | 'on_default_only';
+  reason: 'in_git' | 'left_out' | 'dropped_in_git' | 'not_in_git' | 'on_default_only';
   usedBy: string[];
 }
 
@@ -121,6 +127,7 @@ export interface IWorkspaceBranchesActions {
 // Add fields here as TS code needs them, and use this type for selectors in TS files.
 export interface IWorkspaceBranchesStore {
   tableDropRequest: ITableDropRequest | null;
+  tablesBehindRequest: ITablesBehindRequest | null;
   tableNotice: ITableNotice | null;
   tableNoticeHeld: boolean;
   branches: ICurrentBranch[];

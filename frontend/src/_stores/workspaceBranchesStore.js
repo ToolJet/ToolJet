@@ -5,7 +5,7 @@ import { getBranchNameFromUrl, getTabBranch, setActiveBranch } from '@/_helpers/
 import { getGitRepoUrl, getGitDefaultBranch } from '@/_helpers/gitProviderConfig';
 import { queryClient } from '@/_helpers/queryClient';
 import { authenticationService } from '@/_services/authentication.service';
-import { onGitTables } from '@/_services/gitTablesReport';
+import { onGitTables, onTablesBehind } from '@/_services/gitTablesReport';
 
 // The ToolJet Database page saves its open tabs and views per branch.
 function forgetBranchTableState(branchId) {
@@ -65,11 +65,25 @@ const mergeBy = (key, before = [], after = []) => [
   ...new Map([...before, ...after].map((item) => [item[key], item])).values(),
 ];
 
+// Puts a yes/no question in the store for the dialog that reads `key`. A newer question answers the older one with no.
+function askUser(key, question) {
+  return new Promise((resolve) => {
+    useWorkspaceBranchesStore.getState()[key]?.answer(false);
+    const answer = (confirmed) => {
+      useWorkspaceBranchesStore.setState({ [key]: null });
+      resolve(confirmed);
+    };
+    useWorkspaceBranchesStore.setState({ [key]: { ...question, answer } });
+  });
+}
+
 const initialState = {
   // True while a flow still has a step to finish, so the tables notice waits for it.
   tableNoticeHeld: false,
   // { drops, answer(confirmed) } while a pull waits for the user to agree to the tables it would drop.
   tableDropRequest: null,
+  // { tables, overwrites, answer(confirmed) } while a push waits for the user to agree to leave its tables out.
+  tablesBehindRequest: null,
   branches: [],
   activeBranchId: null,
   currentBranch: null,
@@ -395,15 +409,6 @@ export const useWorkspaceBranchesStore = create(
         async pullWorkspace(sourceBranch, targetBranchId) {
           set({ isPulling: true });
           const branchId = targetBranchId || get().activeBranchId;
-          const askToDrop = (drops) =>
-            new Promise((resolve) => {
-              get().tableDropRequest?.answer(false);
-              const answer = (confirmed) => {
-                set({ tableDropRequest: null });
-                resolve(confirmed);
-              };
-              set({ tableDropRequest: { drops, answer } });
-            });
           try {
             let approved = [];
             for (;;) {
@@ -415,7 +420,7 @@ export const useWorkspaceBranchesStore = create(
               } catch (error) {
                 const drops = readTableDrops(error);
                 if (!drops) throw error;
-                if (!(await askToDrop(drops))) {
+                if (!(await askUser('tableDropRequest', { drops }))) {
                   set({ isPulling: false });
                   return { cancelled: true };
                 }
@@ -549,12 +554,14 @@ export const useWorkspaceBranchesStore = create(
 
         reset() {
           get().tableDropRequest?.answer(false);
+          get().tablesBehindRequest?.answer(false);
           setActiveBranch(null);
           set(initialState);
         },
 
         async reinitialize(workspaceId) {
           get().tableDropRequest?.answer(false);
+          get().tablesBehindRequest?.answer(false);
           set({ ...initialState, isLoading: true });
           try {
             const { branchData, gitStatus, effectiveGitConfig, isGitSyncConfigured } = await fetchGitState(workspaceId);
@@ -594,6 +601,8 @@ export const useWorkspaceBranchesStore = create(
 useWorkspaceBranchesStore.subscribe((state, previous) => {
   if (state.activeBranchId === previous.activeBranchId) return;
   queryClient.removeQueries({ queryKey: ['tjdb'] });
+  // The push asked about belongs to the branch just left.
+  state.tablesBehindRequest?.answer(false);
   // The notice goes with the branch and workspace it came from. Judged only on a change: a push can report before the
   // page has moved to the branch it pushed to.
   const { tableNotice, currentBranch } = state;
@@ -603,3 +612,5 @@ useWorkspaceBranchesStore.subscribe((state, previous) => {
 });
 
 onGitTables((result, from) => useWorkspaceBranchesStore.getState().actions.addTableNotice?.(result, from));
+
+onTablesBehind((behind) => askUser('tablesBehindRequest', behind));

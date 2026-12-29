@@ -45,6 +45,7 @@ import { lt } from 'semver';
 import Toast from '@/_ui/Toast';
 import { TableDropsDialog } from '@/_ui/TableDropsDialog';
 import { TableSyncDialog } from '@/_ui/TableSyncDialog';
+import { TablesBehindDialog } from '@/_ui/TablesBehindDialog';
 import { toast } from 'react-hot-toast';
 import '@/_styles/theme.scss';
 import { BreadCrumbContext } from './BreadCrumbContext';
@@ -577,6 +578,7 @@ class AppComponent extends React.Component {
             <UpgradePlanModal />
             <TableDropsDialog />
             <TableSyncDialog />
+            <TablesBehindDialog />
           </div>
 
           <Toast toastOptions={toastOptions} groupErrors={!!this.isEditorOrViewerFromPath()} />

@@ -34,6 +34,11 @@ export class AppGitPushDto {
   @IsBoolean()
   @IsOptional()
   allowMasterPush?: boolean;
+
+  // Push without the ToolJet Database tables when git has newer changes to one of them.
+  @IsBoolean()
+  @IsOptional()
+  leaveOutTables?: boolean;
 }
 
 export class AppGitPullDto {

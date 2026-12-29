@@ -88,6 +88,7 @@ const CreateVersionModal = ({
   const [isAutoCommitting, setIsAutoCommitting] = useState(false);
   const [pushConflict, setPushConflict] = useState(null);
   const wsCurrentBranch = useWorkspaceBranchesStore((state) => state.currentBranch);
+  const isAskingAboutTables = useWorkspaceBranchesStore((state) => !!state.tablesBehindRequest);
   const { orgGit, branchingEnabled, appName } = useStore(
     (state) => ({
       orgGit: state.orgGit,
@@ -250,7 +251,8 @@ const CreateVersionModal = ({
         gitVersionName: onFeatureBranch ? effectiveBranchName : configuredGitBranch,
         ...(onFeatureBranch ? { sourceBranch: effectiveBranchName } : { allowMasterPush: true }),
       };
-      await gitSyncService.gitPush(body, appId, selectedVersionForCreation.id);
+      const pushed = await gitSyncService.gitPush(body, appId, selectedVersionForCreation.id);
+      if (pushed?.cancelled) return;
       toast.success('Changes were committed successfully!');
       setShowUncommittedChangesModal(false);
       await createVersion();
@@ -464,7 +466,8 @@ const CreateVersionModal = ({
         )}
       </AlertDialog>
       <AlertDialog
-        show={showUncommittedChangesModal}
+        // It holds the focus the push's question about tables needs.
+        show={showUncommittedChangesModal && !isAskingAboutTables}
         closeModal={() => setShowUncommittedChangesModal(false)}
         size={null}
         dialogClassName="tw-max-w-[420px]"

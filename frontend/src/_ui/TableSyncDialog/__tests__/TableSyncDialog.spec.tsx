@@ -44,6 +44,7 @@ beforeEach(() => {
     tableNotice: null,
     tableNoticeHeld: false,
     tableDropRequest: null,
+    tablesBehindRequest: null,
     activeBranchId: 'b0',
     currentBranch: { id: 'b0', name: 'main' },
     actions: { ...actions, pullWorkspace },
@@ -74,6 +75,40 @@ describe('after a push with missing tables', () => {
     ]);
     expect(dialog).toHaveTextContent('The push went through');
     expect(button('Pull')).toBeInTheDocument();
+  });
+
+  it('should offer Pull for a left out table', () => {
+    render(<TableSyncDialog />);
+    show({ missingTables: [table('orders', 'left_out')] });
+
+    expect(button('Pull')).toBeInTheDocument();
+  });
+
+  it('should say a push of only left out tables went without them, and how to get them', () => {
+    render(<TableSyncDialog />);
+    show({ missingTables: [table('orders', 'left_out'), table('carts', 'left_out')] });
+
+    expect(screen.getByRole('dialog', { name: 'Pushed without its tables' })).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      'ordersPull this branch to update it',
+      'cartsPull this branch to update it',
+    ]);
+  });
+
+  it('should keep the missing title when a left out table comes with a missing one', () => {
+    render(<TableSyncDialog />);
+    show({ missingTables: [table('orders', 'left_out'), table('carts', 'not_in_git')] });
+
+    expect(screen.getByRole('dialog', { name: 'Pushed, but some tables are missing' })).toBeInTheDocument();
+  });
+
+  it('should wait while a push asks about newer table changes', () => {
+    render(<TableSyncDialog />);
+    show({ missingTables: [table('orders', 'left_out')] });
+
+    act(() => useWorkspaceBranchesStore.setState({ tablesBehindRequest: { answer: jest.fn() } } as never));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it.each(['dropped_in_git', 'not_in_git', 'on_default_only'])('should not offer Pull for %s', (reason) => {

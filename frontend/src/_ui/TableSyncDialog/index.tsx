@@ -22,6 +22,7 @@ onGitTables((result: { broughtTables?: boolean }) => {
 
 const NEXT_STEP: Record<IMissingTable['reason'], string> = {
   in_git: 'Pull this branch to get it',
+  left_out: 'Pull this branch to update it',
   dropped_in_git: 'Dropped in git',
   not_in_git: 'Ask whoever has the table to push it',
   on_default_only: 'Push the table from a feature branch',
@@ -33,9 +34,9 @@ type Row = { key: string; name: string; lines: string[] };
 export function TableSyncDialog() {
   const notice: ITableNotice | null = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.tableNotice);
   const branch = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.currentBranch);
-  // The two table dialogs never stack.
+  // The table dialogs never stack.
   const waiting = useWorkspaceBranchesStore(
-    (state: IWorkspaceBranchesStore) => state.tableNoticeHeld || !!state.tableDropRequest
+    (state: IWorkspaceBranchesStore) => state.tableNoticeHeld || !!state.tableDropRequest || !!state.tablesBehindRequest
   );
   const actions = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.actions);
   const [isPulling, setIsPulling] = useState(false);
@@ -132,7 +133,9 @@ export function TableSyncDialog() {
   const one = rows.length === 1;
   const close = () => actions.dismissTableNotice(list);
 
-  const canPull = !afterPush || notice.missingTables.some((table) => table.reason === 'in_git');
+  // A pull brings a table that isn't here yet and updates one the push left out.
+  const canPull = !afterPush || notice.missingTables.some((table) => ['in_git', 'left_out'].includes(table.reason));
+  const onlyLeftOut = afterPush && notice.missingTables.every((table) => table.reason === 'left_out');
 
   return (
     <DialogMessage
@@ -141,9 +144,11 @@ export function TableSyncDialog() {
       onOpenChange={(open: boolean) => !open && close()}
       type="warning"
       title={
-        afterPush
-          ? `Pushed, but ${one ? 'a table is' : 'some tables are'} missing`
-          : `${one ? 'A table was' : 'Some tables were'} not updated`
+        onlyLeftOut
+          ? 'Pushed without its tables'
+          : afterPush
+            ? `Pushed, but ${one ? 'a table is' : 'some tables are'} missing`
+            : `${one ? 'A table was' : 'Some tables were'} not updated`
       }
       description={
         afterPush
