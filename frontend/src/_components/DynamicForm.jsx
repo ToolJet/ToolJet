@@ -33,7 +33,7 @@ import Sharepoint from '@/_components/Sharepoint';
 import AccordionForm from './AccordionForm';
 import { generateCypressDataCy } from '../modules/common/helpers/cypressHelpers';
 import { hasUnquotedSqlValue } from '@/AppBuilder/QueryManager/unquotedSqlValue';
-import { InlineInfo } from '@/components/ui/Rocket/InlineInfo/InlineInfo';
+import SqlValueWarning from '@/AppBuilder/QueryManager/Components/SqlValueWarning';
 import OAuthWrapper from './OAuthWrapper';
 import DynamicSelector from '@/_ui/DynamicSelector';
 import GraphqlKeyValueTabs from '@/AppBuilder/QueryManager/QueryEditors/Graphql/GraphqlKeyValueTabs';
@@ -909,18 +909,9 @@ const DynamicForm = ({
                   {type === 'codehinter' &&
                     !!queryName &&
                     hasUnquotedSqlValue(selectedDataSource?.kind, propertyKey, options) && (
-                      <InlineInfo
-                        type="warning"
-                        variant="filled"
-                        className="tw-mt-2"
-                        role="status"
-                        title="A {{ }} outside quotes may be read as SQL"
-                        description={`If it is a value, ${
-                          Object.values(obj).some((field) => field?.key === 'query_params')
-                            ? 'add it under SQL Parameters instead'
-                            : 'write it as {{value ?? null}}'
-                        }. For table names, columns or filters, choose from a fixed list.`}
-                        data-cy="sql-value-warning"
+                      <SqlValueWarning
+                        kind={selectedDataSource.kind}
+                        hasSqlParameters={Object.values(obj).some((field) => field?.key === 'query_params')}
                       />
                     )}
                 </div>

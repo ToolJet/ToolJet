@@ -1,6 +1,6 @@
 /** A SQL query with a {{ }} outside quotes shows a warning under its SQL box. */
 import React from 'react';
-import { act } from '@testing-library/react';
+import { act, within } from '@testing-library/react';
 import useStore from '@/AppBuilder/_stores/store';
 import DynamicForm from '@/_components/DynamicForm';
 import { ModuleProvider } from '@/AppBuilder/_contexts/ModuleContext';
@@ -50,15 +50,22 @@ afterEach(() => controls.restore());
 test('suggests SQL parameters where the query has them', () => {
   render(form('postgresql', UNQUOTED, { fields: params }));
 
-  expect(warning()).toHaveTextContent('may be read as SQL');
-  expect(warning()).toHaveTextContent('SQL Parameters');
+  expect(warning()).toHaveTextContent('Security risk');
+  expect(warning()).toHaveTextContent('read, change or delete your data');
+  expect(warning()).toHaveTextContent('Use SQL parameters instead');
+  expect(within(warning() as HTMLElement).getByRole('link', { name: /learn more/i })).toHaveAttribute(
+    'href',
+    'https://docs.tooljet.com/docs/data-sources/postgresql#parameterized-queries'
+  );
 });
 
-test('suggests a null fallback where the query has no SQL parameters', () => {
+test('suggests quotes or a null fallback where the query has no SQL parameters', () => {
   render(form('snowflake', UNQUOTED));
 
   expect(warning()).toHaveTextContent('{{value ?? null}}');
-  expect(warning()).not.toHaveTextContent('SQL Parameters');
+  expect(warning()).toHaveTextContent('Security risk');
+  expect(warning()).not.toHaveTextContent('SQL parameters');
+  expect(within(warning() as HTMLElement).queryByRole('link')).toBeNull();
 });
 
 test('goes away once the value is in quotes', () => {

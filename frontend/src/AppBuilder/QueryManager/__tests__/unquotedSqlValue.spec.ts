@@ -1,4 +1,4 @@
-import { hasUnquotedSqlValue } from '../unquotedSqlValue';
+import { hasUnquotedSqlValue, sqlParametersDoc } from '../unquotedSqlValue';
 
 const X = '{{components.textinput1.value}}';
 const FIELD: Record<string, string> = { databricks: 'sql_query', awsredshift: 'sql_query', spanner: 'sql' };
@@ -42,6 +42,7 @@ describe.each(KINDS)('hasUnquotedSqlValue on %s', (kind) => {
     ['a value between strings', `SELECT 'a', ${X}, 'b'`],
     ['a value next to a null fallback', `SELECT {{a ?? null}}, ${X}`],
     ['an expression split over lines', 'SELECT * FROM t WHERE a = {{components\n.a.value}}'],
+    ['a current user detail', 'SELECT * FROM t WHERE a = {{globals.server.currentUser.firstName}}'],
     ['an expression with quotes in it', `SELECT {{components.a.value.replace("'", "x")}}`],
   ])('is true for %s', (_name, sql) => {
     expect(check(kind, sql)).toBe(true);
@@ -60,11 +61,20 @@ describe.each(KINDS)('hasUnquotedSqlValue on %s', (kind) => {
     ['a double-quoted name', `SELECT "${X}" FROM t`],
     ['a constant', 'SELECT * FROM {{constants.table}}'],
     ['a secret', 'SELECT {{secrets.key}}'],
-    ['a server global', 'SELECT {{globals.server.currentUser.id}}'],
+    ['a current user detail in quotes', "SELECT '{{globals.server.currentUser.firstName}}'"],
+    ['another server global', 'SELECT {{globals.server.region}}'],
     ['a null fallback', 'SELECT * FROM t WHERE a = {{components.a.value ?? null}}'],
   ])('is false for %s', (_name, sql) => {
     expect(check(kind, sql)).toBe(false);
   });
+});
+
+it.each([
+  ['postgresql', 'data-sources/postgresql#parameterized-queries'],
+  ['databricks', 'data-sources/databricks#sql-parameters'],
+  ['supabase', 'data-sources/postgresql#parameterized-queries'],
+])('sqlParametersDoc on %s is %s', (kind, path) => {
+  expect(sqlParametersDoc(kind)).toBe(`https://docs.tooljet.com/docs/${path}`);
 });
 
 describe('hasUnquotedSqlValue', () => {
