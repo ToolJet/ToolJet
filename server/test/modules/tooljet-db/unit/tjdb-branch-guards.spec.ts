@@ -65,8 +65,12 @@ const ALLOWED_UNTOMBSTONED_READS: Record<string, { count: number; reason: string
     count: 4,
     reason: 'rollout migrations: run before any table can be dropped on a branch',
   },
+  'src/modules/tooljet-db/services/tooljet-db-migration-recorder.service.ts': {
+    count: 1,
+    reason: 'locks the relation the SQL ran on, by id',
+  },
   'src/modules/tooljet-db/services/tooljet-db-table-operations.service.ts': {
-    count: 4,
+    count: 5,
     reason: "by ids of relations already read live, a row lock by id, or a leftover table's dropped and live relations",
   },
   'src/modules/versions/util.service.ts': {
