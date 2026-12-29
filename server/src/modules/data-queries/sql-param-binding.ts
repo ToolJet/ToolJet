@@ -252,14 +252,16 @@ type SqlBinding = { sql: string; params: [string, unknown][] };
 /**
  * Rewrites `sql` so every {{ }} whose value is in `values` is written in (escaped when it sits inside
  * quotes) or, where that cannot be done safely, bound. Returns the SQL with the full query_params,
- * or undefined when nothing changed.
+ * or undefined when nothing changed. A {{ }} in `singleValues` is always one string inside quotes, never
+ * a list, and is refused where the text cannot be escaped.
  */
 export function bindSqlParams(
   sql: string,
   values: Options,
   config: SqlParamConfig,
   options: Options,
-  existingParams: [string, unknown][] = []
+  existingParams: [string, unknown][] = [],
+  singleValues: ReadonlySet<string> = new Set()
 ): SqlBinding | undefined {
   const params: [string, unknown][] = [...existingParams];
   const indexByTemplate = new Map<string, number>();
@@ -357,7 +359,10 @@ export function bindSqlParams(
 
   // Text written as before binding ($$…$$ bodies, q'[…]'): the scanner does not look inside.
   const pasted = (text: string) =>
-    text.replace(TEMPLATE, (template) => (known(template) ? paste(asPastedText(valueOf(template))) : template));
+    text.replace(TEMPLATE, (template) => {
+      if (singleValues.has(template)) return refuse();
+      return known(template) ? paste(asPastedText(valueOf(template))) : template;
+    });
 
   // The text of a {{ }} inside quotes, as the pasted query meant it; undefined for an empty value.
   const quotedText = (template: string) => {
@@ -387,7 +392,8 @@ export function bindSqlParams(
       // extra columns or arguments. Not when the expression escapes quotes itself: its value is one string.
       const value = valueOf(pieces[1]);
       const escapesItself = DOUBLES_QUOTES.test(pieces[1]) || BACKSLASHES_QUOTES.test(pieces[1]);
-      const list = quote === "'" && isListItem(tail) && !escapesItself && typeof value === 'string' && `'${value}'`;
+      const canBeList = quote === "'" && isListItem(tail) && !escapesItself && !singleValues.has(pieces[1]);
+      const list = canBeList && typeof value === 'string' && `'${value}'`;
       if (list && QUOTED_LIST.test(list)) return holdsParamMarker(list) ? refuse() : paste(list);
       if (quotedText(pieces[1]) === undefined) return paste('NULL');
     }

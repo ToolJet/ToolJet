@@ -33,6 +33,7 @@ import { AppVersion } from '@entities/app_version.entity';
 import { ListTablesDto } from './dto';
 import { DataSourceTypes, SAMPLE_SQL_DISABLED_KEY } from '@modules/data-sources/constants';
 import { SQL_PARAMETERIZED_PLUGINS, bindSqlParams } from './sql-param-binding';
+import { isServerGlobal, splitServerUserTemplates, withEscapedForms } from './server-globals';
 
 @Injectable()
 export class DataQueriesUtilService implements IDataQueriesUtilService {
@@ -773,10 +774,15 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       );
     }
 
+    // {{globals.server.*}} is filled in by the server only.
+    const trustedOptions = Object.fromEntries(
+      Object.entries(options ?? {}).filter(([template]) => !isServerGlobal(template))
+    );
+
     // Fallback to original logic for non-bundle contexts
     return this.parseQueryOptionsInternal(
       object,
-      options,
+      trustedOptions,
       organization_id,
       environmentId,
       user,
@@ -832,20 +838,42 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           }
         }
 
+        const sqlParamConfig = SQL_PARAMETERIZED_PLUGINS[pluginKind ?? ''];
+        const isSqlText = !!sqlParamConfig?.fields.includes(key) && sqlParamConfig.isSql(parent);
+        const serverUserValues = new Map<string, string | undefined>();
+
         // b: Handle {{constants.}} or {{secrets.}}
         if (
           (typeof resolvedValue === 'string' && resolvedValue.includes('{{constants.')) ||
           resolvedValue.includes('{{secrets.') ||
           resolvedValue.includes('{{globals.server.')
         ) {
-          const resolvingConstant = await this.dataSourceUtilService.resolveConstants(
-            resolvedValue,
-            organization_id,
-            environmentId,
-            user,
-            collectedSecretValues
-          );
-          resolvedValue = resolvingConstant;
+          const resolve = (text: string) =>
+            this.dataSourceUtilService.resolveConstants(
+              text,
+              organization_id,
+              environmentId,
+              user,
+              collectedSecretValues
+            );
+          const pieces = isSqlText ? splitServerUserTemplates(resolvedValue) : [resolvedValue];
+          if (pieces.length > 1) {
+            // Current user details are values, so bindSqlParams writes them below. Constants and secrets
+            // are written as SQL here: builders also use them for table names.
+            for (const [i, piece] of pieces.entries()) {
+              if (i % 2 === 0) {
+                pieces[i] = await resolve(piece);
+              } else if (!serverUserValues.has(piece)) {
+                const value = await resolve(piece);
+                // The template comes back as it is when there is no signed-in user.
+                serverUserValues.set(piece, value === piece ? undefined : value);
+                if (value !== piece) collectedSecretValues?.push(...withEscapedForms(value));
+              }
+            }
+            resolvedValue = pieces.join('');
+          } else {
+            resolvedValue = await resolve(resolvedValue);
+          }
           if (parent && key !== null) {
             parent[key] = resolvedValue;
           }
@@ -855,15 +883,15 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
         // named parameters instead of interpolating them into the SQL text. Runs after (b) so
         // constants/secrets/globals.server are already resolved server-side and never bound
         // from client-supplied values.
-        const sqlParamConfig = SQL_PARAMETERIZED_PLUGINS[pluginKind ?? ''];
-        if (sqlParamConfig?.fields.includes(key) && sqlParamConfig.isSql(parent)) {
+        if (isSqlText) {
           const existingParams = Array.isArray(parent.query_params) ? parent.query_params : [];
           const binding = bindSqlParams(
             resolvedValue,
-            options as Record<string, unknown>,
+            { ...(options as Record<string, unknown>), ...Object.fromEntries(serverUserValues) },
             sqlParamConfig,
             parent,
-            existingParams
+            existingParams,
+            new Set(serverUserValues.keys())
           );
           if (binding) {
             parent[key] = binding.sql;
