@@ -19,6 +19,12 @@ export const METRIC = {
   QUERY_CACHE_MEMORY_LIMIT: 'tooljet.query_cache.memory.limit',
   QUERY_CACHE_BYTES_STORED: 'tooljet.query_cache.bytes_stored',
   QUERY_CACHE_WRITES: 'tooljet.query_cache.writes',
+
+  // Standard names, so existing database dashboards work.
+  DB_CONNECTION_COUNT: 'db.client.connection.count',
+  DB_CONNECTION_PENDING: 'db.client.connection.pending_requests',
+  DB_CONNECTION_MAX: 'db.client.connection.max',
+  DB_CONNECTION_WAIT_TIME: 'db.client.connection.wait_time',
 } as const;
 
 // SDK defaults top out at 10s; real lcp/fcp and app loads overflow it and pin every quantile.
@@ -26,6 +32,7 @@ export const BUCKETS_SECONDS = {
   WEB_VITAL: [0.1, 0.2, 0.5, 0.8, 1.2, 1.8, 2.5, 4, 6, 10, 20, 40],
   APP_LOAD: [0.25, 0.5, 1, 2, 3, 5, 8, 12, 20, 30, 60],
   QUERY: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60],
+  DB_CONNECTION_WAIT: [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
   CLS_SCORE: [0.05, 0.1, 0.15, 0.25, 0.5, 0.75, 1, 2],
 } as const;
 
@@ -38,6 +45,9 @@ export const deploymentEnvironmentName = (): string => process.env.NODE_ENV || '
 export const ATTR = {
   // Set only on failure — absence marks success, so no parallel `status` label.
   ERROR_TYPE: 'error.type',
+
+  DB_POOL_NAME: 'db.client.connection.pool.name',
+  DB_CONNECTION_STATE: 'db.client.connection.state',
 
   APP_ID: 'tooljet.app.id',
   APP_NAME: 'tooljet.app.name',
