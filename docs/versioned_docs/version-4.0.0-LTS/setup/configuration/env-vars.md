@@ -172,7 +172,7 @@ Limits for [bulk uploading users](/docs/user-management/onboard-users/bulk-invit
 
 </EnvGroup>
 
-<EnvGroup id="single-sign-on-sso" label="Single Sign-On" icon="sso" summary="Google and GitHub sign-in, OIDC identifiers and group sync.">
+<EnvGroup id="single-sign-on-sso" label="Single Sign-On" icon="sso" summary="Google, GitHub, OIDC, SAML and LDAP sign-in, and group sync.">
 
 ## Single Sign-On {#single-sign-on-sso}
 
@@ -186,6 +186,60 @@ Set up Google or GitHub sign-in from the environment, and choose who can sign in
 | `SSO_GIT_OAUTH2_HOST` | Your GitHub host, if it's self-hosted. | Unset |
 | `SSO_ACCEPTED_DOMAINS` | Email domains that can sign in, comma-separated. | Unset |
 | `SSO_DISABLE_SIGNUPS` | `true` lets only existing users sign in with SSO. | Unset |
+
+### OIDC {#oidc}
+
+<Anchors ids="configure-sso-via-environment-variables" />
+
+Set up OIDC, SAML and LDAP sign-in from the environment. ToolJet reads these variables when it starts, and every value inside the JSON variables must be a string. Set the OIDC keys directly for the instance's OIDC provider:
+
+| Variable | Description | Default |
+|---|---|---|
+| `OIDC_NAME` | The provider's name. Required. | Unset |
+| `OIDC_CLIENT_ID` | The client ID. Required. | Unset |
+| `OIDC_CLIENT_SECRET` | The client secret. Required unless `OIDC_GRANT_TYPE` is `pkce`. | Unset |
+| `OIDC_WELL_KNOWN_URL` | The identity provider's well-known URL. Required. | Unset |
+| `OIDC_GRANT_TYPE` | `authorization_code` or `pkce`. Required. | Unset |
+| `OIDC_CODE_VERIFIER` | The PKCE code verifier. | Unset |
+| `OIDC_CUSTOM_SCOPES` | More scopes, comma-separated. | Unset |
+| `OIDC_ENABLE_GROUP_SYNC` | `true` or `false`. | Unset |
+| `OIDC_CLAIM_NAME` | The claim that holds the user's groups. | Unset |
+| `OIDC_GROUP_MAPPING` | A JSON object that maps identity provider groups to ToolJet groups. | Unset |
+| `WORKSPACE_OIDC_CONFIG` | OIDC for workspaces: a JSON object keyed by workspace name, slug or UUID. Each value is an array with one object of OIDC keys per provider. With more than one provider, prefix each key with a provider name, for example `OIDC_OKTA_CLIENT_ID`. | Unset |
+
+For group sync with the instance's provider in one workspace, use `OIDC_GROUP_SYNC_<WORKSPACE>_CLAIM_NAME` and `OIDC_GROUP_SYNC_<WORKSPACE>_MAPPING`, where `<WORKSPACE>` is the workspace's name in uppercase, with spaces and hyphens replaced by underscores.
+
+```bash
+WORKSPACE_OIDC_CONFIG='{"my-workspace":[{"OIDC_OKTA_NAME":"Okta","OIDC_OKTA_CLIENT_ID":"...","OIDC_OKTA_CLIENT_SECRET":"...","OIDC_OKTA_WELL_KNOWN_URL":"...","OIDC_OKTA_GRANT_TYPE":"authorization_code"},{"OIDC_AUTH0_NAME":"Auth0","OIDC_AUTH0_CLIENT_ID":"...","OIDC_AUTH0_WELL_KNOWN_URL":"...","OIDC_AUTH0_GRANT_TYPE":"pkce"}]}'
+```
+
+### SAML and LDAP {#saml-and-ldap}
+
+| Variable | Description | Default |
+|---|---|---|
+| `WORKSPACE_SAML_CONFIG` | A JSON object keyed by workspace name, slug or UUID. Each value is an object of the SAML keys below. | Unset |
+| `WORKSPACE_LDAP_CONFIG` | A JSON object keyed by workspace name, slug or UUID. Each value is an object of the LDAP keys below. | Unset |
+
+You can also put SAML and LDAP keys in a workspace's `.tj_env.<workspace>` file.
+
+| Key | Description |
+|---|---|
+| `SAML_NAME` | SAML: the provider's name. Required. |
+| `SAML_IDP_METADATA` | SAML: the identity provider's metadata XML. Required. |
+| `SAML_ENABLE_GROUP_SYNC` | SAML: `true` or `false`. |
+| `SAML_GROUP_SYNC_GROUP_ATTRIBUTE` | SAML: the attribute that holds the user's groups. |
+| `LDAP_NAME` | LDAP: the provider's name. Required. |
+| `LDAP_HOST_NAME` | LDAP: the server's host name. Required. |
+| `LDAP_PORT` | LDAP: the server's port. Required. |
+| `LDAP_BASE_DN` | LDAP: the base DN. Required. |
+| `LDAP_SSL` | LDAP: `true` or `false`. |
+| `LDAP_SSL_CERTIFICATE` | LDAP: `Certificates` or `None`. |
+| `LDAP_CLIENT_KEY` | LDAP: used when `LDAP_SSL_CERTIFICATE` is `Certificates`. |
+| `LDAP_CLIENT_CERTIFICATE` | LDAP: used when `LDAP_SSL_CERTIFICATE` is `Certificates`. |
+| `LDAP_SERVER_CERTIFICATE` | LDAP: used when `LDAP_SSL_CERTIFICATE` is `Certificates`. |
+| `LDAP_ENABLE_GROUP_SYNC` | LDAP: `true` or `false`. |
+
+To apply the variables, turn on **Apply configurations from environment variables** in the provider's configuration modal. For the steps, see [OIDC](/docs/user-management/sso/oidc/setup#using-environment-variables), [SAML](/docs/user-management/sso/saml/setup#using-environment-variables) or [LDAP](/docs/user-management/sso/ldap#using-environment-variables).
 
 ### OIDC with a Non-Email Identifier {#configuring-non-email-identifier-for-tooljet-oidc}
 
@@ -275,15 +329,35 @@ The supported codes are English (`en`), French (`fr`), Spanish (`es`), Italian (
 
 ### GitSync {#configure-gitsync-via-environment-variables}
 
-You can configure GitSync with environment variables instead of the ToolJet UI, which is useful when you want to automate or version-control your GitSync configuration. ToolJet supports **GitHub (HTTPS)**, **GitLab** and **Git (SSH)**. For example, these variables configure GitSync with GitHub (HTTPS):
+Configure GitSync for each workspace from the environment, in either of two ways. ToolJet reads both when it starts.
 
 | Variable | Description | Default |
 |---|---|---|
-| `GITHUB_URL` | The HTTPS URL of your GitHub repository, for example `https://github.com/your-org/your-repo`. | Unset |
-| `GITHUB_BRANCH` | The branch to sync with. | Unset |
-| `GITHUB_APP_ID` | Your GitHub App ID. | Unset |
-| `GITHUB_INSTALLATION_ID` | The installation ID of your GitHub App. | Unset |
-| `GITHUB_PRIVATE_KEY` | The private key generated when you created the GitHub App. Escape newlines as `\n`. | Unset |
+| `WORKSPACE_GIT_CONFIGS` | A JSON object keyed by workspace name, slug or UUID. Each value is an object of the keys below, and every value must be a string. | Unset |
+
+Or put the keys in a dotenv file for each workspace, named `.tj_env.<workspace>` after the workspace's name, slug or UUID, in `/app/` inside the container.
+
+```bash
+WORKSPACE_GIT_CONFIGS='{"my-workspace":{"GITHUB_URL":"https://github.com/acme-corp/internal-tools","GITHUB_BRANCH":"main","GITHUB_APP_ID":"123456","GITHUB_INSTALLATION_ID":"98765432","GITHUB_PRIVATE_KEY":"-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----"}}'
+```
+
+| Key | Description |
+|---|---|
+| `GITHUB_URL` | GitHub (HTTPS): the repository's HTTPS URL. Required. |
+| `GITHUB_BRANCH` | GitHub: the branch to sync with. Required. |
+| `GITHUB_APP_ID` | GitHub: the GitHub App ID. Required. |
+| `GITHUB_INSTALLATION_ID` | GitHub: the GitHub App's installation ID. Required. |
+| `GITHUB_PRIVATE_KEY` | GitHub: the GitHub App's private key. Required. |
+| `GITHUB_ENTERPRISE_URL` | GitHub: your GitHub Enterprise URL. |
+| `GITHUB_ENTERPRISE_API_URL` | GitHub: your GitHub Enterprise API URL. |
+| `GITLAB_URL` | GitLab: the repository's URL. Required. |
+| `GITLAB_BRANCH` | GitLab: the branch to sync with. Required. |
+| `GITLAB_PROJECT_ID` | GitLab: the project ID. Required. |
+| `GITLAB_PROJECT_ACCESS_TOKEN` | GitLab: a project access token. |
+| `GITLAB_ENTERPRISE_URL` | GitLab: your self-hosted GitLab URL. |
+| `GIT_BRANCHING_ENABLED` | `true` for multi-branch mode, `false` for single-branch mode. |
+
+To apply the variables, turn on **Apply configurations from environment variables** in the GitSync settings. For the steps, see [GitHub](/docs/development-lifecycle/gitsync/connect-to-git-repo/github-config#using-environment-variables) or [GitLab](/docs/development-lifecycle/gitsync/connect-to-git-repo/gitlab-config#using-environment-variables).
 
 </EnvGroup>
 
@@ -423,19 +497,13 @@ To use the Map component, create a Google Maps API key and set:
 
 ### License Key {#configure-license-key-via-environment-variable}
 
-:::warning BETA
-This feature is currently in beta and is not recommended for production use.
-:::
-
-Set the license key in the environment, so it's applied automatically at startup and you don't have to enter it in the UI on every new instance.
+Set the license key in the environment, so you don't have to enter it in the UI on every new instance.
 
 | Variable | Description | Default |
 |---|---|---|
-| `TJ_LICENSE` | Your ToolJet license key. When set, the license key field on the **Settings** page is filled in automatically from this variable. | Unset |
+| `TJ_LICENSE` | Your ToolJet license key. | Unset |
 
-When `TJ_LICENSE` is set, the **Settings** page shows the license key field filled with the placeholder `{{TJ_LICENSE_KEY}}`, which shows the value comes from the environment. The field is disabled, and the toggle switches to **Env variable** mode. To enter the key in the UI again, switch the toggle to **UI** mode.
-
-<img className="screenshot-full img-m" src="/img/env-vars/prefilled-license-key.png" alt="Prefilled License Key" />
+To apply it, turn on **Apply configuration from environment variable** in the license key tab of **Settings**. For the steps, see [Updating License Key](/docs/tj-setup/licensing/self-hosted#using-environment-variables).
 
 ### Network and Assets {#network-and-assets}
 
