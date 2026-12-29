@@ -38,6 +38,8 @@ import GraphqlKeyValueTabs from '@/AppBuilder/QueryManager/QueryEditors/Graphql/
 import OracleWalletPicker from '@/_components/OracleWalletPicker';
 import QueryCodeLabel from '@/AppBuilder/QueryManager/Components/QueryCodeLabel';
 import { isQueryCodeField } from '@/AppBuilder/QueryManager/CodeEditorTab/queryCodeFields';
+import { hasUnquotedSqlValue } from '@/AppBuilder/QueryManager/unquotedSqlValue';
+import SqlValueWarning from '@/AppBuilder/QueryManager/Components/SqlValueWarning';
 
 const DynamicForm = ({
   schema,
@@ -923,6 +925,14 @@ const DynamicForm = ({
                     dataCy={generateCypressDataCy(obj[key].label ?? obj[key].key)}
                     isHorizontalLayout={isHorizontalLayout}
                   />
+                  {type === 'codehinter' &&
+                    !!surface &&
+                    hasUnquotedSqlValue(selectedDataSource?.kind, propertyKey, options) && (
+                      <SqlValueWarning
+                        kind={selectedDataSource.kind}
+                        hasSqlParameters={Object.values(obj).some((field) => field?.key === 'query_params')}
+                      />
+                    )}
                 </div>
               </div>
             )
