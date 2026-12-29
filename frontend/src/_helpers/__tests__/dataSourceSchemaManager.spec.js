@@ -16,7 +16,7 @@ describe('Kafka manifest', () => {
 
     expect(defaults).toMatchObject({
       brokers: { value: 'localhost:9092', encrypted: false },
-      client_id: { value: 'tooljet', encrypted: false },
+      kafka_client_id: { value: 'tooljet', encrypted: false },
       sasl_mechanism: { value: 'none', encrypted: false },
       tls_enabled: { value: false, encrypted: false },
       tls_certificate: { value: 'none', encrypted: false },
@@ -25,6 +25,15 @@ describe('Kafka manifest', () => {
       ca_cert: { value: null, encrypted: true },
       client_cert: { value: null, encrypted: true },
       client_key: { value: null, encrypted: true },
+      client_secret: { value: null, encrypted: true },
+    });
+  });
+
+  it('fills the shared OAuth form with the client credentials grant, so it shows only those fields', () => {
+    expect(new DataSourceSchemaManager(kafka).getDefaults()).toMatchObject({
+      auth_type: { value: 'oauth2' },
+      grant_type: { value: 'client_credentials' },
+      client_auth: { value: 'body' },
     });
   });
 
@@ -41,6 +50,12 @@ describe('Kafka manifest', () => {
       true,
     ],
     ['CA option while TLS is off', { tls_enabled: false, tls_certificate: 'ca_certificate' }, true],
+    ['OAuth without client credentials', { sasl_mechanism: 'oauthbearer' }, false],
+    [
+      'OAuth with token URL and client credentials',
+      { sasl_mechanism: 'oauthbearer', access_token_url: 'https://idp/token', client_id: 'c', client_secret: 's' },
+      true,
+    ],
   ])('validates %s', async (_name, overrides, valid) => {
     const manager = new DataSourceSchemaManager(kafka);
     const options = { ...manager.getDefaults() };

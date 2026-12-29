@@ -120,9 +120,27 @@ describe('KafkaQueryService.testConnection', () => {
     });
   });
 
+  it('refuses an OAuth token URL that points at a blocked address, before connecting', async () => {
+    const { adapter } = fakeAdapter();
+    const blocked = {
+      ...source,
+      sasl_mechanism: 'oauthbearer' as const,
+      access_token_url: 'http://169.254.169.254/token',
+      client_id: 'svc',
+      client_secret: 'shh',
+    };
+    await expect(new KafkaQueryService(adapter).testConnection(blocked)).rejects.toMatchObject({
+      message: 'Could not get an OAuth token',
+    });
+    await expect(
+      new KafkaQueryService(adapter).run(blocked, { operation: 'produce', topic: 'orders', value: 'x' })
+    ).rejects.toMatchObject({ message: 'Could not get an OAuth token' });
+    expect(adapter.connectProducer).not.toHaveBeenCalled();
+  });
+
   it('refuses an invalid client ID', async () => {
     const { adapter } = fakeAdapter();
-    await expect(new KafkaQueryService(adapter).testConnection({ ...source, client_id: 'x;y' })).rejects.toThrow(
+    await expect(new KafkaQueryService(adapter).testConnection({ ...source, kafka_client_id: 'x;y' })).rejects.toThrow(
       'Client ID'
     );
     expect(adapter.connectProducer).not.toHaveBeenCalled();

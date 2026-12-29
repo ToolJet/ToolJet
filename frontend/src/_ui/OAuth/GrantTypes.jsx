@@ -239,7 +239,8 @@ const CommonOAuthFields = ({
           />
         </div>
       )}
-      {isFieldAllowed('client_auth', 'authorization_code', oauth_configs) && (
+      {(isFieldAllowed('client_auth', 'authorization_code', oauth_configs) ||
+        isFieldAllowed('client_auth', grant_type, oauth_configs)) && (
         <div className="col-md-12" data-cy="client-authentication-section">
           <label className="form-label mt-3" data-cy="label-client-authentication">
             Client authentication

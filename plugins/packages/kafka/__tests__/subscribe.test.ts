@@ -197,11 +197,28 @@ describe('KafkaQueryService.subscribe: ready, broker pre-check and failure kinds
 
   it('refuses an invalid client ID before connecting', async () => {
     const s = setup();
-    await expect(subscribe(s, { ...source, client_id: 'a b' })).rejects.toMatchObject({
+    await expect(subscribe(s, { ...source, kafka_client_id: 'a b' })).rejects.toMatchObject({
       message: expect.stringContaining('Client ID'),
       data: { code: 'CONNECT_FAILED', retryable: false },
     });
     expect(s.adapter.connectProducer).not.toHaveBeenCalled();
+  });
+
+  it('refuses an OAuth token URL that points at a blocked address, before connecting', async () => {
+    const s = setup();
+    const blocked = {
+      ...source,
+      sasl_mechanism: 'oauthbearer' as const,
+      access_token_url: 'http://169.254.169.254/token',
+      client_id: 'svc',
+      client_secret: 'shh',
+    };
+    await expect(subscribe(s, blocked)).rejects.toMatchObject({
+      message: 'Could not get an OAuth token',
+      data: { code: 'AUTHORIZATION_FAILED', retryable: false },
+    });
+    expect(s.adapter.connectProducer).not.toHaveBeenCalled();
+    expect(s.adapter.connectConsumer).not.toHaveBeenCalled();
   });
 
   it.each([

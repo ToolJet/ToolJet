@@ -30,6 +30,7 @@ import {
   checkIfContentTypeIsMultipartFormData,
   checkIfContentTypeIsJson,
   validateAndSetRequestOptionsBasedOnAuthType,
+  getTokenForClientCredentialsGrant,
 } from './oauth';
 import {
   validateUrlForSSRF,
@@ -69,6 +70,7 @@ export {
   checkIfContentTypeIsMultipartFormData,
   checkIfContentTypeIsJson,
   validateAndSetRequestOptionsBasedOnAuthType,
+  getTokenForClientCredentialsGrant,
   fetchHttpsCertsForCustomCA,
   redactHeaders,
   cookiesToString,

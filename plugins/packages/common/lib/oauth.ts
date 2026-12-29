@@ -169,7 +169,7 @@ function handleAuthorizationCodeGrant(sourceOptions: any, additionalOptions?: an
   };
 }
 
-async function getTokenForClientCredentialsGrant(sourceOptions: any) {
+export async function getTokenForClientCredentialsGrant(sourceOptions: any) {
   if (
     isEmpty(sourceOptions.access_token_url) ||
     isEmpty(sourceOptions.client_id) ||
@@ -210,11 +210,9 @@ async function getTokenForClientCredentialsGrant(sourceOptions: any) {
     }
 
     // Apply SSRF protection options (custom DNS lookup + redirect validation)
+    // `headers`, not a fresh copy: with client_auth 'header' it carries the Basic credentials.
     const requestOptions = {
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        ...(Object.keys(headersObject).length > 0 && headersObject),
-      },
+      headers,
       form: bodyData,
       responseType: 'json',
     };

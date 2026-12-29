@@ -114,14 +114,14 @@ describe('buildClientConfig', () => {
   });
 
   it.each(['tooljet', 'my-app.v1_2', 'a'.repeat(255)])('accepts the client ID %s', (clientId) => {
-    expect(buildClientConfig({ ...base, client_id: clientId })['client.id']).toBe(clientId);
+    expect(buildClientConfig({ ...base, kafka_client_id: clientId })['client.id']).toBe(clientId);
   });
 
   it('defaults an empty client ID to tooljet', () => {
-    expect(buildClientConfig({ ...base, client_id: '' })['client.id']).toBe('tooljet');
+    expect(buildClientConfig({ ...base, kafka_client_id: '' })['client.id']).toBe('tooljet');
   });
 
   it.each(['a b', 'x;y', 'a,b', 'é', 'a'.repeat(256), 'id\n'])('rejects the client ID %j', (clientId) => {
-    expect(() => buildClientConfig({ ...base, client_id: clientId })).toThrow('Invalid Client ID');
+    expect(() => buildClientConfig({ ...base, kafka_client_id: clientId })).toThrow('Invalid Client ID');
   });
 });

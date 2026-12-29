@@ -16,8 +16,8 @@ To establish a connection with the Kafka data source, you can either click on th
 To connect ToolJet with Kafka, you need to provide the following connection details:
 
 - **Brokers**: Comma-separated `host:port` list, for example `broker1:9092,broker2:9092`. The port defaults to 9092. Only `host`, `host:port` or a bracketed IPv6 address (`[::1]:9092`) is accepted: entries with a protocol prefix (`://`), `#`, `@` and similar are rejected.
-- **Client ID**: Client ID sent to the brokers (default `tooljet`). Up to 255 letters, digits, `.`, `_` or `-`.
-- **Authentication**: **None**, **SASL PLAIN**, **SCRAM-SHA-256** or **SCRAM-SHA-512**. The SASL options need a **Username** and a **Password**.
+- **Kafka client ID**: Client ID sent to the brokers (default `tooljet`). Up to 255 letters, digits, `.`, `_` or `-`.
+- **Authentication**: **None**, **SASL PLAIN**, **SCRAM-SHA-256**, **SCRAM-SHA-512** or **OAuth 2.0 (OAUTHBEARER)**. The SASL options need a **Username** and a **Password**. OAuth 2.0 is described [below](#oauth-20-oauthbearer).
 - **SSL/TLS**: Connect over TLS. The options below apply when it is on.
   - **SSL certificate**: Which certificates to use.
     - **None (system CAs)**: Verify the brokers against the system CAs.
@@ -26,9 +26,24 @@ To connect ToolJet with Kafka, you need to provide the following connection deta
   - **Verify server certificate**: Reject brokers whose certificate cannot be verified (on by default).
 - **Allowed topics**: Optional comma-separated topic names, or prefixes ending in `*`. Queries using this data source can only subscribe or produce to matching topics. Empty allows every topic the Kafka user can access. Your Kafka ACLs remain the real security boundary; this is an additional restriction.
 
-Passwords, certificates and keys are stored encrypted. Any field accepts a workspace constant or secret, for example `{{secrets.kafka_password}}`.
+Passwords, client secrets, certificates and keys are stored encrypted. Any field accepts a workspace constant or secret, for example `{{secrets.kafka_password}}`.
 
 **Kafka permissions:** the Kafka user needs read and describe access to the topics you subscribe to, and write access to the topics you produce to. Live queries do not join a consumer group or commit offsets, so no consumer group ACL is needed.
+
+### OAuth 2.0 (OAUTHBEARER)
+
+ToolJet gets an access token from your identity provider with the OAuth 2.0 **client credentials** grant and sends it to the brokers with SASL/OAUTHBEARER. The token belongs to the data source, not to the user running the app, so it works the same in private and public apps.
+
+- **Access token URL**: The token endpoint of your identity provider, for example `https://idp.example.com/oauth2/token`.
+- **Access token URL custom headers**: Optional headers sent with the token request.
+- **Client ID** and **Client secret**: The OAuth client ToolJet authenticates as. This is separate from the **Kafka client ID** above.
+- **Scope** and **Audience**: Optional, sent with the token request when filled in.
+- **Client authentication**: Send the client ID and secret in the request body (default) or as a basic auth header.
+- **SASL extensions**: Optional key-value pairs sent with the token. Confluent Cloud needs `logicalCluster` (the cluster ID) and `identityPoolId`. Names are letters only, and `auth` is reserved.
+
+ToolJet fetches a token when a query runs, a live query opens or you test the connection, and fails at once with an authorization error if the identity provider refuses. While a live query stays open, the Kafka client asks for a new token before the current one expires, so the stream keeps running. A response without `expires_in` is treated as valid for one hour.
+
+The access token URL is checked against the server's SSRF protection settings, like the broker addresses, and so is every redirect it returns.
 
 ### Broker addresses and network protection
 

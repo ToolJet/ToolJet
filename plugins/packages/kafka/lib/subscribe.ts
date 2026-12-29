@@ -1,6 +1,6 @@
 import { QueryError, SubscribeContext } from '@tooljet-plugins/common';
 import { ConsumeFailureKind, KafkaAdapter } from './adapter';
-import { buildClientConfig, parseBrokers } from './config';
+import { parseBrokers, prepareClientConfig } from './config';
 import { assertAdvertisedBrokersAllowed, assertBrokersAllowed } from './brokers';
 import { computeStartOffsets } from './offsets';
 import { matchesKeyFilter, toStreamMessage } from './messages';
@@ -45,8 +45,10 @@ async function consumeTopic(
   let config: Record<string, unknown>;
   try {
     brokers = parseBrokers(sourceOptions.brokers);
-    config = buildClientConfig(sourceOptions);
+    config = await prepareClientConfig(sourceOptions);
   } catch (error) {
+    // A refused OAuth token keeps its AUTHORIZATION_FAILED code; invalid settings fail the connect.
+    if (error?.data?.code === 'AUTHORIZATION_FAILED') throw error;
     throw new QueryError(error.message, error.description, { code: 'CONNECT_FAILED', retryable: false });
   }
   await assertBrokersAllowed(brokers);

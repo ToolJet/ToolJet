@@ -1,8 +1,9 @@
-export type SaslMechanism = 'none' | 'plain' | 'scram-sha-256' | 'scram-sha-512';
+export type SaslMechanism = 'none' | 'plain' | 'scram-sha-256' | 'scram-sha-512' | 'oauthbearer';
 
 export type SourceOptions = {
   brokers: string; // comma-separated host:port
-  client_id?: string;
+  // Kafka's client.id. Not `client_id`: the shared OAuth form stores the OAuth client ID under that name.
+  kafka_client_id?: string;
   sasl_mechanism: SaslMechanism;
   username?: string;
   password?: string;
@@ -13,6 +14,16 @@ export type SourceOptions = {
   ca_cert?: string;
   client_cert?: string;
   client_key?: string;
+  // oauthbearer: the shared OAuth form's client credentials fields (fetched by getTokenForClientCredentialsGrant)
+  access_token_url?: string;
+  client_id?: string;
+  client_secret?: string;
+  scopes?: string;
+  audience?: string;
+  client_auth?: 'header' | 'body';
+  access_token_custom_headers?: Array<[string, string]>;
+  // SASL extensions sent with the token, e.g. Confluent Cloud's logicalCluster and identityPoolId
+  oauth_extensions?: Array<[string, string]>;
   allowed_topics?: string; // comma-separated exact names or prefix* patterns; empty = any
 };
 

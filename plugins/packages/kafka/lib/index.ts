@@ -1,6 +1,6 @@
 import { ConnectionTestResult, QueryError, QueryResult, QueryService, SubscribeContext } from '@tooljet-plugins/common';
 import { KafkaAdapter } from './adapter';
-import { buildClientConfig, parseBrokers } from './config';
+import { parseBrokers, prepareClientConfig } from './config';
 import { assertAdvertisedBrokersAllowed, assertBrokersAllowed } from './brokers';
 import { isTopicAllowed } from './topics';
 import { QueryOptions, SourceOptions } from './types';
@@ -37,7 +37,7 @@ export default class KafkaQueryService implements QueryService {
     assertTopicAllowed(queryOptions.topic, sourceOptions);
     await assertBrokersAllowed(parseBrokers(sourceOptions.brokers));
 
-    const producer = await this.adapter.connectProducer(buildClientConfig(sourceOptions));
+    const producer = await this.adapter.connectProducer(await prepareClientConfig(sourceOptions));
     try {
       await assertBrokersAllowed(await producer.getBrokerHosts());
       const headers = (queryOptions.headers || []).filter(([k]) => k).map(([k, v]) => ({ [k]: toText(v) }));
@@ -72,7 +72,7 @@ export default class KafkaQueryService implements QueryService {
   // A producer, not a consumer: a consumer's group.id makes librdkafka contact the advertised group coordinator
   // before the advertised brokers could be checked.
   async testConnection(sourceOptions: SourceOptions): Promise<ConnectionTestResult> {
-    const config = buildClientConfig(sourceOptions);
+    const config = await prepareClientConfig(sourceOptions);
     await assertBrokersAllowed(parseBrokers(sourceOptions.brokers));
     await assertAdvertisedBrokersAllowed(this.adapter, config, (error: any) => {
       throw new QueryError('Connection could not be established', error?.message, {});

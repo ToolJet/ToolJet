@@ -170,16 +170,19 @@ const OAuthWrapper = ({
           )}
         </div>
       )}
-      <div>
-        <label className="form-label mt-3">Redirect URI</label>
-        <Input
-          value={redirectUri}
-          helpText="Save this URL as callback or redirect URL in your OAuth app."
-          type="copyToClipboard"
-          disabled={true}
-          className="form-control"
-        />
-      </div>
+      {/* The client credentials grant never redirects to ToolJet, so it has no redirect URL to register. */}
+      {options?.grant_type?.value !== 'client_credentials' && (
+        <div>
+          <label className="form-label mt-3">Redirect URI</label>
+          <Input
+            value={redirectUri}
+            helpText="Save this URL as callback or redirect URL in your OAuth app."
+            type="copyToClipboard"
+            disabled={true}
+            className="form-control"
+          />
+        </div>
+      )}
       {options?.auth_type?.value === 'oauth2' && isAuthorizationCodeGrant && (
         <div>
           <label className="form-check form-switch mt-3">
