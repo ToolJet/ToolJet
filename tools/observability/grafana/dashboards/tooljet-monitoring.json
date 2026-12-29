@@ -112,7 +112,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_duration_milliseconds_bucket{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_duration_milliseconds_bucket{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range])))",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -189,7 +189,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(100 * (sum(rate(http_server_duration_milliseconds_count{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\", http_status_code=~\"5..\",host_name=~\"$host\"}[$__range])) or vector(0)) / clamp_min(sum(rate(http_server_duration_milliseconds_count{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range])), 0.001)) or vector(0)",
+          "expr": "(100 * (sum(rate(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\", http_status_code=~\"5..\",host_name=~\"$host\"}[$__range])) or vector(0)) / clamp_min(sum(rate(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range])), 0.001)) or vector(0)",
           "instant": false,
           "legendFormat": "HTTP",
           "range": true,
@@ -268,7 +268,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum(rate(http_server_duration_milliseconds_count{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range]))) or vector(0)",
+          "expr": "(sum(rate(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range]))) or vector(0)",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -1113,7 +1113,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (http_route) (rate(http_server_duration_milliseconds_count{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range]))",
+          "expr": "sum by (http_route) (rate(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range]))",
           "format": "table",
           "instant": true,
           "refId": "rate"
@@ -1123,7 +1123,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.50, sum by (le, http_route) (rate(http_server_duration_milliseconds_bucket{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range])))",
+          "expr": "histogram_quantile(0.50, sum by (le, http_route) (rate(http_server_duration_milliseconds_bucket{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range])))",
           "format": "table",
           "instant": true,
           "refId": "p50"
@@ -1133,7 +1133,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_duration_milliseconds_bucket{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_duration_milliseconds_bucket{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range])))",
           "format": "table",
           "instant": true,
           "refId": "p95"
@@ -1143,7 +1143,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.99, sum by (le, http_route) (rate(http_server_duration_milliseconds_bucket{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range])))",
+          "expr": "histogram_quantile(0.99, sum by (le, http_route) (rate(http_server_duration_milliseconds_bucket{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range])))",
           "format": "table",
           "instant": true,
           "refId": "p99"
@@ -1153,7 +1153,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "100 * sum by (http_route) (rate(http_server_duration_milliseconds_count{job=~\"$service\", http_status_code=~\"5..\",host_name=~\"$host\"}[$__range])) / clamp_min(sum by (http_route) (rate(http_server_duration_milliseconds_count{job=~\"$service\",host_name=~\"$host\"}[$__range])), 0.001)",
+          "expr": "100 * sum by (http_route) (rate(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_status_code=~\"5..\",host_name=~\"$host\"}[$__range])) / clamp_min(sum by (http_route) (rate(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\",host_name=~\"$host\"}[$__range])), 0.001)",
           "format": "table",
           "instant": true,
           "refId": "err"
@@ -1163,7 +1163,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (http_route) (increase(http_server_duration_milliseconds_count{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range]))",
+          "expr": "sum by (http_route) (increase(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range]))",
           "format": "table",
           "instant": true,
           "refId": "count"
@@ -1173,7 +1173,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (http_route) (rate(http_server_duration_milliseconds_sum{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range])) / sum by (http_route) (rate(http_server_duration_milliseconds_count{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range]))",
+          "expr": "sum by (http_route) (rate(http_server_duration_milliseconds_sum{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range])) / sum by (http_route) (rate(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__range]))",
           "format": "table",
           "instant": true,
           "legendFormat": "{{http_route}}",
@@ -1409,7 +1409,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(http_server_duration_milliseconds_bucket{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(http_server_duration_milliseconds_bucket{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__rate_interval])))",
           "legendFormat": "p50",
           "refId": "D"
         },
@@ -1418,7 +1418,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.90, sum by (le) (rate(http_server_duration_milliseconds_bucket{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.90, sum by (le) (rate(http_server_duration_milliseconds_bucket{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__rate_interval])))",
           "legendFormat": "p90",
           "refId": "A"
         },
@@ -1427,7 +1427,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_duration_milliseconds_bucket{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_duration_milliseconds_bucket{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__rate_interval])))",
           "legendFormat": "p95",
           "refId": "B"
         },
@@ -1436,7 +1436,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_duration_milliseconds_bucket{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_duration_milliseconds_bucket{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__rate_interval])))",
           "legendFormat": "p99",
           "refId": "C"
         }
@@ -1515,7 +1515,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (le) (rate(http_server_duration_milliseconds_bucket{job=~\"$service\", http_route=~\"$route\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__rate_interval]))",
+          "expr": "sum by (le) (rate(http_server_duration_milliseconds_bucket{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route=~\"$route\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__rate_interval]))",
           "format": "heatmap",
           "legendFormat": "{{le}}",
           "refId": "A"
@@ -1677,7 +1677,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (http_status_code) (rate(http_server_duration_milliseconds_count{job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__rate_interval]))",
+          "expr": "sum by (http_status_code) (rate(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\", http_route!=\"\",host_name=~\"$host\"}[$__rate_interval]))",
           "legendFormat": "{{http_status_code}}",
           "refId": "A"
         }
@@ -1821,7 +1821,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (http_route) (increase(http_server_duration_milliseconds_count{job=~\"$service\", http_status_code=~\"4..\",host_name=~\"$host\"}[$__range])) > 0",
+          "expr": "sum by (http_route) (increase(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_status_code=~\"4..\",host_name=~\"$host\"}[$__range])) > 0",
           "format": "table",
           "instant": true,
           "refId": "c4"
@@ -1831,7 +1831,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (http_route) (increase(http_server_duration_milliseconds_count{job=~\"$service\", http_status_code=~\"5..\",host_name=~\"$host\"}[$__range])) > 0",
+          "expr": "sum by (http_route) (increase(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_status_code=~\"5..\",host_name=~\"$host\"}[$__range])) > 0",
           "format": "table",
           "instant": true,
           "refId": "c5"
@@ -6301,7 +6301,7 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "label_values(http_server_duration_milliseconds_count{job=~\"$service\", http_route!=\"/{*any}\"}, http_route)",
+        "definition": "label_values(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\"}, http_route)",
         "description": "Filters Row 3 panels only · the latency percentile chart and the distribution heatmap, which need a single route to be readable.",
         "hide": 2,
         "includeAll": true,
@@ -6310,7 +6310,7 @@
         "name": "route",
         "options": [],
         "query": {
-          "query": "label_values(http_server_duration_milliseconds_count{job=~\"$service\", http_route!=\"/{*any}\"}, http_route)",
+          "query": "label_values(http_server_duration_milliseconds_count{span_kind=~\"SPAN_KIND_SERVER|\",job=~\"$service\", http_route!=\"/{*any}\"}, http_route)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 2,

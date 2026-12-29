@@ -8,18 +8,19 @@ receivers:
         cors: { allowed_origins: ["http://localhost:*"], allowed_headers: ["*"] }
 
 connectors:
+  # Bucket bounds need a unit. Bare numbers are read as nanoseconds.
   spanmetrics:
     namespace: traces.span.metrics
     histogram:
       unit: s
-      explicit: { buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300] }
+      explicit: { buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s, 30s, 60s, 120s, 300s] }
     dimensions:
       - name: tooljet.origin
       - name: gen_ai.tool.name
       - name: http.route
     exemplars: { enabled: true }
   servicegraph:
-    latency_histogram_buckets: [0.01, 0.05, 0.1, 0.5, 1, 5, 30, 120]
+    latency_histogram_buckets: [10ms, 50ms, 100ms, 500ms, 1s, 5s, 30s, 120s]
     store: { ttl: 10s, max_items: 10000 }
   forward: {}
 
