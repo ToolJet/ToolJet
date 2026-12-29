@@ -160,8 +160,9 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
   The query editor warns about a value outside quotes with its own approximation of these rules
   (`frontend/src/AppBuilder/QueryManager/unquotedSqlValue.ts`): change both together.
 - `{{globals.server.*}}` is filled in by the server only; `parseQueryOptions` drops it from the request's options.
-  In SQL, `currentUser` details are written by `bindSqlParams` as values (`NULL` with no user), while constants and
-  secrets are written as SQL.
+  In SQL, `bindSqlParams` writes `currentUser` details as one string inside quotes (`NULL` with no user), and as is
+  outside them. That position stays open by decision, since apps may take a schema name from
+  `metadata`; the query editor warns about it. Constants and secrets are written as SQL.
 - `runQuery` request details: `metadata` and error `data` are scrubbed of resolved secrets, and of data source
   header/parameter values inside the request parts only (`redactRequestCredentials`). Not on the viewer route
   (`POST /:id/run`): `mode` is read from the query string on the builder route alone, so only an editor session
