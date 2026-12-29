@@ -47,6 +47,7 @@ recorded in `User.source` (`SOURCE` enum, `@modules/users/constants/lifecycle.ts
 - Guard layering: `FeatureAbilityGuard` is class-level on every controller; auth routes use their own `AuthGuard('jwt')` subclasses (not session's `JwtAuthGuard`); oauth sign-in uses session's `OrganizationAuthGuard`.
 - Invite-redirect login (`redirectTo` starts with `/organization-invitations/` or `/invitations/`) authenticates against `INVITED` workspace status and downgrades to global login (`organizationId` cleared).
 - Global login auto-creates "My workspace" only when super admin or `ALLOW_PERSONAL_WORKSPACE` instance setting is `'true'`; archived workspaces are excluded from login resolution.
+- Login, `authorize` and workspace switch read first and keep only their writes in a transaction. Do not read through another service inside one: it takes a second pooled connection while the first is held, and many logins at once then exhaust the pool.
 - Password-domain allow/restrict lists validated on every form login (workspace overrides instance); skipped for super admins.
 - `forgotPassword` silently succeeds for unknown emails (username-enumeration protection).
 - OIDC PKCE: code verifier rides the `oidc_code_verifier` cookie; token-exchange `redirect_uri` host must match the authorization request (custom-domain aware).

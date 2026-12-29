@@ -138,6 +138,17 @@ describe('AbilityService (CE)', () => {
       expect(result).toMatchObject({ patCreate: true, patRevoke: true });
     });
 
+    it('should look up the builder role on the connection it was given', async () => {
+      const manager = {} as any;
+      const svc = buildService();
+      const user = { id: 'u1' } as any;
+
+      await svc.resourceActionsPermission(user, { organizationId: 'org1' }, manager);
+
+      const [, usedManager] = (svc as any).abilityUtilService.isBuilder.mock.calls[0];
+      expect(usedManager).toBe(manager);
+    });
+
     it('should keep patRevoke false when no group grants it', async () => {
       const svc = buildService();
       jest
