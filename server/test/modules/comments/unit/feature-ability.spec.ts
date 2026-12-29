@@ -1,7 +1,7 @@
 /** @group platform */
 import { FeatureAbilityFactory, CommentsAbility } from '@modules/comments/ability';
 import { AbilityService } from '@modules/ability/interfaces/IService';
-import { ALL_FEATURES, READ_FEATURES } from '@modules/comments/constants';
+import { ALL_FEATURES } from '@modules/comments/constants';
 import { FEATURES } from '@modules/comments/constants/features';
 import { AppCommentThread } from '@entities/app_comment_thread.entity';
 import { MODULES } from '@modules/app/constants/modules';
@@ -11,7 +11,6 @@ import { buildAbilityViaFactory, expectFeatures } from 'test-helper';
 
 const APP_ID = 'app-1';
 const OTHER_APP_ID = 'app-2';
-const WRITE_FEATURES = ALL_FEATURES.filter((feature) => !READ_FEATURES.includes(feature));
 
 describe('FeatureAbilityFactory :: comments', () => {
   const factory = new FeatureAbilityFactory({} as AbilityService);
@@ -47,9 +46,9 @@ describe('FeatureAbilityFactory :: comments', () => {
     it.each([
       ['a user who can view every app', withAppPermissions({ isAllViewable: true })],
       ['a user who can view this app', withAppPermissions({ viewableAppsId: [APP_ID] })],
-    ])('should allow reading threads but nothing else for %s', async (_who, permissions) => {
+    ])('should deny every comment feature for %s', async (_who, permissions) => {
       const ability = await build(permissions);
-      expectFeatures(ability, AppCommentThread, { allowed: READ_FEATURES, denied: WRITE_FEATURES });
+      expectFeatures(ability, AppCommentThread, { denied: ALL_FEATURES });
     });
   });
 
