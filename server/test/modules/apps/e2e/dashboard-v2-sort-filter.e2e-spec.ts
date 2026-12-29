@@ -92,7 +92,7 @@ describe('DashboardAppsController | sort and filter', () => {
     expect(await findEntity(PinnedItem, { appId: app.id })).toBeNull();
   });
 
-  // Workflows are not listed here: in CE `GET /v2/apps?type=workflow` fails in permission resolution before sort or filter apply.
+  // Workflows have no permission bucket in CE, so their dashboard visibility is empty.
   // The edit times run opposite to both name orders, so a last_modified that fell back to a name order would fail.
   it.each(['front-end', 'module'])('should sort %s by branch version modification time', async (type) => {
     const { user } = admin;

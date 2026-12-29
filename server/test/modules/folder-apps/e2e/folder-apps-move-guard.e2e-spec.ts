@@ -2,6 +2,8 @@ import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { Folder } from '@entities/folder.entity';
 import { APP_TYPES } from '@modules/apps/constants';
+import { AbilityService } from '@modules/ability/service';
+import { MODULES } from '@modules/app/constants/modules';
 import { initTestApp, closeTestApp, createAdmin, createEndUser, saveEntity, seedDashboardApp } from 'test-helper';
 
 /** @group platform */
@@ -15,6 +17,40 @@ describe('FolderAppsController', () => {
   afterAll(async () => {
     await closeTestApp(nestApp);
   }, 60_000);
+
+  it.each([
+    [APP_TYPES.FRONT_END, MODULES.APP, MODULES.FOLDER],
+    [APP_TYPES.MODULE, MODULES.MODULES, MODULES.MODULE_FOLDER],
+    [APP_TYPES.WORKFLOW, MODULES.WORKFLOWS, MODULES.WORKFLOW_FOLDER],
+  ] as const)('GET /api/folder-apps resolves %s and folder grants once per request', async (type, resource, folder) => {
+    const admin = await createAdmin(nestApp, `folder-list-${type}@tooljet.io`);
+    const member = await createEndUser(nestApp, `folder-member-${type}@tooljet.io`, { workspace: admin.workspace });
+    const organizationId = admin.workspace.id;
+    const hidden = await saveEntity(Folder, {
+      name: 'Empty',
+      organizationId,
+      type,
+      createdBy: admin.user.id,
+    } as Folder);
+    const lookup = jest.spyOn(AbilityService.prototype, 'resourceActionsPermission');
+    try {
+      const read = (cookie: string[]) =>
+        request(nestApp.getHttpServer())
+          .get('/api/folder-apps')
+          .query({ type })
+          .set('Cookie', cookie)
+          .set('tj-workspace-id', organizationId)
+          .expect(200);
+      expect((await read(admin.cookie)).body.folders).toContainEqual(expect.objectContaining({ id: hidden.id }));
+      expect((await read(member.cookie)).body.folders).toEqual([]);
+      expect(lookup).toHaveBeenCalledTimes(2);
+      for (const [, query] of lookup.mock.calls) {
+        expect(query).toEqual({ organizationId, resources: [{ resource }, { resource: folder }] });
+      }
+    } finally {
+      lookup.mockRestore();
+    }
+  });
 
   // End user who created the folder, no folder grants: only the owner rule can allow the move.
   const setup = async (tag: string) => {

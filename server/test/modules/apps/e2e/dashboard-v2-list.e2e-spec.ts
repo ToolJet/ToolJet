@@ -4,12 +4,16 @@ import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner
 import { App } from '@entities/app.entity';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
+import { WorkspaceBanList } from '@entities/workspace_ban_list.entity';
+import { AbilityService } from '@modules/ability/interfaces/IService';
+import { MODULES } from '@modules/app/constants/modules';
 import { APP_TYPES } from '@modules/apps/constants';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import {
   initTestApp,
   closeTestApp,
   createAdmin,
+  createBuilder,
   createEndUser,
   createFolder,
   findEntityOrFail,
@@ -45,11 +49,92 @@ describe('DashboardAppsController', () => {
       await request(nestApp.getHttpServer()).get('/api/v2/apps').query({ type: 'front-end' }).expect(401);
     });
 
-    it('should reject page < 1, page_size > 50 and missing type with 400', async () => {
+    it('should reject invalid page, type and filters with 400', async () => {
       const admin = await createAdmin(nestApp, 'dash-list-400@tooljet.io');
-      for (const query of [{ type: 'front-end', page: 0 }, { type: 'front-end', page_size: 51 }, {}]) {
+      for (const query of [
+        { type: 'front-end', page: 0 },
+        { type: 'front-end', page_size: 51 },
+        {},
+        { type: 'unknown' },
+        { type: ['front-end', 'module'] },
+        { type: 'front-end', filter: 'bad' },
+        { type: 'workflow', filter: 'public' },
+      ]) {
         expect((await list(nestApp, admin.cookie, admin.workspace.id, query)).statusCode).toBe(400);
       }
+    });
+
+    it.each([
+      [APP_TYPES.FRONT_END, MODULES.APP, MODULES.FOLDER],
+      [APP_TYPES.MODULE, MODULES.MODULES, MODULES.MODULE_FOLDER],
+      [APP_TYPES.WORKFLOW, MODULES.WORKFLOWS, MODULES.WORKFLOW_FOLDER],
+    ])('should resolve the matching permission pair once per %s request', async (type, appResource, folderResource) => {
+      const admin = await createAdmin(nestApp, `dash-permission-${type}@tooljet.io`);
+      const builder = await createBuilder(nestApp, `dash-permission-builder-${type}@tooljet.io`, {
+        workspace: admin.workspace,
+      });
+      const folder = await createFolder(nestApp, { name: 'Report folder', type, organizationId: admin.workspace.id });
+      const adminApp = await seedDashboardApp(nestApp, { user: admin.user, name: 'Admin Report', type, folder });
+      const builderApp = await seedDashboardApp(nestApp, { user: builder.user, name: 'Builder Report', type, folder });
+      const { app: otherType } = await seedDashboardApp(nestApp, {
+        user: admin.user,
+        name: 'Other Report',
+        type: type === APP_TYPES.FRONT_END ? APP_TYPES.MODULE : APP_TYPES.FRONT_END,
+      });
+      const spy = jest.spyOn(nestApp.get(AbilityService), 'resourceActionsPermission');
+      try {
+        for (const [caller, ownApp] of [
+          [admin, adminApp.app],
+          [builder, builderApp.app],
+        ] as const) {
+          spy.mockClear();
+          const result = await list(nestApp, caller.cookie, admin.workspace.id, { type, search: 'Report' }).expect(200);
+          if (type === APP_TYPES.WORKFLOW) {
+            expect(result.body).toMatchObject({ items: [], total: 0 });
+          } else {
+            expect(result.body.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: ownApp.id })]));
+            expect(result.body.items).not.toEqual(
+              expect.arrayContaining([expect.objectContaining({ id: otherType.id })])
+            );
+          }
+          expect(spy).toHaveBeenCalledTimes(1);
+          expect(spy).toHaveBeenCalledWith(expect.objectContaining({ id: caller.user.id }), {
+            organizationId: admin.workspace.id,
+            resources: [{ resource: appResource }, { resource: folderResource }],
+          });
+        }
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('should hide workflow folders and pins when the edition has no workflow permissions', async () => {
+      const admin = await createAdmin(nestApp, 'dash-workflow-permissions@tooljet.io');
+      const folder = await createFolder(nestApp, {
+        name: 'Hidden',
+        type: APP_TYPES.WORKFLOW,
+        organizationId: admin.workspace.id,
+      });
+      const branch = await resolveOrSeedDefaultBranch(admin.workspace.id);
+      const { app } = await seedDashboardApp(nestApp, {
+        user: admin.user,
+        name: 'Hidden',
+        type: APP_TYPES.WORKFLOW,
+        folder,
+      });
+      await seedPin(admin.user, { appId: app.id, branchId: branch.id, position: 0 });
+      await seedPin(admin.user, { folderId: folder.id, branchId: branch.id, position: 1 });
+      const result = await list(nestApp, admin.cookie, admin.workspace.id, { type: APP_TYPES.WORKFLOW }).expect(200);
+      expect(result.body).toMatchObject({ items: [], total: 0, counts: { pinned: 0, folders: 0, apps: 0 } });
+      await list(nestApp, admin.cookie, admin.workspace.id, { type: APP_TYPES.WORKFLOW, folder_id: folder.id }).expect(
+        404
+      );
+    });
+
+    it('should preserve the workspace ban check for the dashboard list', async () => {
+      const admin = await createAdmin(nestApp, 'dash-workspace-ban@tooljet.io');
+      await saveEntity(WorkspaceBanList, { organizationId: admin.workspace.id } as WorkspaceBanList);
+      await list(nestApp, admin.cookie, admin.workspace.id, { type: APP_TYPES.FRONT_END }).expect(403);
     });
 
     it('should fetch rows and totals together with a fixed number of enrichment reads', async () => {

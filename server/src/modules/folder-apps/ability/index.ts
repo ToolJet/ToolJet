@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Ability, AbilityBuilder, InferSubjects } from '@casl/ability';
 import { AbilityFactory } from '@modules/app/ability-factory';
-import { UserAllPermissions } from '@modules/app/types';
+import { ResourceDetails, UserAllPermissions } from '@modules/app/types';
+import { getPermissionResourceForAppType } from '../util.service';
 import { FEATURE_KEY } from '../constants';
 import { FolderApp } from '@entities/folder_app.entity';
 import { MODULES } from '@modules/app/constants/modules';
@@ -16,6 +17,15 @@ export const FOLDER_RESOURCE_TYPE_BY_APP_TYPE: Partial<Record<APP_TYPES, MODULES
   [APP_TYPES.WORKFLOW]: MODULES.WORKFLOW_FOLDER,
   [APP_TYPES.MODULE]: MODULES.MODULE_FOLDER,
 };
+
+// Guards run before DTO validation. Never infer a resource from an invalid or repeated query parameter.
+export function listPermissionResources(type: APP_TYPES): ResourceDetails[] {
+  if (!Object.values(APP_TYPES).includes(type)) return [];
+  return [
+    { resourceType: getPermissionResourceForAppType(type) },
+    { resourceType: FOLDER_RESOURCE_TYPE_BY_APP_TYPE[type] ?? MODULES.FOLDER },
+  ];
+}
 
 // True when, before the folder add changes anything, the caller already owns or can edit every app.
 // Unknown folder types fall back to the front-end app bucket.
