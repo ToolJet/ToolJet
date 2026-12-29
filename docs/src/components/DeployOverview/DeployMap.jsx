@@ -9,7 +9,7 @@ import Caption from '../PlatformOverview/Caption';
  */
 const SAY = {
   users: 'Your users open ToolJet in a web browser, at the address you set in TOOLJET_HOST.',
-  server: 'The ToolJet server is one Docker image. It serves the web app and its API, with PostgREST and a built-in Redis alongside.',
+  server: 'The ToolJet server serves the web app and its API, with PostgREST and a built-in Redis alongside.',
   postgrest: 'PostgREST provides the REST API for ToolJet Database.',
   bredis: 'With a single instance, the built-in Redis handles caching and sessions, so there is nothing else to run.',
   pg: 'PostgreSQL 16 holds two databases. Use the one in the Docker Compose setup, or a managed service such as Amazon RDS or Cloud SQL.',

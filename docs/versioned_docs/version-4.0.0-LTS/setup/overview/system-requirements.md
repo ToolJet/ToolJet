@@ -7,13 +7,13 @@ description: The machines, operating systems, PostgreSQL and Redis a self-hosted
 
 import { Sizer, Hosts, Links } from '@site/src/components/DeployOverview';
 
-A self-hosted ToolJet is made of a few parts: the ToolJet server, which runs from the official Docker image `tooljet/tooljet:ee-lts-latest`, a PostgreSQL database that holds your applications and data, and, once you grow beyond a single instance, a shared Redis. This page covers what each part needs, so you can plan your machines before you deploy.
+A self-hosted ToolJet is made of a few parts: the ToolJet server, whose official Docker image is `tooljet/tooljet:ee-lts-latest`, a PostgreSQL database that holds your applications and data, and, once you grow beyond a single instance, a shared Redis. This page covers what each part needs, so you can plan your machines before you deploy.
 
 Choose how you'll run ToolJet below to see the parts you need and the smallest machine each one runs on. Treat these as starting points, and give each part more room as your users and data grow.
 
 <Sizer />
 
-## Where ToolJet runs {#operating-systems}
+## Where ToolJet Runs {#operating-systems}
 
 ToolJet's images are built for Linux on 64-bit x86 processors, and they run on any machine like that, whether it's a virtual machine, a cloud container service or a node in a Kubernetes cluster.
 
