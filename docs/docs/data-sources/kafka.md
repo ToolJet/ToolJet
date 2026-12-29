@@ -18,13 +18,15 @@ To connect ToolJet with Kafka, you need to provide the following connection deta
 - **Brokers**: Comma-separated `host:port` list, for example `broker1:9092,broker2:9092`. The port defaults to 9092. Only `host`, `host:port` or a bracketed IPv6 address (`[::1]:9092`) is accepted: entries with a protocol prefix (`://`), `#`, `@` and similar are rejected.
 - **Client ID**: Client ID sent to the brokers (default `tooljet`). Up to 255 letters, digits, `.`, `_` or `-`.
 - **Authentication**: **None**, **SASL PLAIN**, **SCRAM-SHA-256** or **SCRAM-SHA-512**. The SASL options need a **Username** and a **Password**.
-- **TLS**: Connect over TLS. The options below apply when it is on.
+- **SSL/TLS**: Connect over TLS. The options below apply when it is on.
+  - **SSL certificate**: Which certificates to use.
+    - **None (system CAs)**: Verify the brokers against the system CAs.
+    - **CA certificate**: Verify the brokers against the **CA cert** you provide (PEM).
+    - **Client certificate (mutual TLS)**: Send a **Client cert** and **Client key** (PEM). The **CA cert** is optional; leave it empty to use the system CAs.
   - **Verify server certificate**: Reject brokers whose certificate cannot be verified (on by default).
-  - **CA certificate**: PEM. Leave empty to use the system CAs.
-  - **Client certificate** and **Client key**: PEM, for mutual TLS.
 - **Allowed topics**: Optional comma-separated topic names, or prefixes ending in `*`. Queries using this data source can only subscribe or produce to matching topics. Empty allows every topic the Kafka user can access. Your Kafka ACLs remain the real security boundary; this is an additional restriction.
 
-Passwords, certificates and keys are stored encrypted.
+Passwords, certificates and keys are stored encrypted. Any field accepts a workspace constant or secret, for example `{{secrets.kafka_password}}`.
 
 **Kafka permissions:** the Kafka user needs read and describe access to the topics you subscribe to, and write access to the topics you produce to. Live queries do not join a consumer group or commit offsets, so no consumer group ACL is needed.
 

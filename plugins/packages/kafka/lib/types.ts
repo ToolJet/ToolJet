@@ -8,6 +8,8 @@ export type SourceOptions = {
   password?: string;
   tls_enabled: boolean;
   tls_reject_unauthorized?: boolean;
+  // Which stored certificates to use; unset (saved before the choice existed) uses whatever is stored.
+  tls_certificate?: 'none' | 'ca_certificate' | 'client_certificate';
   ca_cert?: string;
   client_cert?: string;
   client_key?: string;

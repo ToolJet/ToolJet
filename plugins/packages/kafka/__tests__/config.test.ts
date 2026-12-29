@@ -63,6 +63,56 @@ describe('buildClientConfig', () => {
     });
   });
 
+  describe('SSL certificate choice', () => {
+    const tls = { ...base, tls_enabled: true, ca_cert: 'CA', client_cert: 'CERT', client_key: 'KEY' };
+    const pems = (config: Record<string, unknown>) => ({
+      ca: config['ssl.ca.pem'],
+      cert: config['ssl.certificate.pem'],
+      key: config['ssl.key.pem'],
+    });
+
+    it('uses no stored certificates for "none", so the system CAs apply', () => {
+      expect(pems(buildClientConfig({ ...tls, tls_certificate: 'none' }))).toEqual({
+        ca: undefined,
+        cert: undefined,
+        key: undefined,
+      });
+    });
+
+    it('uses only the CA for "ca_certificate"', () => {
+      expect(pems(buildClientConfig({ ...tls, tls_certificate: 'ca_certificate' }))).toEqual({
+        ca: 'CA',
+        cert: undefined,
+        key: undefined,
+      });
+    });
+
+    it('uses the client certificate, key and optional CA for "client_certificate"', () => {
+      expect(pems(buildClientConfig({ ...tls, tls_certificate: 'client_certificate' }))).toEqual({
+        ca: 'CA',
+        cert: 'CERT',
+        key: 'KEY',
+      });
+      expect(pems(buildClientConfig({ ...tls, ca_cert: '', tls_certificate: 'client_certificate' }))).toEqual({
+        ca: undefined,
+        cert: 'CERT',
+        key: 'KEY',
+      });
+    });
+
+    it('uses every stored certificate when no choice was saved', () => {
+      expect(pems(buildClientConfig(tls))).toEqual({ ca: 'CA', cert: 'CERT', key: 'KEY' });
+    });
+
+    it('ignores certificates while TLS is off', () => {
+      expect(pems(buildClientConfig({ ...tls, tls_enabled: false, tls_certificate: 'client_certificate' }))).toEqual({
+        ca: undefined,
+        cert: undefined,
+        key: undefined,
+      });
+    });
+  });
+
   it.each(['tooljet', 'my-app.v1_2', 'a'.repeat(255)])('accepts the client ID %s', (clientId) => {
     expect(buildClientConfig({ ...base, client_id: clientId })['client.id']).toBe(clientId);
   });

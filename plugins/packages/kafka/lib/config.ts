@@ -55,9 +55,14 @@ export function buildClientConfig(sourceOptions: SourceOptions): Record<string, 
   }
   if (tls) {
     config['enable.ssl.certificate.verification'] = sourceOptions.tls_reject_unauthorized !== false;
-    if (sourceOptions.ca_cert) config['ssl.ca.pem'] = sourceOptions.ca_cert;
-    if (sourceOptions.client_cert) config['ssl.certificate.pem'] = sourceOptions.client_cert;
-    if (sourceOptions.client_key) config['ssl.key.pem'] = sourceOptions.client_key;
+    // The form hides the certificates the chosen option doesn't use, but keeps their stored values: use only
+    // the ones the choice asks for. Unset means the source was saved before the choice existed.
+    const choice = sourceOptions.tls_certificate;
+    const useCa = !choice || choice === 'ca_certificate' || choice === 'client_certificate';
+    const useClient = !choice || choice === 'client_certificate';
+    if (useCa && sourceOptions.ca_cert) config['ssl.ca.pem'] = sourceOptions.ca_cert;
+    if (useClient && sourceOptions.client_cert) config['ssl.certificate.pem'] = sourceOptions.client_cert;
+    if (useClient && sourceOptions.client_key) config['ssl.key.pem'] = sourceOptions.client_key;
   }
   return config;
 }
