@@ -116,7 +116,7 @@ const SETUPS = [
     plan: 'self-hosted',
     ours: false,
     key: "ToolJet's LLM key",
-    facts: [['Billing', 'ToolJet AI credits'], ['Leaves your network', 'Yes, to the ToolJet Managed AI Server'], ['To set up', 'Allow outbound access to two ToolJet domains']],
+    facts: [['Billing', 'ToolJet AI credits'], ['Leaves your network', 'Yes, to the ToolJet Managed AI Server'], ['To set up', 'Allow outbound access to ToolJet’s AI domains']],
     more: 'Use the ToolJet Managed AI Server',
     to: '/docs/setup/tooljet-ai/managed-with-self-hosted',
   },
@@ -174,7 +174,7 @@ export function AiSetups() {
 
 const UPGRADE = [
   ['Back up', 'Back up both databases, PG_DB and TOOLJET_DB.'],
-  ['Change the version', 'Point your deployment at the new LTS image tag.'],
+  ['Change the version', 'Point your deployment at the new LTS image tag. On AWS AMI, launch a new instance from the new AMI.'],
   ['Start ToolJet', 'ToolJet updates its databases as it starts.'],
 ];
 

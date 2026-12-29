@@ -19,13 +19,13 @@ Copy the command below and run it in a terminal. It starts ToolJet on port 80. I
 
 The first time, Docker downloads the image, so it can take a few minutes before ToolJet starts.
 
-## What's inside the container {#setup-information}
+## What's Inside the Container {#setup-information}
 
-The container runs everything ToolJet needs, side by side. Your data stays in a Docker volume named `tooljet_data`, so your applications and users are still there after you stop and start ToolJet, or re-create the container with the same command.
+The container runs everything ToolJet needs, side by side. The command keeps your data in a Docker volume named `tooljet_data`, set by its `-v` flag, so your applications and users are still there after you stop and start ToolJet, or re-create the container with the same command.
 
 <TryParts />
 
-## Stop and start ToolJet
+## Stop and Start ToolJet
 
 To stop ToolJet, and to start it again later, use the container's name:
 
@@ -38,9 +38,9 @@ To try ToolJet with different settings, add any of the [environment variables](/
 
 ## Use ToolJet AI
 
-ToolJet AI is turned on in this container. It needs to reach ToolJet's AI services, so if your network restricts outbound traffic, allow `https://api-gateway.tooljet.ai` and `https://python-server.tooljet.ai`.
+ToolJet AI is turned on in this container. It needs to reach ToolJet's AI services, so if your network restricts outbound traffic, allow the domains listed in [Whitelisting Network Access](/docs/setup/tooljet-ai/managed-with-self-hosted#whitelisting-network-access).
 
-## Next steps
+## Next Steps
 
 When you're ready to set ToolJet up for your team, deploy it on the platform you already use.
 

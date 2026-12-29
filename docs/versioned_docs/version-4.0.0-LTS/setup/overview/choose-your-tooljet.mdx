@@ -7,13 +7,13 @@ description: How ToolJet's Docker tags are named, which versions we recommend, a
 
 import { TagAnatomy, Links } from '@site/src/components/DeployOverview';
 
-Every ToolJet release is published as a tag of the ToolJet Docker image, and the tag you deploy decides the version you run. This page explains how the tags are named, which versions we recommend, and the exact tag for each one, so you can pick a version with confidence.
+Every ToolJet release is published as a tag of the ToolJet Docker image. When you deploy with Docker, Kubernetes or a container service, the tag you deploy decides the version you run. The AWS AMI is the exception: you get a new version by launching an instance from a newer AMI. This page explains how the tags are named, which versions we recommend, and the exact tag for each one, so you can pick a version with confidence.
 
 Point at each part of the tag below to see what it means.
 
 <TagAnatomy />
 
-## Long-Term Support (LTS) versions
+## Long-Term Support (LTS) Versions
 
 We recommend an LTS version for most deployments, and especially for production. LTS versions are the focus of bug fixes and updates, so they stay stable and give you a reliable experience.
 
@@ -60,7 +60,7 @@ The table below lists the newest patches of the current LTS line first, followed
 Upgrade to the newest LTS patch regularly, so your deployment keeps the latest improvements and security fixes.
 :::
 
-## Past versions (Not maintained anymore)
+## Past Versions (Not Maintained Anymore)
 
 Past versions of ToolJet are those that are no longer actively maintained or supported. These versions may still be available but are not recommended, especially in production environments, as they do not receive updates, bug fixes, or security patches.
 

@@ -18,11 +18,11 @@ export { TryCommand, TryParts } from './try';
 
 /* The numbered sections of the page, in order. Ids match the headings. */
 const STEPS = [
-  ['prepare', 'Get ready'],
-  ['try', 'Try it'],
+  ['prepare', 'Get Ready'],
+  ['try', 'Try It'],
   ['deploy', 'Deploy'],
   ['configure', 'Configure'],
-  ['ai', 'Set up AI'],
+  ['ai', 'Set Up AI'],
   ['upgrade', 'Upgrade'],
 ];
 
