@@ -62,6 +62,13 @@ import { buildTableSchemaSnapshot, fetchForeignKeys, TableSchemaSnapshot } from 
 import { assertStructuredTypeChangeAllowed, normalizeRequestedType } from '../helpers/column-type-change';
 import { TooljetDbMigrationRecorderService, StructuredMigrationPayload } from './tooljet-db-migration-recorder.service';
 import { reconcileColumns } from '../helpers/reconcile-columns';
+import {
+  assertColumnDefinition,
+  assertColumnName,
+  assertExistingNames,
+  assertForeignKeyDefinition,
+  InvalidColumnDefinitionException,
+} from '../helpers/column-definition';
 import { InternalTableMigration } from 'src/entities/internal_table_migration.entity';
 import { InternalTableRepository } from '../repository';
 
@@ -587,14 +594,16 @@ export class TooljetDbTableOperationsService {
       .filter((column) => column.constraints_type.is_primary_key)
       .map((column) => column.column_name);
 
-    await tjdbQueryRunner.createTable(
-      new Table({
-        schema: tenantSchema,
-        name: relation.id,
-        columns: this.prepareColumnListForCreateTable(payload.columns),
-        ...(foreignKeyDetails.length && { foreignKeys: foreignKeyDetails }),
-      })
-    );
+    const table = new Table({
+      schema: tenantSchema,
+      name: relation.id,
+      columns: this.prepareColumnListForCreateTable(payload.columns),
+      ...(foreignKeyDetails.length && { foreignKeys: foreignKeyDetails }),
+    });
+    table.columns.forEach((column) => assertColumnDefinition(column, tenantSchema));
+    table.foreignKeys.forEach(assertForeignKeyDefinition);
+
+    await tjdbQueryRunner.createTable(table);
 
     const tableNameWithSchema = concatSchemaAndTableName(tenantSchema, relation.id);
     await tjdbQueryRunner.createPrimaryKey(tableNameWithSchema, primaryKeyColumnList);
@@ -733,8 +742,12 @@ export class TooljetDbTableOperationsService {
     } catch (err) {
       await queryRunner.rollbackTransaction();
       await tjdbQueryRunner.rollbackTransaction();
-      await queryRunner.release();
-      await tjdbQueryRunner.release();
+      // A caller's runner stays open: its own transaction still has to be rolled back.
+      //@ts-expect-error queryRunner has property transactionDepth which is not defined in type EntityManager
+      if (!queryRunner?.transactionDepth || queryRunner.transactionDepth < 1) await queryRunner.release();
+      //@ts-expect-error queryRunner has property transactionDepth which is not defined in type EntityManager
+      if (!tjdbQueryRunner?.transactionDepth || tjdbQueryRunner.transactionDepth < 1) await tjdbQueryRunner.release();
+      if (err instanceof InvalidColumnDefinitionException) throw err;
       const referencedColumnInfoForError = Object.entries(referenced_tables_info).map(
         ([tableName, tableId]): { id: string; tableName: string } => {
           return {
@@ -1058,8 +1071,10 @@ export class TooljetDbTableOperationsService {
   ) {
     const { appManager, tjdbManager } = connectionManagers;
     const tjdbQueryRunner = tjdbManager.queryRunner;
-    const physicalName = concatSchemaAndTableName(findTenantSchema(payload.organizationId), relation.id);
+    const tenantSchema = findTenantSchema(payload.organizationId);
+    const physicalName = concatSchemaAndTableName(tenantSchema, relation.id);
 
+    await assertExistingNames(tjdbQueryRunner, tenantSchema, relation.id);
     const columnNames = relation.configurations.columns.column_names;
     const columnConfigurations = relation.configurations.columns.configurations;
 
@@ -1084,6 +1099,17 @@ export class TooljetDbTableOperationsService {
       columns: { column_names: columnNames, configurations: columnConfigurations },
     };
     await appManager.save(relation);
+
+    payload.columnsToBeInserted.forEach((column) => assertColumnDefinition(column, tenantSchema));
+    payload.columnstoBeUpdated.forEach(({ oldColumn, newColumn }) => {
+      assertColumnDefinition({ name: oldColumn.name, type: oldColumn.type, default: undefined }, tenantSchema);
+      // TypeORM writes no DEFAULT clause for a column whose type and default stay as they were.
+      const keepsDefault = oldColumn.type === newColumn.type && oldColumn.default === newColumn.default;
+      assertColumnDefinition(
+        { name: newColumn.name, type: newColumn.type, default: keepsDefault ? undefined : newColumn.default },
+        tenantSchema
+      );
+    });
 
     if (!isEmpty(payload.columnsToBeDeleted))
       await tjdbQueryRunner.dropColumns(physicalName, payload.columnsToBeDeleted);
@@ -1153,7 +1179,7 @@ export class TooljetDbTableOperationsService {
       // resolveTable's "not found" is not a QueryFailedError - TooljetDatabaseError's constructor
       // assumes one (it indexes error.driverError) and would crash on the wrap instead of
       // surfacing the real "not found" message.
-      if (error instanceof NotFoundException) throw error;
+      if (error instanceof NotFoundException || error instanceof InvalidColumnDefinitionException) throw error;
 
       // Raw Postgres error text names the physical relation, not the logical table - key on
       // relation.id so the translation actually matches what the driver reported.
@@ -1195,6 +1221,7 @@ export class TooljetDbTableOperationsService {
     const physicalName = concatSchemaAndTableName(tenantSchema, relation.id);
     const { column, columnUuid, foreignKeys } = payload;
 
+    await assertExistingNames(tjdbQueryRunner, tenantSchema, relation.id);
     const columnNames = relation.configurations.columns.column_names;
     const columnConfigurations = relation.configurations.columns.configurations;
     columnNames[column['column_name']] = columnUuid;
@@ -1208,22 +1235,21 @@ export class TooljetDbTableOperationsService {
 
     await appManager.save(relation);
 
-    await tjdbQueryRunner.addColumn(
-      physicalName,
-      new TableColumn({
-        name: column['column_name'],
-        type: column['data_type'],
-        ...(column['column_default'] && {
-          default:
-            column['data_type'] === 'character varying'
-              ? this.addQuotesIfString(column['column_default'])
-              : column['column_default'],
-        }),
-        isNullable: !column?.constraints_type.is_not_null || false,
-        isUnique: column?.constraints_type.is_unique || false,
-        ...(column?.constraints_type.is_primary_key && { isPrimary: true }),
-      })
-    );
+    const newColumn = new TableColumn({
+      name: column['column_name'],
+      type: column['data_type'],
+      ...(column['column_default'] && {
+        default:
+          column['data_type'] === 'character varying'
+            ? this.addQuotesIfString(column['column_default'])
+            : column['column_default'],
+      }),
+      isNullable: !column?.constraints_type.is_not_null || false,
+      isUnique: column?.constraints_type.is_unique || false,
+      ...(column?.constraints_type.is_primary_key && { isPrimary: true }),
+    });
+    assertColumnDefinition(newColumn, tenantSchema);
+    await tjdbQueryRunner.addColumn(physicalName, newColumn);
 
     if (foreignKeys.length) {
       const foreignKeyDetails = await this.resolveForeignKeyDetailsForApply(
@@ -1234,6 +1260,7 @@ export class TooljetDbTableOperationsService {
         appManager
       );
       const tableForeignKeys = foreignKeyDetails.map((detail) => new TableForeignKey({ ...detail }));
+      tableForeignKeys.forEach(assertForeignKeyDefinition);
       await tjdbQueryRunner.createForeignKeys(physicalName, tableForeignKeys);
     }
   }
@@ -1309,7 +1336,7 @@ export class TooljetDbTableOperationsService {
       // resolveTable's "not found" is not a QueryFailedError - TooljetDatabaseError's constructor
       // assumes one (it indexes error.driverError) and would crash on the wrap instead of
       // surfacing the real "not found" message.
-      if (err instanceof NotFoundException) throw err;
+      if (err instanceof NotFoundException || err instanceof InvalidColumnDefinitionException) throw err;
 
       const referencedColumnInfoForError = Object.entries(referenced_tables_info).map(
         ([tableName, tableId]): { id: string; tableName: string } => {
@@ -1351,6 +1378,7 @@ export class TooljetDbTableOperationsService {
     const { appManager, tjdbManager } = connectionManagers;
     const physicalName = concatSchemaAndTableName(findTenantSchema(payload.organizationId), relation.id);
 
+    await assertExistingNames(tjdbManager.queryRunner, findTenantSchema(payload.organizationId), relation.id);
     const columnNames = relation.configurations.columns.column_names;
     const columnConfigurations = relation.configurations.columns.configurations;
     delete columnNames[payload.columnName];
@@ -1414,7 +1442,7 @@ export class TooljetDbTableOperationsService {
       // resolveTable's "not found" is not a QueryFailedError - TooljetDatabaseError's constructor
       // assumes one (it indexes error.driverError) and would crash on the wrap instead of
       // surfacing the real "not found" message.
-      if (error instanceof NotFoundException) throw error;
+      if (error instanceof NotFoundException || error instanceof InvalidColumnDefinitionException) throw error;
 
       // Raw Postgres error text names the physical relation, not the logical table - key on
       // relation.id so the translation actually matches what the driver reported.
@@ -1968,6 +1996,7 @@ export class TooljetDbTableOperationsService {
     const physicalName = concatSchemaAndTableName(tenantSchema, relation.id);
     const { column, columnName, newColumnName, columnUuid, foreignKeyIdToDelete } = payload;
 
+    await assertExistingNames(tjdbQueryRunner, tenantSchema, relation.id);
     // Introspected, never taken from the request: `record()` stores the handler's raw params and
     // `replayStructuredMigration` calls this same method with them, so there is no client on the
     // replay path to tell us what the old type was. Comparing against the live column also makes
@@ -2028,25 +2057,24 @@ export class TooljetDbTableOperationsService {
       await appManager.save(currentRelation);
     }
 
-    if (foreignKeyIdToDelete) await tjdbQueryRunner.dropForeignKey(physicalName, foreignKeyIdToDelete);
+    const changedColumn = new TableColumn({
+      name: columnName,
+      type: column['data_type'],
+      ...(column['column_default'] && {
+        default:
+          column['data_type'] === 'character varying'
+            ? this.addQuotesIfString(column['column_default'])
+            : column['column_default'],
+      }),
+      isNullable: !column?.constraints_type.is_not_null || false,
+      isUnique: column?.constraints_type.is_unique || false,
+      isPrimary: column?.constraints_type.is_primary_key || false,
+    });
+    assertColumnDefinition(changedColumn, tenantSchema);
+    if (newColumnName) assertColumnName(newColumnName);
 
-    await tjdbQueryRunner.changeColumn(
-      physicalName,
-      columnName,
-      new TableColumn({
-        name: columnName,
-        type: column['data_type'],
-        ...(column['column_default'] && {
-          default:
-            column['data_type'] === 'character varying'
-              ? this.addQuotesIfString(column['column_default'])
-              : column['column_default'],
-        }),
-        isNullable: !column?.constraints_type.is_not_null || false,
-        isUnique: column?.constraints_type.is_unique || false,
-        isPrimary: column?.constraints_type.is_primary_key || false,
-      })
-    );
+    if (foreignKeyIdToDelete) await tjdbQueryRunner.dropForeignKey(physicalName, foreignKeyIdToDelete);
+    await tjdbQueryRunner.changeColumn(physicalName, columnName, changedColumn);
 
     if (columnName && newColumnName) {
       await tjdbQueryRunner.renameColumn(physicalName, columnName, newColumnName);
@@ -2418,6 +2446,7 @@ export class TooljetDbTableOperationsService {
     await tjdbQueryRunner.startTransaction();
 
     try {
+      await assertExistingNames(tjdbQueryRunner, tenantSchema, relation.id);
       const foreignKeys = foreign_keys.map(
         (fk) =>
           new TableForeignKey({
@@ -2429,6 +2458,7 @@ export class TooljetDbTableOperationsService {
             ...(fk.on_update && { onUpdate: fk.on_update }),
           })
       );
+      foreignKeys.forEach(assertForeignKeyDefinition);
       await tjdbQueryRunner.createForeignKeys(physicalName, foreignKeys);
       // confirm() runs BEFORE commit, still on this same connection/transaction, so its own
       // introspection sees the not-yet-committed DDL (same-connection visibility) and, if it loses
@@ -2446,6 +2476,12 @@ export class TooljetDbTableOperationsService {
       };
     } catch (err) {
       await this.migrationRecorderService.discard(migration, relation, sharedAppManager);
+      if (err instanceof InvalidColumnDefinitionException) {
+        await tjdbQueryRunner.rollbackTransaction();
+        //@ts-expect-error queryRunner has property transactionDepth which is not defined in type EntityManager
+        if (!tjdbQueryRunner?.transactionDepth || tjdbQueryRunner.transactionDepth < 1) await tjdbQueryRunner.release();
+        throw err;
+      }
       // Error code: 42710 - indicates FK constraint exists
       if (!shouldDestroyDbConnection && err.code === '42710') {
         await tjdbQueryRunner.rollbackTransaction();
@@ -2589,6 +2625,7 @@ export class TooljetDbTableOperationsService {
     await tjdbQueryRunner.startTransaction();
 
     try {
+      await assertExistingNames(tjdbQueryRunner, tenantSchema, relation.id);
       await tjdbQueryRunner.dropForeignKey(physicalName, constraintName);
 
       const foreignKeys = foreign_keys.map(
@@ -2602,6 +2639,7 @@ export class TooljetDbTableOperationsService {
             ...(fk.on_update && { onUpdate: fk.on_update }),
           })
       );
+      foreignKeys.forEach(assertForeignKeyDefinition);
       await tjdbQueryRunner.createForeignKeys(physicalName, foreignKeys);
 
       // confirm() runs BEFORE commit, still on this same connection/transaction, so its own
@@ -2622,6 +2660,7 @@ export class TooljetDbTableOperationsService {
       await tjdbQueryRunner.rollbackTransaction();
       //@ts-expect-error queryRunner has property transactionDepth which is not defined in type EntityManager
       if (!tjdbQueryRunner?.transactionDepth || tjdbQueryRunner.transactionDepth < 1) await tjdbQueryRunner.release();
+      if (err instanceof InvalidColumnDefinitionException) throw err;
       const referencedColumnInfoForError = [...referencedRelations.values()].map(({ relationId, tableName }) => ({
         id: relationId,
         tableName,
@@ -2710,6 +2749,7 @@ export class TooljetDbTableOperationsService {
 
     try {
       await tjdbQueryRunner.connect();
+      await assertExistingNames(tjdbQueryRunner, tenantSchema, relation.id);
       await tjdbQueryRunner.dropForeignKey(physicalName, constraintName);
       await this.tooljetDbManager.query("NOTIFY pgrst, 'reload schema'");
       await this.migrationRecorderService.confirm(migration, relation, tjdbQueryRunner);
@@ -2719,6 +2759,7 @@ export class TooljetDbTableOperationsService {
       };
     } catch (error) {
       await this.migrationRecorderService.discard(migration, relation);
+      if (error instanceof InvalidColumnDefinitionException) throw error;
       throw new TooljetDatabaseError(
         error.message,
         {
