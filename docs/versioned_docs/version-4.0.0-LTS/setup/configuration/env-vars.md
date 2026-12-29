@@ -282,8 +282,6 @@ You can configure GitSync with environment variables instead of the ToolJet UI, 
 | `GITHUB_INSTALLATION_ID` | The installation ID of your GitHub App. | Unset |
 | `GITHUB_PRIVATE_KEY` | The private key generated when you created the GitHub App. Escape newlines as `\n`. | Unset |
 
-For the full setup steps, the keys for GitLab and Git (SSH), and Docker Compose examples, see [Configure GitSync via Environment Variables](/docs/beta/beta/gitsync-env-vars).
-
 </EnvGroup>
 
 <EnvGroup id="limits" label="Limits" icon="limits" summary="Query rate limits, import size and ToolJet Database uploads.">
