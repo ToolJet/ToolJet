@@ -4,7 +4,9 @@ import { workflowMetrics } from '@modules/workflows/governance-metrics';
 export class StepStoppedError extends Error {
   constructor(
     readonly reason: 'timeout' | 'terminated',
-    message: string
+    message: string,
+    /** The run's own limit ran out, not just this step's cap. */
+    readonly runTimedOut = false
   ) {
     super(message);
     this.name = 'StepStoppedError';
@@ -49,7 +51,8 @@ export function startStepDeadline(options: StepDeadlineOptions): StepDeadline {
           'timeout',
           capped
             ? `Step stopped after ${stepTimeoutMs} ms (WORKFLOW_NODE_TIMEOUT_MS)`
-            : "Step stopped: the run's time limit was reached"
+            : "Step stopped: the run's time limit was reached",
+          !capped
         )
       ),
     remainingMs
