@@ -72,6 +72,13 @@ export const eventTraceTrigger = (
   };
 };
 
+/** A run the user started from the query panel, named for the query and the button: 'getUsers · Run'. */
+export const queryPanelTrigger = (query: { id: string; name: string }, button: 'Run' | 'Preview'): TraceTrigger => ({
+  kind: 'query',
+  title: `${query.name} · ${button}`,
+  source: querySource(query.id),
+});
+
 /** A page-load trace, for the page that opened. */
 export const pageLoadTrigger = (state: State, pageId: string | undefined, moduleId = 'canvas'): TraceTrigger => ({
   kind: 'pageLoad',

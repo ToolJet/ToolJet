@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import cx from 'classnames';
 import {
   AlertTriangle,
   Ban,
   CircleCheck,
+  CircleDashed,
+  CircleSlash,
   CircleX,
   Database,
   FileCode2,
@@ -20,10 +22,10 @@ import type { LucideIcon } from 'lucide-react';
 
 import useStore from '@/AppBuilder/_stores/store';
 import { formatDuration, traceOutcome } from '@/AppBuilder/_stores/utils/trace';
-import type { Trace, TraceStepStatus, TraceTriggerKind } from '@/AppBuilder/_stores/utils/trace';
+import type { Trace, TraceTriggerKind } from '@/AppBuilder/_stores/utils/trace';
 import { canNavigateTo, navigateToLog } from './navigateToLog';
-import { STATUS_LABELS, stepLinks, traceRows } from './traceView';
-import type { StepLink, TraceRow } from './traceView';
+import { formatElapsed, STATUS_LABELS, stepLinks, traceRows } from './traceView';
+import type { RowStatus, StepLink, TraceRow } from './traceView';
 import { findStepLog, formatLogDateTime } from './runtimeDebuggerUtils';
 
 /*
@@ -31,7 +33,7 @@ import { findStepLog, formatLogDateTime } from './runtimeDebuggerUtils';
   delayed, warnings with how to get the intended result, and the values that changed while it ran.
 */
 
-const STATUS_ICONS: Record<TraceStepStatus, LucideIcon> = {
+const STATUS_ICONS: Record<RowStatus, LucideIcon> = {
   running: Loader2,
   ok: CircleCheck,
   failed: CircleX,
@@ -39,6 +41,8 @@ const STATUS_ICONS: Record<TraceStepStatus, LucideIcon> = {
   waiting: Hourglass,
   delayed: Timer,
   cancelled: Ban,
+  notStarted: CircleDashed,
+  notRun: CircleSlash,
 };
 
 const TRIGGER_ICONS: Record<TraceTriggerKind, LucideIcon> = {
@@ -65,6 +69,17 @@ const LINK_ICONS: Record<StepLink['kind'], LucideIcon> = {
   query: Database,
   code: FileCode2,
   line: FileCode2,
+};
+
+/** How long something has been running, counting while it is shown: tells a slow query from a stuck one. */
+const Elapsed = ({ since }: { since: number }) => {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [since]);
+  return <>{formatElapsed(now - since)}</>;
 };
 
 /** A small button under a step: what it opens, with an icon. */
@@ -121,6 +136,7 @@ const StepRow = ({ row, entry, onShowLog }: StepRowProps) => {
   const [showFix, setShowFix] = useState(false);
   const { step } = row;
   const Icon = STATUS_ICONS[step.status];
+  const toCome = step.status === 'notStarted' || step.status === 'notRun';
   const details = [step.summary, step.reason, ...row.notes].filter(Boolean).join(' · ');
   const links = stepLinks(step);
   const showLog = entry && onShowLog ? () => onShowLog(entry) : null;
@@ -148,7 +164,15 @@ const StepRow = ({ row, entry, onShowLog }: StepRowProps) => {
           </span>
           {row.duration && <span className="runtime-debugger__step-duration">{row.duration}</span>}
           {row.slowest && <span className="runtime-debugger__badge is-warning">slowest</span>}
-          <span className="tw-sr-only">{STATUS_LABELS[step.status]}</span>
+          {step.status === 'running' ? (
+            <span className="runtime-debugger__step-duration">
+              {STATUS_LABELS.running} · <Elapsed since={step.startedAt} />
+            </span>
+          ) : (
+            <span className={toCome ? 'runtime-debugger__step-duration' : 'tw-sr-only'}>
+              {STATUS_LABELS[step.status]}
+            </span>
+          )}
         </div>
         {details && (
           <div className={cx('runtime-debugger__step-detail', `is-${step.status}`)}>
@@ -212,7 +236,15 @@ const TraceDetail = ({ trace, traceId, pageName, onShowLog }: TraceDetailProps) 
         <dt>Time</dt>
         <dd>{formatLogDateTime(new Date(trace.startedAt).toISOString())}</dd>
         <dt>{trace.trigger.kind === 'pageLoad' ? 'Ready in' : 'Took'}</dt>
-        <dd>{trace.status === 'running' ? 'Still running' : took}</dd>
+        <dd>
+          {trace.status === 'running' ? (
+            <>
+              Still running · <Elapsed since={trace.startedAt} />
+            </>
+          ) : (
+            took
+          )}
+        </dd>
         {pageName && (
           <>
             <dt>Page</dt>

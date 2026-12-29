@@ -22,6 +22,7 @@ import { isRecording, startActivity, startDispatch } from '@/AppBuilder/QueryPan
 import { recordEventAction } from '@/AppBuilder/QueryPanel/Performance/runtime';
 import { eventSource, querySource } from '@/AppBuilder/_stores/utils/logSource';
 import { currentActiveStep, stepRef, withActiveStep } from '@/AppBuilder/_stores/utils/trace';
+import { planHandlerList } from '@/AppBuilder/_stores/utils/tracePlan';
 import { actionStepLabel, eventTraceTrigger, runOnlyIfText } from '@/AppBuilder/_stores/utils/traceLabels';
 import { sanitizeUrl } from '@/_helpers/sanitizeUrl';
 
@@ -609,6 +610,7 @@ export const createEventsSlice = (set, get) => ({
       // Traced: turned-off actions are listed as skipped, and a step that runs after an earlier one failed or still
       // waits for a confirmation says so.
       const release = get().debugger.holdTrace(trace);
+      get().debugger.planTraceSteps(trace, planHandlerList(get(), matching, moduleId, trace.via));
       try {
         const earlier = [];
         for (const event of matching) {
@@ -1484,7 +1486,7 @@ export const createEventsSlice = (set, get) => ({
         runArgNames(query).forEach((name) => parameters && (processedParams[name] = parameters?.[name]));
 
         if (isPreview) {
-          return previewQuery(query, true, processedParams, moduleId, callbackFns);
+          return previewQuery(query, true, processedParams, moduleId, callbackFns, trace);
         }
 
         const event = {

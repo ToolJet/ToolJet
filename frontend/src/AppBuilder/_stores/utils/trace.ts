@@ -29,6 +29,16 @@ export interface TraceWarning {
 
 export type TraceStepKind = 'action' | 'query' | 'log' | 'error' | 'navigation' | 'event';
 
+/** A step that is known to come, from the saved event handlers (tracePlan.ts), until the step itself begins. */
+export interface PlannedStep {
+  label: string;
+  via?: string;
+  source?: LogSource;
+  query?: LogSource;
+  /** What runs after it, when it is a query: its On success actions. */
+  planned?: PlannedStep[];
+}
+
 export interface TraceStep {
   id: string;
   /** What the step is, for its icon; an event action when not said. */
@@ -53,6 +63,8 @@ export interface TraceStep {
   delayedMs?: number;
   startedAt: number;
   endedAt?: number;
+  /** The steps to come under it. Kept once they begin: the Debugger lists those that have no step yet. */
+  planned?: PlannedStep[];
 }
 
 export interface TraceChange {
@@ -78,6 +90,8 @@ export interface Trace {
   /** 'done' once nothing is running; a step that runs later (a debounce, a confirmation) opens it again. */
   status: 'running' | 'done';
   steps: TraceStep[];
+  /** The top steps to come, as `planned` on a step. */
+  planned?: PlannedStep[];
   changes: TraceChange[];
   /** How many changes were left out of `changes`. */
   moreChanges?: number;
@@ -127,6 +141,8 @@ interface TraceRuntime {
   showEmpty: boolean;
   stepCount: number;
   extraChanges: TraceChange[];
+  /** The top steps to come, until the entry is written. */
+  planned?: PlannedStep[];
 }
 
 const runtimes = new Map<string, TraceRuntime>();
@@ -317,7 +333,23 @@ export const traceOutcome = (trace: Trace | undefined): 'failed' | 'warning' | '
   return 'ok';
 };
 
-/** The trace's line in the Debugger list: "4 steps · 1 failed · 1 skipped", "ready in 2.4 s". */
+/** A query step's label without what is done to it: "getUsers" for "Run query getUsers". */
+export const queryNameIn = (label: string) => label.replace(/^(Run|Preview) query /, '');
+
+/** At most this many running steps are named on a trace's line: the rest are counted. */
+const MAX_RUNNING_NAMES = 2;
+
+// What a running trace is on: its running steps, without those that only wait for a step under them (a RunJS query).
+const runningNow = (steps: TraceStep[]) => {
+  const running = steps.filter((step) => step.status === 'running');
+  const parents = new Set(running.map((step) => step.parentId));
+  const names = running.filter((step) => !parents.has(step.id)).map((step) => queryNameIn(step.label));
+  if (!names.length) return 'running…';
+  const more = names.length - MAX_RUNNING_NAMES;
+  return `running ${names.slice(0, MAX_RUNNING_NAMES).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+};
+
+/** The trace's line in the Debugger list: "4 steps · 1 failed · running getStock", "4 steps · ready in 2.4 s". */
 export const traceSummary = (trace: Trace): string => {
   const steps = trace.steps;
   if (!steps.length) return trace.trigger.kind === 'interaction' ? 'Nothing went through ToolJet' : 'Nothing ran';
@@ -329,7 +361,7 @@ export const traceSummary = (trace: Trace): string => {
   if (count('waiting')) parts.push(`${count('waiting')} waiting`);
   const warnings = steps.filter((step) => step.warning).length;
   if (warnings) parts.push(plural(warnings, 'warning'));
-  if (trace.status === 'running') parts.push('running…');
+  if (trace.status === 'running') parts.push(runningNow(steps));
   else if (trace.trigger.kind === 'pageLoad' && trace.endedAt !== undefined)
     parts.push(`ready in ${formatDuration(trace.endedAt - trace.startedAt)}`);
   return parts.join(' · ');
