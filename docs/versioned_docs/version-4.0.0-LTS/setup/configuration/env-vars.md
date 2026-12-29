@@ -89,7 +89,8 @@ Add these only when you connect ToolJet to an external Redis: when you run more 
 |---|---|---|
 | `REDIS_HOST` | Required with an external Redis. Its host. | Unset |
 | `REDIS_PORT` | Required with an external Redis. Its port. | Unset |
-| `REDIS_USERNAME` | Redis username, for Redis ACL users. | Unset |
+| `REDIS_USERNAME` | Redis username, for a Redis ACL user. Queues and the cache use it. | Unset |
+| `REDIS_USER` | The same Redis username, for live multiplayer editing, which reads this name. Set both to the same value. | Unset |
 | `REDIS_PASSWORD` | Redis password. | Unset |
 | `REDIS_DB` | Redis database number. | `0` |
 | `REDIS_TLS` | `true` connects to Redis over TLS. | `false` |
