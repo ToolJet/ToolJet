@@ -202,6 +202,13 @@ input:focus-visible,
   box-shadow: var(--tj-shadow-lg) !important;
   overflow: hidden;
 }
+/* The search box draws its own focus border, so its input skips the site-wide focus ring. */
+.DocSearch-Input:focus,
+.DocSearch-Input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-radius: 0;
+}
 @media (prefers-reduced-motion: no-preference) {
   .DocSearch-Modal {
     animation: tj-pop 0.34s var(--tj-ease-out) both;
