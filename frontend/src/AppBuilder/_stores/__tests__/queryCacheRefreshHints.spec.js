@@ -1,5 +1,6 @@
 import { waitFor } from '@testing-library/react';
 import { AppBuilderTestSession, seedApp } from '@/test/app-builder';
+import { queryClient } from '@/_helpers/queryClient';
 
 // The editor suggests queries.<name>.refresh() exactly while refresh can work (the query has response caching on and
 // the workspace license has queryResponseCache). Suggestions are built once when the editor loads, so a change to
@@ -65,6 +66,8 @@ describe('query cache refresh hints follow cache and license changes', () => {
     session.store.act((state) => state.dataQuery.updateDataQuery({ ...options('q-cache'), responseCache }, 'canvas'));
 
   async function refetchLicense() {
+    // getFeatureAccess caches for 30s; drop it so the changed license is read.
+    queryClient.clear();
     await session.store.act('updateFeatureAccess');
     await waitFor(() => expect(session.store.read((state) => state.isLicenseFetched)).toBe(true));
   }

@@ -38,7 +38,7 @@ beforeEach(() => {
 describe('DataSourcePinButton', () => {
   test('pins an unpinned data source', async () => {
     render(<DataSourcePinButton item={item()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Pin orders_db datasource' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pin orders_db data source' }));
     expect(mockPin).toHaveBeenCalledWith({ resourceType: 'data_source', resourceIds: ['d-1'] });
   });
 
@@ -50,12 +50,12 @@ describe('DataSourcePinButton', () => {
 
   test('is disabled when the server does not allow pinning', () => {
     render(<DataSourcePinButton item={item({ actions: { edit: true, delete: true, pin: false } })} />);
-    expect(screen.getByRole('button', { name: 'Pin orders_db datasource' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Pin orders_db data source' })).toBeDisabled();
   });
 
   test('is disabled while a pin request for it is running, wherever it was started', () => {
     mockIsPinning = true;
     render(<DataSourcePinButton item={item()} />);
-    expect(screen.getByRole('button', { name: 'Pin orders_db datasource' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Pin orders_db data source' })).toBeDisabled();
   });
 });

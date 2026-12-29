@@ -128,19 +128,21 @@ describe('LibraryAppsController', () => {
       expect(response.body.timestamp).toBeDefined();
     });
 
-    it('should reject a body branchId from another workspace (400)', async () => {
+    // POST /library_apps takes the branch from ?branch_id= (JWT → user.branchId), not the body
+    // (#19309). A body branchId is ignored; sending a foreign id in the query must 400 in the
+    // JWT strategy before TemplatesService.importTemplate / ToolJet DB import runs.
+    it('should reject a branch_id query param from another workspace (400)', async () => {
       const attacker = await createUser(app, { email: 'attacker-tpl@tooljet.io', groups: ['end-user', 'admin'] });
       const victim = await createUser(app, { email: 'victim-tpl@tooljet.io', groups: ['end-user', 'admin'] });
       const victimBranch = await resolveOrSeedDefaultBranch(victim.organization.id);
       const { tokenCookie } = await login(app, 'attacker-tpl@tooljet.io');
 
       const response = await request(app.getHttpServer())
-        .post('/api/library_apps')
+        .post(`/api/library_apps?branch_id=${victimBranch.id}`)
         .send({
           identifier: 'personal-task-list',
           appName: 'tplsquat',
           dependentPlugins: [],
-          branchId: victimBranch.id,
         })
         .set('tj-workspace-id', attacker.user.defaultOrganizationId)
         .set('Cookie', tokenCookie);
