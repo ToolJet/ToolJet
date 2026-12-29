@@ -516,6 +516,8 @@ export class SessionUtilService {
   }
 
   async validateUserSession(userId: string, sessionId: string, organizationId?: string): Promise<void> {
+    if (!userId || !sessionId) throw new UnauthorizedException();
+
     await dbTransactionWrap(async (manager: EntityManager) => {
       const session: UserSessions = await manager.findOne(UserSessions, {
         where: {
