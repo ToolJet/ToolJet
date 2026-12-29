@@ -28,8 +28,8 @@ export class OrganizationRepository extends Repository<Organization> {
     super(Organization, dataSource.createEntityManager());
   }
 
-  async get(id: string): Promise<Organization> {
-    return await this.findOne({ where: { id }, relations: ['ssoConfigs'] });
+  async get(id: string, manager?: EntityManager): Promise<Organization> {
+    return await (manager || this.manager).findOne(Organization, { where: { id }, relations: ['ssoConfigs'] });
   }
 
   async fetchOrganizationWithSSOConfigs(

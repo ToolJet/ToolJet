@@ -214,29 +214,35 @@ export class OnboardingService implements IOnboardingService {
       throw new BadRequestException('Invalid token');
     }
 
-    return await dbTransactionWrap(async (manager: EntityManager) => {
-      const user: User | undefined = await manager.findOne(User, {
-        where: { invitationToken: token },
-        relations: ['organizationUsers'],
-      });
-      let organizationUser: OrganizationUser;
-      let isSSOVerify: boolean;
+    // Everything is read before the transaction, which holds only the writes. A request that keeps one
+    // connection while it waits for another exhausts the pool when many invitations are opened at once.
+    const user: User | undefined = await this.userRepository.findOne({
+      where: { invitationToken: token },
+      relations: ['organizationUsers'],
+    });
 
-      const allowPersonalWorkspace =
-        (await this.userRepository.count()) === 0 ||
-        (await this.instanceSettingsUtilService.getSettings(INSTANCE_USER_SETTINGS.ALLOW_PERSONAL_WORKSPACE)) ===
-          'true';
+    const allowPersonalWorkspace =
+      (await this.userRepository.count()) === 0 ||
+      (await this.instanceSettingsUtilService.getSettings(INSTANCE_USER_SETTINGS.ALLOW_PERSONAL_WORKSPACE)) === 'true';
 
-      const defaultWorkspace = await this.organizationRepository.getDefaultWorkspaceOfInstance();
-      if (!(defaultWorkspace || allowPersonalWorkspace || organizationToken)) {
-        throw new BadRequestException('Invalid invitation link');
-      }
-      if (organizationToken) {
-        organizationUser = await manager.findOne(OrganizationUser, {
+    const defaultWorkspace = await this.organizationRepository.getDefaultWorkspaceOfInstance();
+    if (!(defaultWorkspace || allowPersonalWorkspace || organizationToken)) {
+      throw new BadRequestException('Invalid invitation link');
+    }
+    const organizationUser: OrganizationUser | null = organizationToken
+      ? await this.organizationUsersRepository.findOne({
           where: { invitationToken: organizationToken },
           relations: ['user'],
-        });
-      }
+        })
+      : null;
+
+    const joinsDefaultWorkspace = !!defaultWorkspace && defaultWorkspace.id === user?.defaultOrganizationId;
+    const personalWorkspaces = joinsDefaultWorkspace
+      ? await this.organizationUsersUtilService.personalWorkspaces(user.id)
+      : [];
+
+    return await dbTransactionWrap(async (manager: EntityManager) => {
+      let isSSOVerify: boolean;
 
       if (!password && source === URL_SSO_SOURCE) {
         /* For SSO we don't need password. let us set uuid as a password. */
@@ -256,8 +262,7 @@ export class OnboardingService implements IOnboardingService {
           validatePasswordServer(password);
         }
 
-        const activateDefaultWorkspace =
-          (defaultWorkspace && defaultWorkspace.id === user.defaultOrganizationId) || allowPersonalWorkspace;
+        const activateDefaultWorkspace = joinsDefaultWorkspace || allowPersonalWorkspace;
         if (activateDefaultWorkspace) {
           // Getting default workspace
           const defaultOrganizationUser: OrganizationUser = user.organizationUsers.find(
@@ -271,12 +276,9 @@ export class OnboardingService implements IOnboardingService {
           // Activate default workspace
           await this.organizationUsersUtilService.activateOrganization(defaultOrganizationUser, manager);
 
-          if (defaultWorkspace && defaultWorkspace.id === user.defaultOrganizationId) {
-            const personalWorkspaces = await this.organizationUsersUtilService.personalWorkspaces(user.id);
-            for (const personalWorkspace of personalWorkspaces) {
-              // if any personal workspace left. activate those
-              await this.organizationUsersUtilService.activateOrganization(personalWorkspace, manager);
-            }
+          for (const personalWorkspace of personalWorkspaces) {
+            // if any personal workspace left. activate those
+            await this.organizationUsersUtilService.activateOrganization(personalWorkspace, manager);
           }
 
           if (workspaceName) {
@@ -385,6 +387,7 @@ export class OnboardingService implements IOnboardingService {
   async acceptOrganizationInvite(response: Response, loggedInUser: User, acceptInviteDto: AcceptInviteDto) {
     const { token } = acceptInviteDto;
 
+    // Lookups in here use the transaction's connection; a second one could exhaust the pool.
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const organizationUser: OrganizationUser = await manager.findOne(OrganizationUser, {
         where: { invitationToken: token },
@@ -397,7 +400,8 @@ export class OnboardingService implements IOnboardingService {
 
       if (organizationUser.invitationTokenExpiry && new Date() > organizationUser.invitationTokenExpiry) {
         const activeWorkspacesCount = await this.organizationUsersRepository.getActiveWorkspacesCount(
-          organizationUser.user.id
+          organizationUser.user.id,
+          manager
         );
         throw new GoneException({
           message: 'WORKSPACE_INVITE_LINK_EXPIRED',
@@ -431,8 +435,8 @@ export class OnboardingService implements IOnboardingService {
         );
       }
       await this.userRepository.updateOne(user.id, { defaultOrganizationId: organizationUser.organizationId }, manager);
-      const organization = await this.organizationRepository.get(organizationUser.organizationId);
-      const activeWorkspacesCount = await this.organizationUsersRepository.getActiveWorkspacesCount(user.id);
+      const organization = await this.organizationRepository.get(organizationUser.organizationId, manager);
+      const activeWorkspacesCount = await this.organizationUsersRepository.getActiveWorkspacesCount(user.id, manager);
 
       if (getTooljetEdition() === 'cloud') {
         const activeOrganizationsCount = await this.organizationUsersRepository.countActiveOrganizationsForUser(
@@ -449,7 +453,7 @@ export class OnboardingService implements IOnboardingService {
       }
 
       await this.organizationUsersUtilService.activateOrganization(organizationUser, manager);
-      const personalWorkspacesCount = await this.organizationUsersUtilService.personalWorkspaceCount(user.id);
+      const personalWorkspacesCount = await this.organizationUsersUtilService.personalWorkspaceCount(user.id, manager);
       if (personalWorkspacesCount === 1 && activeWorkspacesCount === 0) {
         /* User already signed up thorugh instance signup page. but now needs to signup through workspace signup page */
         /* Activate the personal workspace */
