@@ -77,8 +77,9 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
   The query editor warns about a value outside quotes with its own approximation of these rules
   (`frontend/src/AppBuilder/QueryManager/unquotedSqlValue.ts`): change both together.
 - `{{globals.server.*}}` is filled in by the server only; `parseQueryOptions` drops it from the request's options.
-  In SQL, `currentUser` details are written by `bindSqlParams` as values (`NULL` with no user), while constants and
-  secrets are written as SQL.
+  In SQL, `bindSqlParams` writes `currentUser` details as one string inside quotes (`NULL` with no user), and as is
+  outside them. That position stays open by decision, since apps may take a schema name from
+  `metadata`; the query editor warns about it. Constants and secrets are written as SQL.
 - Delete removes query events first (`deleteDataQueryEvents`) inside the same transaction.
 - `after*` history hooks are fire-and-forget — never await them in request flow.
 - Never abbreviate `data_source` as `ds`.
