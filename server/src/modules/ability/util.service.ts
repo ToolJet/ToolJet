@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ResourcePermissionQueryObject, ResourcesItem, UserAppsPermissions, EnvironmentPermissionSet } from './types';
 import { Brackets, EntityManager, SelectQueryBuilder } from 'typeorm';
 import { GroupPermissions } from '@entities/group_permissions.entity';
+import { GroupApps } from '@entities/group_apps.entity';
 import { MODULES } from '@modules/app/constants/modules';
 import { GranularPermissions } from '@entities/granular_permissions.entity';
 import { AppBase } from '@entities/app_base.entity';
@@ -43,15 +44,15 @@ export class AbilityUtilService {
 
   private addAppsAndWorkflowPermissionsTOQuery(
     query: SelectQueryBuilder<GroupPermissions>,
-    resourcesList?: ResourcesItem[]
+    resourcesList: ResourcesItem[],
+    aggregateApps: boolean
   ) {
     query
       .leftJoin('granularPermissions.appsGroupPermissions', 'appsGroupPermissions')
       .leftJoin('appsGroupPermissions.groupApps', 'groupApps')
       .addSelect([
         'appsGroupPermissions.id',
-        'groupApps.id',
-        'groupApps.appId',
+        ...(aggregateApps ? [] : ['groupApps.id', 'groupApps.appId']),
         'appsGroupPermissions.canEdit',
         'appsGroupPermissions.canView',
         'appsGroupPermissions.hideFromDashboard',
@@ -94,7 +95,8 @@ export class AbilityUtilService {
   getUserPermissionsQuery(
     userId: string,
     resourcePermissionObject: ResourcePermissionQueryObject,
-    manager: EntityManager
+    manager: EntityManager,
+    aggregateApps = false
   ): SelectQueryBuilder<GroupPermissions> {
     const { organizationId, resources } = resourcePermissionObject;
     const query = manager
@@ -121,7 +123,7 @@ export class AbilityUtilService {
       // const foldersResourcesList = resources.filter((item) => item.resource === MODULES.FOLDER);
 
       if (appsAndWorkflowResourcesList?.length) {
-        this.addAppsAndWorkflowPermissionsTOQuery(query, appsAndWorkflowResourcesList);
+        this.addAppsAndWorkflowPermissionsTOQuery(query, appsAndWorkflowResourcesList, aggregateApps);
       }
       if (dataSourcesResourcesList?.length) {
         this.addDataSourcesPermissionsTOQuery(query, dataSourcesResourcesList);
@@ -132,6 +134,30 @@ export class AbilityUtilService {
     }
 
     return query;
+  }
+
+  // A list needs all links, but repeating the entire group and its grants for each link
+  // makes TypeORM hydrate thousands of identical rows. Keep folder rows and groups with no links.
+  async getListPermissions(userId: string, scope: ResourcePermissionQueryObject, manager: EntityManager) {
+    const { entities, raw } = await this.getUserPermissionsQuery(userId, scope, manager, true)
+      .addSelect('appsGroupPermissions.id', 'grant_id')
+      .addSelect(
+        `json_agg(json_build_object('id', groupApps.id, 'appId', groupApps.appId))
+          FILTER (WHERE groupApps.id IS NOT NULL)`,
+        'app_links'
+      )
+      .groupBy(
+        'groupPermissions.id, granularPermissions.id, appsGroupPermissions.id, foldersGroupPermissions.id, groupFolders.id'
+      )
+      .getRawAndEntities<{ grant_id: string; app_links: GroupApps[] | null }>();
+    const links = new Map(raw.map((row) => [row.grant_id, row.app_links]));
+    for (const group of entities) {
+      for (const granular of group.groupGranularPermissions) {
+        const grant = granular.appsGroupPermissions;
+        if (grant) grant.groupApps = links.get(grant.id) ?? [];
+      }
+    }
+    return entities;
   }
 
   private addFolderPermissionsToQuery(query: SelectQueryBuilder<GroupPermissions>) {

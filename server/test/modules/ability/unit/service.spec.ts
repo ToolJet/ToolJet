@@ -1,6 +1,9 @@
 import { AbilityService } from '@modules/ability/service';
 import { ResourceType } from '@modules/group-permissions/constants';
 import { GranularPermissions } from '@entities/granular_permissions.entity';
+import { MODULES } from '@modules/app/constants/modules';
+import { User } from '@entities/user.entity';
+import { EntityManager } from 'typeorm';
 
 /**
  * @group unit
@@ -10,6 +13,19 @@ describe('AbilityService (CE)', () => {
 
   beforeEach(() => {
     service = new AbilityService({} as any);
+  });
+
+  it('keeps permissions separate for two members with no groups', async () => {
+    const resolver = new AbilityService({
+      isBuilder: jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false),
+    } as any);
+    jest.spyOn(resolver, 'getResourcePermission').mockResolvedValue([]);
+    const manager = {} as EntityManager;
+    const query = { organizationId: 'workspace', resources: [{ resource: MODULES.FOLDER }] };
+    const first = await resolver.resourceActionsPermission({ id: 'first' } as User, query, manager);
+    const second = await resolver.resourceActionsPermission({ id: 'second' } as User, query, manager);
+    expect(first).toMatchObject({ isBuilder: true, isEndUser: false });
+    expect(second).toMatchObject({ isBuilder: false, isEndUser: true });
   });
 
   const buildGranularPermission = (
