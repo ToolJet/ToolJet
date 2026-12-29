@@ -192,6 +192,34 @@ describe('resolveThemeWrite', () => {
   it('creates a theme from the old groups alone without inventing On solid', () => {
     expect(resolveThemeWrite(structuredClone(rose)).colors.text).not.toHaveProperty('onSolid');
   });
+
+  // The old border.radius is what component packs, the shadcn Table look and React apps read (--cc-radius-*). A write
+  // that leaves it out (a partial API or tooljet-mcp save of the colours) must not drop it: they would fall back to 6px.
+  it('keeps the stored border.radius when a write leaves it out', () => {
+    const row = stored();
+    row.border = { ...row.border, radius: { default: 8, small: 4, large: 12 } };
+    const sent = structuredClone(rose);
+    sent.brand.colors.primary = black;
+    delete sent.border.radius;
+    const saved = resolveThemeWrite(sent, row);
+    expect(saved.border.radius).toEqual({ default: 8, small: 4, large: 12 });
+    expect(saved.colors.brand.primary).toEqual(black);
+  });
+
+  it('keeps the stored border.radius when a write sends no border group at all', () => {
+    const row = stored();
+    row.border = { ...row.border, radius: { default: 8, small: 4, large: 12 } };
+    const saved = resolveThemeWrite({ brand: { colors: { primary: black } } }, row);
+    expect(saved.border.radius).toEqual({ default: 8, small: 4, large: 12 });
+  });
+
+  it('saves the border.radius a write sends', () => {
+    const row = stored();
+    row.border = { ...row.border, radius: { default: 8, small: 4, large: 12 } };
+    const sent = structuredClone(rose);
+    sent.border = { ...sent.border, radius: { default: 14, small: 0, large: 0 } };
+    expect(resolveThemeWrite(sent, row).border.radius).toEqual({ default: 14, small: 0, large: 0 });
+  });
 });
 
 describe('themeColorTokens', () => {

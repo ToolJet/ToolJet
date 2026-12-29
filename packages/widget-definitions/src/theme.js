@@ -210,6 +210,9 @@ export const resolveThemeWrite = (incoming, stored) => {
     (stored ? toV2(stored).typography.fontFamily : DEFAULT_FONT_FAMILY);
   out.typography = { ...out.typography, fontFamily };
   if (out.text) out.text = { ...out.text, font: fontFamily };
+  // The old radius scale (border.radius, which the component packs read): the one sent, else the stored one.
+  const storedRadius = stored?.border?.radius;
+  if (!out.border?.radius && storedRadius) out.border = { ...out.border, radius: storedRadius };
   return out;
 };
 
