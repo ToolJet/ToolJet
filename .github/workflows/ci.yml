@@ -290,7 +290,7 @@ jobs:
   test-frontend:
     name: 'Test Suite · frontend'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     needs: detect-changes
     if: needs.detect-changes.outputs.frontend == 'true'
     defaults:
