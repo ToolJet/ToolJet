@@ -72,6 +72,31 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - **App-facing result shape is a contract:** data queries (`TooljetDbDataOperationsService.run()`) return SQL
   rows as `data.results` and join rows as `data.result`; apps bind to these. `sqlExecution()`/`joinTables()`
   return raw rows for internal callers (dashboard). Change the app shape only by adding a key, never by moving one.
+- **A dummy** (`internal_tables.is_dummy`) is a row a query names for a table that never arrived: git's
+  `co_relation_id`, name `unresolved_<co_relation_id>`, no relation. It is never a table: `liveOnBranchSql`,
+  `tablesWithoutRelations`, the table limit and count, and co_relation_id lookups leave it out,
+  `findForeignKeyParents` calls it `deleted`, and adding it to a branch is refused. A new reader of
+  `internal_tables` must exclude it.
+- **A table that arrives fills its dummy**, on the same row, so saved queries work unedited. `createTable` takes
+  `coRelationId` or `fillTableId` as its own argument, never in `params` (requests supply those, and they are
+  recorded): callers reach it through `createArrivingTable` and `fillMissingTable`. The `co_relation_id` is written
+  with the row; `fillMissingTable` looks again under the lock, and commits on its own. An import fills dummies before
+  it attaches anything or writes in its shared transaction.
+- **What a file may do with a table dropped here** depends on `source` (`bulkImport` / `import`, required). With git
+  sync, dropped means this branch dropped it (`findTablesDroppedOnBranch`), not that the row is soft-deleted: a
+  person's import then makes a new table with a new `co_relation_id` each time, and a git import maps its queries to
+  the dropped row and creates nothing. A row soft-deleted without this branch dropping it is apart from a person's
+  import too, while a git import adds a new row under the file's `co_relation_id`. A person's file with a key to a
+  table dropped here that it doesn't make anew is refused before anything is added. Without git sync a person's
+  import ignores soft-deleted rows: the new table takes the file's `co_relation_id` and the next import reuses it.
+- **An app import from git leaves every table id its queries name with a row** (`withWorkspaceTables` in the app
+  import/export service): a live table before a dropped one, else whatever `createMissingTableRows` adds (nothing in
+  CE). Queries store the local row id.
+- A request naming a missing table (no live relation on the branch) is answered by `describeMissingTables`: which
+  table and what to do, never a `_<table id>` suffix or `unresolved_`, and nothing about another workspace's id.
+  `GET .../tables/missing` (ability of table dependents, it names apps) lists those the branch's queries use; CE
+  returns none. Query references to tables are read by `collectTjdbTableRefs`
+  (`import-export-resources/tjdb-table-refs.ts`), which sees join fields, sort, aggregates and group-by too.
 - Fail-closed: a uuid this workspace doesn't own is always 404. An owned-but-unpromoted uuid is 404
   in the URL path (doesn't exist here), 400 in an embedded querystring reference (malformed request).
 - **Five independent resolution seams**, each wireable to `environmentId` — a miss silently resolves

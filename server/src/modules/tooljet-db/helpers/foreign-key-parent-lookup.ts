@@ -24,9 +24,9 @@ export const parentCoRelationId = (id: string, parents: Map<string, ForeignKeyPa
  * relation may belong to another branch; `branchId` is the branch the key is being read or replayed on, which
  * decides the parent's name and whether it was dropped.
  *
- * Includes dropped tables, flagged `deleted`: the key was bound to that table, and saying it was
- * dropped beats saying nothing resolves. An id the workspace does not own is omitted, never passed
- * through.
+ * Includes dropped tables and dummy rows, flagged `deleted`: the key was bound to that table, and saying it is
+ * gone beats saying nothing resolves. A dummy is named by its co_relation_id. An id the workspace does not own is
+ * omitted, never passed through.
  */
 export async function findForeignKeyParents(
   manager: EntityManager,
@@ -57,8 +57,10 @@ export async function findForeignKeyParents(
        )
        SELECT p.key, it.id, it.co_relation_id,
               -- A table dropped here but alive elsewhere gave up its name: report the one it had.
-              replace(COALESCE(target.table_name, it.table_name), '_' || it.id, '') AS table_name,
+              CASE WHEN it.is_dummy THEN it.co_relation_id::text
+                   ELSE replace(COALESCE(target.table_name, it.table_name), '_' || it.id, '') END AS table_name,
               (it.deleted_at IS NOT NULL
+                OR it.is_dummy
                 OR (target.id IS NULL AND EXISTS (
                       SELECT 1 FROM internal_table_relations gone
                        WHERE gone.internal_table_id = it.id AND gone.branch_id = $3 AND gone.dropped_at IS NOT NULL

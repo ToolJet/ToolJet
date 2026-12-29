@@ -255,6 +255,11 @@ function getTableDependents(organizationId, tableId) {
   return getTooljetAdapter().get(`/tooljet-db/organizations/${organizationId}/table/${tableId}/dependents`);
 }
 
+// Tables a query on the active branch names and the branch lacks.
+function getMissingTables(organizationId) {
+  return getTooljetAdapter().get(`/tooljet-db/organizations/${organizationId}/tables/missing`);
+}
+
 // Row count for one specific environment (not necessarily the selected one) - the proxy sets
 // `Prefer: count=exact` server-side, so `limit=1` is enough to get an exact Content-Range without
 // paying for the actual row payload.
@@ -289,6 +294,7 @@ export const tooljetDatabaseService = {
   viewTable,
   getTableMigrations,
   getTableDependents,
+  getMissingTables,
   getTableRowCount,
   exportTableCsv,
   previewPromoteTable,

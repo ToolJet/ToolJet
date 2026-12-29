@@ -32,7 +32,8 @@ describe('PostgrestProxyService.proxy | TOOLJET_DB_PROXY_LEGACY_COMPAT environme
     const relationResolverService = new TooljetDbRelationResolverService(
       { findOneOrFail } as unknown as EntityManager,
       new AppEnvironmentUtilService(licenseTermsService),
-      licenseTermsService
+      licenseTermsService,
+      {} as never
     );
     jest.spyOn(relationResolverService, 'defaultEnvironmentIdFor');
     const service = new PostgrestProxyService(

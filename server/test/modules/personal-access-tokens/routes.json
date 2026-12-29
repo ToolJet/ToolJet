@@ -171,6 +171,7 @@
   "data | ToolJetDatabase | set_row_default | POST | /tooljet-db/organizations/:organizationId/table/:tableId/rows/default | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.setRowDefault",
   "data | ToolJetDatabase | sql_execution | POST | /tooljet-db/organizations/:organizationId/table/:tableId/sql | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.sqlExecution",
   "data | ToolJetDatabase | table_dependents | GET | /tooljet-db/organizations/:organizationId/table/:tableId/dependents | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.tableDependents",
+  "data | ToolJetDatabase | table_dependents | GET | /tooljet-db/organizations/:organizationId/tables/missing | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.missingTables",
   "data | ToolJetDatabase | table_migrations | GET | /tooljet-db/organizations/:organizationId/table/:tableId/migrations | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.tableMigrations",
   "data | ToolJetDatabase | update_foreign_key | PUT | /tooljet-db/organizations/:organizationId/table/:tableName/foreignkey | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.updateForeignKey",
   "data | ToolJetDatabase | view_table | GET | /tooljet-db/organizations/:organizationId/table/:tableName | version=(default) | src/modules/tooljet-db/controller.ts | TooljetDbController.table",

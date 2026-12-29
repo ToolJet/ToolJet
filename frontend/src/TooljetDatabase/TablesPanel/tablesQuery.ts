@@ -31,6 +31,30 @@ export const useTablesQuery = (organizationId: string | null) =>
     enabled: !!organizationId,
   });
 
+export interface TjdbMissingTable {
+  id: string;
+  co_relation_id: string;
+  name: string;
+  is_dummy: boolean;
+  is_deleted: boolean;
+  used_by: Array<{ id: string; name: string; type: string }>;
+}
+
+// Tables queries on this branch name and the branch lacks: ['tjdb', 'missing-tables', organizationId]. A user who may
+// not read them gets an error, which readers treat as none.
+export const useMissingTablesQuery = (organizationId: string | null) =>
+  useQuery<TjdbMissingTable[], Error>({
+    queryKey: ['tjdb', 'missing-tables', organizationId],
+    queryFn: async () => {
+      await whenBranchResolved();
+
+      const { error, data } = await tooljetDatabaseService.getMissingTables(organizationId);
+      if (error) throw new Error(error?.message ?? 'Failed to fetch missing tables');
+      return data?.result ?? [];
+    },
+    enabled: !!organizationId,
+  });
+
 // Marks the list stale and refetches it. A create or a delete also changes the quota, so those ask for it too.
 const refreshTableList = (queryClient: QueryClient, organizationId: string | null, limit: boolean) =>
   Promise.all([

@@ -10,7 +10,7 @@ export class TableCountGuard implements CanActivate {
   constructor(protected licenseTermsService: LicenseTermsService) {}
   async fetchTotalTablesCount(manager: EntityManager, organizationId: string): Promise<number> {
     const tables = await manager.find(InternalTable, {
-      where: { organizationId },
+      where: { organizationId, isDummy: false },
     });
     return tables.length;
   }

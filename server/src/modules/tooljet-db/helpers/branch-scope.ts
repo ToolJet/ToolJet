@@ -42,14 +42,49 @@ export const offDefaultTableName = (tableName: string, tableId: string) => `${ta
 
 /**
  * True when the `internal_tables` row aliased `it` exists on a branch: it has a live relation there, or - on the
- * default branch only - no relation anywhere yet (see the resolver's tablesWithoutRelations).
+ * default branch only - no relation anywhere yet (see the resolver's tablesWithoutRelations). A dummy row never is.
  */
 export const liveOnBranchSql = (branchParam: string, isDefaultParam: string) =>
   `(EXISTS (SELECT 1 FROM internal_table_relations live
              WHERE live.internal_table_id = it.id AND live.branch_id = ${branchParam} AND live.dropped_at IS NULL)
-    OR (${isDefaultParam}::boolean
+    OR (${isDefaultParam}::boolean AND NOT it.is_dummy
         AND NOT EXISTS (SELECT 1 FROM internal_table_relations any_relation
                          WHERE any_relation.internal_table_id = it.id)))`;
+
+/** True when no branch has the `internal_tables` row aliased `it` any more. A dummy, never here, has no relation. */
+export const deletedEverywhereSql = `(it.deleted_at IS NOT NULL
+    OR (EXISTS (SELECT 1 FROM internal_table_relations r WHERE r.internal_table_id = it.id)
+        AND NOT EXISTS (SELECT 1 FROM internal_table_relations r
+                         WHERE r.internal_table_id = it.id AND r.dropped_at IS NULL)))`;
+
+/**
+ * Tables the branch dropped, under these co_relation_ids or all of them. A row soft deleted without the branch ever
+ * having it is not among them, and neither is a table the branch has again under the same co_relation_id.
+ */
+export function findTablesDroppedOnBranch(
+  manager: EntityManager,
+  organizationId: string,
+  branchId: string,
+  coRelationIds: string[] | null = null
+): Promise<{ id: string; co_relation_id: string | null; name: string }[]> {
+  return manager.query(
+    `SELECT it.id, it.co_relation_id::text AS co_relation_id,
+            replace(COALESCE(r.table_name, it.table_name), '_' || it.id, '') AS name
+       FROM internal_tables it
+       JOIN internal_table_relations r ON r.internal_table_id = it.id AND r.branch_id = $2
+       JOIN app_environments e ON e.id = r.environment_id AND e.priority = 1
+      WHERE it.organization_id = $1 AND ($3::uuid[] IS NULL OR it.co_relation_id = ANY($3::uuid[]))
+        AND (r.dropped_at IS NOT NULL OR it.deleted_at IS NOT NULL)
+        AND NOT EXISTS (
+          SELECT 1 FROM internal_tables again
+            JOIN internal_table_relations live
+              ON live.internal_table_id = again.id AND live.branch_id = $2 AND live.dropped_at IS NULL
+            JOIN app_environments dev ON dev.id = live.environment_id AND dev.priority = 1
+           WHERE again.organization_id = $1 AND again.co_relation_id = it.co_relation_id AND again.deleted_at IS NULL)
+      ORDER BY it.deleted_at DESC NULLS FIRST`,
+    [organizationId, branchId, coRelationIds]
+  );
+}
 
 /** Which of `ids` the default branch still has: the only tables a promote can ask for. */
 export async function findTablesLiveOnDefault(

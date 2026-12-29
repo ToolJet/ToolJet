@@ -15,7 +15,7 @@ import { TooljetDbRelationResolverService } from '@modules/tooljet-db/services/r
 
 describe('ToolJet Database branch scope', () => {
   describe('resolving a branch', () => {
-    const resolver = new TooljetDbRelationResolverService({} as never, {} as never, {} as never);
+    const resolver = new TooljetDbRelationResolverService({} as never, {} as never, {} as never, {} as never);
     const workspaceWith = ({ otherBranches }: { otherBranches: number }) =>
       ({
         findOne: jest.fn().mockResolvedValue({ id: 'default-branch' }),

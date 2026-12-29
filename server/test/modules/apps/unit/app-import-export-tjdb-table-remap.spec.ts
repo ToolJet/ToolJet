@@ -1,6 +1,6 @@
 /** @group database */
 import { AppImportExportService } from '@modules/apps/services/app-import-export.service';
-import { collectTjdbTableRefs } from '@modules/import-export-resources/service';
+import { collectTjdbTableRefs } from '@modules/import-export-resources/tjdb-table-refs';
 import { ImportAppDto } from '@dto/import-resources.dto';
 
 // An imported app's ToolJet Database queries name tables by the exporting workspace's ids. Import

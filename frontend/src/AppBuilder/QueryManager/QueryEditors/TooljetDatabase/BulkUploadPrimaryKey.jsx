@@ -12,6 +12,8 @@ export const BulkUploadPrimaryKey = () => {
   } = useToolJetDbOperationsContext();
 
   useEffect(() => {
+    // No columns yet, or none to read (the table isn't here): keep the stored key.
+    if (columns.length === 0) return;
     const primaryKeyColumns = columns.filter((column) => column?.isPrimaryKey);
     const primaryKeys = primaryKeyColumns.map((column) => column?.accessor);
 

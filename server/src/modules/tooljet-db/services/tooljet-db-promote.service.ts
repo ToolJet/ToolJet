@@ -145,7 +145,8 @@ export async function findUnpromotedReferences(
   ];
   const referenceFilters = [
     ...(referencedIds.length ? [{ organizationId, id: In(referencedIds) }] : []),
-    ...(coRelationIds.length ? [{ organizationId, co_relation_id: In(coRelationIds) }] : []),
+    // A dummy is no table: nothing can be promoted for it.
+    ...(coRelationIds.length ? [{ organizationId, co_relation_id: In(coRelationIds), isDummy: false }] : []),
   ];
   if (!referenceFilters.length) return [];
 

@@ -887,13 +887,38 @@ export class TooljetDbTableOperationsService {
     }
   }
 
+  /** A table made from a file: the row takes the file's co_relation_id as it is written. */
+  async createArrivingTable(
+    organizationId: string,
+    params,
+    coRelationId: string | undefined,
+    connectionManagers?: Record<string, EntityManager>
+  ): Promise<{ id: string; table_name: string }> {
+    return this.createTable(organizationId, params, connectionManagers, { coRelationId });
+  }
+
+  /**
+   * Builds the table a dummy row waits for, on that row, and commits it on its own. `filled` is false when the row
+   * was no longer a dummy.
+   */
+  async fillMissingTable(
+    organizationId: string,
+    params,
+    tableId: string
+  ): Promise<{ id: string; table_name: string; filled: boolean }> {
+    const table = await this.createTable(organizationId, params, undefined, { fillTableId: tableId });
+    return { ...table, filled: true };
+  }
+
+  // Neither option may come from `params`: those come from requests, and are recorded.
   protected async createTable(
     organizationId: string,
     params,
     connectionManagers: Record<string, EntityManager> = {
       appManager: this.manager,
       tjdbManager: this.tooljetDbManager,
-    }
+    },
+    { coRelationId, fillTableId }: { coRelationId?: string; fillTableId?: string } = {}
   ) {
     const primaryKeyColumnList = params.columns
       .filter((column) => column.constraints_type.is_primary_key)
@@ -942,13 +967,16 @@ export class TooljetDbTableOperationsService {
       // A table made off the default branch holds its name on its relation; the suffix leaves the registry
       // name free for the default branch.
       const branch = await resolveTjdbBranch(queryRunner.manager, organizationId);
-      const tableId = uuidv4();
-      const internalTable = queryRunner.manager.create(InternalTable, {
-        id: tableId,
-        tableName: branch.isDefault ? tableName : offDefaultTableName(tableName, tableId),
-        organizationId,
-        co_relation_id: uuidv4(),
-      });
+      const tableId = fillTableId ?? uuidv4();
+      const registryName = branch.isDefault ? tableName : offDefaultTableName(tableName, tableId);
+      const internalTable = fillTableId
+        ? await this.takeDummy(organizationId, fillTableId, queryRunner.manager, branch.isDefault)
+        : queryRunner.manager.create(InternalTable, {
+            id: tableId,
+            organizationId,
+            co_relation_id: coRelationId ?? uuidv4(),
+          });
+      Object.assign(internalTable, { tableName: registryName, isDummy: false });
 
       await queryRunner.manager.save(internalTable);
 
@@ -1037,6 +1065,27 @@ export class TooljetDbTableOperationsService {
         err
       );
     }
+  }
+
+  /** The dummy row to build on, locked and looked at again: another request may have filled it meanwhile. */
+  private async takeDummy(
+    organizationId: string,
+    tableId: string,
+    manager: EntityManager,
+    takesOwnId: boolean
+  ): Promise<InternalTable> {
+    await this.lockRegistryRow(tableId, manager);
+    const dummy = await manager.findOne(InternalTable, { where: { id: tableId, organizationId, isDummy: true } });
+    if (!dummy) throw new ConflictException('This table is no longer missing, retry');
+    // On the default branch the first relation takes the table's id, which must be free to build on.
+    if (takesOwnId) {
+      const [{ oid }] = await this.tooljetDbManager.query(`SELECT to_regclass($1) AS oid`, [
+        `"${findTenantSchema(organizationId)}"."${tableId}"`,
+      ]);
+      if (oid)
+        throw new ConflictException(`A physical table is already stored under the id of ${dummy.co_relation_id}`);
+    }
+    return dummy;
   }
 
   /** No uuid minting: drop_table just resolves the table name to its relation. */
@@ -1926,8 +1975,12 @@ export class TooljetDbTableOperationsService {
         ? await this.manager
             .createQueryBuilder(InternalTable, 'internal_table')
             .where('internal_table.organizationId = :organizationId', { organizationId })
+            .andWhere('internal_table.isDummy = false')
             .getCount()
-        : await this.manager.createQueryBuilder(InternalTable, 'internal_table').getCount();
+        : await this.manager
+            .createQueryBuilder(InternalTable, 'internal_table')
+            .where('internal_table.isDummy = false')
+            .getCount();
     return {
       tablesCount: generatePayloadForLimits(
         tableCount,
@@ -2093,10 +2146,14 @@ export class TooljetDbTableOperationsService {
     );
     const logicalIdsWithoutRelation = tableIdList.filter((tableId) => !relationIdByLogicalId.has(tableId));
     if (logicalIdsWithoutRelation.length) {
-      const namesWithoutRelation = logicalIdsWithoutRelation.map((tableId) => internalTableIdToNameMap[tableId]);
-      // An (env, branch) with no relation is a 404, not a 400 - the table exists, it just isn't
-      // promoted here.
-      throw new NotFoundException(tableNotInEnvironmentMessage(namesWithoutRelation));
+      // An (env, branch) with no relation is a 404, not a 400 - the table exists, it just isn't here.
+      throw new NotFoundException(
+        await this.relationResolverService.describeMissingTables(
+          organizationId,
+          logicalIdsWithoutRelation,
+          this.manager
+        )
+      );
     }
 
     const { pgPassword, pgUser } = tjdbTenantConfigs;
@@ -2374,7 +2431,12 @@ export class TooljetDbTableOperationsService {
 
     if (isEmpty(tableNamesNotInOrg)) return internalTables;
 
-    throw new NotFoundException('Some tables are not found');
+    const description = await this.relationResolverService.describeMissingTables(
+      organizationId,
+      tableNamesNotInOrg,
+      this.manager
+    );
+    throw new NotFoundException(description ?? 'Some tables are not found');
   }
 
   /**

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { ExportTooljetDatabaseDto } from '@dto/export-resources.dto';
 import { ImportResourcesDto, ImportTooljetDatabaseDto } from '@dto/import-resources.dto';
 import { EntityManager } from 'typeorm';
@@ -7,7 +7,20 @@ import { transformTjdbImportDto } from '@dto/transformers/tjdb-dto-transforms';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
 import { v4 as uuidv4 } from 'uuid';
-import { resolveTjdbBranch } from '../helpers/branch-scope';
+import { findTablesDroppedOnBranch, resolveTjdbBranch } from '../helpers/branch-scope';
+import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
+
+/**
+ * Who the file comes from. A table dropped here stays dropped for git, and is made anew for a person. Without git
+ * sync a soft deleted table is ignored.
+ */
+export type TjdbImportSource = 'user' | 'git';
+
+/** The row this workspace has for a file's table, and what the file may do with it. */
+interface ArrivingTable {
+  table: Pick<InternalTable, 'id' | 'tableName'>;
+  state: 'dummy' | 'dropped' | 'present';
+}
 
 @Injectable()
 export class TooljetDbImportExportService {
@@ -15,7 +28,8 @@ export class TooljetDbImportExportService {
     protected readonly tableOperationsService: TooljetDbTableOperationsService,
     protected readonly manager: EntityManager,
     @InjectEntityManager('tooljetDb')
-    protected readonly tooljetDbManager: EntityManager
+    protected readonly tooljetDbManager: EntityManager,
+    protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService
   ) {}
 
   async export(
@@ -80,12 +94,44 @@ export class TooljetDbImportExportService {
     };
   }
 
-  async bulkImport(importResourcesDto: ImportResourcesDto, importingVersion: string, cloning: boolean) {
+  async bulkImport(
+    importResourcesDto: ImportResourcesDto,
+    importingVersion: string,
+    cloning: boolean,
+    source: TjdbImportSource
+  ) {
+    const organizationId = importResourcesDto.organization_id;
     const tableNameMapping = {};
     const tjdbDatabase = [];
     const tableNameForeignKeyMapping = {};
     const transformedTableNameMapping = {};
     const transformedTableIdMapping = {};
+    // Names, as the file writes them, of tables the import leaves dropped: no key can be made to them or from them.
+    const leftDropped = new Set<string>();
+
+    const arriving: { dto: ImportTooljetDatabaseDto; found: ArrivingTable }[] = [];
+    for (const dto of importResourcesDto.tooljet_database) {
+      const found = dto.id && (await this.findArrivingTable(organizationId, dto.id, source, this.manager));
+      if (found) arriving.push({ dto, found });
+    }
+    if (source === 'user' && (await this.hasGitSync(organizationId, this.manager))) {
+      await this.assertParentsNotDropped(organizationId, importResourcesDto, arriving);
+    }
+
+    // Tables this branch lacks are added first, each committed on its own: replaying their history opens
+    // connections that could not see, or would wait on, anything the transaction below has written. They stay if the
+    // import fails: once added, another request may be using them. Missing tables are filled before any is attached,
+    // because an attach can need one of them as a parent.
+    for (const { dto, found } of arriving) {
+      if (found.state !== 'dummy') continue;
+      await this.fillDummy(organizationId, transformTjdbImportDto(dto, importingVersion), found.table);
+    }
+    for (const { found } of arriving) {
+      if (found.state === 'present') {
+        await this.tableOperationsService.attachExistingTable(organizationId, found.table.id);
+      }
+    }
+
     const queryRunner = this.manager.connection.createQueryRunner();
     const tjdbQueryRunner = this.tooljetDbManager.connection.createQueryRunner();
     const connectionManagers = { appManager: queryRunner.manager, tjdbManager: tjdbQueryRunner.manager };
@@ -95,38 +141,29 @@ export class TooljetDbImportExportService {
     await queryRunner.startTransaction();
 
     try {
-      // Tables this branch lacks are added first, each committed on its own: replaying their history opens
-      // connections that could not see, or would wait on, anything this transaction has written. They stay if the
-      // import fails: once added, another request may be using them.
-      for (const { id } of importResourcesDto.tooljet_database) {
-        const existing =
-          id &&
-          (await this.manager.findOne(InternalTable, {
-            where: { co_relation_id: id, organizationId: importResourcesDto.organization_id },
-          }));
-        if (!existing) continue;
-        await this.tableOperationsService.attachExistingTable(importResourcesDto.organization_id, existing.id);
-      }
-
       for (const tjdbImportDto of importResourcesDto.tooljet_database) {
         const transformedDto = transformTjdbImportDto(tjdbImportDto, importingVersion);
         const { foreign_keys } = transformedDto.schema;
         const createdTable = await this.import(
           importResourcesDto.organization_id,
           transformedDto,
+          source,
           cloning,
           connectionManagers
         );
         transformedTableNameMapping[tjdbImportDto.table_name] = createdTable.table_name;
         transformedTableIdMapping[tjdbImportDto.id] = createdTable.id;
 
-        if (foreign_keys.length) tableNameForeignKeyMapping[createdTable.table_name] = foreign_keys;
+        if ('dropped' in createdTable) leftDropped.add(tjdbImportDto.table_name);
+        else if (foreign_keys.length) tableNameForeignKeyMapping[createdTable.table_name] = foreign_keys;
         tableNameMapping[tjdbImportDto.id] = createdTable;
-        tjdbDatabase.push(createdTable);
+        if (!('dropped' in createdTable)) tjdbDatabase.push(createdTable);
       }
 
       for (const tableName in tableNameForeignKeyMapping) {
-        const foreignKeys = tableNameForeignKeyMapping[tableName].map((foreignKeyDetail) => {
+        const keys = tableNameForeignKeyMapping[tableName].filter((key) => !leftDropped.has(key.referenced_table_name));
+        if (!keys.length) continue;
+        const foreignKeys = keys.map((foreignKeyDetail) => {
           return {
             ...foreignKeyDetail,
             referenced_table_id:
@@ -172,26 +209,28 @@ export class TooljetDbImportExportService {
   async import(
     organizationId: string,
     tjDbDto: ImportTooljetDatabaseDto,
+    source: TjdbImportSource,
     cloning = false,
     connectionManagers: Record<string, EntityManager> = {
       appManager: this.manager,
       tjdbManager: this.tooljetDbManager,
     }
-  ) {
+  ): Promise<{ id: string; table_name: string; dropped?: true }> {
     const { appManager } = connectionManagers;
 
     // For git sync: id in the DTO is the co_relation_id (local IDs are replaced on push).
     // Look up by co_relation_id first so we don't create duplicate tables in the same workspace.
-    if (tjDbDto.id) {
-      const existingByCoRelationId = await appManager.findOne(InternalTable, {
-        where: { co_relation_id: tjDbDto.id, organizationId },
-      });
-      if (existingByCoRelationId) {
-        // The same table, so it keeps this workspace's history and columns, not the file's.
-        await this.tableOperationsService.attachExistingTable(organizationId, existingByCoRelationId.id);
-        const name = await this.tableOperationsService.findTableNameOnBranch(organizationId, existingByCoRelationId.id);
-        return { id: existingByCoRelationId.id, table_name: name ?? existingByCoRelationId.tableName };
-      }
+    const found = tjDbDto.id ? await this.findArrivingTable(organizationId, tjDbDto.id, source, appManager) : null;
+    if (found?.state === 'dummy') return this.fillDummy(organizationId, tjDbDto, found.table);
+    if (found?.state === 'present') {
+      // The same table, so it keeps this workspace's history and columns, not the file's.
+      await this.tableOperationsService.attachExistingTable(organizationId, found.table.id);
+      const name = await this.tableOperationsService.findTableNameOnBranch(organizationId, found.table.id);
+      return { id: found.table.id, table_name: name ?? found.table.tableName };
+    }
+    if (found && source === 'git') {
+      const { id, tableName } = found.table;
+      return { id, table_name: tableName.replace(`_${id}`, ''), dropped: true };
     }
 
     // Only a table this branch has can be reused.
@@ -204,35 +243,112 @@ export class TooljetDbImportExportService {
     if (cloning && tableOnBranch && (await this.isTableColumnsSubset(tableOnBranch, tjDbDto)))
       return { id: tableOnBranch.id, table_name: tableOnBranch.tableName };
 
+    const tableName = await this.freeTableName(organizationId, tjDbDto.table_name, appManager);
+
+    // Import/export has no environment on the wire - always resolves in development.
+    return this.tableOperationsService.createArrivingTable(
+      organizationId,
+      { table_name: tableName, columns: tjDbDto.schema.columns, foreign_keys: [] },
+      // A dropped table made anew is another table: git's id stays with the dropped one.
+      found ? undefined : tjDbDto.id,
+      connectionManagers
+    );
+  }
+
+  private async fillDummy(organizationId: string, tjDbDto: ImportTooljetDatabaseDto, dummy: { id: string }) {
+    const tableName = await this.freeTableName(organizationId, tjDbDto.table_name, this.manager);
+    const { id, table_name } = await this.tableOperationsService.fillMissingTable(
+      organizationId,
+      { table_name: tableName, columns: tjDbDto.schema.columns, foreign_keys: [] },
+      dummy.id
+    );
+    return { id, table_name };
+  }
+
+  /** The file's name, or one with the time added where it is taken. */
+  private async freeTableName(organizationId: string, name: string, manager: EntityManager): Promise<string> {
+    const tableOnBranch = await this.tableOperationsService.findInternalTableByName(organizationId, name, manager);
     // Only the default branch names a new table in the registry, where a table it doesn't have may hold the name.
     const isNameTaken =
       !!tableOnBranch ||
-      ((await resolveTjdbBranch(appManager, organizationId)).isDefault &&
-        !!(await appManager.findOne(InternalTable, { where: { tableName: tjDbDto.table_name, organizationId } })));
+      ((await resolveTjdbBranch(manager, organizationId)).isDefault &&
+        !!(await manager.findOne(InternalTable, { where: { tableName: name, organizationId } })));
 
-    const tableName = isNameTaken ? `${tjDbDto.table_name.slice(0, 86)}_${new Date().getTime()}` : tjDbDto.table_name;
+    return isNameTaken ? `${name.slice(0, 86)}_${new Date().getTime()}` : name;
+  }
 
-    const { columns } = tjDbDto.schema;
+  private async hasGitSync(organizationId: string, manager: EntityManager): Promise<boolean> {
+    return (await this.gitSyncConfigsUtilService.getDetails(organizationId, undefined, { manager })).isEnabled;
+  }
 
-    // Import/export has no environment on the wire - always resolves in development.
-    const createdTable = await this.tableOperationsService.perform(
-      organizationId,
-      'create_table',
-      {
-        table_name: tableName,
-        ...{ columns, foreign_keys: [] },
-      },
-      undefined,
-      connectionManagers
-    );
+  /** A live row wins over one dropped earlier under the same co_relation_id. */
+  private async findArrivingTable(
+    organizationId: string,
+    coRelationId: string,
+    source: TjdbImportSource,
+    manager: EntityManager
+  ): Promise<ArrivingTable | null> {
+    const table = await manager.findOne(InternalTable, {
+      where: { organizationId, co_relation_id: coRelationId },
+      order: { deletedAt: { direction: 'DESC', nulls: 'FIRST' } },
+      withDeleted: true,
+    });
+    if (!table) return null;
+    const live: ArrivingTable = { table, state: table.isDummy ? 'dummy' : 'present' };
+    if (source === 'user' && !(await this.hasGitSync(organizationId, manager))) return table.deletedAt ? null : live;
 
-    // Store co_relation_id on the newly created table for future lookups.
-    // On git sync pull, tjDbDto.id IS the co_relation_id (local IDs are replaced on push).
-    if (tjDbDto.id && createdTable?.id) {
-      await appManager.update(InternalTable, { id: createdTable.id }, { co_relation_id: tjDbDto.id });
+    const branch = await resolveTjdbBranch(manager, organizationId);
+    const [dropped] = await findTablesDroppedOnBranch(manager, organizationId, branch.id, [coRelationId]);
+    if (dropped) return { table: { id: dropped.id, tableName: dropped.name }, state: 'dropped' };
+    if (!table.deletedAt) return live;
+    // Soft deleted, but not by this branch: git may bring it, under a new row. A person gets a table apart from it.
+    return source === 'git' ? null : { table, state: 'dropped' };
+  }
+
+  /**
+   * A key to a table dropped on this branch can't be made. The file may make that table anew, but not for a table
+   * that is added from its own history, which would bring the dropped one back.
+   */
+  private async assertParentsNotDropped(
+    organizationId: string,
+    { tooljet_database: entries }: ImportResourcesDto,
+    arriving: { dto: ImportTooljetDatabaseDto; found: ArrivingTable }[]
+  ): Promise<void> {
+    for (const child of entries) {
+      for (const key of child.schema?.foreign_keys ?? []) {
+        const name = (key as { referenced_table_name?: string }).referenced_table_name;
+        const parent = entries.find((entry) => entry.table_name === name);
+        let refused: boolean;
+        if (parent) {
+          const childRow = arriving.find(({ dto }) => dto === child)?.found;
+          refused =
+            arriving.find(({ dto }) => dto === parent)?.found.state === 'dropped' &&
+            childRow?.state === 'present' &&
+            !(await this.tableOperationsService.findTableNameOnBranch(organizationId, childRow.table.id));
+        } else {
+          // A child the branch already has brings nothing with it.
+          const childRow = arriving.find(({ dto }) => dto === child)?.found;
+          const childHere =
+            childRow?.state === 'present' &&
+            !!(await this.tableOperationsService.findTableNameOnBranch(organizationId, childRow.table.id));
+          refused =
+            !childHere &&
+            !(await this.tableOperationsService.findInternalTableByName(organizationId, name, this.manager)) &&
+            (await this.wasDroppedHere(organizationId, name));
+        }
+        if (refused) {
+          throw new BadRequestException(
+            `Can't import: table "${child.table_name}" has a foreign key to "${name}", which was deleted here.`
+          );
+        }
+      }
     }
+  }
 
-    return createdTable;
+  private async wasDroppedHere(organizationId: string, name: string): Promise<boolean> {
+    const branch = await resolveTjdbBranch(this.manager, organizationId);
+    const dropped = await findTablesDroppedOnBranch(this.manager, organizationId, branch.id);
+    return dropped.some((table) => table.name === name);
   }
 
   async isTableColumnsSubset(internalTable: InternalTable, tjDbDto: ImportTooljetDatabaseDto): Promise<boolean> {

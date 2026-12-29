@@ -6,7 +6,15 @@ import { http, HttpResponse } from 'msw';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { server } from '@/test/msw/server';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { patchCachedTables, tablesKey, tablesLimitKey, useRefreshTables, useTablesQuery } from '../tablesQuery';
+import {
+  patchCachedTables,
+  refreshAfterPull,
+  tablesKey,
+  tablesLimitKey,
+  useMissingTablesQuery,
+  useRefreshTables,
+  useTablesQuery,
+} from '../tablesQuery';
 import { useTableMigrationsQuery } from '../../HeaderEnvironment/tableMigrationsQuery';
 
 const ORDERS = { id: 'orders-id', table_name: 'orders' };
@@ -94,6 +102,26 @@ describe('tables list', () => {
     await act(() => result.current.refresh({ limit: true }));
     expect(queryClient.getQueryState(tablesLimitKey('org-1'))?.isInvalidated).toBe(true);
     expect(queryClient.getQueryData(tablesKey('org-1'))).toHaveLength(2);
+  });
+});
+
+describe('missing tables', () => {
+  it('are read again after a pull', async () => {
+    serve();
+    let reads = 0;
+    server.use(
+      http.get('*/tooljet-db/organizations/:organizationId/tables/missing', () => {
+        reads += 1;
+        return HttpResponse.json({ result: [] });
+      })
+    );
+    const queryClient = newClient();
+    renderHook(() => useMissingTablesQuery('org-1'), { wrapper: wrapperFor(queryClient) });
+    await waitFor(() => expect(reads).toBe(1));
+
+    await act(() => refreshAfterPull(queryClient, 'org-1'));
+
+    await waitFor(() => expect(reads).toBe(2));
   });
 });
 

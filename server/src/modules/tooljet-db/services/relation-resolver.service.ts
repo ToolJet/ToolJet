@@ -6,9 +6,10 @@ import { InternalTableRelation } from '@entities/internal_table_relation.entity'
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
+import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { TooljetDbRelationConfigurations } from '../types';
 import { findForeignKeyParents, ForeignKeyParent } from '../helpers/foreign-key-parent-lookup';
-import { liveOnBranchSql, resolveTjdbBranch } from '../helpers/branch-scope';
+import { deletedEverywhereSql, liveOnBranchSql, resolveTjdbBranch } from '../helpers/branch-scope';
 
 const DEVELOPMENT_PRIORITY = 1;
 
@@ -50,7 +51,8 @@ export class TooljetDbRelationResolverService {
   constructor(
     protected readonly manager: EntityManager,
     protected readonly appEnvironmentUtilService: AppEnvironmentUtilService,
-    protected readonly licenseTermsService: LicenseTermsService
+    protected readonly licenseTermsService: LicenseTermsService,
+    protected readonly gitSyncConfigsUtilService: GitSyncConfigsUtilService
   ) {}
 
   /**
@@ -159,11 +161,74 @@ export class TooljetDbRelationResolverService {
     if (!(await resolveTjdbBranch(manager, organizationId)).isDefault) return [];
     const rows: { id: string }[] = await manager.query(
       `SELECT it.id FROM internal_tables it
-       WHERE it.id = ANY($1::uuid[]) AND it.organization_id = $2 AND it.deleted_at IS NULL
+       WHERE it.id = ANY($1::uuid[]) AND it.organization_id = $2 AND it.deleted_at IS NULL AND NOT it.is_dummy
          AND NOT EXISTS (SELECT 1 FROM internal_table_relations r WHERE r.internal_table_id = it.id)`,
       [tableIds, organizationId]
     );
     return rows.map((row) => row.id);
+  }
+
+  /**
+   * What to tell a request naming tables the resolver left out: which table, and what to do. Dropped tables are
+   * included. Undefined when none of the ids is this workspace's, so the caller answers as for any unknown id.
+   */
+  async describeMissingTables(
+    organizationId: string,
+    tableIds: string[],
+    manager: EntityManager = this.manager
+  ): Promise<string | undefined> {
+    const ids = [...new Set(tableIds.filter((tableId) => isUUID(tableId)))];
+    if (!ids.length) return undefined;
+    const branchId = await this.resolveBranch(organizationId, manager);
+    const rows: Array<{
+      id: string;
+      co_relation_id: string;
+      is_dummy: boolean;
+      deleted: boolean;
+      name: string;
+      here: boolean;
+    }> = await manager.query(
+      `SELECT it.id, it.co_relation_id, it.is_dummy,
+              ${deletedEverywhereSql} AS deleted,
+              COALESCE(here.table_name, replace(it.table_name, '_' || it.id, '')) AS name,
+              here.id IS NOT NULL AS here
+         FROM internal_tables it
+         LEFT JOIN LATERAL (
+           SELECT r.id, r.table_name
+             FROM internal_table_relations r
+             JOIN app_environments e ON e.id = r.environment_id
+            WHERE r.internal_table_id = it.id AND r.branch_id = $3 AND r.dropped_at IS NULL
+            ORDER BY e.priority
+            LIMIT 1
+         ) here ON true
+        WHERE it.organization_id = $1 AND it.id = ANY($2::uuid[])`,
+      [organizationId, ids, branchId]
+    );
+    if (!rows.length) return undefined;
+
+    // A branch deletion can drop a table too, so with git sync on git may still have it.
+    const pullHint =
+      rows.some((row) => row.deleted) &&
+      (await this.gitSyncConfigsUtilService.getDetails(organizationId, undefined, { manager })).isEnabled
+        ? ' Pull to get it if git has it.'
+        : '';
+    const sentences: string[] = [];
+    const notInEnvironment: string[] = [];
+    for (const row of ids.map((id) => rows.find((candidate) => candidate.id === id)).filter(Boolean)) {
+      if (row.is_dummy) {
+        sentences.push(
+          `Table ${row.co_relation_id} is missing here. Pull this branch; if it stays missing, push the table from the workspace that has it.`
+        );
+      } else if (row.deleted) {
+        sentences.push(`Table "${row.name}" was deleted here.${pullHint}`);
+      } else if (row.here) {
+        notInEnvironment.push(row.name);
+      } else {
+        sentences.push(`Table "${row.name}" isn't on this branch. Pull to get it if git has it.`);
+      }
+    }
+    if (notInEnvironment.length) sentences.push(tableNotInEnvironmentMessage(notInEnvironment));
+    return sentences.join(' ');
   }
 
   /**
@@ -254,10 +319,8 @@ export class TooljetDbRelationResolverService {
     }
 
     if (!relation) {
-      const name = (
-        await this.resolveNames(organizationId, [internalTableId], requestedEnvironmentId, entityManager)
-      ).get(internalTableId);
-      throw new NotFoundException(name ? tableNotInEnvironmentMessage([name]) : 'Table not found in this environment');
+      const description = await this.describeMissingTables(organizationId, [internalTableId], entityManager);
+      throw new NotFoundException(description ?? 'Table not found in this environment');
     }
     return { relation, dataAboveDevelopment };
   }
@@ -429,6 +492,9 @@ export class TooljetDbRelationResolverService {
       where: { organizationId, co_relation_id: coRelationId },
     });
     if (!internalTable) throw new NotFoundException(`Referenced table not found for reference ${coRelationId}`);
+    if (internalTable.isDummy) {
+      throw new NotFoundException(await this.describeMissingTables(organizationId, [internalTable.id], entityManager));
+    }
 
     const relation = await entityManager.findOne(InternalTableRelation, {
       where: { internalTableId: internalTable.id, environmentId, branchId, droppedAt: IsNull() },

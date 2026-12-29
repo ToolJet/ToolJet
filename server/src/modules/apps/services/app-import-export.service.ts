@@ -5,7 +5,14 @@ import {
   withLibraryImportLocks,
 } from '@modules/query-library/locking';
 import { assertImportedVariableDefinitions } from '@helpers/import-variable-validation.helper';
-import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common';
 import { isEmpty, set } from 'lodash';
 import { isUUID } from 'class-validator';
 import { App } from 'src/entities/app.entity';
@@ -16,6 +23,8 @@ import { skipAppEditingVersionHydration } from '@modules/apps/subscribers/apps.s
 import { DataQuery } from 'src/entities/data_query.entity';
 import { DataSource } from 'src/entities/data_source.entity';
 import { InternalTable } from '@entities/internal_table.entity';
+import { ImportAppDto } from '@dto/import-resources.dto';
+import { collectTjdbTableRefs } from '@modules/import-export-resources/tjdb-table-refs';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
 import { DataSourceVersionOptions } from '@entities/data_source_version_options.entity';
 import { Credential } from '@entities/credential.entity';
@@ -2122,11 +2131,27 @@ export class AppImportExportService {
   ): Promise<AppResourceMappings> {
     assertImportedVariableDefinitions(appParams, importedApp.type === 'module');
 
+    // Git files name a table by its co_relation_id, also for tables that don't come with this import.
+    const mapGitTables = async () => {
+      if (cloning || !(isGitApp || source === 'git')) return;
+      externalResourceMappings = {
+        ...externalResourceMappings,
+        tooljet_database: await this.withWorkspaceTables(
+          manager,
+          user.organizationId,
+          appParams,
+          externalResourceMappings['tooljet_database'] as Record<string, { id: string }>,
+          branchId
+        ),
+      };
+    };
+
     // Old version without app version
     // Handle exports prior to 0.12.0
     // TODO: have version based conditional based on app versions
     // isLessThanExportVersion(appParams.tooljet_version, 'v0.12.0')
     if (!appParams?.appVersions) {
+      await mapGitTables();
       await this.performLegacyAppImport(manager, importedApp, appParams, externalResourceMappings, user);
       return;
     }
@@ -2136,6 +2161,8 @@ export class AppImportExportService {
       importedApp.type,
       source ?? (cloning ? 'copy' : isGitApp ? 'git' : 'import')
     );
+
+    await mapGitTables();
 
     let appResourceMappings: AppResourceMappings = {
       defaultDataSourceIdMapping: {},
@@ -2163,19 +2190,6 @@ export class AppImportExportService {
       importingDataQueryFolders,
       importingDataQueryFolderMappings,
     } = this.extractImportDataFromAppParams(appParams);
-
-    // Git files name a table by its co_relation_id, also for tables that don't come with this import.
-    if (!cloning && (isGitApp || source === 'git')) {
-      externalResourceMappings = {
-        ...externalResourceMappings,
-        tooljet_database: await this.withWorkspaceTables(
-          manager,
-          user.organizationId,
-          importingDataQueries,
-          externalResourceMappings['tooljet_database'] as Record<string, { id: string }>
-        ),
-      };
-    }
 
     // When importing multiple versions, skip branch-type versions — only import regular versions.
     // When importing a single branch-type version, allow it through (it will be adapted to
@@ -4611,26 +4625,68 @@ export class AppImportExportService {
     }
   }
 
-  /** `mapping` plus this workspace's tables that the queries name by co_relation_id; a live table before a dropped one. */
+  /**
+   * `mapping` plus a row of this workspace for each other table the queries name by co_relation_id: a live one before a
+   * dropped one, else one createMissingTableRows adds.
+   */
   private async withWorkspaceTables(
     manager: EntityManager,
     organizationId: string,
-    dataQueries: { options?: unknown }[],
-    mapping: Record<string, { id: string }> = {}
+    appParams: unknown,
+    mapping: Record<string, { id: string }> = {},
+    branchId?: string
   ): Promise<Record<string, { id: string }>> {
-    const uuids = JSON.stringify(dataQueries.map((query) => query.options)).match(
-      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
-    );
-    const ids = [...new Set(uuids)].filter((id) => !mapping[id]);
-    if (!ids.length) return mapping;
-    const tables = await manager.find(InternalTable, {
-      where: { organizationId, co_relation_id: In(ids) },
-      withDeleted: true,
-      order: { deletedAt: { direction: 'DESC', nulls: 'FIRST' } },
-    });
+    const app = { definition: { appV2: appParams } } as unknown as ImportAppDto;
+    const refs = [...collectTjdbTableRefs([app])].filter((ref) => isUUID(ref) && !mapping[ref]);
+    if (!refs.length) return mapping;
+    const ids = [...new Set(refs.map((ref) => ref.toLowerCase()))];
+
+    // The branch before the tables, the order its deletion locks them in.
+    if (branchId) {
+      const branch = await manager.findOne(WorkspaceBranch, {
+        where: { id: branchId, organizationId },
+        select: ['id'],
+        lock: { mode: 'for_key_share' },
+      });
+      if (!branch) throw new ConflictException('This branch was deleted during the pull.');
+    }
+
+    // Locked so none is deleted before the queries naming it are saved; by id, the order deletes lock in.
+    const readRows = () =>
+      manager
+        .createQueryBuilder(InternalTable, 'table')
+        .withDeleted()
+        .where('table.organizationId = :organizationId', { organizationId })
+        .andWhere('(table.co_relation_id IN (:...ids) OR table.id IN (:...ids))', { ids })
+        .orderBy('table.id')
+        .setLock('for_key_share')
+        .getMany();
+    // A ref that is already a row's own id needs no other row.
+    const unknownIds = (rows: InternalTable[]) =>
+      ids.filter((id) => !rows.some((row) => row.co_relation_id === id || row.id === id));
+
+    let tables = await readRows();
+    const missing = unknownIds(tables);
+    if (missing.length && (await this.createMissingTableRows(organizationId, missing))) {
+      tables = await readRows();
+      if (unknownIds(tables).length) {
+        throw new ConflictException('A ToolJet Database table this app uses changed during the pull. Pull again.');
+      }
+    }
+
+    const dropped = (table: InternalTable) => table.deletedAt?.getTime() ?? Infinity;
+    tables.sort((a, b) => dropped(b) - dropped(a));
     const found: Record<string, { id: string }> = {};
-    for (const table of tables) found[table.co_relation_id] ??= { id: table.id };
+    for (const ref of refs) {
+      const table = tables.find((row) => row.co_relation_id === ref.toLowerCase());
+      if (table) found[ref] = { id: table.id };
+    }
     return { ...found, ...mapping };
+  }
+
+  /** Adds a row for each co_relation_id this workspace has no table for; false where imports add none. */
+  protected async createMissingTableRows(_organizationId: string, _coRelationIds: string[]): Promise<boolean> {
+    return false;
   }
 
   // Entire function should be santised for Undefined values

@@ -12,8 +12,8 @@ const ALLOWED_NAME_LOOKUPS: Record<string, { count: number; reason: string }> = 
     reason: "matches the relation's own name on the caller's branch",
   },
   'src/modules/tooljet-db/helpers/branch-scope.ts': {
-    count: 1,
-    reason: 'the branch name lookup itself',
+    count: 2,
+    reason: 'the branch name lookup itself, and the name a dropped table had on the branch that dropped it',
   },
   'src/modules/tooljet-db/helpers/foreign-key-parent-lookup.ts': {
     count: 1,
@@ -24,16 +24,16 @@ const ALLOWED_NAME_LOOKUPS: Record<string, { count: number; reason: string }> = 
     reason: 'names a table by its relation on the branch',
   },
   'src/modules/tooljet-db/services/relation-resolver.service.ts': {
-    count: 2,
-    reason: 'the resolver: already filtered by the branch it resolved',
+    count: 3,
+    reason: 'the resolver: already filtered by the branch it resolved, or names a table that is not on it',
   },
   'src/modules/tooljet-db/services/tooljet-db-environment-assignment.service.ts': {
     count: 1,
     reason: 'names a table by its relation on the branch',
   },
   'src/modules/tooljet-db/services/tooljet-db-import-export.service.ts': {
-    count: 1,
-    reason: 'default branch only: the registry name may be held by a table it does not have',
+    count: 2,
+    reason: 'the registry name may be held by a table the default branch does not have',
   },
   'src/modules/tooljet-db/services/tooljet-db-migration-sql-compiler.service.ts': {
     count: 1,

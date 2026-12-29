@@ -1,7 +1,6 @@
 import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { isEmpty } from 'lodash';
-import { EntityManager, In, QueryFailedError } from 'typeorm';
-import { InternalTable } from 'src/entities/internal_table.entity';
+import { EntityManager, QueryFailedError } from 'typeorm';
 import * as proxy from 'express-http-proxy';
 import type { RequestHandler } from 'express';
 import * as jwt from 'jsonwebtoken';
@@ -9,7 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import got from 'got';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
-import { TooljetDbRelationResolverService, tableNotInEnvironmentMessage } from './relation-resolver.service';
+import { TooljetDbRelationResolverService } from './relation-resolver.service';
 import { isSQLModeDisabled, validateTjdbJSONBColumnInputs } from 'src/helpers/tooljet_db.helper';
 import { QueryError } from '@modules/data-sources/types';
 import { PostgrestError, TooljetDatabaseError, TooljetDbActions } from '../types';
@@ -228,18 +227,14 @@ export class PostgrestProxyService {
 
     const missing = [path, ...embedded].filter((id) => !resolved.has(id));
     if (missing.length) {
-      // Omission conflates two answers: not owned by this workspace (tenancy), or owned but not
-      // promoted into this (environment, branch). Only the second is a 404 in every position.
-      const owned = await this.manager.find(InternalTable, {
-        where: { organizationId, id: In(missing) },
-        select: ['id', 'tableName'],
-      });
-      const ownedNamesById = new Map(owned.map((table) => [table.id, table.tableName]));
-
-      const unpromoted = missing.filter((id) => ownedNamesById.has(id));
-      if (unpromoted.length) {
-        throw new NotFoundException(tableNotInEnvironmentMessage(unpromoted.map((id) => ownedNamesById.get(id))));
-      }
+      // Omission conflates two answers: not owned by this workspace (tenancy), or owned but missing from this
+      // (environment, branch). Only the second is a 404 in every position.
+      const description = await this.relationResolverService.describeMissingTables(
+        organizationId,
+        missing,
+        this.manager
+      );
+      if (description) throw new NotFoundException(description);
 
       // Not owned: keep the positional rule the fail-closed spec already pins.
       if (!resolved.has(path)) throw new NotFoundException('Table not found');

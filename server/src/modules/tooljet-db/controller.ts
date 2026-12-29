@@ -26,6 +26,7 @@ import { decamelizeKeys } from 'humps';
 import { decamelizeKeysExcept } from 'src/helpers/utils.helper';
 import { plainToInstance, instanceToPlain } from 'class-transformer';
 import { TableMigrationsResponseDto } from './dto/table-migrations-response.dto';
+import { MissingTableResponseDto } from './dto/missing-table.dto';
 
 import {
   CreatePostgrestTableDto,
@@ -105,6 +106,23 @@ export class TooljetDbController {
   async tables(@Param('organizationId') organizationId) {
     const result = await this.tableOperationsService.perform(organizationId, 'view_tables', {}, undefined);
     return decamelizeKeys({ result });
+  }
+
+  // Names the apps using each table, so it takes the ability of table dependents, not of listing tables.
+  @InitFeature(FEATURE_KEY.TABLE_DEPENDENTS)
+  @Get('/organizations/:organizationId/tables/missing')
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  async missingTables(@Param('organizationId') organizationId: string) {
+    const result = await this.findMissingTables(organizationId);
+    const whitelisted = instanceToPlain(
+      plainToInstance(MissingTableResponseDto, result, { excludeExtraneousValues: true })
+    );
+    return decamelizeKeys({ result: whitelisted });
+  }
+
+  // Edition seam. CE lists none.
+  protected async findMissingTables(_organizationId: string): Promise<MissingTableResponseDto[]> {
+    return [];
   }
 
   @InitFeature(FEATURE_KEY.VIEW_TABLES)

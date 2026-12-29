@@ -52,10 +52,16 @@ type Requests = {
 function serve({
   tablesLimit = { current: 1, total: 10 },
   list = [ORDERS, USERS, INVOICES],
-}: { tablesLimit?: { current: number; total: number }; list?: TjdbTable[] } = {}) {
+  missing = () => HttpResponse.json({ result: [] }),
+}: {
+  tablesLimit?: { current: number; total: number };
+  list?: TjdbTable[];
+  missing?: () => Response | Promise<Response>;
+} = {}) {
   const tables = [...list];
   const requests: Requests = { deleted: [], exported: [], metadata: [], leftoversDeleted: [] };
   server.use(
+    http.get('*/tooljet-db/organizations/:organizationId/tables/missing', missing),
     http.get('*/tooljet-db/organizations/:organizationId/tables', () => HttpResponse.json({ result: [...tables] })),
     http.get('*/tooljet-db/tables/limits/:organizationId', () => HttpResponse.json({ tablesCount: tablesLimit })),
     http.get('*/tooljet-db/organizations/:organizationId/table/:tableId/dependents', () =>
@@ -545,5 +551,79 @@ describe('TablesPanel | delete a table git dropped', () => {
 
     await waitFor(() => expect(requests.leftoversDeleted).toEqual([USERS.id]));
     expect(requests.deleted).toEqual([]);
+  });
+});
+
+describe('TablesPanel | missing tables', () => {
+  const app = (name: string) => ({ id: `${name}-id`, name, type: 'front-end' });
+  const table = (id: string, isDummy: boolean, apps: string[]) => ({
+    id: `local-${id}`,
+    co_relation_id: id,
+    name: isDummy ? id : id.replace('co-', ''),
+    is_dummy: isDummy,
+    used_by: apps.map(app),
+  });
+  const answer = () =>
+    HttpResponse.json({
+      result: [table('co-dummy', true, ['Billing', 'Support desk']), table('co-elsewhere', false, ['Reports'])],
+    });
+  const group = () => document.querySelector('[data-cy="missing-tables"]');
+  const search = (text: string) => userEvent.type(screen.getByRole('textbox', { name: 'Search tables' }), text);
+  const listed = () => screen.findByRole('button', { name: 'orders' });
+
+  it('lists the tables that never arrived, with the apps using each, and offers no action', async () => {
+    serve({ missing: answer });
+    render(<Harness />);
+
+    expect(await screen.findByText('Missing tables')).toBeInTheDocument();
+    expect(group()).toHaveTextContent('co-dummy');
+    expect(group()).toHaveTextContent('Billing, Support desk');
+    // A table that is only on another branch is not one of them.
+    expect(group()).not.toHaveTextContent('co-elsewhere');
+    expect(group()!.querySelector('button')).toBeNull();
+  });
+
+  it.each([
+    ['there are none', () => HttpResponse.json({ result: [] })],
+    ['only other branches have them', () => HttpResponse.json({ result: [table('co-elsewhere', false, ['Reports'])] })],
+    ['the user may not ask', () => HttpResponse.json({ message: 'Forbidden' }, { status: 403 })],
+    ['the answer has not arrived', () => new Promise<Response>(() => {})],
+  ])('shows no group when %s', async (_case, missing) => {
+    serve({ missing });
+    render(<Harness />);
+    await listed();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+
+    expect(group()).toBeNull();
+  });
+
+  it('waits for the table list before showing the group', async () => {
+    serve({ missing: answer });
+    server.use(http.get('*/tooljet-db/organizations/:organizationId/tables', () => new Promise<Response>(() => {})));
+    render(<Harness />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+
+    expect(group()).toBeNull();
+  });
+
+  it.each(['co-DUM', 'support'])('finds a missing table by id or app name: %s', async (text) => {
+    serve({ missing: answer });
+    render(<Harness />);
+    await screen.findByText('Missing tables');
+
+    await search(text);
+
+    expect(group()).toHaveTextContent('co-dummy');
+    expect(screen.queryByText(/No tables match/)).not.toBeInTheDocument();
+  });
+
+  it('drops the group when the search matches none of it', async () => {
+    serve({ missing: answer });
+    render(<Harness />);
+    await screen.findByText('Missing tables');
+
+    await search('orders');
+
+    expect(group()).toBeNull();
   });
 });
