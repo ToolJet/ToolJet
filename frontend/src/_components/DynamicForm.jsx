@@ -39,7 +39,7 @@ import OracleWalletPicker from '@/_components/OracleWalletPicker';
 import QueryCodeLabel from '@/AppBuilder/QueryManager/Components/QueryCodeLabel';
 import { isQueryCodeField } from '@/AppBuilder/QueryManager/CodeEditorTab/queryCodeFields';
 import { hasUnquotedSqlValue } from '@/AppBuilder/QueryManager/unquotedSqlValue';
-import { InlineInfo } from '@/components/ui/Rocket/InlineInfo/InlineInfo';
+import SqlValueWarning from '@/AppBuilder/QueryManager/Components/SqlValueWarning';
 
 const DynamicForm = ({
   schema,
@@ -928,18 +928,9 @@ const DynamicForm = ({
                   {type === 'codehinter' &&
                     !!surface &&
                     hasUnquotedSqlValue(selectedDataSource?.kind, propertyKey, options) && (
-                      <InlineInfo
-                        type="warning"
-                        variant="filled"
-                        className="tw-mt-2"
-                        role="status"
-                        title="A {{ }} outside quotes may be read as SQL"
-                        description={`If it is a value, ${
-                          Object.values(obj).some((field) => field?.key === 'query_params')
-                            ? 'add it under SQL Parameters instead'
-                            : 'write it as {{value ?? null}}'
-                        }. For table names, columns or filters, choose from a fixed list.`}
-                        data-cy="sql-value-warning"
+                      <SqlValueWarning
+                        kind={selectedDataSource.kind}
+                        hasSqlParameters={Object.values(obj).some((field) => field?.key === 'query_params')}
                       />
                     )}
                 </div>

@@ -24,6 +24,26 @@ const SQL_FIELDS: Record<string, string[]> = {
   cosmosdb: ['query'],
 };
 
+// The docs on SQL parameters of each kind that has them. Supabase and Spanner have no section of their
+// own: they link to the kind that names parameters the same way.
+const POSTGRES_DOC = 'postgresql#parameterized-queries';
+const PARAMETER_DOCS: Record<string, string> = {
+  postgresql: POSTGRES_DOC,
+  supabase: POSTGRES_DOC,
+  fujitsupostgres: 'fujitsupostgres#parameterized-queries',
+  mysql: 'mysql#parameterized-queries',
+  mariadb: 'mariadb#parameterized-queries',
+  mssql: 'mssql#parameterized-queries',
+  oracledb: 'oracledb#parameterized-queries',
+  ibmdb: 'ibmdb#parameterized-queries',
+  databricks: 'databricks#sql-parameters',
+  bigquery: 'bigquery#sql-parameter-syntax',
+  spanner: 'bigquery#sql-parameter-syntax',
+};
+
+export const sqlParametersDoc = (kind: string) =>
+  `https://docs.tooljet.com/docs/data-sources/${PARAMETER_DOCS[kind] ?? POSTGRES_DOC}`;
+
 const BACKSLASH_ESCAPES = new Set([
   'mysql',
   'mariadb',
@@ -39,8 +59,8 @@ const BACKSLASH_ESCAPES = new Set([
 const HASH_COMMENTS = new Set(['mysql', 'mariadb', 'bigquery', 'spanner', 'clickhouse']);
 
 const TEMPLATE = /\{\{[\s\S]*?\}\}/g;
-// Filled in by the server, not by the app's user.
-const SERVER_TEMPLATE = /^\{\{(constants|secrets|globals\.server)\./;
+// Set by the workspace's builders. Not current user details: users can edit their own name.
+const SERVER_TEMPLATE = /^\{\{(constants|secrets|globals\.server(?!\.currentUser\b))\./;
 // {{x ?? null}}: the server writes it as a value.
 const NULL_FALLBACK = /(\|\||\?\?|\?|:)\s*null\b/;
 const MARK = '\u0000';
