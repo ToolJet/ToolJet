@@ -16,11 +16,11 @@ Only a handful are required: the address of your instance, two secret keys, and 
 
 <EnvGroup id="required-variables" label="Required" icon="key" summary="The address, secret keys and databases every deployment needs.">
 
-## Required variables {#required-variables}
+## Required Variables {#required-variables}
 
 Every ToolJet deployment needs these variables to start.
 
-### ToolJet server {#tooljet-server}
+### ToolJet Server {#tooljet-server}
 
 <Anchors ids="tooljet-host lockbox-configuration application-secret" />
 
@@ -30,7 +30,7 @@ Every ToolJet deployment needs these variables to start.
 | `LOCKBOX_MASTER_KEY` | A 32-byte hex string that encrypts data source credentials. Generate one with `openssl rand -hex 32`. |
 | `SECRET_KEY_BASE` | A 64-byte hex string that encrypts session cookies. Generate one with `openssl rand -hex 64`. |
 
-### Application database {#database-configuration}
+### Application Database {#database-configuration}
 
 <Anchors ids="disabling-automatic-database--extension-creation-optional why-tooljet-requires-two-databases" />
 
@@ -73,9 +73,9 @@ ToolJet uses PostgREST v12.2.0 to serve ToolJet Database as an API. To change ot
 
 </EnvGroup>
 
-<EnvGroup id="redis-and-workflows" label="Redis and workflows" icon="layers" summary="A shared Redis, workflow workers and workflow limits.">
+<EnvGroup id="redis-and-workflows" label="Redis and Workflows" icon="layers" summary="A shared Redis, workflow workers and workflow limits.">
 
-## Redis and workflows {#redis-and-workflows}
+## Redis and Workflows {#redis-and-workflows}
 
 <Anchors ids="optional-configurations" />
 
@@ -92,7 +92,7 @@ Add these only when you connect ToolJet to an external Redis: when you run more 
 | `REDIS_DB` | Redis database number. | `0` |
 | `REDIS_TLS` | `true` connects to Redis over TLS. | `false` |
 
-### Workflow workers {#workflow-scheduling}
+### Workflow Workers {#workflow-scheduling}
 
 Containers with `WORKER=true` run workflow jobs, such as scheduled workflows. In a single container, set it on the ToolJet server. With separate worker containers, set it on each worker, and connect every container to an external Redis. For deployment examples, see the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration/).
 
@@ -101,7 +101,7 @@ Containers with `WORKER=true` run workflow jobs, such as scheduled workflows. In
 | `WORKER` | `true` makes this container run workflow jobs. Leave it unset for a container that only serves HTTP. | `false` |
 | `TOOLJET_WORKFLOW_CONCURRENCY` | Workflow jobs each worker runs at the same time. | `5` |
 
-### Workflow limits {#customizing-workflow-configuration}
+### Workflow Limits {#customizing-workflow-configuration}
 
 | Variable | Description | Default |
 |---|---|---|
@@ -111,11 +111,11 @@ Containers with `WORKER=true` run workflow jobs, such as scheduled workflows. In
 
 </EnvGroup>
 
-<EnvGroup id="users-and-passwords" label="Users and passwords" icon="users" summary="Sessions, passwords, two-factor authentication and sign-ups.">
+<EnvGroup id="users-and-passwords" label="Users and Passwords" icon="users" summary="Sessions, passwords, two-factor authentication and sign-ups.">
 
-## Users and passwords {#users-and-passwords}
+## Users and Passwords {#users-and-passwords}
 
-### Sessions, passwords and sign-ups {#sign-in-and-passwords}
+### Sessions, Passwords and Sign-Ups {#sign-in-and-passwords}
 
 <Anchors ids="user-session-expiry password-retry-limit invite-link-expiry password-expiry hide-account-setup-link restrict-signups" />
 
@@ -130,7 +130,7 @@ Containers with `WORKER=true` run workflow jobs, such as scheduled workflows. In
 | `DISABLE_SIGNUPS` | `true` lets only invited users sign up. The sign-up page stays visible, but it doesn't work. | Unset |
 | `HIDE_ACCOUNT_SETUP_LINK` | `true` hides the account setup link from admins on the manage users page. Configure SMTP, so new users get their welcome email. | Unset |
 
-### Stronger passwords {#configure-stronger-password-validation-rules}
+### Stronger Passwords {#configure-stronger-password-validation-rules}
 
 By default, a password needs at least 5 characters, of any kind. With `ENABLE_PASSWORD_COMPLEXITY_RULES=true`, every password, at both the instance and the workspace level, must meet all of these rules:
 
@@ -142,7 +142,7 @@ By default, a password needs at least 5 characters, of any kind. With `ENABLE_PA
 | Numbers | 0-9 |
 | Special characters | ! @ # $ % ^ & \* ( ) \_ + - = \{ \} [ ] : ; ” ' , . ? / \ \| |
 
-### Two-factor authentication {#two-factor-authentication}
+### Two-Factor Authentication {#two-factor-authentication}
 
 <PlanBadge type="enterprise" />
 
@@ -156,7 +156,7 @@ Without it, every 2FA request, whether setting up an authenticator app, entering
 Set `MFA_MASTER_SECRET` once and keep it unchanged. Each user's 2FA key is derived from this secret, so changing it invalidates every authenticator app that's already set up. Users who had 2FA turned on then need a super admin to [reset 2FA](/docs/user-management/authentication/2fa#reset-two-factor-authentication) before they can set it up again.
 :::
 
-### Bulk user upload {#bulk-user-upload}
+### Bulk User Upload {#bulk-user-upload}
 
 <PlanBadge type="enterprise" />
 
@@ -169,9 +169,9 @@ Limits for [bulk uploading users](/docs/user-management/onboard-users/bulk-invit
 
 </EnvGroup>
 
-<EnvGroup id="single-sign-on-sso" label="Single sign-on" icon="sso" summary="Google and GitHub sign-in, OIDC identifiers and group sync.">
+<EnvGroup id="single-sign-on-sso" label="Single Sign-On" icon="sso" summary="Google and GitHub sign-in, OIDC identifiers and group sync.">
 
-## Single sign-on {#single-sign-on-sso}
+## Single Sign-On {#single-sign-on-sso}
 
 Set up Google or GitHub sign-in from the environment, and choose who can sign in with SSO.
 
@@ -184,7 +184,7 @@ Set up Google or GitHub sign-in from the environment, and choose who can sign in
 | `SSO_ACCEPTED_DOMAINS` | Email domains that can sign in, comma-separated. | Unset |
 | `SSO_DISABLE_SIGNUPS` | `true` lets only existing users sign in with SSO. | Unset |
 
-### OIDC with a non-email identifier {#configuring-non-email-identifier-for-tooljet-oidc}
+### OIDC with a Non-Email Identifier {#configuring-non-email-identifier-for-tooljet-oidc}
 
 To sign users in with OIDC by an identifier other than their email, such as an employee ID, set both variables. To learn more, see [Configuring ToolJet OIDC with a non-email identifier](/docs/user-management/sso/oidc/setup#configuring-tooljet-oidc-with-non-email-identifier).
 
@@ -193,7 +193,7 @@ To sign users in with OIDC by an identifier other than their email, such as an e
 | `SSO_UNIQUE_ID_FIELD` | The field your identity provider sends that uniquely identifies each user. | Unset |
 | `SSO_CUSTOM_EMAIL_DOMAIN` | The domain ToolJet uses to build a placeholder email address for each user. | Unset |
 
-### Group sync {#group-synchronization}
+### Group Sync {#group-synchronization}
 
 | Variable | Description | Default |
 |---|---|---|
@@ -231,17 +231,17 @@ ToolJet sends emails through SMTP. A super admin configures SMTP under **Setting
 
 </EnvGroup>
 
-<EnvGroup id="apps-and-releases" label="Apps and releases" icon="apps" summary="Multiplayer editing, version reviews, embedding, language and GitSync.">
+<EnvGroup id="apps-and-releases" label="Apps and Releases" icon="apps" summary="Multiplayer editing, version reviews, embedding, language and GitSync.">
 
-## Apps and releases {#apps-and-releases}
+## Apps and Releases {#apps-and-releases}
 
-### Multiplayer editing {#multiplayer-editing}
+### Multiplayer Editing {#multiplayer-editing}
 
 | Variable | Description | Default |
 |---|---|---|
 | `ENABLE_MULTIPLAYER_EDITING` | The starting value of the **Multiplayer editing** instance setting, which lets several builders edit an app at the same time. ToolJet reads it only when it first sets up the instance. After that, change the setting from **Settings > Manage instance settings**. Multiplayer editing also needs a paid license. | `true` |
 
-### Version reviews {#version-reviews}
+### Version Reviews {#version-reviews}
 
 Require an approved [version review](../../development-lifecycle/release/compare-versions.md#request-a-review) before a version is released or promoted.
 
@@ -256,13 +256,13 @@ Good to know:
 - Below the Pro plan, nothing waits for a review.
 - A review needs exactly one approval.
 
-### Embedding private apps {#embedding-private-apps}
+### Embedding Private Apps {#embedding-private-apps}
 
 | Variable | Description | Default |
 |---|---|---|
 | `ENABLE_PRIVATE_APP_EMBED` | `true` lets you embed private apps. Without it, only public apps can be embedded. | Unset |
 
-### Default language {#default-language}
+### Default Language {#default-language}
 
 | Variable | Description | Default |
 |---|---|---|
@@ -288,7 +288,7 @@ You can configure GitSync with environment variables instead of the ToolJet UI, 
 
 ## Limits {#limits}
 
-### Data query runs {#rate-limiting-data-query-runs}
+### Data Query Runs {#rate-limiting-data-query-runs}
 
 ToolJet limits how often a data query can run, from the query editor's **Run** or **Preview** or from a released app, to protect against a runaway loop, such as a recursive `onChange` handler or a scripted client, that could flood the connection pool and your data sources. It's on by default.
 
@@ -304,13 +304,13 @@ The limit applies per user and app: signed-in users are counted by user ID, and 
 Rate-limit counters are tracked per pod. In a multi-pod deployment, the effective limit is `DATA_QUERY_RUN_LIMIT` multiplied by the number of pods, until shared (Redis-backed) counter storage is added.
 :::
 
-### Import size {#tooljet-api-import-application}
+### Import Size {#tooljet-api-import-application}
 
 | Variable | Description | Default |
 |---|---|---|
 | `MAX_JSON_SIZE` | The largest JSON body the server accepts, for example when you import an application through the ToolJet API. To raise it, set a size such as `150mb`. | `50mb` |
 
-### ToolJet Database uploads {#tooljet-database-uploads}
+### ToolJet Database Uploads {#tooljet-database-uploads}
 
 | Variable | Description | Default |
 |---|---|---|
@@ -325,7 +325,7 @@ Rate-limit counters are tracked per pod. In a multi-pod deployment, the effectiv
 
 These variables configure apps built in [React Builder](../../app-builder/react-builder/overview.md).
 
-### App isolation {#react-builder-app-isolation}
+### App Isolation {#react-builder-app-isolation}
 
 A React Builder app's code runs in a frame that the browser treats as a separate origin. It reaches ToolJet only through a message channel that the page checks, so it can't read the viewer's session, cookies or the ToolJet page, and it runs queries with the viewer's permissions. Isolation is on by default.
 
@@ -342,7 +342,7 @@ The second domain serves only the frame document. Every other path on it returns
 Isolation protects the viewer's session, not the data the app is given. App code still sees what its queries return, and it can send that out by opening a popup or by navigating its own frame. It isn't data-loss prevention. What an app may read and write is controlled by query permissions on the server. Popups an app opens stay sandboxed; web links in an app open in a normal new tab, with no opener and no referrer.
 :::
 
-### Security checks {#react-builder-security-checks}
+### Security Checks {#react-builder-security-checks}
 
 ToolJet checks every React Builder app version before release. See [App Security](../../app-builder/react-builder/security.md) and, for the rules an admin sets, [Security Policy](../../app-builder/react-builder/security-policy.md).
 
@@ -360,7 +360,7 @@ ToolJet checks every React Builder app version before release. See [App Security
 | `TOOLJET_APP_SCAN_MAX_CONCURRENT_PER_WORKSPACE` | Automatic checks that run at once for each workspace. | `2` |
 | `TOOLJET_APP_SCAN_RECHECK_MINUTES` | Re-check released versions' packages for new advisories every this many minutes (minimum 5). | Off |
 
-### Code storage and packages {#react-builder-code-storage-and-packages}
+### Code Storage and Packages {#react-builder-code-storage-and-packages}
 
 | Variable | Description | Default |
 |---|---|---|
@@ -412,13 +412,13 @@ To use the Map component, create a Google Maps API key and set:
 
 </EnvGroup>
 
-<EnvGroup id="instance-and-network" label="Instance and network" icon="network" summary="The license key, proxy, subpath, certificates and assets.">
+<EnvGroup id="instance-and-network" label="Instance and Network" icon="network" summary="The license key, proxy, subpath, certificates and assets.">
 
-## Instance and network {#instance-and-network}
+## Instance and Network {#instance-and-network}
 
 <Anchors ids="additional-configurations" />
 
-### License key {#configure-license-key-via-environment-variable}
+### License Key {#configure-license-key-via-environment-variable}
 
 :::warning BETA
 This feature is currently in beta and is not recommended for production use.
@@ -434,7 +434,7 @@ When `TJ_LICENSE` is set, the **Settings** page shows the license key field fill
 
 <img className="screenshot-full img-m" src="/img/env-vars/prefilled-license-key.png" alt="Prefilled License Key" />
 
-### Network and assets {#network-and-assets}
+### Network and Assets {#network-and-assets}
 
 <Anchors ids="custom-ca-certificate rest-api-cookie-forwarding asset-path" />
 
@@ -449,9 +449,9 @@ When `TJ_LICENSE` is set, the **Settings** page shows the license key field fill
 
 </EnvGroup>
 
-<EnvGroup id="monitoring-and-logs" label="Monitoring and logs" icon="activity" summary="OpenTelemetry, Sentry, audit logs and telemetry.">
+<EnvGroup id="monitoring-and-logs" label="Monitoring and Logs" icon="activity" summary="OpenTelemetry, Sentry, audit logs and telemetry.">
 
-## Monitoring and logs {#monitoring-and-logs}
+## Monitoring and Logs {#monitoring-and-logs}
 
 ### OpenTelemetry {#observability}
 
@@ -481,7 +481,7 @@ Only enable `OTEL_INCLUDE_QUERY_TEXT=true` for debugging. This creates high card
 | `SENTRY_DNS` | Your Sentry project's DSN. | Unset |
 | `SENTRY_DEBUG` | `true` turns on Sentry's debug mode. | Unset |
 
-### Logs and telemetry {#logs-and-telemetry}
+### Logs and Telemetry {#logs-and-telemetry}
 
 <Anchors ids="log-file-path security--authentication" />
 

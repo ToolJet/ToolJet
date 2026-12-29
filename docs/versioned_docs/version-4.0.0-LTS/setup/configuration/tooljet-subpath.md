@@ -13,7 +13,7 @@ Type the address your users will open ToolJet at to see the environment variable
 
 <SubpathBuilder />
 
-## The variables {#environment-variables}
+## The Variables {#environment-variables}
 
 | Variable | Description |
 |---|---|
@@ -22,7 +22,7 @@ Type the address your users will open ToolJet at to see the environment variable
 
 For every other variable, see [Environment Variables](/docs/setup/env-vars).
 
-## Set up your reverse proxy {#reverse-proxy}
+## Set Up Your Reverse Proxy {#reverse-proxy}
 
 With `SUB_PATH` set, ToolJet serves everything under that path: the app, its API and its WebSocket connections. So forward requests to ToolJet with the path unchanged, and a request for `/apps/tooljet/api/...` reaches ToolJet as `/apps/tooljet/api/...`. In nginx, that's a `proxy_pass` with no path after the address, as in the example above. Pass the WebSocket upgrade headers too, so live features such as multiplayer editing keep working.
 

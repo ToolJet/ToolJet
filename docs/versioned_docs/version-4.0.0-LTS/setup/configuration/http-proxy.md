@@ -13,7 +13,7 @@ Select each kind of connection below to see the route it takes.
 
 <ProxyFlow />
 
-## Set up the proxy {#url-format}
+## Set Up the Proxy {#url-format}
 
 Enter your proxy's address to get the lines to add to your environment. The proxy URL starts with `http://`, even though the proxy carries HTTPS requests too, and it can include a username and password, which the builder encodes for you.
 
@@ -21,7 +21,7 @@ Enter your proxy's address to get the lines to add to your environment. The prox
 
 Then restart ToolJet. As it starts, its logs show `Setting up global HTTP proxy:` followed by the proxy URL. The line shows the URL exactly as you set it, including any username and password, so keep your logs private.
 
-## Reach some hosts directly {#no-proxy}
+## Reach Some Hosts Directly {#no-proxy}
 
 Once the proxy is set, ToolJet sends its HTTP requests through it whatever the host, including requests to services inside your network, such as PostgREST at the address in `PGRST_HOST`. If your proxy can't reach a host, list it in `GLOBAL_AGENT_NO_PROXY`, and ToolJet reaches it directly. Separate the hosts with commas, use `*` as a wildcard, such as `*.internal.example.com`, and add a port to match only that port, such as `localhost:3000`.
 
@@ -31,7 +31,7 @@ Once the proxy is set, ToolJet sends its HTTP requests through it whatever the h
 | `GLOBAL_AGENT_NO_PROXY` | Hosts ToolJet reaches directly instead of through the proxy, comma-separated. | Unset |
 | `GLOBAL_AGENT_HTTPS_PROXY` | A different proxy for HTTPS requests, if you have one. | The value of `TOOLJET_HTTP_PROXY` |
 
-## How it works {#package-information}
+## How It Works {#package-information}
 
 ToolJet uses the [global-agent](https://www.npmjs.com/package/global-agent) package. When `TOOLJET_HTTP_PROXY` is set, ToolJet hands it to global-agent as it starts, and global-agent routes the server's outgoing HTTP and HTTPS requests through the proxy. The `GLOBAL_AGENT_` variables above are read by global-agent itself.
 
