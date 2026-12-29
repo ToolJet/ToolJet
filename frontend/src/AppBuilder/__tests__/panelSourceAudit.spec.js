@@ -15,6 +15,7 @@ const PANEL_ROOTS = [
   'ee/modules/AiBuilder',
   'ee/modules/AppHistory',
   'ee/modules/AppLibraries',
+  'ee/modules/Comments',
 ];
 const RAIL_FILES = [
   'src/AppBuilder/LeftSidebar/LeftSidebar.jsx',

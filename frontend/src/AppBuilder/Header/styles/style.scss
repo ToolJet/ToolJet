@@ -458,6 +458,12 @@
 
   .nav-item {
     background: transparent;
+    // The Comments button and Share sit side by side.
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
   }
 }
 

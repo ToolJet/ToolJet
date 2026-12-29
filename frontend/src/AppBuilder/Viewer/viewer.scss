@@ -56,6 +56,16 @@
   padding: 2px 8px;
   background-color: unset !important;
   z-index: 1000;
+  // Preview, the comments icon, a divider and the settings cog sit on one line.
+  display: flex;
+  align-items: center;
+
+  .preview-comments-divider {
+    width: 1px;
+    height: 16px;
+    margin: 0 8px;
+    background: var(--border-weak);
+  }
 
   .preview-chip {
     // color: var(--text-on-solid) ;

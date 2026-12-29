@@ -158,8 +158,9 @@ export const getPageSettingsSections = (surface) => [
   { id: 'styles', sections: ['page-styles'] },
 ];
 
-// Pages and the AI chat scroll their own content; every other panel scrolls as a whole.
-export const getLeftPanelOverflow = (panel) => (panel === 'pages' || panel === 'tooljetai' ? 'hidden' : 'auto');
+// Pages and the AI chat scroll their own content; every other panel scrolls
+// as a whole.
+export const getLeftPanelOverflow = (panel) => (['pages', 'tooljetai'].includes(panel) ? 'hidden' : 'auto');
 
 // Every rail item, the AI chat included, shares the one left slot. The panel stays mounted while it
 // animates closed and unmounts once the selection clears.
