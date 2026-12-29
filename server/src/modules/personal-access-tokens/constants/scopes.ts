@@ -5,6 +5,7 @@ import { FEATURE_KEY as ORGANIZATION_USER_FEATURE } from '@modules/organization-
 import { FEATURE_KEY as AUTH_FEATURE } from '@modules/auth/constants';
 import { FEATURE_KEY as ORGANIZATION_CONSTANT_FEATURE } from '@modules/organization-constants/constants';
 import { FEATURE_KEY as VERSION_FEATURE } from '@modules/versions/constants';
+import { FEATURE_KEY as CODE_MODE_SOURCE_FEATURE } from '@modules/code-mode-source/constants';
 import { FEATURE_KEY as PLUGIN_FEATURE } from '@modules/plugins/constants';
 import { FEATURE_KEY as LIBRARY_FEATURE } from '@modules/custom-component-libraries/constants';
 import { FEATURE_KEY as APP_FEATURE } from '@modules/apps/constants';
@@ -271,6 +272,8 @@ export const PAT_DENIED_FEATURES: Partial<Record<MODULES, ReadonlySet<string>>> 
   [MODULES.APP_SECURITY]: new Set<string>([APP_SECURITY_FEATURE.OVERRIDE_GATE]),
   // Approving a review, and releasing without one. Review reads, comments and the rest stay available.
   [MODULES.VERSION]: new Set<string>([VERSION_FEATURE.REVIEW_APPROVE, VERSION_FEATURE.REVIEW_OVERRIDE]),
+  // "Publish anyway" past failing app tests.
+  [MODULES.CODE_MODE_SOURCE]: new Set<string>([CODE_MODE_SOURCE_FEATURE.OVERRIDE_TESTS]),
 };
 
 /** Which bundle a module belongs to, for the denial message. Undefined if unassigned. */
