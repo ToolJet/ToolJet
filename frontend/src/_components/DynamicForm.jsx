@@ -32,6 +32,8 @@ import { OverlayTrigger, Tooltip } from 'react-bootstrap';
 import Sharepoint from '@/_components/Sharepoint';
 import AccordionForm from './AccordionForm';
 import { generateCypressDataCy } from '../modules/common/helpers/cypressHelpers';
+import { hasUnquotedSqlValue } from '@/AppBuilder/QueryManager/unquotedSqlValue';
+import SqlValueWarning from '@/AppBuilder/QueryManager/Components/SqlValueWarning';
 import OAuthWrapper from './OAuthWrapper';
 import DynamicSelector from '@/_ui/DynamicSelector';
 import GraphqlKeyValueTabs from '@/AppBuilder/QueryManager/QueryEditors/Graphql/GraphqlKeyValueTabs';
@@ -904,6 +906,14 @@ const DynamicForm = ({
                     dataCy={generateCypressDataCy(obj[key].label ?? obj[key].key)}
                     isHorizontalLayout={isHorizontalLayout}
                   />
+                  {type === 'codehinter' &&
+                    !!queryName &&
+                    hasUnquotedSqlValue(selectedDataSource?.kind, propertyKey, options) && (
+                      <SqlValueWarning
+                        kind={selectedDataSource.kind}
+                        hasSqlParameters={Object.values(obj).some((field) => field?.key === 'query_params')}
+                      />
+                    )}
                 </div>
               </div>
             )
