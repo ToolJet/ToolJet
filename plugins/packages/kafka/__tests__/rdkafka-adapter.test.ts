@@ -1,4 +1,11 @@
-import { isNonRecoverable, mayMeanTopicGone, nonRecoverableKind, toLibrdkafkaConfig } from '../lib/rdkafka-adapter';
+import { EventEmitter } from 'events';
+import {
+  handleClientErrors,
+  isNonRecoverable,
+  mayMeanTopicGone,
+  nonRecoverableKind,
+  toLibrdkafkaConfig,
+} from '../lib/rdkafka-adapter';
 import { buildClientConfig } from '../lib/config';
 
 describe('toLibrdkafkaConfig', () => {
@@ -55,5 +62,19 @@ describe('nonRecoverableKind', () => {
     [{ code: -1, message: 'something broke', isFatal: true }, 'fatal'],
   ])('%j is %s', (error, kind) => {
     expect(nonRecoverableKind(error)).toBe(kind);
+  });
+});
+
+describe('handleClientErrors', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('takes the error event a failed token refresh emits, which would otherwise crash the process', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const client = new EventEmitter();
+    handleClientErrors(client);
+    expect(() =>
+      client.emit('error', new Error('oauthbearer_token_refresh_cb: Could not get an OAuth token'))
+    ).not.toThrow();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Could not get an OAuth token'));
   });
 });

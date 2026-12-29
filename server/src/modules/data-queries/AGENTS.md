@@ -63,8 +63,8 @@ A query streams when its plugin has `subscribe()` (`isStreamingService`); the fr
    `open { maxBufferSize }` frame is sent only when the plugin calls `ready()` (Kafka: after partitions are
    assigned), or with its first `emit`/`reportDropped`; the app fires `onDataQuerySuccess` on it. `subscribe()`
    resolves, never rejects, once `signal` has aborted. A normal return ends with `end {reason: 'source_closed'}`; a
-   throw sends `error {code, message, retryable}` from `QueryError.data` (before `open` if the source never
-   connected).
+   throw sends `error {code, message, description?, retryable}`: code and retryable from `QueryError.data`, the
+   description as a failed run returns it (before `open` if the source never connected).
 6. Response `close`, max duration (`end max_duration`) or `beforeApplicationShutdown` (`end server_shutdown`) abort
    the signal and release the slot.
 

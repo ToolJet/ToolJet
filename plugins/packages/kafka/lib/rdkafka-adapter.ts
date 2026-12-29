@@ -64,6 +64,15 @@ export function toLibrdkafkaConfig(config: Record<string, unknown>): Record<stri
   return clean;
 }
 
+/**
+ * The client emits `error` only when an OAUTHBEARER token refresh fails, from inside a promise, so with no listener the
+ * process exits. librdkafka keeps the current token and retries the refresh; if the token expires first, the broker's
+ * authentication failure ends the stream through `event.error`.
+ */
+export function handleClientErrors(client: { on(event: 'error', listener: (error: any) => void): unknown }): void {
+  client.on('error', (error) => console.warn(`Kafka client error: ${error?.message}`));
+}
+
 const call = <T>(fn: (cb: (err: any, res: T) => void) => void): Promise<T> =>
   new Promise((resolve, reject) => fn((err, res) => (err ? reject(err) : resolve(res))));
 
@@ -112,6 +121,7 @@ export function createRdKafkaAdapter(): KafkaAdapter {
         }),
         { 'auto.offset.reset': 'latest' }
       );
+      handleClientErrors(consumer);
       await connectClient(consumer);
       let disconnecting: Promise<void> | null = null;
       let pullTimer: NodeJS.Timeout | null = null;
@@ -227,6 +237,7 @@ export function createRdKafkaAdapter(): KafkaAdapter {
         'message.timeout.ms': TIMEOUT_MS,
         dr_cb: true,
       });
+      handleClientErrors(producer);
       await connectClient(producer);
       producer.setPollInterval(50);
 

@@ -311,6 +311,18 @@ describe('QueryStreamService', () => {
     expect(res2.chunks.join('')).toContain('"reason":"source_closed"');
   });
 
+  it("sends the plugin's description of a failure, as a failed run returns it", async () => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const refused = Object.assign(new Error('Could not get an OAuth token'), {
+      description: 'Failed to fetch token: Response code 401 (Unauthorized)',
+      data: { code: 'AUTHORIZATION_FAILED', retryable: false },
+    });
+    const { service } = setup({}, jest.fn().mockRejectedValue(refused));
+    const res = fakeRes();
+    await service.stream(params(res, fakeReq()));
+    expect(res.chunks.join('')).toContain('"description":"Failed to fetch token: Response code 401 (Unauthorized)"');
+  });
+
   it('sends open only once the plugin reports the source ready', async () => {
     let ctx: any;
     const { service } = setup(

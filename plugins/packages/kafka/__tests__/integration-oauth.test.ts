@@ -127,4 +127,40 @@ maybe('Kafka plugin with OAUTHBEARER against a real broker', () => {
     controller.abort();
     await expect(done).resolves.toBeUndefined();
   }, 90_000);
+
+  it('survives a token endpoint that starts refusing during a live stream', async () => {
+    const topic = `tj-oauth-refused-${Date.now()}`;
+    const service = new KafkaQueryService();
+    await service.run(source(), { operation: 'produce', topic, value: '{"i":0}' });
+
+    const controller = new AbortController();
+    const done = service.subscribe(
+      source(),
+      { operation: 'subscribe', topic, start_from: 'latest', value_format: 'json' },
+      'id',
+      'u',
+      {
+        signal: controller.signal,
+        limits: { maxInitialMessages: 100 },
+        emit: jest.fn(),
+        reportDropped: jest.fn(),
+        ready: jest.fn(),
+      }
+    );
+    const settled = done.then(
+      () => 'ended',
+      (error) => error?.data?.code
+    );
+    await sleep(3000);
+    const before = requests.length;
+    refuse = true;
+
+    // Long enough for the consumer to ask for a new token and be refused, then for the old token to expire.
+    await sleep(TOKEN_LIFETIME_S * 1000 + 10_000);
+    expect(requests.length).toBeGreaterThan(before);
+    controller.abort();
+    // The refused refresh reaches this test instead of crashing the process; once the token expires the stream ends
+    // with an authorization error or, if it outlived the refusal window, ends on abort.
+    expect(['ended', 'AUTHORIZATION_FAILED']).toContain(await settled);
+  }, 60_000);
 });

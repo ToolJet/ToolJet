@@ -51,8 +51,10 @@ type StreamingPlugin = {
 
 type ResolvedExecution = Awaited<ReturnType<DataQueriesUtilService['resolveQueryExecution']>>;
 
-/** A failure the plugin may tag with `data: { code, retryable }` (QueryError carries `data`). */
-type StreamFailure = { message?: string; data?: { code?: unknown; retryable?: unknown } } | undefined;
+/** A failure the plugin may tag with `data: { code, retryable }` and explain in `description` (QueryError carries both). */
+type StreamFailure =
+  | { message?: string; description?: unknown; data?: { code?: unknown; retryable?: unknown } }
+  | undefined;
 
 // runQuery's refusal text (util.service.ts), kept identical.
 const PUBLIC_MULTI_AUTH_MESSAGE = 'Authentication required for all users should be turned off since the app is public';
@@ -265,14 +267,16 @@ export class QueryStreamService implements BeforeApplicationShutdown {
           pump.error(
             String(failure?.data?.code ?? 'SOURCE_ERROR'),
             failure?.message || 'Stream failed',
-            failure?.data?.retryable === true
+            failure?.data?.retryable === true,
+            typeof failure?.description === 'string' ? failure.description : undefined
           );
         }
       }
     } finally {
       finish();
       // Only an admitted stream is audited: a refusal returns or throws before this, as a refused run is not audited.
-      if (failure) queryStatus.setFailure({ message: failure.message, data: failure.data });
+      if (failure)
+        queryStatus.setFailure({ message: failure.message, description: failure.description, data: failure.data });
       else queryStatus.setSuccess();
       if (user)
         res.locals[AUDIT_LOGS_REQUEST_CONTEXT_KEY] = streamAuditData(user, dataQuery, app, resolved, queryStatus);

@@ -12,16 +12,21 @@ export type OAuthBearerToken = {
 /** Returns the token endpoint's JSON response. The default validates the URL against SSRF rules first. */
 export type TokenFetcher = (sourceOptions: SourceOptions) => Promise<unknown>;
 
-// A cached token is replaced this long before it expires, or in the last fifth of its lifetime when that is shorter
-// (a 60 s token would otherwise never be reused). librdkafka asks again at 80% of the lifetime anyway; the margin covers
-// a token served from the cache to a client created late in that lifetime.
-const REFRESH_MARGIN_MS = 60_000;
-const REFRESH_MARGIN_SHARE = 0.2;
+// A cached token is served for the first half of its lifetime, which covers the clients of one run connecting together.
+// librdkafka asks again at 80%, so that refresh fetches a new token and a refused one still leaves 20% to retry in.
+const REUSE_SHARE = 0.5;
+const DEFAULT_TOKEN_TIMEOUT_MS = 10_000;
 // Used when the response has no expires_in, which RFC 6749 allows.
 const DEFAULT_LIFETIME_S = 3600;
 // RFC 7628 extension names; librdkafka reserves "auth".
 const EXTENSION_NAME = /^[A-Za-z]+$/;
 const EXTENSION_VALUE = /^[\x20-\x7E]+$/;
+
+/** How long a token request may take: KAFKA_OAUTH_TOKEN_TIMEOUT_MS, a positive number of ms, or 10 s. */
+export function tokenTimeoutMs(env: Record<string, string | undefined> = process.env): number {
+  const value = Number(env.KAFKA_OAUTH_TOKEN_TIMEOUT_MS);
+  return Number.isFinite(value) && value > 0 ? value : DEFAULT_TOKEN_TIMEOUT_MS;
+}
 
 const tokenError = (message: string, description: string) =>
   new QueryError(message, description, { code: 'AUTHORIZATION_FAILED', retryable: false });
@@ -52,13 +57,14 @@ function principalOf(accessToken: string, clientId: string | undefined): string 
 
 /**
  * Returns a function that gives a current token, fetching one with the client credentials grant when none is cached
- * or the cached one is about to expire. Concurrent callers share one request; a failed request is not cached.
+ * or the cached one is past the first half of its lifetime. Concurrent callers share one request; a failed request is not cached.
  * Every failure is a non-retryable QueryError with code AUTHORIZATION_FAILED.
  */
 export function createTokenSource(
   sourceOptions: SourceOptions,
   fetchToken: TokenFetcher = getTokenForClientCredentialsGrant,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  timeoutMs: number = tokenTimeoutMs()
 ): () => Promise<OAuthBearerToken> {
   let cached: OAuthBearerToken | undefined;
   let refreshAt = 0;
@@ -67,10 +73,20 @@ export function createTokenSource(
   const fetchNew = async (): Promise<OAuthBearerToken> => {
     const extensions = extensionsOf(sourceOptions);
     let response: any;
+    let timer: NodeJS.Timeout | undefined;
+    // A request that never answers would hold `pending`, and with it every later refresh, forever.
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`The token endpoint did not answer within ${timeoutMs} ms`)),
+        timeoutMs
+      );
+    });
     try {
-      response = await fetchToken(sourceOptions);
+      response = await Promise.race([fetchToken(sourceOptions), timeout]);
     } catch (error) {
       throw tokenError('Could not get an OAuth token', error?.message || String(error));
+    } finally {
+      clearTimeout(timer);
     }
     const accessToken = response?.access_token;
     if (typeof accessToken !== 'string' || !accessToken) {
@@ -92,8 +108,7 @@ export function createTokenSource(
       const fetchedAt = now();
       pending = fetchNew()
         .then((token) => {
-          const margin = Math.min(REFRESH_MARGIN_MS, (token.lifetime - fetchedAt) * REFRESH_MARGIN_SHARE);
-          refreshAt = token.lifetime - margin;
+          refreshAt = fetchedAt + (token.lifetime - fetchedAt) * REUSE_SHARE;
           return (cached = token);
         })
         .finally(() => (pending = undefined));

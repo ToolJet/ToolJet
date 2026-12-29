@@ -1,5 +1,5 @@
 import { buildClientConfig, prepareClientConfig } from '../lib/config';
-import { createTokenSource } from '../lib/oauth';
+import { createTokenSource, tokenTimeoutMs } from '../lib/oauth';
 import { SourceOptions } from '../lib/types';
 
 const jwt = (claims: Record<string, unknown>) =>
@@ -126,34 +126,26 @@ describe('createTokenSource', () => {
     });
   });
 
-  it('reuses a token until a minute before it expires, then fetches a new one', async () => {
-    let now = NOW;
-    const fetchToken = jest
-      .fn()
-      .mockResolvedValueOnce({ access_token: 'first', expires_in: 300 })
-      .mockResolvedValueOnce({ access_token: 'second', expires_in: 300 });
-    const getToken = createTokenSource(oauth, fetchToken, () => now);
-    await expect(getToken()).resolves.toMatchObject({ tokenValue: 'first' });
-    now = NOW + 239_000;
-    await expect(getToken()).resolves.toMatchObject({ tokenValue: 'first' });
-    now = NOW + 241_000;
-    await expect(getToken()).resolves.toMatchObject({ tokenValue: 'second' });
-    expect(fetchToken).toHaveBeenCalledTimes(2);
-  });
-
-  it('reuses a short-lived token until the last fifth of its lifetime', async () => {
-    let now = NOW;
-    const fetchToken = jest
-      .fn()
-      .mockResolvedValueOnce({ access_token: 'first', expires_in: 60 })
-      .mockResolvedValueOnce({ access_token: 'second', expires_in: 60 });
-    const getToken = createTokenSource(oauth, fetchToken, () => now);
-    await getToken();
-    now = NOW + 47_000;
-    await expect(getToken()).resolves.toMatchObject({ tokenValue: 'first' });
-    now = NOW + 49_000;
-    await expect(getToken()).resolves.toMatchObject({ tokenValue: 'second' });
-  });
+  it.each([
+    ['an hour', 3600],
+    ['a minute', 60],
+  ])(
+    'reuses a token that lasts %s for the first half of its lifetime, so the refresh librdkafka asks for at 80% gets a new one',
+    async (_name, lifetimeS) => {
+      let now = NOW;
+      const fetchToken = jest
+        .fn()
+        .mockResolvedValueOnce({ access_token: 'first', expires_in: lifetimeS })
+        .mockResolvedValueOnce({ access_token: 'second', expires_in: lifetimeS });
+      const getToken = createTokenSource(oauth, fetchToken, () => now);
+      await expect(getToken()).resolves.toMatchObject({ tokenValue: 'first' });
+      now = NOW + lifetimeS * 500 - 1000;
+      await expect(getToken()).resolves.toMatchObject({ tokenValue: 'first' });
+      now = NOW + lifetimeS * 800;
+      await expect(getToken()).resolves.toMatchObject({ tokenValue: 'second' });
+      expect(fetchToken).toHaveBeenCalledTimes(2);
+    }
+  );
 
   it('shares one request between concurrent callers', async () => {
     const fetchToken = jest.fn().mockResolvedValue({ access_token: 'one' });
@@ -169,6 +161,20 @@ describe('createTokenSource', () => {
     await expect(getToken()).resolves.toMatchObject({ tokenValue: 'ok' });
   });
 
+  it('gives up on a token endpoint that does not answer in time, and asks again on the next call', async () => {
+    const fetchToken = jest
+      .fn()
+      .mockReturnValueOnce(new Promise(() => undefined))
+      .mockResolvedValueOnce({ access_token: 'late' });
+    const getToken = createTokenSource(oauth, fetchToken, () => NOW, 20);
+    await expect(getToken()).rejects.toMatchObject({
+      message: 'Could not get an OAuth token',
+      description: 'The token endpoint did not answer within 20 ms',
+      data: { code: 'AUTHORIZATION_FAILED', retryable: false },
+    });
+    await expect(getToken()).resolves.toMatchObject({ tokenValue: 'late' });
+  });
+
   it('rejects a response without an access token', async () => {
     const fetchToken = jest.fn().mockResolvedValue({ error: 'invalid_client' });
     await expect(createTokenSource(oauth, fetchToken, () => NOW)()).rejects.toMatchObject({
@@ -176,5 +182,16 @@ describe('createTokenSource', () => {
       description: 'The token response has no access_token',
       data: { code: 'AUTHORIZATION_FAILED', retryable: false },
     });
+  });
+});
+
+describe('tokenTimeoutMs', () => {
+  it.each([
+    [undefined, 10_000],
+    ['2500', 2500],
+    ['0', 10_000],
+    ['soon', 10_000],
+  ])('reads KAFKA_OAUTH_TOKEN_TIMEOUT_MS %j as %d ms', (value, expected) => {
+    expect(tokenTimeoutMs({ KAFKA_OAUTH_TOKEN_TIMEOUT_MS: value })).toBe(expected);
   });
 });

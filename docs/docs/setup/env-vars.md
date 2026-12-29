@@ -272,6 +272,7 @@ Limits for live (streaming) queries such as [Kafka](/docs/data-sources/kafka) Su
 | QUERY_STREAM_MAX_BUFFER_SIZE | `1000` | Upper limit of the **Keep last** buffer of a live query, and the size used when **Keep last** is empty or 0. `0` keeps no messages in `data` (`rawData` still has each batch). |
 | QUERY_STREAM_MAX_INITIAL_MESSAGES | `100` | Upper limit of messages replayed per partition when a stream opens or resumes. |
 | QUERY_STREAM_MAX_WRITE_BUFFER_BYTES | `1048576` | Unsent bytes a stream's response may hold (a slow client) before batches are dropped and counted. |
+| KAFKA_OAUTH_TOKEN_TIMEOUT_MS | `10000` | How long a Kafka data source's request to its OAuth token endpoint may take before the query fails with an authorization error. |
 
 ### Enable Cookie Forwarding to REST API (Optional)
 

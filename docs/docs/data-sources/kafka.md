@@ -41,7 +41,7 @@ ToolJet gets an access token from your identity provider with the OAuth 2.0 **cl
 - **Client authentication**: Send the client ID and secret in the request body (default) or as a basic auth header.
 - **SASL extensions**: Optional key-value pairs sent with the token. Confluent Cloud needs `logicalCluster` (the cluster ID) and `identityPoolId`. Names are letters only, and `auth` is reserved.
 
-ToolJet fetches a token when a query runs, a live query opens or you test the connection, and fails at once with an authorization error if the identity provider refuses. While a live query stays open, the Kafka client asks for a new token before the current one expires, so the stream keeps running. A response without `expires_in` is treated as valid for one hour.
+ToolJet fetches a token when a query runs, a live query opens or you test the connection, and fails at once with an authorization error if the identity provider refuses or does not answer within `KAFKA_OAUTH_TOKEN_TIMEOUT_MS` (10 seconds by default). While a live query stays open, the Kafka client asks for a new token when 80% of the current one's lifetime has passed. If that request fails, it keeps the current token and tries again; the live query ends with an authorization error only if the token expires first. A response without `expires_in` is treated as valid for one hour.
 
 The access token URL is checked against the server's SSRF protection settings, like the broker addresses, and so is every redirect it returns.
 
@@ -165,6 +165,7 @@ All counts are **per server process**: processes do not share counters, so with 
 | `QUERY_STREAM_MAX_BUFFER_SIZE` | `1000` | Upper limit of **Keep last**, and the size used when it is empty or 0. `0` keeps no messages in `data`; `rawData` still has each batch. |
 | `QUERY_STREAM_MAX_INITIAL_MESSAGES` | `100` | Upper limit of messages replayed per partition when a stream opens or resumes. |
 | `QUERY_STREAM_MAX_WRITE_BUFFER_BYTES` | `1048576` | When a viewer's connection is slower than the stream and more than this many bytes are waiting to be sent, new batches are dropped and counted in `droppedCount`. |
+| `KAFKA_OAUTH_TOKEN_TIMEOUT_MS` | `10000` | How long a request to the OAuth token endpoint may take before the query or live query fails with an authorization error. |
 
 </div>
 

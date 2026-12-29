@@ -90,6 +90,19 @@ describe('SsePump', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it("error carries the plugin's description of the failure when there is one", () => {
+    pump.error('AUTHORIZATION_FAILED', 'Could not get an OAuth token', false, 'Response code 401 (Unauthorized)');
+    expect(frames(write)[1]).toEqual({
+      event: 'error',
+      data: {
+        code: 'AUTHORIZATION_FAILED',
+        message: 'Could not get an OAuth token',
+        description: 'Response code 401 (Unauthorized)',
+        retryable: false,
+      },
+    });
+  });
+
   it('error sends an error frame and closes', () => {
     pump.error('SOURCE_ERROR', 'broker down', true);
     expect(frames(write)[1]).toEqual({

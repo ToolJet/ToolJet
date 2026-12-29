@@ -93,10 +93,10 @@ export class SsePump {
     this.dropped = 0;
   }
 
-  error(code: string, message: string, retryable: boolean): void {
+  error(code: string, message: string, retryable: boolean, description?: string): void {
     if (this.closed) return;
     this.flush();
-    this.send('error', { code, message, retryable });
+    this.send('error', { code, message, ...(description ? { description } : {}), retryable });
     this.close();
   }
 
