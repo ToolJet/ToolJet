@@ -412,7 +412,7 @@ To use the Map component, create a Google Maps API key and set:
 
 </EnvGroup>
 
-<EnvGroup id="instance-and-network" label="Instance and network" icon="network" summary="The license key, CA certificates, cookies and assets.">
+<EnvGroup id="instance-and-network" label="Instance and network" icon="network" summary="The license key, proxy, subpath, certificates and assets.">
 
 ## Instance and network {#instance-and-network}
 
@@ -440,6 +440,9 @@ When `TJ_LICENSE` is set, the **Settings** page shows the license key field fill
 
 | Variable | Description | Default |
 |---|---|---|
+| `TOOLJET_HTTP_PROXY` | The HTTP proxy ToolJet sends its outgoing HTTP and HTTPS requests through, such as `http://proxy.example.com:8080`. See [Connecting via HTTP proxy](/docs/setup/http-proxy). | Unset |
+| `GLOBAL_AGENT_NO_PROXY` | Hosts ToolJet reaches directly instead of through the proxy, comma-separated. | Unset |
+| `SUB_PATH` | The path ToolJet is served at, such as `/apps/tooljet/`, when it runs on a subpath of your domain. It must start and end with `/`. See [Deploying ToolJet on a Subpath](/docs/setup/tooljet-subpath). | Unset |
 | `NODE_EXTRA_CA_CERTS` | Absolute path to a PEM file of CA certificates, so ToolJet can connect to HTTPS endpoints with self-signed certificates. The file can hold several certificates, for example `/path/to/cert.pem`. | Unset |
 | `FORWARD_RESTAPI_COOKIES` | `true` forwards cookies with REST API requests. Self-hosted only. | Unset |
 | `ASSET_PATH` | Where the browser loads ToolJet's frontend assets from, when they're served from elsewhere, such as a CDN. An absolute URL, or a path relative to the main HTML file, for example `https://app.tooljet.com/`. | Unset |

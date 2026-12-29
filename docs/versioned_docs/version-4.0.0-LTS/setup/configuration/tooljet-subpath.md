@@ -2,44 +2,40 @@
 id: tooljet-subpath
 title: Deploying ToolJet on a Subpath
 slug: /setup/tooljet-subpath/
+description: Serve ToolJet from a path on your domain, such as /apps/tooljet/, instead of from the root.
 ---
 
-ToolJet can now be deployed at a subpath rather than the root (`/`) of a public domain. Example subpath installation URL: **`http://www.yourcompany.com/apps/tooljet`**
+import { SubpathBuilder, Links } from '@site/src/components/DeployOverview';
 
-You'll need to setup the following environment variables if ToolJet installation is on a domain subpath:
+You can serve ToolJet from a path on your domain, such as `https://www.yourcompany.com/apps/tooljet/`, instead of from the root of a domain of its own. That's handy when ToolJet shares a domain with other apps behind the same reverse proxy.
 
-```bash
-TOOLJET_HOST=https://www.yourcompany.com
-SUB_PATH=/apps/tooljet/
-```
+Type the address your users will open ToolJet at to see the environment variables to set, along with an example reverse proxy rule.
 
-**Environment Variable Details:**
+<SubpathBuilder />
 
-- **TOOLJET_HOST**: The public URL of your domain (e.g., `https://www.yourcompany.com`)
-- **SUB_PATH**: The subpath where ToolJet will be accessible. Must include trailing `/` and is applicable only when the server is serving the frontend client (e.g., `/apps/tooljet/`)
+## The variables {#environment-variables}
 
-For additional environment variables, refer to our [Environment Variables documentation](/docs/setup/env-vars).
+| Variable | Description |
+|---|---|
+| `TOOLJET_HOST` | The public URL of your domain, without the path, such as `https://www.yourcompany.com`. |
+| `SUB_PATH` | The path ToolJet is served at, such as `/apps/tooljet/`. It must start and end with `/`. It applies when the ToolJet server serves the frontend, which it does by default. |
 
-## Upgrading to the Latest LTS Version
+For every other variable, see [Environment Variables](/docs/setup/env-vars).
 
-:::info
-If this is a new installation of the application, you may start directly with the latest version. This upgrade guide is only for existing installations.
-:::
+## Set up your reverse proxy {#reverse-proxy}
 
-New LTS versions are released every 3-5 months with an end-of-life of atleast 18 months. To check the latest LTS version, visit the [*ToolJet Docker Hub*](https://hub.docker.com/r/tooljet/tooljet/tags) page. The LTS tags follow a naming convention with the prefix `LTS-` followed by the version number, for example `tooljet/tooljet:ee-lts-latest`.
+With `SUB_PATH` set, ToolJet serves everything under that path: the app, its API and its WebSocket connections. So forward requests to ToolJet with the path unchanged, and a request for `/apps/tooljet/api/...` reaches ToolJet as `/apps/tooljet/api/...`. In nginx, that's a `proxy_pass` with no path after the address, as in the example above. Pass the WebSocket upgrade headers too, so live features such as multiplayer editing keep working.
 
-### Prerequisites for Upgrading
+Health checks are the one exception: `/api/health` stays at the root of the server, without the subpath, so point your load balancer's health check there.
 
-:::warning
-**Critical: Backup Your PostgreSQL Instance**
+## Upgrading {#upgrading-to-the-latest-lts-version}
 
-Before starting the upgrade process, perform a **comprehensive backup of your PostgreSQL instance** to prevent data loss. Your backup must include both required databases:
+<span id="prerequisites-for-upgrading" />
 
-1. **PG_DB** (Application Database) - Contains users, apps, and configurations
-2. **TOOLJET_DB** (Internal Database) - Contains ToolJet Database feature data
+A subpath doesn't change how you upgrade. Follow the upgrade steps for your deployment method, and back up both of ToolJet's databases first.
 
-Ensure both databases are included in your backup before proceeding with the upgrade.
-:::
-
-- Users on versions earlier than **v2.23.0-ee2.10.2** must first upgrade to this version before proceeding to the latest LTS version.
-- **ToolJet 3.0+ Requirement:** Deploying ToolJet Database is mandatory from ToolJet 3.0 onwards. For information about breaking changes, see the [*ToolJet 3.0 Migration Guide*](../migration/upgrade-to-v3.md).
+<Links items={[
+  ['/docs/setup/upgrade-to-lts', 'Upgrade to LTS', 'The upgrade steps for each deployment method.'],
+  ['/docs/setup/choose-your-tooljet', 'Deployment version', 'Pick the ToolJet version to deploy.'],
+  ['/docs/setup/http-proxy', 'HTTP proxy', 'Send ToolJet’s outbound traffic through a proxy.'],
+]} />

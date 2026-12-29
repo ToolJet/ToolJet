@@ -15,6 +15,7 @@ export { TryScene, ConfigScene } from './scenes';
 export { Sizer, Hosts } from './sizing';
 export { TagAnatomy } from './versions';
 export { TryCommand, TryParts } from './try';
+export { ProxyFlow, ProxyBuilder, SubpathBuilder } from './network';
 
 /* The numbered sections of the page, in order. Ids match the headings. */
 const STEPS = [

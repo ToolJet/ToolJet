@@ -128,3 +128,75 @@
 @media (prefers-reduced-motion: reduce) {
   .dp-part-card, .dp-tag__name, .dp-cmd__flag[data-new] { animation: none; }
 }
+
+/* ======================================================================
+   HTTP proxy and subpath pages
+   ====================================================================== */
+
+@media (min-width: 997px) {
+  :is(.docs-doc-id-setup\/configuration\/http-proxy, .docs-doc-id-setup\/configuration\/tooljet-subpath) article { padding-left: 32px; padding-right: 32px; }
+  :is(.docs-doc-id-setup\/configuration\/http-proxy, .docs-doc-id-setup\/configuration\/tooljet-subpath) .pagination-nav { margin-left: 32px; margin-right: 32px; }
+}
+
+/* ---------- the proxy flow: the AI flow's boxes, with a route around the proxy ---------- */
+.dp-px { margin: 20px 0 32px; }
+.dp-px__flow { align-items: start; padding-bottom: 46px; }
+.dp-px__flow .dp-ai__box { justify-content: center; height: 104px; transition: opacity 0.35s; }
+.dp-px__to { animation: u-fade 0.35s ease both; }
+.dp-px__flow .dp-ai__wire { align-self: center; transition: opacity 0.35s; }
+/* Your network holds ToolJet and the proxy, and an internal service too. */
+.dp-px__flow .dp-ai__net { width: calc((100% - 144px) * 2 / 3 + 88px); }
+.dp-px__flow[data-inside] .dp-ai__net { width: 100%; }
+.dp-px__flow[data-direct] .dp-px__proxy, .dp-px__flow[data-direct] .dp-ai__wire { opacity: 0.3; }
+.dp-px__flow[data-direct] .dp-ai__wire { animation-play-state: paused; }
+/* The route around the proxy: down from ToolJet, along the bottom, up into the destination. */
+.dp-px__bypass { position: absolute; top: 134px; left: calc(16px + (100% - 144px) / 6); right: calc(16px + (100% - 144px) / 6); height: 26px; opacity: 0; transition: opacity 0.35s; }
+.dp-px__flow[data-direct] .dp-px__bypass { opacity: 1; }
+.dp-px__bypass i { position: absolute; }
+.dp-px__bypass i:nth-child(1), .dp-px__bypass i:nth-child(3) { top: 0; bottom: 0; width: 2px; background: repeating-linear-gradient(180deg, var(--m-flow) 0 6px, transparent 6px 10px); background-size: 2px 20px; animation: dp-wire-down 0.8s linear infinite; }
+.dp-px__bypass i:nth-child(1) { left: 0; }
+.dp-px__bypass i:nth-child(2) { right: 0; bottom: 0; left: 0; height: 2px; background: repeating-linear-gradient(90deg, var(--m-flow) 0 6px, transparent 6px 10px); background-size: 20px 2px; animation: dp-wire 0.8s linear infinite; }
+.dp-px__bypass i:nth-child(3) { right: 0; animation-direction: reverse; }
+.dp-px__bypass i:nth-child(3)::after { content: ''; position: absolute; top: -1px; left: 50%; width: 7px; height: 7px; border: solid var(--m-flow); border-width: 2px 2px 0 0; transform: translateX(-50%) rotate(-45deg); }
+.dp-px .dp-ai__facts code { padding: 0 4px; font-size: 12px; overflow-wrap: anywhere; }
+
+/* ---------- builders: a form, then the lines to copy ---------- */
+.dp-build { display: grid; gap: 14px; margin: 16px 0 28px; padding: 16px; border: 1px solid var(--ifm-toc-border-color); border-radius: 14px; background: var(--tj-surface-2, var(--ifm-color-emphasis-100)); }
+.dp-build__form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.dp-build__form .dp-field-row:first-child, .dp-build__form .dp-field-row:last-child { grid-column: 1 / -1; }
+.dp-field-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dp-field-row__label { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--ifm-color-emphasis-800); }
+.dp-field-row__label small { font-size: 12px; font-weight: 400; color: var(--ifm-color-emphasis-600); }
+.dp-field-row input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--ifm-toc-border-color); border-radius: 8px; background: var(--tj-surface, #fff); font: 400 14px/1 'IBM Plex Mono', ui-monospace, Menlo, monospace; color: var(--ifm-font-color-base); outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
+.dp-field-row input:focus { border-color: #4368e3; box-shadow: 0 0 0 3px rgba(67, 104, 227, 0.14); }
+.dp-field-row input[data-bad] { border-color: #e5484d; box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.12); }
+.dp-out { border: 1px solid var(--ifm-toc-border-color); border-radius: 10px; background: var(--tj-surface, #fff); overflow: hidden; }
+.dp-out__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--ifm-toc-border-color); font-size: 12.5px; font-weight: 600; color: var(--ifm-color-emphasis-700); }
+.dp-out__code { margin: 0; padding: 12px 14px; border-radius: 0; background: none; font: 400 13.5px/1.7 'IBM Plex Mono', ui-monospace, Menlo, monospace; color: var(--ifm-font-color-base); white-space: pre; overflow-x: auto; }
+
+/* ---------- subpath: the address, split ---------- */
+.dp-sub__url { display: flex; flex-wrap: wrap; justify-content: center; padding: 22px 12px 16px; border: 1px solid var(--ifm-toc-border-color); border-radius: 10px; background: var(--tj-surface, #fff); }
+.dp-sub__part { --c: #6a727c; display: flex; flex-direction: column; gap: 8px; min-width: 0; animation: u-fade 0.3s ease both; }
+.dp-sub__part[data-part='path'] { --c: #4368e3; }
+.dp-sub__part code { padding: 0 1px; border: 0; background: none; font: 500 20px/30px 'IBM Plex Mono', ui-monospace, Menlo, monospace; color: var(--c); overflow-wrap: anywhere; }
+.dp-sub__part small { position: relative; padding-top: 11px; font: 600 11.5px/16px var(--ifm-font-family-monospace); text-align: center; color: var(--ifm-color-emphasis-700); }
+.dp-sub__part small::before { content: ''; position: absolute; top: 0; left: 4px; right: 4px; height: 7px; border: 2px solid var(--c); border-top: 0; border-radius: 0 0 5px 5px; opacity: 0.6; }
+.dp-sub__note { margin: 0; font-size: 14px; color: var(--ifm-color-emphasis-800); }
+.dp-sub__note[data-bad] { color: #c62f3b; }
+
+[data-theme='dark'] .dp-field-row input:focus { border-color: #7b97f0; box-shadow: 0 0 0 3px rgba(110, 140, 255, 0.18); }
+[data-theme='dark'] .dp-sub__part { --c: #a1a1aa; }
+[data-theme='dark'] .dp-sub__part[data-part='path'] { --c: #8fa4ff; }
+[data-theme='dark'] .dp-sub__note[data-bad] { color: #ff8589; }
+
+@media (max-width: 760px) {
+  .dp-px__flow { padding-bottom: 14px; }
+  .dp-px__flow .dp-ai__box { height: 112px; }
+  .dp-px__flow .dp-ai__net, .dp-px__flow[data-inside] .dp-ai__net { width: auto; height: 298px; }
+  .dp-px__flow[data-inside] .dp-ai__net { height: 440px; }
+  .dp-px__bypass { display: none; }
+}
+@media (max-width: 600px) {
+  .dp-sub__part code { font-size: 15px; line-height: 24px; }
+  .dp-build__form { grid-template-columns: minmax(0, 1fr); }
+}
