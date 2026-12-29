@@ -11,6 +11,7 @@ export const moduleSelectors = {
   moduleNameInput: '[data-cy="module-name-input"]',
   moduleNameLabel: '[data-cy="module-name-label"]',
   moduleNameInfoLabel: '[data-cy="module-name-info-label"]',
+  moduleNameErrorLabel: '[data-cy="module-name-error-label"]',
   createModuleSubmitButton: 'button[data-cy="create-module"]',
   renameModuleSubmitButton: 'button[data-cy="rename-module"]',
   cloneModuleButton: '[data-cy="clone-module"]',

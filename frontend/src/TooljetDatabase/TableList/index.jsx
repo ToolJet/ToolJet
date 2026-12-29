@@ -43,14 +43,16 @@ const List = () => {
 
     setTablesLoaded(true);
     const result = data?.result ?? [];
-    const [firstVisible] = visibleTables(authenticationService.currentSessionValue, result);
+    const shownTables = visibleTables(authenticationService.currentSessionValue, result);
+    const [firstVisible] = shownTables;
     setTables(result);
+    const storedTable = JSON.parse(localStorage.getItem('tableDetails') ?? 'null');
+    localStorage.removeItem('tableDetails');
     if (firstVisible) {
-      if (localStorage.getItem('tableDetails')) {
-        const retrievedTableData = JSON.parse(localStorage.getItem('tableDetails'));
-        setSelectedTable(retrievedTableData);
-        updateSidebarNAV(retrievedTableData.table_name);
-        localStorage.removeItem('tableDetails');
+      // The query editor and foreign-key links can store a table this user may not see here.
+      if (storedTable && shownTables.some(({ id }) => id === storedTable.id)) {
+        setSelectedTable(storedTable);
+        updateSidebarNAV(storedTable.table_name);
       } else {
         setSelectedTable({ table_name: firstVisible.table_name, id: firstVisible.id });
         updateSidebarNAV(firstVisible.table_name);

@@ -96,20 +96,20 @@ function enableWebhook(appId, value) {
   );
 }
 
-function getPaginatedExecutions(appVersionId, page = 1, perPage = 10) {
+function getPaginatedExecutions(appVersionId, page = 1, perPage = 10, filter = null) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(
-    `${config.apiUrl}/workflow_executions?appVersionId=${appVersionId}&page=${page}&per_page=${perPage}`,
-    requestOptions
-  ).then(handleResponse);
+  const params = new URLSearchParams({ appVersionId, page, per_page: perPage });
+  if (filter) params.set('filter', JSON.stringify(filter));
+  return fetch(`${config.apiUrl}/workflow_executions?${params}`, requestOptions).then(handleResponse);
 }
 
-function getPaginatedNodes(executionId, page = 1, perPage = 20) {
+function getPaginatedNodes(executionId, page = 1, perPage = 20, type = null) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
-  return fetch(
-    `${config.apiUrl}/workflow_executions/${executionId}/nodes?page=${page}&per_page=${perPage}`,
-    requestOptions
-  ).then(handleResponse);
+  const params = new URLSearchParams({ page, per_page: perPage });
+  if (type) params.set('type', type);
+  return fetch(`${config.apiUrl}/workflow_executions/${executionId}/nodes?${params}`, requestOptions).then(
+    handleResponse
+  );
 }
 
 // refreshCache (EE response cache): drop every cached response of the query, run, and cache this result.
@@ -172,7 +172,13 @@ function terminate(executionId) {
 }
 
 function streamSSE(workflowExecutionId) {
-  return new EventSource(`${config.apiUrl}/workflow_executions/${workflowExecutionId}/stream`, {
+  // EventSource sends the auth cookie (withCredentials) but cannot set the tj-workspace-id header,
+  // so the active workspace rides as a query param; WorkflowSseAuthGuard promotes it to the header.
+  const currentSession = authenticationService.currentSessionValue;
+  const workspaceId = currentSession?.current_organization_id;
+  const url = new URL(`${config.apiUrl}/workflow_executions/${workflowExecutionId}/stream`, window.location.origin);
+  if (workspaceId) url.searchParams.set('tj-workspace-id', workspaceId);
+  return new EventSource(url.toString(), {
     withCredentials: true,
   });
 }

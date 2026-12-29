@@ -1,7 +1,11 @@
-/** Public MCP OAuth is currently available only on explicitly enabled Cloud deployments. */
+import { currentPrivateInstallation } from './private-installation';
+
+export function supportsMcpOAuth(edition: unknown): boolean {
+  return typeof edition === 'string' && ['cloud', 'ee'].includes(edition.toLowerCase());
+}
+
 export function isMcpOAuthEnabled(edition: unknown, flag: unknown): boolean {
-  // Match getTooljetEdition's case normalization without accepting other editions.
-  return typeof edition === 'string' && edition.toLowerCase() === 'cloud' && flag === 'true';
+  return supportsMcpOAuth(edition) && (flag === 'true' || !!currentPrivateInstallation(edition, flag));
 }
 
 /** A consent return selects the stricter SSO path; it is not authorization by itself. */

@@ -114,6 +114,6 @@ export class ConfigService implements IConfigService {
   private fetchAllowedConfigFromEnv() {
     const whitelistedConfigVars = process.env.ALLOWED_CLIENT_CONFIG_VARS.split(',').map((envVar) => envVar.trim());
 
-    return whitelistedConfigVars;
+    return whitelistedConfigVars.filter((name) => name !== 'MCP_OAUTH_EXCHANGE_SECRET');
   }
 }

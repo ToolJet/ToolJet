@@ -53,8 +53,9 @@ test('clicking a URL nav item opens its configuration without opening the URL', 
   open.mockRestore();
 });
 
-// Opening settings or the options menu for another row must keep the current canvas page highlighted.
-test('the highlight follows the current page while another row is being configured', () => {
+// The highlight marks the row whose configuration the right panel shows; with none shown, the current
+// canvas page. aria-current always names the canvas page, which a nav item never becomes.
+test('the highlight follows the row being configured, and the current page otherwise', () => {
   const { container, unmount } = render(
     <ModuleProvider moduleId="canvas" isModuleMode={false}>
       <PageMenuItem page={HOME} darkMode={false} />
@@ -63,23 +64,44 @@ test('the highlight follows the current page while another row is being configur
     </ModuleProvider>
   );
   const [homeRow, reportsRow, docsRow] = container.querySelectorAll('.page-menu-item');
-  const expectCurrentRow = (row) => {
-    expect([...container.querySelectorAll('.page-menu-item.is-selected')]).toEqual([row]);
-    expect(row).toHaveAttribute('aria-current', 'page');
+  const expectRows = ({ highlighted, current }) => {
+    expect([...container.querySelectorAll('.page-menu-item.is-selected')]).toEqual([highlighted]);
+    expect([...container.querySelectorAll('.page-menu-item[aria-current="page"]')]).toEqual([current]);
   };
 
   try {
-    expectCurrentRow(homeRow);
+    expectRows({ highlighted: homeRow, current: homeRow });
+    // The options menu alone opens no configuration.
     fireEvent.click(reportsRow.querySelector('.action-btn-wrapper .icon-btn:last-of-type'));
-    expectCurrentRow(homeRow);
+    expectRows({ highlighted: homeRow, current: homeRow });
     fireEvent.click(document.body);
 
     fireEvent.click(docsRow);
-    expectCurrentRow(homeRow);
+    expectRows({ highlighted: docsRow, current: homeRow });
     act(() => useStore.getState().setCurrentPageId(REPORTS.id, 'canvas'));
-    expectCurrentRow(reportsRow);
+    expectRows({ highlighted: docsRow, current: reportsRow });
     act(() => useStore.getState().setRightSidebarOpen(false));
-    expectCurrentRow(reportsRow);
+    expectRows({ highlighted: reportsRow, current: reportsRow });
+  } finally {
+    unmount();
+  }
+});
+
+// An All released apps row reads like the other nav item rows: a type subtext, no highlight of its own.
+test('an All released apps row shows the All apps subtext and no highlight of its own', () => {
+  const ALL_APPS = { id: 'nav-all', name: 'Apps', type: 'all_apps', openIn: 'new_tab' };
+  const { container, unmount } = render(
+    <ModuleProvider moduleId="canvas" isModuleMode={false}>
+      <PageMenuItem page={ALL_APPS} darkMode={false} />
+    </ModuleProvider>
+  );
+  const row = container.querySelector('.page-menu-item');
+
+  try {
+    expect(row).toHaveTextContent('All Apps');
+    expect(row.querySelector('.page-type-text')).toHaveTextContent('All apps');
+    expect(row).not.toHaveClass('is-selected');
+    expect(row.className).not.toMatch(/accent/);
   } finally {
     unmount();
   }

@@ -13,7 +13,7 @@ describe('AI key settings permissions', () => {
   it.each([
     ['ee', false],
     ['cloud', true],
-    ['ce', true],
+    ['ce', false],
   ] as const)('applies the %s key settings scope to workspace admins', async (edition, canConfigure) => {
     jest.spyOn(utils, 'getTooljetEdition').mockReturnValue(edition);
     const ability = await buildAbilityViaFactory<AiAbility>(factory, { isAdmin: true });

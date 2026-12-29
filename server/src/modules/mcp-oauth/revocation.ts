@@ -1,3 +1,4 @@
+import { supportsMcpOAuth } from './http-security';
 import { Logger } from '@nestjs/common';
 import { EntityManager, EntityTarget, In } from 'typeorm';
 import { getTooljetEdition } from '@helpers/utils.helper';
@@ -12,7 +13,7 @@ import { INSTANCE_LOGIN_SECURITY_KEYS, sameSecurityValue, ssoSecurityConfig } fr
 type RevocationScope = { userId?: string; organizationId?: string; clientId?: string };
 type SecurityEntity = User | Organization | OrganizationUser | SSOConfigs | SsoConfigOidcGroupSync | InstanceSettings;
 const fields = new Map<EntityTarget<any>, string[]>([
-  [User, ['status']],
+  [User, ['status', 'mfaEnabled', 'mfaSetupCompletedAt']],
   [Organization, ['status', 'slug', 'domain', 'passwordAllowedDomains', 'passwordRestrictedDomains', 'inheritSSO']],
   [OrganizationUser, ['status', 'userId', 'organizationId']],
   [SSOConfigs, ['enabled', 'sso', 'configScope', 'organizationId', 'configs']],
@@ -38,7 +39,7 @@ async function bestEffort(manager: EntityManager, operation: (manager: EntityMan
 /** Await inside the transaction that changes access. Independent security writes
  * share this lock; consent takes it exclusively before inserting and rechecking. */
 export async function revokeMcpOAuthGrants(manager: EntityManager, scope: RevocationScope) {
-  if (getTooljetEdition() !== 'cloud') return;
+  if (!supportsMcpOAuth(getTooljetEdition())) return;
   await inTransaction(manager, (transaction) =>
     bestEffort(transaction, async (isolated) => {
       await isolated.query("SELECT pg_advisory_xact_lock_shared(hashtext('mcp-oauth-security-policy'))");
@@ -60,7 +61,7 @@ export async function revokeMcpOAuthGrants(manager: EntityManager, scope: Revoca
 }
 
 export async function lockSecurityChange(manager: EntityManager) {
-  if (getTooljetEdition() !== 'cloud') return;
+  if (!supportsMcpOAuth(getTooljetEdition())) return;
   await bestEffort(manager, async (isolated) => {
     await isolated.query("SELECT pg_advisory_xact_lock_shared(hashtext('mcp-oauth-security-policy'))");
   });
@@ -69,12 +70,14 @@ export async function lockSecurityChange(manager: EntityManager) {
 /** Administrative termination and instance bans use this one path, including
  * while OAuth is disabled. Ordinary logout deliberately does not call it. */
 export async function invalidateUserCredentials(manager: EntityManager, userId: string) {
-  if (getTooljetEdition() !== 'cloud') return;
+  if (!supportsMcpOAuth(getTooljetEdition())) return;
   await inTransaction(manager, (transaction) =>
     bestEffort(transaction, async (isolated) => {
       await isolated.query("SELECT pg_advisory_xact_lock_shared(hashtext('mcp-oauth-security-policy'))");
       await isolated.query('SELECT id FROM users WHERE id=$1 FOR NO KEY UPDATE', [userId]);
       await revokeMcpOAuthGrants(isolated, { userId });
+      // Self-hosted PATs retain their existing lifecycle.
+      if (getTooljetEdition() !== 'cloud') return;
       await bestEffort(isolated, async (patManager) => {
         await patManager.query(
           'UPDATE user_personal_access_tokens SET expires_at = LEAST(expires_at, now()) WHERE user_id=$1',
@@ -93,7 +96,11 @@ function securityValue(target: EntityTarget<any>, row: any) {
       .get(target)
       .map((key) => [
         key,
-        target === SSOConfigs && key === 'configs' ? ssoSecurityConfig(row.sso, row.configs) : (row[key] ?? null),
+        target === SSOConfigs && key === 'configs'
+          ? ssoSecurityConfig(row.sso, row.configs)
+          : row[key] instanceof Date
+            ? row[key].toISOString()
+            : (row[key] ?? null),
       ])
   );
 }
@@ -137,7 +144,7 @@ export async function updateSecurityEntity<T extends SecurityEntity>(
 ) {
   const changesSecurity = fields.get(target).some((key) => patch[key] !== undefined);
   const changesPassword = target === User && patch.password !== undefined;
-  if (getTooljetEdition() !== 'cloud' || (!changesSecurity && !changesPassword)) {
+  if (!supportsMcpOAuth(getTooljetEdition()) || (!changesSecurity && !changesPassword)) {
     return manager.update(target, criteria, patch);
   }
   return inTransaction(manager, async (transaction) => {
@@ -160,7 +167,7 @@ export async function saveSecurityEntity<T extends SecurityEntity>(
   target: EntityTarget<T>,
   entity: any
 ): Promise<T> {
-  if (getTooljetEdition() !== 'cloud') return manager.save(target, entity);
+  if (!supportsMcpOAuth(getTooljetEdition())) return manager.save(target, entity);
   return inTransaction(manager, async (transaction) => {
     await lockSecurityChange(transaction);
     const before = entity.id
@@ -182,7 +189,7 @@ export async function deleteSecurityEntity<T extends SecurityEntity>(
   target: EntityTarget<T>,
   criteria: any
 ) {
-  if (getTooljetEdition() !== 'cloud') return manager.delete(target, criteria);
+  if (!supportsMcpOAuth(getTooljetEdition())) return manager.delete(target, criteria);
   return inTransaction(manager, async (transaction) => {
     await lockSecurityChange(transaction);
     const before = await transaction.find(target, {

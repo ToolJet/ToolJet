@@ -64,9 +64,10 @@ function mount(child) {
     </MemoryRouter>
   );
 }
+// Installed plugins carry a parsed manifest; GlobalDataSources hides plugins without one.
 const sources = [
-  { id: 'ledger', kind: 'ledger', name: 'Ledger', tags: [] },
-  { id: 'queue', kind: 'queue', name: 'Queue', tags: [] },
+  { id: 'ledger', kind: 'ledger', name: 'Ledger', tags: [], manifestFile: { data: {} } },
+  { id: 'queue', kind: 'queue', name: 'Queue', tags: [], manifestFile: { data: {} } },
 ];
 
 beforeEach(() => {

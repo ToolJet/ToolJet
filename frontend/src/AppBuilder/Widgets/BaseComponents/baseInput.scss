@@ -5,8 +5,15 @@
   // The error colour is set inline, and this rule is `!important`, so without the guard a
   // hover repaints the red border with the ordinary darker one and the field looks valid
   // again until the pointer leaves.
-  &:hover:not(:focus-within):not(.tj-input-has-error) {
+  &:hover:not(:focus-within):not(.tj-input-has-error):not(.tj-input-readonly) {
     border: 1px solid var(--tblr-input-border-color-darker) !important;
+  }
+
+  // Read-only keeps the field's normal colours and no hover or accent, which would invite an edit. Keyboard
+  // users still need to see where focus is, so it gets a plain outline instead of the accent border.
+  &.tj-input-readonly:has(:focus-visible) {
+    outline: 1px solid var(--borders-strong);
+    outline-offset: 1px;
   }
 
   .tj-text-input-widget {

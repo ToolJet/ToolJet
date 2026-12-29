@@ -247,8 +247,8 @@ export const selectReactSelectOption = (wrapperSelector, option) => {
  * @tjDom    preview, then realHover on the given element past Radix's delay
  */
 export const hoverInPreview = (selector) => {
-  cy.openPreview();
-  cy.get(selector).should("be.visible").realHover();
+  cy.openPreview(selector);
+  cy.get(selector).realHover();
   // Radix mounts the content only after 500ms of sustained hover.
   cy.wait(900);
 };

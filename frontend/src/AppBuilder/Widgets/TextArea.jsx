@@ -5,7 +5,7 @@ import { useDynamicHeight } from '@/_hooks/useDynamicHeight';
 import { useHeightObserver } from '@/_hooks/useHeightObserver';
 
 export const TextArea = (props) => {
-  const inputLogic = useInput(props);
+  const inputLogic = useInput({ ...props, supportsReadOnly: true });
   const { properties, height, width, id, currentLayout, currentMode, subContainerIndex, componentType } = props;
   const { inputRef, value } = inputLogic;
   const isDynamicHeightEnabled = properties.dynamicHeight && currentMode === 'view';

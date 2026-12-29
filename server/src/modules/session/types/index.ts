@@ -12,6 +12,7 @@ export type JWTPayload = {
   organizationIds?: Array<string>;
   isPasswordLogin: boolean;
   isSSOLogin: boolean;
+  ssoOrganizationId?: string;
   invitedOrganizationId?: string;
   isPATLogin?: boolean;
   token?: string;
@@ -29,6 +30,11 @@ export type JWTPayload = {
   fixedExpiry?: boolean;
   /* Set on synthetic tokens minted for admin API key (TJ_ADMIN_API_KEY) authentication */
   isAdminApiKeyAuth?: boolean;
+};
+
+export type BranchResolution = {
+  branchId: string | null;
+  explicit: boolean;
 };
 
 interface Features {

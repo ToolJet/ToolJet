@@ -546,6 +546,24 @@ describe('Database page | tables without Edit', () => {
     expect(document.querySelector('[data-cy="hidden_tbl-table"]')).toBeInTheDocument();
   });
 
+  it('should not open a hidden table remembered from the query editor', async () => {
+    window.localStorage.setItem('tableDetails', JSON.stringify({ id: 'hidden-id', table_name: 'hidden_tbl' }));
+    const rowReads = servePage();
+    renderPage();
+
+    await waitFor(() => expect(rowReads).toContain('editable-id'));
+    expect(rowReads).not.toContain('hidden-id');
+    expect(window.localStorage.getItem('tableDetails')).toBeNull();
+  });
+
+  it('should open a remembered table the builder can see', async () => {
+    window.localStorage.setItem('tableDetails', JSON.stringify({ id: 'hidden-id', table_name: 'hidden_tbl' }));
+    const rowReads = servePage();
+    renderPage({ user_permissions: { tjdb_delete: true } });
+
+    await waitFor(() => expect(rowReads).toContain('hidden-id'));
+  });
+
   it('should show the empty page when the builder can edit no table', async () => {
     servePage();
     renderPage({ tooljet_db_group_permissions: { is_all_editable: false, editable_tables_id: [] } });

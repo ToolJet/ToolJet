@@ -3,7 +3,7 @@ import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { postgresUIConfig, postgresFormConfig, postgresQueryConfig, postgresQueryFillConfig } from "Constants/constants/marketplace/datasources/postgres";
-import { verifyPreviewData } from "Support/utils/appBuilder/querymanager/queries";
+import { openQueriesPanel, verifyPreviewData } from "Support/utils/appBuilder/querymanager/queries";
 import { dataSourceSelector } from "Constants/selectors/marketplace/dataSource";
 
 const data = {};
@@ -178,6 +178,8 @@ describe("PostgreSQL", () => {
         });
         cy.openApp();
 
+        // The editor opens with the Queries panel closed.
+        openQueriesPanel();
         cy.get('[data-cy="list-query-table-creation"]').click();
         verifyConnectionFormUI(postgresQueryConfig.defaultFields);
 

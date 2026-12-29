@@ -1,3 +1,4 @@
+import { getTooljetEdition } from '@helpers/utils.helper';
 import { EncryptionModule } from '@modules/encryption/module';
 import { DynamicModule } from '@nestjs/common';
 import { FeatureAbilityFactory } from './ability';
@@ -13,11 +14,23 @@ export class InstanceSettingsModule extends SubModule {
     const { InstanceSettingsService, InstanceSettingsUtilService, InstanceSettingsController } =
       await this.getProviders(configs, 'instance-settings', ['service', 'controller', 'util.service']);
 
+    const relayProviders = [];
+    if (isMainImport && !configs.IS_GET_CONTEXT && getTooljetEdition() === 'ee') {
+      const { PrivateMcpConnector } = await this.getProviders(configs, 'instance-settings', ['private-mcp-connector']);
+      relayProviders.push({ provide: 'PRIVATE_MCP_CONNECTOR', useClass: PrivateMcpConnector });
+    }
+
     return this.cacheModule(cacheKey, {
       module: InstanceSettingsModule,
       imports: [await EncryptionModule.register(configs)],
       controllers: isMainImport ? [InstanceSettingsController] : [],
-      providers: [InstanceSettingsUtilService, InstanceSettingsService, FeatureAbilityFactory, OrganizationRepository],
+      providers: [
+        InstanceSettingsUtilService,
+        InstanceSettingsService,
+        FeatureAbilityFactory,
+        OrganizationRepository,
+        ...relayProviders,
+      ],
       exports: [InstanceSettingsUtilService],
     });
   }

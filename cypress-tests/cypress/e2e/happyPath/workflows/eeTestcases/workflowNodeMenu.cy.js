@@ -27,7 +27,7 @@ describe("Workflows - node menu", () => {
   beforeEach(() => {
     cy.apiLogin();
     cy.visit("/");
-    data.workflowName = fake.lastName.toLowerCase().replaceAll("[^A-Za-z]", "");
+    data.workflowName = `${fake.lastName.toLowerCase()}-nodemenu`;
     cy.apiCreateWorkflow(data.workflowName);
     cy.window().then((win) =>
       win.localStorage.setItem(

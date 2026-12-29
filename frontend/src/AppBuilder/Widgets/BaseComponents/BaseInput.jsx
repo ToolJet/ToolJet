@@ -39,6 +39,7 @@ export const BaseInput = ({
   isFocused,
   isMandatory,
   disable,
+  readOnly,
   value,
   handleChange,
   handleBlur,
@@ -85,7 +86,9 @@ export const BaseInput = ({
   const defaultAlignment = alignment === 'side' || alignment === 'top' ? alignment : 'side';
   const hasLabel = (label?.length > 0 && width > 0) || (auto && width == 0 && label && label?.length != 0);
   const hasValue = value !== '' && value !== null && value !== undefined;
-  const shouldShowClearBtn = showClearBtn && hasValue && !disable && !loading;
+  // Disable and Loading win over Read-only: a field that is both keeps today's disabled look.
+  const isReadOnly = !!readOnly && !disable && !loading;
+  const shouldShowClearBtn = showClearBtn && hasValue && !disable && !loading && !isReadOnly;
   const shouldOverridePlaceholderTextColor =
     typeof placeholderTextColor === 'string' &&
     placeholderTextColor.length > 0 &&
@@ -216,6 +219,7 @@ export const BaseInput = ({
             // with `!important`. This flag opts the field out of that rule so a revealed error
             // survives the pointer passing over it.
             { 'tj-input-has-error': !isValid && showValidationError },
+            { 'tj-input-readonly': isReadOnly },
             classes?.inputContainer
           )}
           style={{
@@ -223,7 +227,7 @@ export const BaseInput = ({
             borderColor:
               !isValid && showValidationError
                 ? 'var(--cc-error-systemStatus)'
-                : isFocused
+                : isFocused && !isReadOnly
                   ? accentColor != '4368E3'
                     ? accentColor
                     : 'var(--primary-accent-strong)'
@@ -289,6 +293,8 @@ export const BaseInput = ({
             id={`component-${id}`}
             disabled={disable || loading}
             aria-disabled={disable || loading}
+            readOnly={isReadOnly}
+            aria-readonly={isReadOnly}
             aria-busy={loading}
             aria-required={isMandatory}
             aria-hidden={!visibility}

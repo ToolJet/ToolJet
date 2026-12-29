@@ -1,4 +1,3 @@
-import { User } from '@entities/user.entity';
 import { Exclude, Expose, Transform, Type } from 'class-transformer';
 import { IsString, IsNotEmpty, IsBoolean, IsOptional, IsArray } from 'class-validator';
 
@@ -129,10 +128,6 @@ export class AddGroupUserDto {
   @IsBoolean()
   @IsOptional()
   allowRoleChange?: boolean;
-
-  @IsOptional()
-  @IsArray()
-  endUsers?: User[];
 }
 
 export class DuplicateGroupDtoBase {
@@ -173,6 +168,11 @@ export class DuplicateGroupDto extends DuplicateGroupDtoBase {
   @IsBoolean()
   @IsOptional()
   addModuleFolders?: boolean;
+
+  // Older clients don't send it; their ToolJet Database row follows addDataSource.
+  @IsBoolean()
+  @IsOptional()
+  addTooljetDb?: boolean;
 }
 
 @Exclude()

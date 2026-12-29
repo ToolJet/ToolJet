@@ -17,3 +17,4 @@ import '@/TooljetDatabase/MigrationConfirmModal/styles.scss';
 import '@/TooljetDatabase/EnvironmentSwitcher/styles.scss';
 import '@/TooljetDatabase/_components/SqlEditor.scss';
 import '@/SettingsPage/resources/styles/two-factor-auth-card.styles.scss';
+import '@/SettingsPage/TeamMcpUrl.scss';

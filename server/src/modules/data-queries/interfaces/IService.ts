@@ -1,7 +1,14 @@
 import { Response } from 'express';
 import { User } from 'src/entities/user.entity';
 import { DataSource } from 'src/entities/data_source.entity';
-import { CreateDataQueryDto, IUpdatingReferencesOptions, RunDataQueryDto, UpdateDataQueryDto } from '../dto';
+import {
+  AddToLibraryDto,
+  CreateDataQueryDto,
+  IUpdatingReferencesOptions,
+  RunDataQueryDto,
+  RunLibraryQueryDto,
+  UpdateDataQueryDto,
+} from '../dto';
 import { DataQuery } from '@entities/data_query.entity';
 import { App } from '@entities/app.entity';
 
@@ -33,9 +40,27 @@ export interface IDataQueriesService {
 
   create(user: User, dataSource: DataSource, dataQueryDto: CreateDataQueryDto): Promise<object>;
 
-  update(user: User, versionId: string, dataQueryId: string, updateDataQueryDto: UpdateDataQueryDto): Promise<void>;
+  update(
+    user: User,
+    versionId: string,
+    dataQueryId: string,
+    updateDataQueryDto: UpdateDataQueryDto,
+    dataSourceKind?: string
+  ): Promise<void>;
 
   delete(dataQueryId: string, versionId: string): Promise<void>;
+
+  addToLibrary(
+    user: User,
+    app: App,
+    dataQueryId: string,
+    versionId: string,
+    dto: AddToLibraryDto
+  ): Promise<{
+    query: { id: string; name: string; kind: 'library'; data_source_id: string; options: Record<string, unknown> };
+    libraryQueryId: string;
+    libraryVersionId: string;
+  }>;
 
   bulkUpdateQueryOptions(
     user: User,
@@ -61,6 +86,17 @@ export interface IDataQueriesService {
     dataQueryId: string,
     updateDataQueryDto: RunDataQueryDto,
     response: Response
+  ): Promise<object>;
+
+  getLibraryDefinition(consumerQueryId: string, app: App, user?: User): Promise<object>;
+
+  runLibraryQuery(
+    user: User,
+    consumerQueryId: string,
+    dto: RunLibraryQueryDto,
+    response: Response,
+    app: App,
+    environmentId?: string
   ): Promise<object>;
 
   preview(

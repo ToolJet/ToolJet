@@ -98,3 +98,15 @@ test('a late revocation failure from a previous workspace cannot overwrite the n
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(listedWorkspaces).toContain('orchard-id');
 });
+
+test('shares the advertised team connection link from profile settings', async () => {
+  const previous = window.public_config;
+  window.public_config = { MCP_OAUTH_TEAM_URL: 'https://relay.example.test/mcp/instances/greenhouse' };
+  try {
+    render(<ConnectedAIClientsCard />);
+    const url = await screen.findByLabelText('Team MCP URL');
+    expect(url).toHaveValue(window.public_config.MCP_OAUTH_TEAM_URL);
+  } finally {
+    window.public_config = previous;
+  }
+});
