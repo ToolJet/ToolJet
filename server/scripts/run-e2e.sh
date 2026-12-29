@@ -215,7 +215,8 @@ if [ "$mode" = "ci" ]; then
     [[ -n "$json_output_dir" ]] && json_args=(--json --outputFile "$json_output_dir/shard-$s.json")
 
     printf "\033[1m━━━ Launching shard %d/%d ━━━\033[0m\n" "$s" "$SHARDS"
-    PG_DB="${shard_dbs[$((s-1))]}" TOOLJET_DB="${shard_tjdbs[$((s-1))]}" \
+    # own Redis DB per shard: a shared one lets a shard's queue worker run another shard's git-sync jobs against the wrong DB
+    PG_DB="${shard_dbs[$((s-1))]}" TOOLJET_DB="${shard_tjdbs[$((s-1))]}" REDIS_DB=$(( ${REDIS_DB:-0} + s )) \
     SKIP_GLOBAL_SETUP=1 NODE_ENV=test NODE_OPTIONS="$NODE_OPTS" \
     npx jest --config "$JEST_CONFIG" --shard="$s/$SHARDS" \
       --coverageDirectory=.coverage/shard-$s \

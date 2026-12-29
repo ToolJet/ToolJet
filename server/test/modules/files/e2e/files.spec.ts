@@ -1,13 +1,23 @@
 import * as request from 'supertest';
 import { INestApplication } from '@nestjs/common';
 import { User } from '@entities/user.entity';
+import { File } from '@entities/file.entity';
 import { createFile, createUser, initTestApp, login, closeTestApp, getDefaultDataSource } from 'test-helper';
+
+const avatarPng = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP438AAAAQBAYDFKhhdAAAAAElFTkSuQmCC',
+  'base64'
+);
 
 /**
  * @group platform
  */
 describe('FilesController', () => {
   let app: INestApplication;
+
+  function seedAvatar() {
+    return getDefaultDataSource().getRepository(File).save({ filename: 'old"avatar.png', data: avatarPng });
+  }
 
   beforeAll(async () => {
     ({ app } = await initTestApp());
@@ -43,6 +53,22 @@ describe('FilesController', () => {
         email: 'self-avatar@tooljet.io',
         groups: ['end-user'],
       });
+      const file = await seedAvatar();
+      await getDefaultDataSource().getRepository(User).update(user.id, { avatarId: file.id });
+      const loggedUser = await login(app, user.email);
+
+      await request(app.getHttpServer())
+        .get(`/api/files/${file.id}`)
+        .set('tj-workspace-id', organization.id)
+        .set('Cookie', loggedUser.tokenCookie)
+        .expect('Content-Type', 'image/png')
+        .expect('X-Content-Type-Options', 'nosniff')
+        .expect('Content-Disposition', 'inline; filename="avatar.png"')
+        .expect(200);
+    });
+
+    it('should return 404 for an avatar with unrecognized stored bytes', async () => {
+      const { user, organization } = await createUser(app, { email: 'invalid-avatar@tooljet.io' });
       const file = await createFile(app);
       await getDefaultDataSource().getRepository(User).update(user.id, { avatarId: file.id });
       const loggedUser = await login(app, user.email);
@@ -51,7 +77,7 @@ describe('FilesController', () => {
         .get(`/api/files/${file.id}`)
         .set('tj-workspace-id', organization.id)
         .set('Cookie', loggedUser.tokenCookie)
-        .expect(200);
+        .expect(404);
     });
 
     it("should not allow a viewer to fetch another user's avatar in the same organization", async () => {
@@ -59,7 +85,7 @@ describe('FilesController', () => {
         email: 'avatar-owner@tooljet.io',
         groups: ['end-user'],
       });
-      const file = await createFile(app);
+      const file = await seedAvatar();
       await getDefaultDataSource().getRepository(User).update(owner.id, { avatarId: file.id });
 
       const { user: viewer } = await createUser(app, {
@@ -81,7 +107,7 @@ describe('FilesController', () => {
         email: 'avatar-owner-2@tooljet.io',
         groups: ['end-user'],
       });
-      const file = await createFile(app);
+      const file = await seedAvatar();
       await getDefaultDataSource().getRepository(User).update(owner.id, { avatarId: file.id });
 
       const { user: admin } = await createUser(app, {
@@ -103,7 +129,7 @@ describe('FilesController', () => {
         email: 'avatar-owner-3@tooljet.io',
         groups: ['end-user'],
       });
-      const file = await createFile(app);
+      const file = await seedAvatar();
       await getDefaultDataSource().getRepository(User).update(owner.id, { avatarId: file.id });
 
       const { user: otherAdmin, organization: otherOrganization } = await createUser(app, {
@@ -124,7 +150,7 @@ describe('FilesController', () => {
         email: 'workspace-b-victim@tooljet.io',
         groups: ['end-user'],
       });
-      const file = await createFile(app);
+      const file = await seedAvatar();
       await getDefaultDataSource().getRepository(User).update(victim.id, { avatarId: file.id });
 
       const { user: attacker, organization: attackerOrganization } = await createUser(app, {

@@ -46,6 +46,9 @@ while IFS= read -r file; do
       mod=$(echo "$file" | sed 's|server/test/modules/\([^/]*\)/.*|\1|')
       MODULES+=("$mod")
       ;;
+    server/ee)
+      echo "Submodule pointer change (ignored; the ee-server PR runs its own tests): $file"
+      ;;
     server/ee/*)
       mod=$(echo "$file" | sed 's|server/ee/\([^/]*\)/.*|\1|')
       MODULES+=("$mod")
@@ -85,6 +88,16 @@ else
   MODULE_REGEX=$(IFS='|'; echo "${UNIQUE_MODULES[*]}")
   PATTERN="test/modules/(${MODULE_REGEX})/"
   echo "Changed modules: ${UNIQUE_MODULES[*]}"
+fi
+
+# A local hook must not run the whole server suite: it saturates the machine for a change that touched
+# a few modules. This happens when the diff is taken against the wrong base (a release-line branch
+# compared with main) or when a cross-cutting file changed. CI keeps the full run.
+if [[ "$RUN_ALL" == "true" && "${CI:-}" != "true" && "${TJ_ALLOW_FULL_RUN:-}" != "1" ]]; then
+  echo "Refusing to run the whole server suite locally (diff base: origin/${BASE_BRANCH})."
+  echo "Set BASE_BRANCH=<the PR's base branch> so only changed modules run, set TJ_ALLOW_FULL_RUN=1 to run"
+  echo "everything, or push with --no-verify and let CI run the suite."
+  exit 1
 fi
 
 cd "$SERVER_DIR"

@@ -3,10 +3,11 @@ import { Reflector } from '@nestjs/core';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource as TypeOrmDataSource } from 'typeorm';
 import { Request } from 'express';
-import { Observable } from 'rxjs';
-import { concatMap } from 'rxjs/operators';
+import { from, Observable } from 'rxjs';
+import { concatMap, switchMap } from 'rxjs/operators';
 import { AppVersion } from '@entities/app_version.entity';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
+import { resolveQueryFolderVersionIds } from '@modules/data-query-folders/resolve-version-ids';
 import { GIT_DIRTY_SUBJECT_KEY, GitDirtySubjectType } from '../decorators/marks-git-dirty.decorator';
 
 /**
@@ -37,16 +38,38 @@ export class GitDirtyFlagInterceptor implements NestInterceptor {
 
     const request = context.switchToHttp().getRequest<Request>();
 
+    if (subjectType === GitDirtySubjectType.QUERY_FOLDER) {
+      // Resolved before the handler: a folder delete (or folder_and_queries delete) removes the
+      // rows the owning version would otherwise be looked up from.
+      return from(this.bestEffort(subjectType, () => resolveQueryFolderVersionIds(this.dataSource, request))).pipe(
+        switchMap((versionIds) =>
+          next.handle().pipe(
+            concatMap(async (result) => {
+              for (const versionId of versionIds ?? []) {
+                await this.bestEffort(subjectType, () => this.markAppVersionDirty(versionId));
+              }
+              return result;
+            })
+          )
+        )
+      );
+    }
+
     return next.handle().pipe(
       concatMap(async (result) => {
-        try {
-          await this.markDirty(subjectType, request);
-        } catch (err) {
-          this.logger.warn(`Failed to set git dirty flag (${subjectType}): ${(err as Error)?.message}`);
-        }
+        await this.bestEffort(subjectType, () => this.markDirty(subjectType, request));
         return result;
       })
     );
+  }
+
+  private async bestEffort<T>(subjectType: GitDirtySubjectType, fn: () => Promise<T>): Promise<T | undefined> {
+    try {
+      return await fn();
+    } catch (err) {
+      this.logger.warn(`Failed to set git dirty flag (${subjectType}): ${(err as Error)?.message}`);
+      return undefined;
+    }
   }
 
   private async markDirty(subjectType: GitDirtySubjectType, request: Request): Promise<void> {
@@ -58,9 +81,7 @@ export class GitDirtyFlagInterceptor implements NestInterceptor {
         this.asString((request.body as { app_version_id?: unknown })?.app_version_id);
       if (!versionId) return;
 
-      await this.dataSource
-        .getRepository(AppVersion)
-        .update({ id: versionId, isSynced: true, hasUncommittedChanges: false }, { hasUncommittedChanges: true });
+      await this.markAppVersionDirty(versionId);
       return;
     }
 
@@ -68,18 +89,28 @@ export class GitDirtyFlagInterceptor implements NestInterceptor {
       const dataSourceId = this.asString(request.params?.id);
       if (!dataSourceId) return;
 
+      // Without a branch the edited copy is unknown. Flagging every branch would mark the locked
+      // default branch dirty and block its pull. With git sync on, GitSyncDataSourceEditGuard
+      // already rejects a global data source write that has no branch_id.
       const branchId = this.asString(request.query?.branch_id);
+      if (!branchId) return;
 
       await this.dataSource.getRepository(DataSourceVersion).update(
         {
           dataSourceId,
-          ...(branchId ? { branchId } : {}),
+          branchId,
           isSynced: true,
           hasUncommittedChanges: false,
         },
         { hasUncommittedChanges: true }
       );
     }
+  }
+
+  private async markAppVersionDirty(versionId: string): Promise<void> {
+    await this.dataSource
+      .getRepository(AppVersion)
+      .update({ id: versionId, isSynced: true, hasUncommittedChanges: false }, { hasUncommittedChanges: true });
   }
 
   private asString(value: unknown): string | undefined {

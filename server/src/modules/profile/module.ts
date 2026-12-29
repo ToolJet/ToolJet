@@ -2,6 +2,7 @@ import { DynamicModule } from '@nestjs/common';
 import { UserRepository } from '@modules/users/repositories/repository';
 import { FilesRepository } from '@modules/files/repository';
 import { FeatureAbilityFactory } from './ability';
+import { AnimatedPngWorker, animatedPngWorker } from './animated-png-worker';
 import { SubModule } from '@modules/app/sub-module';
 import { TotpUtilService } from '@modules/auth/mfa/totp-util.service';
 import { UserMfaRepository } from '@modules/auth/mfa/repository';
@@ -26,6 +27,7 @@ export class ProfileModule extends SubModule {
         FilesRepository,
         UserRepository,
         ProfileService,
+        { provide: AnimatedPngWorker, useValue: animatedPngWorker },
         ProfileUtilService,
         FeatureAbilityFactory,
         TotpUtilService,

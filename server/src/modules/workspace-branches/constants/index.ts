@@ -13,6 +13,7 @@ export enum FEATURE_KEY {
   PULL_APP = 'PULL_APP',
   PULL_MODULE = 'PULL_MODULE',
   GET_ENTITY_TAGS = 'GET_ENTITY_TAGS',
+  GET_UNCOMMITTED_STATUS = 'GET_UNCOMMITTED_STATUS',
 }
 
 // Git-sync background queue. Lives in src so module registration (CE + EE)

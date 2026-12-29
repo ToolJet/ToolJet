@@ -12,6 +12,8 @@ export type JWTPayload = {
   organizationIds?: Array<string>;
   isPasswordLogin: boolean;
   isSSOLogin: boolean;
+  /* SSO provider (SSOType) that authenticated this session; absent on sessions issued before it was recorded */
+  ssoType?: string;
   invitedOrganizationId?: string;
   isPATLogin?: boolean;
   token?: string;

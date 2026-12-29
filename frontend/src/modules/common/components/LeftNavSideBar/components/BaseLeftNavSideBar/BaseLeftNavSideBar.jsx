@@ -5,6 +5,7 @@ import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { getPrivateRoute } from '@/_helpers/routes';
 import { canAccessTooljetDbDashboard } from '@/_helpers/utils';
 import { appendBranchName } from '@/_helpers/active-branch';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { Link } from 'react-router-dom';
 import { SettingsMenu } from '@/modules/dashboard/components';
 
@@ -19,6 +20,10 @@ const BaseLeftNavSideBar = ({
   canCreateVariableOrConstant,
   featureAccess,
 }) => {
+  // Subscribed so links re-render on a branch switch; the URL changes via replaceState, which never re-renders the sidebar.
+  // null (not undefined) skips appendBranchName's URL/tab fallback, so links carry a branch only once the store resolves one.
+  const activeBranchName = useWorkspaceBranchesStore((state) => state.currentBranch?.name ?? null);
+
   return (
     <div>
       <ul className="sidebar-inner nav nav-vertical">
@@ -44,7 +49,7 @@ const BaseLeftNavSideBar = ({
         <li className="text-center cursor-pointer">
           <ToolTip message="Apps" placement="right">
             <Link
-              to={appendBranchName(getPrivateRoute('dashboard'))}
+              to={appendBranchName(getPrivateRoute('dashboard'), activeBranchName)}
               onClick={(event) => checkForUnsavedChanges(getPrivateRoute('dashboard'), event)}
               className={`tj-leftsidebar-icon-items  ${
                 (router.pathname === '/:workspaceId' || router.pathname === getPrivateRoute('dashboard')) &&
@@ -67,7 +72,7 @@ const BaseLeftNavSideBar = ({
           <li className="text-center  cursor-pointer" data-cy="icon-workflows">
             <ToolTip message="Workflows" placement="right">
               <Link
-                to={appendBranchName(getPrivateRoute('workflows'))}
+                to={appendBranchName(getPrivateRoute('workflows'), activeBranchName)}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('workflows'), event)}
                 className={`tj-leftsidebar-icon-items  ${
                   router.pathname === getPrivateRoute('workflows') && `current-seleted-route`
@@ -123,7 +128,7 @@ const BaseLeftNavSideBar = ({
           <li className="text-center cursor-pointer">
             <ToolTip message="Data sources" placement="right">
               <Link
-                to={appendBranchName(getPrivateRoute('data_sources'))}
+                to={appendBranchName(getPrivateRoute('data_sources'), activeBranchName)}
                 onClick={(event) => checkForUnsavedChanges(getPrivateRoute('data_sources'), event)}
                 className={`tj-leftsidebar-icon-items  ${
                   router.pathname === getPrivateRoute('data_sources') && `current-seleted-route`

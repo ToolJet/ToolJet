@@ -64,7 +64,7 @@ export const GlobalDataSourcesPage = (props) => {
   const activeBranchId = useWorkspaceBranchesStore((state) => state.activeBranchId);
   const lastDatasourcePushAt = useWorkspaceBranchesStore((state) => state.lastDatasourcePushAt);
   const setHasUnsyncedDatasources = useWorkspaceBranchesStore((state) => state.actions.setHasUnsyncedDatasources);
-  const setHasUncommittedDatasources = useWorkspaceBranchesStore((state) => state.actions.setHasUncommittedDatasources);
+  const refreshUncommittedStatus = useWorkspaceBranchesStore((state) => state.actions.refreshUncommittedStatus);
   const prevBranchIdRef = useRef(activeBranchId);
   const prevDatasourcePushAtRef = useRef(lastDatasourcePushAt);
 
@@ -280,9 +280,15 @@ export const GlobalDataSourcesPage = (props) => {
       return res;
     });
 
+  // Folder changes reload only the folder list, so re-read the header's git status tag too.
+  const refreshAfterFolderChange = () => {
+    fetchFolders();
+    refreshUncommittedStatus();
+  };
+
   const renameDataSourceFolder = (name, id) =>
     dataSourceFolderService.renameFolder(name, id).then((res) => {
-      fetchFolders();
+      refreshAfterFolderChange();
       return res;
     });
 
@@ -290,7 +296,7 @@ export const GlobalDataSourcesPage = (props) => {
     dataSourceFolderService.deleteFolder(id).then((res) => {
       // Auto-expanding folders that no longer exist would leak stale ids; prune on delete.
       setExpandedFolderIds((prev) => prev.filter((fid) => fid !== id));
-      fetchFolders();
+      refreshAfterFolderChange();
       return res;
     });
 
@@ -304,14 +310,14 @@ export const GlobalDataSourcesPage = (props) => {
         ? dataSourceFolderService.bulkAddToFolder(ids, folderId)
         : dataSourceFolderService.addToFolder(ids[0], folderId);
     return request.then((res) => {
-      fetchFolders();
+      refreshAfterFolderChange();
       return res;
     });
   };
 
   const removeDataSourceFromFolder = (dataSourceId, folderId) =>
     dataSourceFolderService.removeFromFolder(dataSourceId, folderId).then((res) => {
-      fetchFolders();
+      refreshAfterFolderChange();
       return res;
     });
 
@@ -332,7 +338,7 @@ export const GlobalDataSourcesPage = (props) => {
     return Promise.all(
       removals.map((entry) => dataSourceFolderService.removeFromFolder(entry.id, entry.folderId))
     ).then((res) => {
-      fetchFolders();
+      refreshAfterFolderChange();
       return res;
     });
   };
@@ -368,9 +374,8 @@ export const GlobalDataSourcesPage = (props) => {
           });
         setDataSources([...(orderedDataSources ?? [])]);
         setHasUnsyncedDatasources(orderedDataSources.some((ds) => ds?.is_synced === false || ds?.isSynced === false));
-        setHasUncommittedDatasources(
-          orderedDataSources.some((ds) => ds?.has_uncommitted_changes === true || ds?.hasUncommittedChanges === true)
-        );
+        // The header's git status tag is branch-wide; re-read it after the list reloads.
+        refreshUncommittedStatus();
         const ds = dataSource && orderedDataSources.find((ds) => ds.id === dataSource.id);
         if (!resetSelection && ds) {
           setEditing(true);

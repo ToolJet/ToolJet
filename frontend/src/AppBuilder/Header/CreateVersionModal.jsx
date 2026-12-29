@@ -12,6 +12,7 @@ import Warning from '@/_ui/Icon/solidIcons/Warning';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { AlertCircle } from 'lucide-react';
 import NestedWorkflowPinsBlockedDialog, { NESTED_WORKFLOW_PINS_BLOCKED } from './NestedWorkflowPinsBlockedDialog';
+import { PullConflictModal } from '@/_ui/WorkspaceBranchDropdown/WorkspacePullConflictModal';
 import '../../_styles/version-modal.scss';
 
 // AppGitVersionService.saveVersion (server/ee/app-git/services/versions.service.ts) throws a 409
@@ -23,6 +24,20 @@ function detectUncommittedChangesConflict(error) {
     return parsed?.code === 'UNCOMMITTED_CHANGES';
   } catch {
     return false;
+  }
+}
+
+// The push 409 (detectPushConflicts / multi-draft check) carries what the conflict modal renders —
+// same parse as GitSyncManager/GitSyncModal's appGitPush. Null when it isn't that kind of 409.
+function parsePushConflict(error) {
+  if (error?.statusCode !== 409) return null;
+  try {
+    const parsed = JSON.parse(error?.data?.message || error?.error || '{}');
+    const conflictGroups = parsed?.conflictGroups || [];
+    const multiDraftResources = parsed?.multiDraftResources || [];
+    return conflictGroups.length || multiDraftResources.length ? { conflictGroups, multiDraftResources } : null;
+  } catch {
+    return null;
   }
 }
 
@@ -47,6 +62,7 @@ const CreateVersionModal = ({
   const [versionDescription, setVersionDescription] = useState('');
   const [showUncommittedChangesModal, setShowUncommittedChangesModal] = useState(false);
   const [isAutoCommitting, setIsAutoCommitting] = useState(false);
+  const [pushConflict, setPushConflict] = useState(null);
   const isGitSyncEnabled = orgGit?.git_https?.is_enabled || orgGit?.git_lab?.is_enabled;
   const { current_organization_id } = authenticationService.currentSessionValue;
   const wsCurrentBranch = useWorkspaceBranchesStore((state) => state.currentBranch);
@@ -353,6 +369,12 @@ const CreateVersionModal = ({
       setShowUncommittedChangesModal(false);
       await createVersion();
     } catch (error) {
+      const conflict = parsePushConflict(error);
+      if (conflict) {
+        setShowUncommittedChangesModal(false);
+        setPushConflict(conflict);
+        return;
+      }
       console.error('Auto-commit before save failed:', error);
       toast.error('Failed to commit changes. Please try again.');
     } finally {
@@ -367,8 +389,8 @@ const CreateVersionModal = ({
     <>
       <AlertDialog
         // Hidden (not unmounted — this component still owns the conflict state) while the
-        // uncommitted-changes conflict modal is up, so this dialog doesn't linger visible behind it.
-        show={showCreateAppVersion && !showUncommittedChangesModal}
+        // uncommitted-changes or push-conflict modal is up, so this dialog doesn't linger visible behind it.
+        show={showCreateAppVersion && !showUncommittedChangesModal && !pushConflict}
         closeModal={() => {
           setVersionName('');
           setVersionDescription('');
@@ -597,6 +619,12 @@ const CreateVersionModal = ({
           </div>
         </div>
       </AlertDialog>
+      <PullConflictModal
+        show={!!pushConflict}
+        conflictGroups={pushConflict?.conflictGroups || []}
+        multiDraftResources={pushConflict?.multiDraftResources || []}
+        onClose={() => setPushConflict(null)}
+      />
     </>
   );
 };

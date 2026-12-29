@@ -12,7 +12,8 @@ import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { BranchDropdown } from './BranchDropdown';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { GitCommitStatusTag } from '@/_ui/GitCommitStatusTag';
-import { commitFromVersion } from '@/_helpers/gitCommitInfo';
+import { AppBehindWorkspacePullModal } from '@/_ui/WorkspaceGitSyncModal/AppBehindWorkspacePullModal';
+import { commitFromVersion, isGitStatusUnknown, versionHasUncommittedChanges } from '@/_helpers/gitCommitInfo';
 import './styles/style.scss';
 
 import SaveIndicator from './SaveIndicator';
@@ -108,6 +109,10 @@ export const EditorHeader = ({ darkMode, appType }) => {
   // The tag itself decides what to render: the warning state when the draft is dirty, the synced
   // commit's SHA when it is clean, and nothing at all when neither is known.
   const showGitStatusTag = !!(featureAccess?.gitSync && isGitSyncConfigured);
+  // Synced before commits were recorded (an upgrade): no tag until a push or pull records one.
+  const draftGitStatusUnknown = isGitStatusUnknown(draftVersion);
+  const appOpenPullSkipped = useWorkspaceBranchesStore((s) => s.appOpenPullSkipped);
+  const setAppOpenPullSkipped = useWorkspaceBranchesStore((s) => s.actions.setAppOpenPullSkipped);
 
   return (
     <div className={cx('header', { 'dark-theme theme-dark': darkMode })} style={{ width: '100%' }}>
@@ -168,9 +173,9 @@ export const EditorHeader = ({ darkMode, appType }) => {
                   aria-disabled={isGitSyncLicenseLocked || undefined}
                 >
                   {!isModuleEditor && <PreviewAndShareIcons />}
-                  {showGitStatusTag && (
+                  {showGitStatusTag && !draftGitStatusUnknown && (
                     <GitCommitStatusTag
-                      hasUncommittedChanges={draftVersion?.hasUncommittedChanges === true}
+                      hasUncommittedChanges={versionHasUncommittedChanges(draftVersion)}
                       commit={commitFromVersion(draftVersion)}
                       darkMode={darkMode}
                     />
@@ -186,6 +191,9 @@ export const EditorHeader = ({ darkMode, appType }) => {
           </div>
         </div>
       </header>
+      {showGitStatusTag && (
+        <AppBehindWorkspacePullModal skipped={appOpenPullSkipped} onClose={() => setAppOpenPullSkipped(null)} />
+      )}
     </div>
   );
 };

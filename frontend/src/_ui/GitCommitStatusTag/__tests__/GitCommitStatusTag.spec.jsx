@@ -1,6 +1,7 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { GitCommitStatusTag, formatCommitTimestamp } from '../index';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
 jest.mock('react-hot-toast', () => ({ toast: { success: jest.fn() } }));
 
@@ -22,7 +23,16 @@ beforeAll(() => {
 
 afterAll(() => jest.restoreAllMocks());
 
+const onBranch = ({ isDefault, isMultiBranchingEnabled }) =>
+  useWorkspaceBranchesStore.setState({
+    isMultiBranchingEnabled,
+    currentBranch: { id: 'branch-1', name: isDefault ? 'main' : 'feat-branch-1', is_default: isDefault },
+  });
+
 describe('GitCommitStatusTag', () => {
+  // Unmount before setupTests resets the stores, or the reset re-renders a mounted tag outside act().
+  afterEach(cleanup);
+
   describe('with uncommitted changes', () => {
     it('should show the warning tag and open a dropdown over the synced commit', () => {
       render(<GitCommitStatusTag hasUncommittedChanges commit={commit} />);
@@ -74,6 +84,29 @@ describe('GitCommitStatusTag', () => {
       expect(cy('git-commit-status-connector')).not.toBeInTheDocument();
       expect(cy('git-commit-status-commit')).toHaveTextContent('Add sales dashboard filters');
       expect(cy('git-commit-status-commit').querySelector('.tw-bg-background-success-weak')).toBeTruthy();
+    });
+
+    it('should head the dropdown "Last pulled commit" on the locked multi-branch default branch', () => {
+      onBranch({ isDefault: true, isMultiBranchingEnabled: true });
+      render(<GitCommitStatusTag hasUncommittedChanges={false} commit={commit} />);
+      openTag();
+
+      expect(cy('git-commit-status-popover-title')).toHaveTextContent('Last pulled commit');
+      expect(screen.queryByText('No uncommitted changes')).not.toBeInTheDocument();
+      expect(cy('git-commit-status-commit')).toHaveTextContent('a3f9c21');
+      expect(cy('git-commit-status-commit')).toHaveTextContent('Add sales dashboard filters');
+      expect(cy('git-commit-status-commit')).toHaveTextContent('Nov 13, 2026 · 10:42 AM');
+    });
+
+    it.each([
+      ['a feature branch', { isDefault: false, isMultiBranchingEnabled: true }],
+      ['the single-branch default branch', { isDefault: true, isMultiBranchingEnabled: false }],
+    ])('should keep "No uncommitted changes" on %s', (_, branch) => {
+      onBranch(branch);
+      render(<GitCommitStatusTag hasUncommittedChanges={false} commit={commit} />);
+      openTag();
+
+      expect(cy('git-commit-status-popover-title')).toHaveTextContent('No uncommitted changes');
     });
 
     it('should render nothing when no commit is recorded', () => {

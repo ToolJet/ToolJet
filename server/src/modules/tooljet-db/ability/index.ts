@@ -102,6 +102,13 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can([FEATURE_KEY.PROXY_POSTGREST], InternalTable);
     }
 
+    // The same opt-in lets signed-in members list tables and read a table's schema, which RunJS
+    // code needs to discover table ids and columns for the proxy. Migrations and dependents stay
+    // builder/admin only.
+    if (isUserLoggedin && isLegacyProxyCompat) {
+      can([FEATURE_KEY.VIEW_TABLES, FEATURE_KEY.VIEW_TABLE], InternalTable);
+    }
+
     // Viewing table metadata is a builder/admin action, not for end-users.
     if (superAdmin || isAdmin || isBuilder || userPermission.tjdbCRUD) {
       can(

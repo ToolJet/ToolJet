@@ -24,6 +24,10 @@ import useStore from '@/AppBuilder/_stores/store';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { EnvironmentSwitcher } from '@/modules/Appbuilder/components';
 import { onJobSwitch } from '@/_helpers/backgroundJobs';
+import {
+  UncommittedChangesPullModal,
+  parseUncommittedChangesConflict,
+} from '@/_ui/WorkspaceGitSyncModal/UncommittedChangesPullModal';
 import './style.scss';
 
 const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
@@ -104,6 +108,9 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   const [gitVersionStatus, setGitVersionStatus] = useState(new Map());
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isPullingVersion, setIsPullingVersion] = useState(null);
+  // Resources a version pull was blocked on (uncommitted changes), listed in the same modal as
+  // a workspace pull or a pull inside the app.
+  const [pullBlockedResources, setPullBlockedResources] = useState(null);
 
   // Sync selectedEnvironmentFilter with global currentEnvironment whenever it changes.
   // Also refresh the version list immediately so VersionActionButtons reflect the new
@@ -325,6 +332,11 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
         return updated;
       });
     } catch (error) {
+      const uncommittedResources = parseUncommittedChangesConflict(error);
+      if (uncommittedResources?.length) {
+        setPullBlockedResources(uncommittedResources);
+        return;
+      }
       toast.error(error?.message || `Failed to pull ${version.name}`);
     } finally {
       setIsPullingVersion(null);
@@ -839,6 +851,12 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
           document.body
         )}
       <NestedWorkflowPinsBlockedDialog blocked={pinsBlocked} onClose={() => setPinsBlocked(null)} />
+      <UncommittedChangesPullModal
+        show={!!pullBlockedResources?.length}
+        resources={pullBlockedResources || []}
+        branchName={currentBranch?.name}
+        onClose={() => setPullBlockedResources(null)}
+      />
     </>
   );
 };

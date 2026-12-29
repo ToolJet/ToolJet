@@ -469,6 +469,15 @@ const useAppData = (
         // preview request, so stamping a resolved-not-requested version here would flip the
         // viewer's own next load into preview mode.
         if (mode === 'edit' && (!moduleMode || moduleId === 'canvas') && !isPreviewForVersion) {
+          // The open-time pull to the workspace pull commit was skipped for uncommitted changes.
+          const skipped = result.workspace_pull_skipped;
+          useWorkspaceBranchesStore
+            .getState()
+            .actions.setAppOpenPullSkipped(
+              skipped
+                ? { appId: appData.id, commitSha: skipped.commit_sha, commitMessage: skipped.commit_message }
+                : null
+            );
           const isBranchType = (editingVersion?.versionType ?? editingVersion?.version_type) === 'branch';
           // Branch-type versions store an internal UUID in `name` — the human name lives on the
           // branch, already covered by ?branch= above — so clear rather than leak the UUID.

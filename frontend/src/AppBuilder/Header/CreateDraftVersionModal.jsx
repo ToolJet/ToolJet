@@ -203,7 +203,10 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
         }
         // created inline (CE, workflows, replace)
         stopWaitingRef.current?.();
-        showActionToast({ type: 'success', message: isReplaceFlow ? 'Draft replaced' : JOB_COPY.versionCreated });
+        showActionToast({
+          type: 'success',
+          message: isReplaceFlow ? 'Draft replaced. Commit it to save it to git.' : JOB_COPY.versionCreated,
+        });
         setIsCreatingVersion(false);
         setShowCreateAppVersion(false);
         switchToNewDraft(newVersion.id);
@@ -309,7 +312,7 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
                   data-cy="create-draft-version-helper-text"
                 >
                   {isReplaceFlow
-                    ? `This app uses git, which keeps a single draft tied to the ${defaultBranch} branch at all times. Creating a new draft will replace your current one.`
+                    ? `This app uses git, which keeps a single draft tied to the ${defaultBranch} branch at all times. Creating a new draft will replace your current one, and it stays uncommitted until you commit it to git.`
                     : 'Draft version can only be created from saved versions.'}{' '}
                 </div>
               </div>
