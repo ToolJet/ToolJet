@@ -419,7 +419,8 @@ describe("ToolJet Database — custom group permissions", () => {
             });
             cy.get(tjdbQuerySelectors.previewContent).should("contain.text", "one");
             openQuery("q_join");
-            expectPicker([ws.t1.name], [ws.t2.name], { joining: true });
+            // the join picker leaves out the base table, so only t2 could appear here
+            expectPicker([], [ws.t2.name], { joining: true });
             openQuery("q_t2");
             expectQueryLocked(true, { previewEnabled: false });
             // one joined table without Build with locks the whole saved join
