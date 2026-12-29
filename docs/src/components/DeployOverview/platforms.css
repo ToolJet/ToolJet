@@ -55,6 +55,14 @@
 .pm-note__new { display: inline-flex; flex: none; align-items: center; gap: 5px; margin-left: auto; padding: 3px 10px; border: 1px solid var(--ifm-toc-border-color); border-radius: 7px; background: var(--tj-surface, #fff); font: inherit; font-size: 12.5px; font-weight: 500; color: var(--ifm-color-emphasis-800); cursor: pointer; transition: border-color 0.2s, color 0.2s; }
 .pm-note__new:hover { border-color: #4368e3; color: #3e63dd; }
 
+/* ---------- files to copy, one at a time ---------- */
+.pm-files { display: grid; gap: 10px; }
+.pm-files__tabs { background: var(--tj-surface, #fff); }
+.pm-files__tabs button { font-family: var(--ifm-font-family-monospace); font-size: 12.5px; }
+.pm-files__tabs button[aria-selected='true'] { background: rgba(67, 104, 227, 0.1); color: #3e63dd; }
+[data-theme='dark'] .pm-files__tabs { background: #121317; }
+[data-theme='dark'] .pm-files__tabs button[aria-selected='true'] { background: #25262c; color: #a9b8ff; }
+
 /* ---------- workflows and workers ---------- */
 .pm-workers { margin: 16px 0 28px; padding: 16px; border: 1px solid var(--ifm-toc-border-color); border-radius: 14px; background: var(--tj-surface-2, var(--ifm-color-emphasis-100)); }
 .pm-workers__tabs { border-color: var(--ifm-toc-border-color); background: var(--tj-surface, #fff); }
@@ -65,6 +73,7 @@
 .markdown .pm-workers__steps { margin: 0 0 4px; }
 .pm-workers__steps code, .pm-steps code { padding: 0 4px; font-size: 11.5px; }
 .pm-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pm-stack-out { display: grid; gap: 12px; }
 
 /* ---------- upgrade steps, ports ---------- */
 .markdown .pm-steps { margin: 16px 0 24px; }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Link from '@docusaurus/Link';
-import { Database, Layers, Network, RefreshCw, Shield, ShieldCheck, Split, Table2, Users } from 'lucide-react';
+import { Database, Layers, Network, RefreshCw, Route, Shield, ShieldCheck, Split, Table2, Users, Workflow } from 'lucide-react';
 import { useVersionedHref } from '@site/src/components/DocBlocks';
 import Art from '../Quickstart/ui/art';
 import { Field, Output } from './kit';
@@ -40,6 +40,11 @@ const database = (title, sub, say) => ({
   chips: ['PG_DB', 'TOOLJET_DB'],
   say: say || 'PostgreSQL holds two databases: PG_DB for your apps, users and settings, and TOOLJET_DB for the tables you create in ToolJet Database. ToolJet creates both the first time it starts.',
 });
+
+const POD = tooljet({ title: 'ToolJet pod', sub: 'Deployment, port 3000', say: 'One ToolJet pod runs the server, which serves the web app and its API. It also starts PostgREST and the Redis that ToolJet uses, and reads its settings from the tooljet-server Secret.' });
+const WEB_PODS = { ...tooljet({ title: 'ToolJet pods', sub: 'Deployment, port 3000', chips: ['Server', 'PostgREST'], say: 'The ToolJet pods serve the web app and its API. With more than one pod, they use one shared Redis instead of the built-in one.' }), many: true };
+const WORKER_PODS = { id: 'worker', icon: <Workflow size={18} />, title: 'Workers', sub: 'WORKER=true', many: true, say: 'Worker pods run the same image with WORKER=true, and take workflow jobs from the shared Redis. They’re optional.' };
+const SHARED_REDIS_BOX = { id: 'redis', icon: <Layers size={18} />, title: 'Redis', sub: 'Shared by every pod', say: 'One Redis that every pod shares, so they can coordinate workflow jobs. Run it in the cluster, or use a managed Redis.' };
 
 const MAPS = {
   docker: {
@@ -119,6 +124,64 @@ const MAPS = {
       ],
       facts: [['Containers', 'ToolJet and PostgREST, in one app'], ['Ingress port', '3000'], ['Network', 'The app and PostgreSQL in one virtual network']],
     }),
+  },
+  kubernetes: {
+    tabs: [['one', 'One pod'], ['many', 'More pods']],
+    view: (tab) => {
+      const ingress = { id: 'ingress', icon: <Network size={18} />, title: 'Ingress', sub: 'Your ingress controller', say: 'Your ingress controller, such as ingress-nginx, sends requests for your domain to the tooljet Service, and can handle HTTPS.' };
+      const db = database('Your PostgreSQL 16', 'In or outside the cluster');
+      if (tab === 'many') {
+        return {
+          flow: [USERS, ingress, { frame: 'Your cluster', items: [{ stack: [WEB_PODS, WORKER_PODS] }, SHARED_REDIS_BOX] }, db],
+          facts: [['Pods', 'ToolJet pods, and worker pods if you want them'], ['Redis', 'One, shared by every pod'], ['Why', 'The pods coordinate workflow jobs through one Redis']],
+        };
+      }
+      return {
+        flow: [USERS, ingress, { frame: 'Your cluster', items: [POD] }, db],
+        facts: [['Pods', 'One, with Redis built in'], ['Container port', '3000'], ['Settings', 'In the tooljet-server Secret']],
+      };
+    },
+  },
+  'kubernetes-gke': {
+    view: () => ({
+      flow: [USERS, { id: 'lb', icon: <Split size={18} />, title: 'Load balancer', sub: 'GKE Ingress, static IP', chips: ['Managed certificate'], say: 'GKE Ingress creates a Google Cloud load balancer at your static IP address, with a Google-managed certificate for your domain.' }, { frame: 'GKE cluster', items: [POD] }, database('Cloud SQL', 'PostgreSQL 16')],
+      facts: [['Address', 'A reserved global static IP'], ['HTTPS', 'A Google-managed certificate'], ['Health check', 'From the pod’s readiness probe, /api/health']],
+    }),
+  },
+  'kubernetes-aks': {
+    view: () => ({
+      flow: [USERS, { id: 'lb', icon: <Split size={18} />, title: 'Load balancer', sub: 'Static public IP', say: 'A Service of type LoadBalancer gives ToolJet an Azure load balancer at a static public IP address.' }, { frame: 'AKS cluster', items: [POD] }, database('Azure Database', 'for PostgreSQL 16')],
+      facts: [['Address', 'A static public IP'], ['Database', 'Azure Database for PostgreSQL flexible server'], ['HTTPS', 'Add an ingress controller in front']],
+    }),
+  },
+  'kubernetes-eks': {
+    view: () => ({
+      flow: [USERS, { id: 'alb', icon: <Split size={18} />, title: 'Load balancer', sub: 'AWS Load Balancer Controller', say: 'The AWS Load Balancer Controller creates an Application Load Balancer from the Ingress, with your ACM certificate, and checks /api/health.' }, { frame: 'EKS cluster', items: [POD] }, database('Amazon RDS', 'PostgreSQL 16')],
+      facts: [['Load balancer', 'An Application Load Balancer, from the Ingress'], ['HTTPS', 'Your certificate in AWS Certificate Manager'], ['Database', 'Amazon RDS, over SSL']],
+    }),
+  },
+  openshift: {
+    view: () => ({
+      flow: [USERS, { id: 'route', icon: <Route size={18} />, title: 'Route', sub: 'TLS at the edge', say: 'An OpenShift Route gives ToolJet its address, and the router handles HTTPS.' }, { frame: 'OpenShift project', items: [POD] }, database('PostgreSQL 16', 'In or outside the cluster')],
+      facts: [['Address', 'A Route, with TLS at the edge'], ['Runs as', 'Any user ID, which the image supports'], ['Settings', 'In the tooljet-server Secret']],
+    }),
+  },
+  helm: {
+    tabs: [['chart', 'PostgreSQL in the chart'], ['external', 'Your own PostgreSQL']],
+    view: (tab) => {
+      const web = tooljet({ sub: 'Deployment, port 3000', chips: ['Server'], say: 'The tooljet Deployment serves the web app and its API, behind the tooljet Service on port 80.' });
+      const worker = { id: 'worker', icon: <Workflow size={18} />, title: 'Worker', sub: 'Always added', say: 'The chart always adds a worker Deployment with WORKER=true, with as many pods as the ToolJet Deployment. It runs workflow jobs.' };
+      const postgrest = { id: 'postgrest', icon: <Table2 size={18} />, title: 'PostgREST', sub: 'Its own Deployment', say: 'PostgREST runs in a Deployment of its own, and serves ToolJet Database.' };
+      const redis = { id: 'redis', icon: <Layers size={18} />, title: 'Redis', sub: 'From the chart', say: 'The chart’s Redis, which the ToolJet and worker pods share to coordinate workflow jobs. Turn it on with redis.enabled.' };
+      const pods = [{ stack: [web, worker] }, { stack: [postgrest, redis] }];
+      return tab === 'external' ? {
+        flow: [USERS, { frame: 'Helm release · tooljet', items: pods }, database('Your PostgreSQL 16', 'Such as RDS or Cloud SQL')],
+        facts: [['Chart', 'tooljet, from tooljet.github.io/helm-charts'], ['Your data', 'In your PostgreSQL, with its own backups'], ['Redis', 'Turn on the chart’s Redis, so the pods share one']],
+      } : {
+        flow: [USERS, { frame: 'Helm release · tooljet', items: [...pods, database('PostgreSQL', 'From the chart', 'The chart’s PostgreSQL holds PG_DB and TOOLJET_DB. For production, use your own PostgreSQL, with backups.')] }],
+        facts: [['Chart', 'tooljet, from tooljet.github.io/helm-charts'], ['Required values', 'lockbox_key, secret_key_base and PGRST_JWT_SECRET'], ['Redis', 'Turn on the chart’s Redis, so the pods share one']],
+      };
+    },
   },
 };
 
@@ -206,6 +269,11 @@ const SETUP = {
   ecs: { ssl: 'rds', bundle: RDS_BUNDLE, json: true, hostHint: 'tooljet-db.abc123xyz.us-east-1.rds.amazonaws.com' },
   'google-cloud-run': { hostHint: '10.20.0.3', label: 'Variables & Secrets' },
   'azure-container': { ssl: 'require', sidecar: true, hostHint: 'tooljet-db.postgres.database.azure.com' },
+  kubernetes: { kube: 'nginx', hostHint: 'postgres.example.com' },
+  'kubernetes-gke': { kube: 'gke', hostHint: '10.20.0.3' },
+  'kubernetes-aks': { kube: 'aks', ssl: 'require', hostHint: 'tooljet-db.postgres.database.azure.com' },
+  'kubernetes-eks': { kube: 'alb', ssl: 'rds', bundle: RDS_BUNDLE, hostHint: 'tooljet-db.abc123xyz.us-east-1.rds.amazonaws.com' },
+  openshift: { kube: 'route', hostHint: 'postgresql.my-project.svc' },
 };
 
 /* Characters setup_app can't take in a password: it puts the password in a URL as it is. */
@@ -247,6 +315,194 @@ const composeText = (builtIn) => [
   ] : []),
 ].join('\n');
 
+/* ---------- Kubernetes manifests ---------- */
+
+const KUBE = ['kubernetes', 'kubernetes-gke', 'kubernetes-aks', 'kubernetes-eks', 'openshift'];
+const q = (v) => JSON.stringify(v);
+const yamlLines = (entries, indent = '  ') => entries.map(([k, v], i) => (k === '#' ? `${i ? '\n' : ''}${indent}# ${v}` : `${indent}${k}: ${q(v)}`));
+
+const kubeSecret = (entries) => [
+  'apiVersion: v1',
+  'kind: Secret',
+  'metadata:',
+  '  name: tooljet-server',
+  'type: Opaque',
+  'stringData:',
+  ...yamlLines(entries),
+].join('\n');
+
+const container = (name) => [
+  `        - name: ${name}`,
+  `          image: ${IMAGE}`,
+  '          imagePullPolicy: Always',
+  '          args: ["npm", "run", "start:prod"]',
+  '          envFrom:',
+  '            - secretRef:',
+  '                name: tooljet-server',
+];
+const resources = [
+  '          resources:',
+  '            requests:',
+  '              cpu: "1"',
+  '              memory: 4Gi',
+  '            limits:',
+  '              memory: 4Gi',
+];
+
+const kubeApp = (kind) => [
+  'apiVersion: apps/v1',
+  'kind: Deployment',
+  'metadata:',
+  '  name: tooljet',
+  'spec:',
+  '  replicas: 1',
+  '  strategy:',
+  '    type: Recreate',
+  '  selector:',
+  '    matchLabels:',
+  '      app: tooljet',
+  '  template:',
+  '    metadata:',
+  '      labels:',
+  '        app: tooljet',
+  '    spec:',
+  '      containers:',
+  ...container('tooljet'),
+  '          ports:',
+  '            - containerPort: 3000',
+  ...resources,
+  '          # The first start sets up the databases: allow up to 15 minutes.',
+  '          startupProbe:',
+  '            httpGet:',
+  '              path: /api/health',
+  '              port: 3000',
+  '            periodSeconds: 10',
+  '            failureThreshold: 90',
+  '          readinessProbe:',
+  '            httpGet:',
+  '              path: /api/health',
+  '              port: 3000',
+  '            periodSeconds: 10',
+  '---',
+  'apiVersion: v1',
+  'kind: Service',
+  'metadata:',
+  '  name: tooljet',
+  ...(kind === 'gke' ? ['  annotations:', `    cloud.google.com/neg: '{"ingress": true}'`] : []),
+  ...(kind === 'aks' ? [
+    '  annotations:',
+    '    service.beta.kubernetes.io/azure-load-balancer-resource-group: <resource-group-of-the-ip>',
+    '    service.beta.kubernetes.io/azure-pip-name: tooljet-ip',
+  ] : []),
+  'spec:',
+  `  type: ${kind === 'aks' ? 'LoadBalancer' : 'ClusterIP'}`,
+  '  selector:',
+  '    app: tooljet',
+  '  ports:',
+  '    - port: 80',
+  '      targetPort: 3000',
+].join('\n');
+
+const backend = (indent) => [
+  `${indent}service:`,
+  `${indent}  name: tooljet`,
+  `${indent}  port:`,
+  `${indent}    number: 80`,
+];
+const hostRule = (host) => [
+  '  rules:',
+  ...(host ? [`    - host: ${host}`, '      http:'] : ['    - http:']),
+  '        paths:',
+  '          - path: /',
+  '            pathType: Prefix',
+  '            backend:',
+  ...backend('              '),
+];
+
+/* How people reach the tooljet Service, for each platform. */
+const kubeExpose = (kind, host, https) => {
+  if (kind === 'gke') {
+    return [
+      ...(https && host ? ['apiVersion: networking.gke.io/v1', 'kind: ManagedCertificate', 'metadata:', '  name: tooljet-cert', 'spec:', '  domains:', `    - ${host}`, '---'] : []),
+      'apiVersion: networking.k8s.io/v1',
+      'kind: Ingress',
+      'metadata:',
+      '  name: tooljet',
+      '  annotations:',
+      '    kubernetes.io/ingress.class: gce',
+      '    kubernetes.io/ingress.global-static-ip-name: tooljet-ip',
+      ...(https && host ? ['    networking.gke.io/managed-certificates: tooljet-cert'] : []),
+      'spec:',
+      '  defaultBackend:',
+      ...backend('    '),
+    ].join('\n');
+  }
+  if (kind === 'alb') {
+    return [
+      'apiVersion: networking.k8s.io/v1',
+      'kind: Ingress',
+      'metadata:',
+      '  name: tooljet',
+      '  annotations:',
+      '    alb.ingress.kubernetes.io/scheme: internet-facing',
+      '    alb.ingress.kubernetes.io/target-type: ip',
+      '    alb.ingress.kubernetes.io/healthcheck-path: /api/health',
+      ...(https ? [
+        `    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'`,
+        '    alb.ingress.kubernetes.io/ssl-redirect: "443"',
+        '    alb.ingress.kubernetes.io/certificate-arn: <your-acm-certificate-arn>',
+      ] : []),
+      'spec:',
+      '  ingressClassName: alb',
+      ...hostRule(host),
+    ].join('\n');
+  }
+  if (kind === 'route') {
+    return [
+      'apiVersion: route.openshift.io/v1',
+      'kind: Route',
+      'metadata:',
+      '  name: tooljet',
+      'spec:',
+      ...(host ? [`  host: ${host}`] : []),
+      '  to:',
+      '    kind: Service',
+      '    name: tooljet',
+      '  port:',
+      '    targetPort: 3000',
+      ...(https ? ['  tls:', '    termination: edge', '    insecureEdgeTerminationPolicy: Redirect'] : []),
+    ].join('\n');
+  }
+  return [
+    'apiVersion: networking.k8s.io/v1',
+    'kind: Ingress',
+    'metadata:',
+    '  name: tooljet',
+    'spec:',
+    '  ingressClassName: nginx',
+    ...(https && host ? ['  tls:', '    - hosts:', `        - ${host}`, '      secretName: tooljet-tls'] : []),
+    ...hostRule(host),
+  ].join('\n');
+};
+
+const EXPOSE_FILE = { gke: 'ingress.yaml', alb: 'ingress.yaml', route: 'route.yaml', nginx: 'ingress.yaml' };
+
+/** Files to copy, one at a time, picked by name. */
+function Files({ files }) {
+  const [at, setAt] = useState(0);
+  const file = files[Math.min(at, files.length - 1)];
+  return (
+    <div className="pm-files">
+      <span className="dp-choice__options pm-files__tabs" role="tablist" aria-label="Files">
+        {files.map((f, i) => (
+          <button key={f.name} type="button" role="tab" aria-selected={f === file} onClick={() => setAt(i)}>{f.name}</button>
+        ))}
+      </span>
+      <Output label={file.name} text={file.text} lang="yaml" />
+    </div>
+  );
+}
+
 /**
  * Type your address and database, and get the variables to set, in the form the platform
  * takes them. Secrets are generated in the browser.
@@ -280,6 +536,14 @@ export function SetupBuilder({ platform }) {
   } catch (e) {
     addressBad = true;
   }
+  let hostName = '';
+  let https = false;
+  try {
+    const u = new URL(origin);
+    https = u.protocol === 'https:';
+    // An Ingress or Route needs a DNS name, so an IP address gets no host rule.
+    hostName = /^[\d.]+$|^\[/.test(u.hostname) ? '' : u.hostname;
+  } catch (e) { /* not an address yet */ }
 
   const P = builtIn
     ? { host: 'postgres', port: '5432', user: 'postgres', pass: keys.pass, app: 'tooljet_production', tj: 'tooljet_db' }
@@ -397,10 +661,17 @@ export function SetupBuilder({ platform }) {
         )}
         <label className="pm-check">
           <input type="checkbox" checked={worker} onChange={(e) => setWorker(e.target.checked)} />
-          <span>Run workflows and background jobs in this container</span>
+          <span>Run workflows and background jobs in this {cfg.kube ? 'pod' : 'container'}</span>
         </label>
       </div>
 
+      {cfg.kube ? (
+        <Files files={[
+          { name: 'tooljet-secret.yaml', text: kubeSecret(entries) },
+          { name: 'tooljet.yaml', text: kubeApp(cfg.kube) },
+          ...(cfg.kube === 'aks' ? [] : [{ name: EXPOSE_FILE[cfg.kube], text: kubeExpose(cfg.kube, hostName, https) }]),
+        ]} />
+      ) : <>
       {cfg.compose && <Output label="docker-compose.yaml" text={composeText(builtIn)} lang="yaml" />}
       {cfg.sidecar ? (
         <>
@@ -415,6 +686,7 @@ export function SetupBuilder({ platform }) {
           {formatChoice}
         </Output>
       )}
+      </>}
 
       <p className="pm-note">
         <span>
@@ -427,6 +699,145 @@ export function SetupBuilder({ platform }) {
             <RefreshCw size={13} aria-hidden="true" />New keys
           </button>
         )}
+      </p>
+    </div>
+  );
+}
+
+/* ---------- Helm: values.yaml ---------- */
+
+/** The values to install the ToolJet Helm chart with: its required keys, your address and database, and Redis. */
+export function HelmBuilder() {
+  const [db, setDb] = useState('chart');
+  const [address, setAddress] = useState('https://tooljet.example.com');
+  const [pg, setPg] = useState({ host: '', port: '5432', user: '', pass: '', app: 'tooljet_production', tj: 'tooljet_db' });
+  const [ssl, setSsl] = useState(false);
+  const [redis, setRedis] = useState(true);
+  const [keys, setKeys] = useState({ lockbox: '', secret: '', jwt: '', pass: '', redis: '' });
+  const fresh = () => setKeys({ lockbox: hex(32), secret: hex(64), jwt: hex(32), pass: password(), redis: password() });
+  useEffect(fresh, []);
+  const set = (key) => (e) => setPg({ ...pg, [key]: e.target.value });
+
+  let origin = address.trim();
+  let addressBad = false;
+  try {
+    const u = new URL(address.trim());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('protocol');
+    origin = u.origin;
+  } catch (e) {
+    addressBad = true;
+  }
+
+  const external = db === 'external';
+  const host = pg.host.trim() || '<postgresql-host>';
+  const user = pg.user.trim() || '<username>';
+  const pass = pg.pass || '<password>';
+  const port = /^\d{1,5}$/.test(pg.port.trim()) ? pg.port.trim() : '5432';
+  const app = pg.app.trim() || 'tooljet_production';
+  const tj = pg.tj.trim() || 'tooljet_db';
+  const sameDb = external && app === tj;
+  const uri = external
+    ? `postgres://${pg.user.trim() ? encodeURIComponent(pg.user.trim()) : user}:${pg.pass ? encodeURIComponent(pg.pass) : pass}@${host}:${port}/${tj}`
+    : `postgres://postgres:${keys.pass}@tooljet-postgresql:5432/tooljet_db`;
+
+  const values = [
+    'apps:',
+    '  tooljet:',
+    '    secret:',
+    '      data:',
+    `        lockbox_key: ${q(keys.lockbox)}`,
+    `        secret_key_base: ${q(keys.secret)}`,
+    '',
+    'env:',
+    `  TOOLJET_HOST: ${q(origin)}`,
+    `  PGRST_JWT_SECRET: ${q(keys.jwt)}`,
+    ...(external ? [] : [`  TOOLJET_DB_PASS: ${q(keys.pass)}`, `  PGRST_DB_URI: ${q(uri)}`]),
+    ...(external && ssl ? ['  PGSSLMODE: "require"'] : []),
+    '',
+    ...(external ? [
+      'postgresql:',
+      '  enabled: false',
+      '',
+      'external_postgresql:',
+      '  enabled: true',
+      `  PG_HOST: ${q(host)}`,
+      `  PG_PORT: ${q(port)}`,
+      `  PG_USER: ${q(user)}`,
+      `  PG_PASS: ${q(pass)}`,
+      `  PG_DB: ${q(app)}`,
+      '',
+      'tooljetdb_external_postgresql:',
+      '  enabled: true',
+      `  TOOLJET_DB_HOST: ${q(host)}`,
+      `  TOOLJET_DB_USER: ${q(user)}`,
+      `  TOOLJET_DB_PASS: ${q(pass)}`,
+      `  TOOLJET_DB: ${q(tj)}`,
+      `  PGRST_DB_URI: ${q(uri)}`,
+    ] : [
+      'postgresql:',
+      '  auth:',
+      `    postgresPassword: ${q(keys.pass)}`,
+    ]),
+    ...(redis ? [
+      '',
+      '# One Redis for the ToolJet and worker pods to share',
+      'redis:',
+      '  enabled: true',
+      '  auth:',
+      `    password: ${q(keys.redis)}`,
+      '  master:',
+      '    persistence:',
+      '      enabled: true',
+      '    extraFlags:',
+      '      - --maxmemory-policy noeviction',
+    ] : []),
+  ].join('\n');
+
+  return (
+    <div className="dp-build pm-build">
+      <div className="dp-choice">
+        <span className="dp-choice__label" id="pm-helm-db-label">Database</span>
+        <span className="dp-choice__options" role="radiogroup" aria-labelledby="pm-helm-db-label">
+          {[['chart', 'PostgreSQL in the chart'], ['external', 'Your own PostgreSQL']].map(([id, label]) => (
+            <button key={id} type="button" role="radio" aria-checked={db === id} onClick={() => setDb(id)}>{label}</button>
+          ))}
+        </span>
+      </div>
+      <div className="pm-form">
+        <Field label="Where your users will open ToolJet" span={6} hint={addressBad ? 'Start with http:// or https://' : undefined} bad={addressBad}>
+          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="https://tooljet.example.com" spellCheck={false} data-bad={addressBad || undefined} />
+        </Field>
+        {external && (
+          <>
+            <Field label="PostgreSQL host" span={4}><input value={pg.host} onChange={set('host')} placeholder="postgres.example.com" spellCheck={false} /></Field>
+            <Field label="Port" span={2}><input value={pg.port} onChange={set('port')} inputMode="numeric" /></Field>
+            <Field label="Username" span={3}><input value={pg.user} onChange={set('user')} autoComplete="off" spellCheck={false} /></Field>
+            <Field label="Password" span={3}><input value={pg.pass} onChange={set('pass')} type="password" autoComplete="new-password" /></Field>
+            <Field label="App database" span={3}><input value={pg.app} onChange={set('app')} spellCheck={false} /></Field>
+            <Field label="ToolJet Database" span={3} hint={sameDb ? 'Use a different name' : undefined} bad={sameDb}>
+              <input value={pg.tj} onChange={set('tj')} spellCheck={false} data-bad={sameDb || undefined} />
+            </Field>
+          </>
+        )}
+      </div>
+      <div className="pm-opts">
+        <label className="pm-check">
+          <input type="checkbox" checked={redis} onChange={(e) => setRedis(e.target.checked)} />
+          <span>Turn on the chart’s Redis, shared by the ToolJet and worker pods</span>
+        </label>
+        {external && (
+          <label className="pm-check">
+            <input type="checkbox" checked={ssl} onChange={(e) => setSsl(e.target.checked)} />
+            <span>Connect over SSL</span>
+          </label>
+        )}
+      </div>
+      <Output label="values.yaml" text={values} lang="yaml" />
+      <p className="pm-note">
+        <span>The keys and passwords are generated in your browser and never leave it. Keep <code>values.yaml</code> safe: every upgrade needs the same <code>lockbox_key</code>.</span>
+        <button type="button" className="pm-note__new" onClick={fresh}>
+          <RefreshCw size={13} aria-hidden="true" />New keys
+        </button>
       </p>
     </div>
   );
@@ -449,6 +860,85 @@ const WORKER_HOW = {
   'google-cloud-run': <>Deploy a second Cloud Run service from the same image, with <code>WORKER=true</code>, CPU always allocated and at least one instance. Set <code>WORKER=false</code> on the web service.</>,
   'azure-container': <>Create a second container app from the same image, with <code>WORKER=true</code>, no ingress and at least one replica. Set <code>WORKER=false</code> on the web app.</>,
 };
+
+SHARED_REDIS.kube = <>Run Redis in the cluster with <code>redis.yaml</code>, or use a managed Redis, such as ElastiCache, Memorystore or Azure Managed Redis, with <code>maxmemory-policy</code> set to <code>noeviction</code>.</>;
+WORKER_HOW.kube = <>Apply <code>tooljet-worker.yaml</code>, a second Deployment that runs the same image with <code>WORKER=true</code>, and set <code>WORKER</code> to <code>false</code> on the <code>tooljet</code> Deployment.</>;
+
+const KUBE_REDIS = [
+  'apiVersion: v1',
+  'kind: Service',
+  'metadata:',
+  '  name: redis',
+  'spec:',
+  '  selector:',
+  '    app: redis',
+  '  ports:',
+  '    - port: 6379',
+  '---',
+  'apiVersion: apps/v1',
+  'kind: StatefulSet',
+  'metadata:',
+  '  name: redis',
+  'spec:',
+  '  serviceName: redis',
+  '  replicas: 1',
+  '  selector:',
+  '    matchLabels:',
+  '      app: redis',
+  '  template:',
+  '    metadata:',
+  '      labels:',
+  '        app: redis',
+  '    spec:',
+  '      containers:',
+  '        - name: redis',
+  '          image: redis:7',
+  '          args: ["--appendonly", "yes", "--maxmemory-policy", "noeviction", "--requirepass", "$(REDIS_PASSWORD)"]',
+  '          env:',
+  '            - name: REDIS_PASSWORD',
+  '              valueFrom:',
+  '                secretKeyRef:',
+  '                  name: tooljet-server',
+  '                  key: REDIS_PASSWORD',
+  '          ports:',
+  '            - containerPort: 6379',
+  '          volumeMounts:',
+  '            - name: data',
+  '              mountPath: /data',
+  '  volumeClaimTemplates:',
+  '    - metadata:',
+  '        name: data',
+  '      spec:',
+  '        accessModes: ["ReadWriteOnce"]',
+  '        resources:',
+  '          requests:',
+  '            storage: 1Gi',
+].join('\n');
+
+const KUBE_WORKER = [
+  'apiVersion: apps/v1',
+  'kind: Deployment',
+  'metadata:',
+  '  name: tooljet-worker',
+  'spec:',
+  '  replicas: 1',
+  '  selector:',
+  '    matchLabels:',
+  '      app: tooljet-worker',
+  '  template:',
+  '    metadata:',
+  '      labels:',
+  '        app: tooljet-worker',
+  '    spec:',
+  '      containers:',
+  ...container('tooljet-worker'),
+  '          env:',
+  '            - name: WORKER',
+  '              value: "true"',
+  '            - name: TOOLJET_WORKFLOW_CONCURRENCY',
+  '              value: "5"',
+  ...resources,
+].join('\n');
 
 const WORKER_COMPOSE = [
   'services:',
@@ -486,6 +976,9 @@ const WORKER_COMPOSE = [
 export function Workers({ platform }) {
   const [tab, setTab] = useState('one');
   const docker = platform === 'docker';
+  const kube = KUBE.includes(platform);
+  const [redisPass, setRedisPass] = useState('');
+  useEffect(() => setRedisPass(password()), []);
   return (
     <div className="pm-workers">
       <div className="dp-ai__tabs pm-workers__tabs" role="tablist" aria-label="How to run workflows">
@@ -495,17 +988,25 @@ export function Workers({ platform }) {
       </div>
       {tab === 'one' ? (
         <div className="pm-workers__body" role="tabpanel">
-          <p>The simplest setup. The ToolJet container runs workflow jobs itself, with the Redis built into its image, so there’s nothing else to run. The setup above already adds <code>WORKER=true</code>; to run more jobs at once, raise <code>TOOLJET_WORKFLOW_CONCURRENCY</code>.</p>
+          <p>The simplest setup. The ToolJet {kube ? 'pod' : 'container'} runs workflow jobs itself, with the Redis built into its image, so there’s nothing else to run. The setup above already adds <code>WORKER=true</code>; to run more jobs at once, raise <code>TOOLJET_WORKFLOW_CONCURRENCY</code>.</p>
           <Output label="Environment variables" text={'WORKER=true\nTOOLJET_WORKFLOW_CONCURRENCY=5'} />
         </div>
       ) : (
         <div className="pm-workers__body" role="tabpanel">
           <ol className="dp-steps pm-workers__steps">
-            <li><b><span>1</span>Add a shared Redis</b><small>{SHARED_REDIS[platform]}</small></li>
-            <li><b><span>2</span>Connect every container</b><small>Point the ToolJet container and every worker at that Redis with <code>REDIS_HOST</code> and <code>REDIS_PORT</code>.</small></li>
-            <li><b><span>3</span>Add workers</b><small>{WORKER_HOW[platform]}</small></li>
+            <li><b><span>1</span>Add a shared Redis</b><small>{SHARED_REDIS[kube ? 'kube' : platform]}</small></li>
+            <li><b><span>2</span>Connect every {kube ? 'pod' : 'container'}</b><small>Point ToolJet and every worker at that Redis with <code>REDIS_HOST</code> and <code>REDIS_PORT</code>.</small></li>
+            <li><b><span>3</span>Add workers</b><small>{WORKER_HOW[kube ? 'kube' : platform]}</small></li>
           </ol>
-          {docker ? (
+          {kube ? (
+            <>
+              <Files files={[{ name: 'redis.yaml', text: KUBE_REDIS }, { name: 'tooljet-worker.yaml', text: KUBE_WORKER }]} />
+              <div className="pm-stack-out">
+                <Output label="Add to stringData in tooljet-secret.yaml" text={`  REDIS_HOST: "redis"\n  REDIS_PORT: "6379"\n  REDIS_PASSWORD: ${q(redisPass)}`} lang="yaml" />
+                <Output label="Add to the tooljet container in tooljet.yaml" text={'          env:\n            - name: WORKER\n              value: "false"'} lang="yaml" />
+              </div>
+            </>
+          ) : docker ? (
             <>
               <Output label="Add to docker-compose.yaml" text={WORKER_COMPOSE} lang="yaml" />
               <Output label="Add to .env" text={'REDIS_HOST=redis\nREDIS_PORT=6379'} />

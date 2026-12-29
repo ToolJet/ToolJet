@@ -5,236 +5,114 @@ slug: /setup/helm/
 sidebar_label: Helm
 ---
 
-:::info
-You should setup a **PostgreSQL database** manually to be used by ToolJet. You can find the system requirements [here](/docs/setup/system-requirements#postgresql).
+import { PlatformMap, HelmBuilder, Steps } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-ToolJet runs with **built-in Redis** for multiplayer editing and background jobs. When running **separate worker containers** or **multi-pod setup**, an **external Redis instance** is **required** for job queue coordination.
+The ToolJet Helm chart installs ToolJet in your Kubernetes cluster with one command. It runs the ToolJet server, a worker for workflows and PostgREST, and it can run PostgreSQL and Redis for you too. You write one file, `values.yaml`, with your keys and settings, and Helm does the rest.
 
-:::warning
-To use ToolJet AI features in your deployment, make sure to whitelist `https://api-gateway.tooljet.ai` and `https://python-server.tooljet.ai` in your network settings.
-:::
+<PlatformMap platform="helm" />
 
-This repository contains Helm charts for deploying [ToolJet](https://github.com/ToolJet/helm-charts) on a Kubernetes Cluster using Helm v3. The charts include an integrated PostgreSQL server that is enabled by default. However, you have the option to disable it and configure a different PostgreSQL server by updating the `values.yml` file.
+## Before You Begin {#before-you-begin}
 
-## Installation
+- **A Kubernetes cluster** you can reach with `kubectl`, and [Helm 3](https://helm.sh/docs/intro/install/). The ToolJet and worker pods ask for 2 vCPUs and 3 GB of memory each by default.
+- **Your own PostgreSQL 16**, for production. The chart's built-in PostgreSQL is handy for trying ToolJet. Your database's user needs permission to create databases, because ToolJet creates its two databases the first time it starts.
+- **Outbound access to ToolJet's AI domains**, to use ToolJet AI. See [Whitelisting Network Access](/docs/setup/tooljet-ai/managed-with-self-hosted#whitelisting-network-access).
 
-### From Helm repo
+## Install ToolJet {#installation}
+
+<Anchors ids="from-helm-repo tooljet-database redis-configuration" />
+
+### 1. Create values.yaml {#create-values}
+
+The chart won't install without three keys: `lockbox_key`, `secret_key_base` and `PGRST_JWT_SECRET`. Enter your address and choose your database, and you get a `values.yaml` with all three filled in.
+
+<HelmBuilder />
+
+For other settings, such as email or single sign-on, add variables from [Environment Variables](/docs/setup/env-vars) under `env`. The chart puts them in the `tooljet-server` Secret, which the ToolJet and worker pods read.
+
+### 2. Install the Chart {#install-the-chart}
 
 ```bash
-helm repo add tooljet https://github.com/ToolJet/helm-charts.git
-helm install tooljet tooljet/tooljet
+helm repo add tooljet https://tooljet.github.io/helm-charts
+helm repo update
+helm install tooljet tooljet/tooljet -f values.yaml
 ```
 
-### From the Source
+Keep the release name `tooljet`. With the chart's PostgreSQL, the database's address in `values.yaml`, `tooljet-postgresql`, comes from it.
 
-1. Clone the repository and navigate to this directory
-2. Run `helm dependency update`
-3. It is recommended but optional to modify the values in the `values.yaml` file, such as usernames, passwords, persistence settings, etc.
-4. Run `helm install -n $NAMESPACE --create-namespace $RELEASE .`
+### 3. Open ToolJet {#open-tooljet}
 
-Remember to replace the variables with your specific configuration values.
+The first start takes a few minutes, while ToolJet sets up its databases. Follow along with its log:
 
-## ToolJet Database
-
-ToolJet offers a hosted database solution that allows you to build applications quickly and manage your data effortlessly. The ToolJet database requires no setup and provides a user-friendly interface for data management.
-
-For more information about the ToolJet database, you can visit [here](/docs/tooljet-db/tooljet-database).
-
-## Redis Configuration
-
-For a multi-service or multi-pod setup, it is recommended to use an external Redis instance.
-
-**Default Behavior:** <br/>
-
-- Redis is included in the Helm chart but **disabled by default**.
-
-**When to Enable Redis?** <br/>
-
-- If **ReplicaSet > 1**, Redis **must be enabled** inside `values.yaml` for session management.
-
-Enabling or Disabling Redis in `values.yaml`
-
-To **enable Redis**, modify the following section in `values.yaml`:
-
-```yaml
-redis:
-  enabled: true # Set to true if ReplicaSet > 1
-  fullnameOverride: redis
-  auth:
-    enabled: true
-    password: "tooljet"
-  master:
-    service:
-      port: 6379
+```bash
+kubectl logs -f deployment/tooljet
 ```
 
-**Using an External Redis Instance:**
+When the log says `TOOLJET APPLICATION STARTED SUCCESSFULLY`, ToolJet is running behind a `ClusterIP` Service named `tooljet`, on port 80. Send your domain to it with your ingress controller or a load balancer, as in the [Kubernetes guide](/docs/setup/kubernetes#create-the-manifests), then open your address and create the first admin account.
 
-- To configure an external Redis, update the `values.yaml` with the following variables:
+### From the Source {#from-the-source}
 
-  ```yaml
-  REDIS_HOST=<external_redis_host>
-  REDIS_PORT=<external_redis_port>
-  REDIS_USER=<external_redis_user>
-  REDIS_PASSWORD=<external_redis_password>
-  ```
+To install from a copy of the chart instead, clone [ToolJet/helm-charts](https://github.com/ToolJet/helm-charts), then from its `charts/tooljet` folder:
 
-## Workflows
-
-ToolJet Workflows allows users to design and execute complex, data-centric automations using a visual, node-based interface. This feature enhances ToolJet's functionality beyond building secure internal tools, enabling developers to automate complex business processes.
-
-:::info
-For users migrating from Temporal-based workflows, please refer to the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration).
-:::
-
-### Enabling Workflow Scheduling
-
-To enable workflow scheduling in your Helm deployment, you need to configure the following environment variables:
-
-```yaml
-env:
-  WORKER: "true"
-  TOOLJET_WORKFLOW_CONCURRENCY: "10"
+```bash
+helm dependency update
+helm install tooljet . -f values.yaml
 ```
 
-**Environment Variable Details:**
+## Workflows and More Pods {#workflows}
 
-- **WORKER** (default: `true`): Enable job processing for workflows. Set to `true` to process workflow jobs
-- **TOOLJET_WORKFLOW_CONCURRENCY** (default: `10`): Maximum number of concurrent workflows that can be executed
+<Anchors ids="enabling-workflow-scheduling configuring-multiple-workers-with-external-redis architecture redis-configuration-requirements redis-environment-variables-optional" />
 
-:::warning
-**External Redis for Multiple Workflow Workers**: When running multiple workers for workflows, an external stateful Redis instance is recommended for better performance and reliability. The built-in Redis is suitable for single-worker workflow setups.
-:::
+The chart always runs a worker Deployment, `tooljet-worker-deployment`, next to ToolJet. Both have `WORKER=true`, so both run workflow jobs, and `apps.tooljet.replicaCount` sets how many pods each one has.
 
-### Configuring Multiple Workers with External Redis
+Keep the chart's Redis turned on, as `values.yaml` does above, so all these pods share one Redis. Without it, each pod uses its own built-in Redis, and each one runs the workflow schedules, so scheduled workflows can run more than once. The `values.yaml` above gives the chart's Redis a volume for its data, and sets `maxmemory-policy` to `noeviction`, so no workflow jobs are lost.
 
-<details id="tj-dropdown">
-
-<summary>Helm values.yaml Configuration for Multiple Workers</summary>
-
-The ToolJet Helm chart includes a dedicated worker deployment template (**worker.yml**) that can be used to run multiple workflow workers. Here's how to configure it:
-
-**Step 1: Enable Redis in values.yaml**
+To run more pods, or more workflow jobs at once in each pod:
 
 ```yaml
-redis:
-  enabled: true # Enable Redis for multiple workers
-  architecture: standalone
-  fullnameOverride: redis
-  auth:
-    enabled: true
-    password: "your-secure-password"
-  master:
-    service:
-      port: 6379
-    persistence:
-      enabled: true
-      size: 8Gi
-```
-
-**Step 2: Configure Redis Connection**
-
-```yaml
-redis_pod:
-  REDIS_HOST: "redis-master" # Redis service name
-  REDIS_PORT: "6379"
-  REDIS_USER: "default"
-```
-
-**Step 3: Add Workflow Environment Variables**
-
-Add these to the `env:` section in values.yaml:
-
-```yaml
-env:
-  TOOLJET_HOST: "https://your-tooljet-domain.com"
-  DEPLOYMENT_PLATFORM: "k8s:helm"
-  TOOLJET_WORKFLOW_CONCURRENCY: "10"
-  # ... other environment variables
-```
-
-**Step 4: Configure Worker Settings**
-
-```yaml
-workflow_env:
-  WORKER: "true" # Already set by default
-
 apps:
   tooljet:
-    replicaCount: 1 # Main application server
+    replicaCount: 2   # pods in the ToolJet and the worker Deployments
+
+env:
+  TOOLJET_WORKFLOW_CONCURRENCY: "5"
 ```
 
-**Step 5: Install or Upgrade with Helm**
+To use your own Redis instead of the chart's, leave `redis.enabled` off and add its connection under `env`: `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, and for a Redis ACL user, both `REDIS_USERNAME` and `REDIS_USER`. Then run `helm upgrade`, as below.
+
+Moving from Temporal-based workflows? See the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration).
+
+## Upgrading to the Latest LTS Version {#upgrading-to-the-latest-lts-version}
+
+<Anchors ids="prerequisites-for-upgrading" />
+
+<Steps items={[
+  ['Back up', 'Back up both databases, so you can go back if you need to.'],
+  ['Choose the version', 'Set the ToolJet image tag in values.yaml, or keep ee-lts-latest.'],
+  ['Upgrade', 'Run helm upgrade with the same values.yaml.'],
+]} />
+
+The chart uses `tooljet/tooljet:ee-lts-latest` by default. To decide yourself when to upgrade, pin a version from [Deployment Version](/docs/setup/choose-your-tooljet) in `values.yaml`:
+
+```yaml
+apps:
+  tooljet:
+    deployment:
+      image:
+        tag: v4.x.x-lts
+```
+
+Then upgrade with the same `values.yaml`:
 
 ```bash
-helm upgrade --install tooljet tooljet/tooljet -f values.yaml
+helm repo update
+helm upgrade tooljet tooljet/tooljet -f values.yaml
 ```
 
-### Architecture
+If you keep `ee-lts-latest`, restart the pods to pull the newest LTS version: `kubectl rollout restart deployment/tooljet deployment/tooljet-worker-deployment`.
 
-The Helm chart deploys:
-
-- **Main ToolJet deployment** (`deployment.yaml`): Web server with `WORKER=true`, handles HTTP requests and processes workflow jobs
-- **Worker deployment** (`worker.yml`): Additional dedicated workers with `WORKER=true`, scale independently for more processing capacity
-- **External Redis**: Stateful service for job queue and persistence
-
-### Redis Configuration Requirements
-
-**Critical**: Redis must be configured with:
-
-- **AOF (Append Only File)** persistence enabled
-- **maxmemory-policy** set to `noeviction`
-
-To configure these settings, you can use Redis configuration:
-
-```yaml
-redis:
-  enabled: true
-  master:
-    persistence:
-      enabled: true
-    extraFlags:
-      - --appendonly yes
-      - --maxmemory-policy noeviction
-```
-
-### Redis Environment Variables (Optional)
-
-If you need to configure additional Redis settings, you can add these to the `env:` section:
-
-```yaml
-env:
-  REDIS_HOST: "redis-master" # Default: redis-master
-  REDIS_PORT: "6379" # Default: 6379
-  REDIS_USERNAME: "" # Optional: Redis username (ACL)
-  REDIS_PASSWORD: "" # Optional: Set via secret
-  REDIS_DB: "0" # Optional: Redis database number
-  REDIS_TLS: "false" # Optional: Enable TLS/SSL
-```
-
-**Note:** Only `REDIS_HOST` and `REDIS_PORT` are required. Authentication and TLS are optional based on your Redis setup.
-
-</details>
-
-## Upgrading to the Latest LTS Version
-
-:::info
-If this is a new installation of the application, you may start directly with the latest version. This upgrade guide is only for existing installations.
+:::warning
+- **Use the same keys.** Upgrade with the `lockbox_key` you installed with. ToolJet needs it to read your data source credentials.
+- **Coming from ToolJet 3?** Read the [v4 Migration Guide](/docs/setup/upgrade-to-v4/) first, for the breaking changes.
+- **On a version earlier than v2.23.0-ee2.10.2?** Upgrade to v2.23.0-ee2.10.2 first.
 :::
-
-New LTS versions are released every 3-5 months with an end-of-life of atleast 18 months. To check the latest LTS version, visit the [_ToolJet Docker Hub_](https://hub.docker.com/r/tooljet/tooljet/tags) page. The LTS tags follow a naming convention with the prefix `LTS-` followed by the version number, for example `tooljet/tooljet:ee-lts-latest`.
-
-### Prerequisites for Upgrading
-
-:::warning Critical: Backup Your PostgreSQL Instance
-
-Before starting the upgrade process, perform a **comprehensive backup of your PostgreSQL instance** to prevent data loss. Your backup must include both required databases:
-
-1. **PG_DB** (Application Database) - Contains users, apps, and configurations
-2. **TOOLJET_DB** (Internal Database) - Contains ToolJet Database feature data
-
-Ensure both databases are included in your backup before proceeding with the upgrade.
-:::
-
-- Users on versions earlier than **v2.23.0-ee2.10.2** must first upgrade to this version before proceeding to the latest LTS version.
-- **ToolJet 3.0+ Requirement:** Deploying ToolJet Database is mandatory from ToolJet 3.0 onwards. For information about breaking changes, see the [_ToolJet 3.0 Migration Guide_](/docs/setup/upgrade-to-v3/).
