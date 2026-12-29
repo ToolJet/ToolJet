@@ -259,29 +259,7 @@ export class AbilityUtilService {
           folderEnvironments.set(id, mergeEnvironmentAccess(folderEnvironments.get(id) ?? NO_ENVIRONMENTS, env))
         );
 
-      // 1. Apps in folders owned (created) by this user → always editable
-      if (!userAppsPermissions.isAllEditable) {
-        // DISTINCT in SQL — folder_apps replicated per branch; avoids hydrate-then-JS-dedupe
-        const ownedFolderApps = await manager
-          .createQueryBuilder(FolderApp, 'folderApp')
-          .innerJoin('folderApp.folder', 'folder')
-          .where('folder.createdBy = :userId', { userId: user.id })
-          .andWhere('folder.organizationId = :orgId', {
-            orgId: user.organizationId,
-          })
-          .andWhere('folder.type = :type', { type: appType })
-          .select('folderApp.appId', 'appId')
-          .distinct(true)
-          .getRawMany();
-
-        const ownedFolderAppIds = ownedFolderApps.map((row) => row.appId);
-        userAppsPermissions.editableAppsId = Array.from(
-          new Set([...userAppsPermissions.editableAppsId, ...ownedFolderAppIds])
-        );
-        grantEnvironments(ownedFolderAppIds, ALL_ENVIRONMENTS); // the folder creator keeps every environment
-      }
-
-      // 2. Apps in folders the user has explicit granular folder permissions on
+      // Apps in folders the user has granular folder permissions on. Creating a folder gives folder actions only.
       const editableFolderIds: string[] = [];
       const viewableFolderIds: string[] = [];
       let allFoldersEditable = false;

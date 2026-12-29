@@ -209,6 +209,7 @@ function ContainerFolderPermissionActionContainer({
           value={selectedEnvironments}
           onChange={setSelectedEnvironments}
           options={environmentOptions}
+          disabled={environmentOptions?.length === 1}
           allowSelectAll={true}
           groupName={groupName}
           isBuilderLevel={isBuilderLevel}

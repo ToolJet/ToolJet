@@ -1700,6 +1700,39 @@ describe('FoldersController', () => {
           released: true,
         });
       });
+
+      it('should give the creator of a folder no access to apps someone else made in it', async () => {
+        const adminData = await createUser(nestApp, { email: 'admin@tooljet.io' });
+        const builderData = await createUser(nestApp, {
+          email: 'env-creator@tooljet.io',
+          organization: adminData.organization,
+          groups: [],
+        });
+        const folder = await saveEntity(Folder, {
+          name: 'env-creator-folder',
+          type: FOLDER_TYPE,
+          organizationId: adminData.organization.id,
+          createdBy: builderData.user.id,
+        } as any);
+        const app = await createApplication(nestApp, { name: 'env-creator-app', user: adminData.user });
+        await addAppToFolder(nestApp, app, folder);
+
+        const perms = await nestApp.get(AbilityService).resourceActionsPermission(builderData.user, {
+          resources: [{ resource: MODULES.APP }, { resource: MODULES.FOLDER }],
+          organizationId: adminData.organization.id,
+        });
+        expect(perms[MODULES.APP]?.editableAppsId).not.toContain(app.id);
+        expect(await environmentsFor(builderData.user, adminData.organization.id, app.id)).toBeUndefined();
+
+        // Folder actions stay with the creator.
+        const { tokenCookie } = await login(nestApp, builderData.user.email);
+        await request(nestApp.getHttpServer())
+          .put(`/api/folders/${folder.id}`)
+          .set('tj-workspace-id', adminData.organization.id)
+          .set('Cookie', tokenCookie)
+          .send({ name: 'renamed by creator' })
+          .expect(200);
+      });
     });
   });
 });
