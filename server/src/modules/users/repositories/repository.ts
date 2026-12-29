@@ -232,6 +232,8 @@ export class UserRepository extends Repository<User> {
     status?: string | Array<string>,
     manager?: EntityManager
   ): Promise<User> {
+    if (!email) return null;
+
     return await dbTransactionWrap(async (manager: EntityManager) => {
       let user: User;
 

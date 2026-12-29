@@ -635,6 +635,8 @@ export class SessionUtilService {
     organizationId?: string,
     options?: { fixedExpiry?: boolean }
   ): Promise<void> {
+    if (!userId || !sessionId) throw new UnauthorizedException();
+
     await dbTransactionWrap(async (manager: EntityManager) => {
       // find, not findOne: with a joined to-many relation findOne runs a second query to apply its limit
       const [session] = await manager.find(UserSessions, {
