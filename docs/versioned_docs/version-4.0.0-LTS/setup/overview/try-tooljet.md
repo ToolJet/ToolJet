@@ -2,49 +2,50 @@
 id: try-tooljet
 title: Try ToolJet
 slug: /setup/try-tooljet/
+description: Run ToolJet on your own computer with a single Docker command.
 ---
 
-:::warning
-To use ToolJet AI features in your deployment, make sure to whitelist `https://api-gateway.tooljet.ai` and `https://python-server.tooljet.ai` in your network settings.
-:::
+import { TryScene, TryCommand, TryParts, Links } from '@site/src/components/DeployOverview';
 
-## On local with Docker
+The quickest way to see ToolJet in action is to run it on your own computer. A single Docker command starts ToolJet with its own PostgreSQL database and everything else it needs inside the same container, so there's nothing else to install or connect. All you need is [Docker](https://docs.docker.com/get-started/get-docker/).
 
-You can run the command below to have ToolJet up and running right away.
+<TryScene />
+
+## Run ToolJet {#on-local-with-docker}
+
+Copy the command below and run it in a terminal. It starts ToolJet on port 80. If something else on your computer already uses port 80, choose another port, and the command changes to match.
+
+<TryCommand />
+
+The first time, Docker downloads the image, so it can take a few minutes before ToolJet starts.
+
+## What's Inside the Container {#setup-information}
+
+The container runs everything ToolJet needs, side by side. The command keeps your data in a Docker volume named `tooljet_data`, set by its `-v` flag, so your applications and users are still there after you stop and start ToolJet, or re-create the container with the same command.
+
+<TryParts />
+
+## Stop and Start ToolJet
+
+To stop ToolJet, and to start it again later, use the container's name:
 
 ```bash
-docker run \
-  --name tooljet \
-  --restart unless-stopped \
-  -p 80:80 \
-  --platform linux/amd64 \
-  -v tooljet_data:/var/lib/postgresql/16/main \
-  tooljet/try:ee-lts-latest
+docker stop tooljet
+docker start tooljet
 ```
 
-#### Setup information
+To try ToolJet with different settings, add any of the [environment variables](/docs/setup/env-vars) to the command, with `--env` for each variable or `--env-file` for a file of them.
 
-- Runs the ToolJet server on the port 80 on your machine.
-- Container has postgres already configured within. All the data will be available in the docker volume `tooljet_data`.
-- You can make use of `--env` or `--env-file` flag to test against various env configurables mentioned [here](/docs/setup/env-vars).
-- Use `docker stop tooljet` to stop the container and `docker start tooljet` to start the container thereafter.
+## Use ToolJet AI
 
-#### Dynamic Port Setup
+ToolJet AI is turned on in this container. It needs to reach ToolJet's AI services, so if your network restricts outbound traffic, allow the domains listed in [Whitelisting Network Access](/docs/setup/tooljet-ai/managed-with-self-hosted#whitelisting-network-access).
 
-To run the ToolJet server on a different port, such as 8080 or any other port of your choice, use the following command:
+## Next Steps
 
-```sh
-docker run \
-  --name tooljet \
-  --restart unless-stopped \
-  -p 8080:8080 \
-  -e PORT=8080 \
-  --platform linux/amd64 \
-  -v tooljet_data:/var/lib/postgresql/16/main \
-  tooljet/try:ee-lts-latest
-```
+When you're ready to set ToolJet up for your team, deploy it on the platform you already use.
 
-- This command will start the ToolJet server on port 8080.
-- The `-e PORT=8080` flag sets the `PORT` environment variable to 8080, allowing the ToolJet server to listen on port 8080.
-
-By following these instructions, you can easily run the ToolJet server on the port of your choice, ensuring flexibility in your setup.
+<Links items={[
+  ['/docs/setup/#deploy', 'Deploy ToolJet', 'Every platform ToolJet runs on.'],
+  ['/docs/setup/docker', 'Docker Compose', 'Run ToolJet on a single server.'],
+  ['/docs/setup/system-requirements', 'System requirements', 'The machines each part of a deployment needs.'],
+]} />

@@ -412,7 +412,7 @@ img {
 }
 
 [data-theme='dark'] .alert.alert--info a {
-  color: #1b1f24 !important;
+  color: var(--tj-text, #f4f4f5) !important;
   text-decoration: underline !important;
 }
 
@@ -434,7 +434,7 @@ img {
 }
 
 [data-theme='dark'] .alert.alert--warning a {
-  color: #000000 !important;
+  color: var(--tj-text, #f4f4f5) !important;
   text-decoration: underline !important;
 }
 
@@ -456,7 +456,7 @@ img {
 }
 
 [data-theme='dark'] .alert.alert--success a {
-  color: #1b1f24 !important;
+  color: var(--tj-text, #f4f4f5) !important;
   text-decoration: underline !important;
 }
 
@@ -478,8 +478,57 @@ img {
 }
 
 [data-theme='dark'] .alert.alert--danger a {
-  color: #1b1f24 !important;
+  color: var(--tj-text, #f4f4f5) !important;
   text-decoration: underline !important;
+}
+
+/* Callouts in dark mode: a faint tint of each callout's colour on the dark page, with light text. */
+
+[data-theme='dark'] .alert {
+  color: var(--tj-text, #f4f4f5);
+}
+
+[data-theme='dark'] .alert.alert--info,
+[data-theme='dark'] .alert.alert--secondary {
+  background-color: rgba(110, 140, 255, 0.08) !important;
+  box-shadow: inset 0 0 0 1px rgba(110, 140, 255, 0.2);
+}
+
+[data-theme='dark'] .alert.alert--info svg path,
+[data-theme='dark'] .alert.alert--secondary svg path {
+  fill: #8fa4ff;
+}
+
+[data-theme='dark'] .alert.alert--warning {
+  background-color: rgba(247, 144, 9, 0.08) !important;
+  box-shadow: inset 0 0 0 1px rgba(247, 144, 9, 0.22);
+}
+
+[data-theme='dark'] .alert.alert--warning svg path {
+  fill: #f5a524;
+}
+
+[data-theme='dark'] .alert.alert--success {
+  background-color: rgba(48, 164, 108, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(48, 164, 108, 0.24);
+}
+
+[data-theme='dark'] .alert.alert--success svg path {
+  fill: #4cc38a;
+}
+
+[data-theme='dark'] .alert.alert--danger {
+  background-color: rgba(229, 72, 77, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(229, 72, 77, 0.26);
+}
+
+[data-theme='dark'] .alert.alert--danger svg path {
+  fill: #ff6369;
+}
+
+[data-theme='dark'] .alert:is(.alert--info, .alert--secondary, .alert--warning, .alert--success, .alert--danger) code {
+  background: rgba(255, 255, 255, 0.07);
+  mix-blend-mode: normal;
 }
 
 
