@@ -7,6 +7,9 @@ describe(
     const wsName = `gitsync-commit-${testId}`;
     const wsSlug = wsName;
     const FIXTURE = "gitSync/fixture-app.json";
+    // Git layout is meta-free: a data source is stored at
+    // data-sources/<name>/data-source.json (folder = name, `id` = co-relation id).
+    const DS_FILE = "data-sources/restapi/data-source.json";
 
     const branchName = `test-commit-${testId}`;
     const appName = `app-commit-${testId}`;
@@ -96,7 +99,7 @@ describe(
             // .meta/appMeta.json has an entry for this app
             cy.gitHubAssertAppMeta(branchName, appName);
 
-            // ── Dashboard push — writes data-sources/{id}.json ────────────
+            // ── Dashboard push — writes data-sources/<name>/data-source.json ─
             cy.apiUpdateDataSourceUrl(ds.id, devEnv.id, NEW_DEV_URL, branchId);
             const dsMsg = `feat: update development datasource URL`;
             cy.apiGitSyncPush(dsMsg, branchId);
@@ -105,11 +108,13 @@ describe(
             // Validate dev URL and env structure in data-sources file
             cy.gitHubGetFileJson(
               branchName,
-              `data-sources/${datasourceCoRelationId}.json`,
+              DS_FILE,
             ).then((dsFile) => {
               cy.log(`[log] DS file after dev update: ${JSON.stringify(dsFile)}`);
               expect(dsFile, "data-sources file exists").to.not.be.null;
-              expect(dsFile.name, "DS name").to.equal("restapi");
+              expect(dsFile.id, "DS id (co-relation id)").to.equal(
+                datasourceCoRelationId,
+              );
               expect(dsFile.kind, "DS kind").to.equal("restapi");
               expect(
                 dsFile.options?.development?.url,
@@ -124,26 +129,6 @@ describe(
                 "production env block present",
               ).to.have.property("production");
             });
-
-            // .meta/dataSourceMeta.json reflects the updated DS
-            cy.gitHubGetFileJson(branchName, ".meta/dataSourceMeta.json").then(
-              (meta) => {
-                cy.log(`[log] dataSourceMeta: ${JSON.stringify(meta)}`);
-                expect(meta, "dataSourceMeta.json exists").to.not.be.null;
-                expect(
-                  meta,
-                  `meta entry for ${datasourceCoRelationId}`,
-                ).to.have.property(datasourceCoRelationId);
-                expect(
-                  meta[datasourceCoRelationId].name,
-                  "meta name",
-                ).to.equal("restapi");
-                expect(
-                  meta[datasourceCoRelationId].contentHash,
-                  "contentHash present",
-                ).to.be.a("string");
-              },
-            );
 
             // ── PR + merge ─────────────────────────────────────────────────
             cy.gitHubWaitForCommitsAhead(branchName, "master");
@@ -199,7 +184,7 @@ describe(
             // Dev URL present on master data-sources file
             cy.gitHubGetFileJson(
               "master",
-              `data-sources/${datasourceCoRelationId}.json`,
+              DS_FILE,
             ).then((dsFileMaster) => {
               cy.log(
                 `[log] DS file on master: ${JSON.stringify(dsFileMaster)}`,
@@ -230,7 +215,7 @@ describe(
         cy.log(`[log] branchId2: ${branchId2}`);
 
         // ── Resolve app on branch 2 ───────────────────────────────────────
-        cy.apiGetAppIdByNameOnBranch(appName, branchId2).then((appId_b2) => {
+        cy.apiWaitForAppOnBranch(appName, branchId2).then((appId_b2) => {
           cy.log(`[log] appId_b2: ${appId_b2}`);
           expect(appId_b2, "app found on branch 2").to.be.a("string");
 
@@ -261,7 +246,7 @@ describe(
               // ── Rename app ────────────────────────────────────────────────
               // Rename updates gitAppName in DB only — no auto-commit.
               // The next editor push handles directory rename + appMeta.json update.
-              cy.apiRenameApp(appId_b2, renamedAppName, versionId_b2);
+              cy.apiRenameApp(appId_b2, renamedAppName, versionId_b2, branchId2);
 
               // ── Layout update + editor push ───────────────────────────────
               cy.apiUpdateComponentLayout(
@@ -309,7 +294,7 @@ describe(
               // Staging URL updated; dev URL untouched on this branch
               cy.gitHubGetFileJson(
                 branchName2,
-                `data-sources/${datasourceCoRelationId}.json`,
+                DS_FILE,
               ).then((dsFile_b2) => {
                 cy.log(
                   `[log] DS file on branch2: ${JSON.stringify(dsFile_b2)}`,
@@ -355,7 +340,7 @@ describe(
               // Both dev (from block 1) and staging (from block 2) URLs on master
               cy.gitHubGetFileJson(
                 "master",
-                `data-sources/${datasourceCoRelationId}.json`,
+                DS_FILE,
               ).then((dsFileMaster) => {
                 cy.log(
                   `[log] DS file on master after block 2 merge: ${JSON.stringify(dsFileMaster)}`,
@@ -405,8 +390,8 @@ describe(
                     cy.gitHubAssertAppFolderExists(folderBranch, origAppName);
 
                     cy.apiCreateFolder(folderName).then((folder) => {
-                      cy.apiAddAppToFolder(folder.id, fAppId);
-                      cy.apiRenameApp(fAppId, renamedInFolder, fVersionId);
+                      cy.apiAddAppToFolder(folder.id, fAppId, folderBranchId);
+                      cy.apiRenameApp(fAppId, renamedInFolder, fVersionId, folderBranchId);
 
                       const pushMsg = `feat: move to folder and rename ${renamedInFolder}`;
                       cy.apiEditorPush(fAppId, fVersionId, pushMsg, folderBranch, renamedInFolder);
