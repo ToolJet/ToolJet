@@ -484,6 +484,16 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - `createForeignKeysOnRelation` creates FK constraints on one relation. It records no migration and never touches `is_synced`.
 - Git pull can adopt a local snapshot chain (a legacy import or baseline, no authored history) instead of replaying git's chain onto it, matching the latest git line whose schema equals the local one; nothing executes for the matched lines except missing FKs, and later lines replay on the development relation only.
 - A revert pair git carries is recorded applied without running, only after replay succeeds.
+- **No raw SQL while SQL mode is disabled** (`isSQLModeDisabled()`: Cloud, or `TJDB_SQL_MODE_DISABLE=true`). Writing
+  and reverting are refused first thing (400). Replay is refused by `assertNoSqlToRun`: `applyMigrations` calls it
+  before recording anything, so a new caller is covered, and one that changes anything ahead of the replay (a revived
+  relation, an attached parent) calls it earlier on what it would run. A raw SQL line that only counts as applied is
+  fine. Promote then doesn't run a revert pair that no line in between uses: it records it as applied. With SQL mode on
+  it runs both. `computeMissingMigrations` and the preview still list such pairs.
+  Replay without SQL mode takes a column's id from the target relation first and from the previous line's recorded
+  schema second, since a rename and its revert may not have run there; with SQL mode on the order is the other way
+  round. The browser reads
+  `TJDB_SQL_MODE_DISABLE` from `/api/config`.
 - Pull also reads legacy per-app `tooljet_database` files for tables git has no chain for; those tables stay `is_synced=false` until the next push.
 - Git sync locks schema authoring only: `TjdbSchemaCreateGuard` / `TjdbSchemaEditGuard` (`guards/tjdb-schema-edit.guard.ts`) sit on the create/edit/drop/column/FK/raw-SQL/revert routes, never on the proxy, data writes, seed, promote or repair. They read `user.branchId` (the JWT strategy resolves `?branch_id=`, else the default branch); `TjdbBranchInterceptor` opens the same branch for relation resolution. The module aliases the base `GitSyncConfigsUtilService` token to the edition's class so EE builds resolve it.
 - Which branch pushes (`tjdb-push-guard.util.ts`): with multi-branch on, any feature branch and never the default,

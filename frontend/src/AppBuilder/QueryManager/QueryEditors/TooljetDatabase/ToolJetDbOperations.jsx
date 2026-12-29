@@ -565,7 +565,8 @@ const ToolJetDbOperations = ({
     <ToolJetDbOperationsProvider value={value}>
       {/* table name dropdown */}
 
-      {!isSqlModeDisabled() && (
+      {/* A query saved in SQL mode keeps the choice, to get back to GUI mode. */}
+      {(!isSqlModeDisabled() || activeTab === 'SQL mode') && (
         <div
           className={cx({ 'col-4': !isHorizontalLayout, 'd-flex tooljetdb-worflow-operations': isHorizontalLayout })}
         >

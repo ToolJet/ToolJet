@@ -3,6 +3,7 @@ import { toast } from 'react-hot-toast';
 import { tooljetDatabaseService } from '@/_services';
 import { TooljetDatabaseContext } from '../context';
 import { useTjdbActions } from '../_stores/tjdbStore';
+import { isSqlModeDisabled } from '../constants';
 import MigrationConfirmModal from './index';
 
 const emptyState = {
@@ -23,6 +24,8 @@ const emptyState = {
   depsLoading: false,
   dependents: null,
 };
+
+const offersSql = (options) => !!options?.showSqlEditor && !isSqlModeDisabled();
 
 /**
  * Owns the modal's open/close, Title, SQL text, dependents fetch, run sequence, retry flag, and
@@ -93,6 +96,11 @@ export default function useMigrationModal() {
 
     if (!state.title.trim()) return;
 
+    if (state.sqlRequired && isSqlModeDisabled()) {
+      setState((prev) => ({ ...prev, error: 'SQL migrations are not available because SQL mode is disabled' }));
+      return;
+    }
+
     if (state.sqlRequired && !state.sql.trim()) {
       setState((prev) => ({
         ...prev,
@@ -122,7 +130,7 @@ export default function useMigrationModal() {
         resolvedTableIdRef.current = tableIdForSql;
       }
 
-      if (options.showSqlEditor && state.sql.trim()) {
+      if (offersSql(options) && state.sql.trim()) {
         const { error: sqlError } = await tooljetDatabaseService.recordRawSqlMigration(
           organizationId,
           tableIdForSql,
@@ -160,7 +168,7 @@ export default function useMigrationModal() {
       onTitleChange={(title) => setState((prev) => ({ ...prev, title }))}
       changes={optionsRef.current?.changes || []}
       banner={optionsRef.current?.banner}
-      showSqlEditor={!!optionsRef.current?.showSqlEditor}
+      showSqlEditor={offersSql(optionsRef.current)}
       sqlRequired={state.sqlRequired}
       sql={state.sql}
       onSqlChange={(sql) => setState((prev) => ({ ...prev, sql }))}

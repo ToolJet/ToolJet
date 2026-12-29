@@ -7,7 +7,7 @@ import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
 import PostgrestQueryBuilder from '@/_helpers/postgrestQueryBuilder';
 import { getLocalTimeZone } from '@/AppBuilder/QueryManager/QueryEditors/TooljetDatabase/util';
 import { allowedTargets, blockedReason, ALWAYS_BLOCKED_REASONS, inconsistentRowsFilter } from '../../columnTypeChange';
-import { dataTypes } from '../../constants';
+import { dataTypes, isSqlModeDisabled } from '../../constants';
 import { typeChangeDetail } from '../../MigrationConfirmModal';
 import useMigrationModal from '../../MigrationConfirmModal/useMigrationModal';
 import { useTooljetDatabaseContext, type TjdbTable } from '../../TooljetDatabaseContext';
@@ -52,6 +52,7 @@ export type EditColumnFormProps = {
 
 const LOCK_PRIMARY_KEY = 'A primary key’s type cannot be changed.';
 const LOCK_FOREIGN_KEY = 'A column under a foreign key needs both sides changed together — use a SQL migration.';
+const LOCK_FOREIGN_KEY_NO_SQL = 'Remove the foreign key to change this column’s type.';
 const LOCK_SERIAL = 'An auto-incrementing column’s type cannot be changed.';
 
 // A stored column of the open table. Its relation is saved as it changes (own migration); the rest is saved together,
@@ -251,6 +252,8 @@ export function EditColumnForm({ column, rows, onClose, onCancel }: EditColumnFo
     });
   };
 
+  const sqlDisabled = isSqlModeDisabled();
+
   const defaultWarning =
     edited.constraints_type.is_not_null &&
     !isSerial &&
@@ -285,18 +288,34 @@ export function EditColumnForm({ column, rows, onClose, onCancel }: EditColumnFo
             otherNames={otherNames}
             defaultRelations={defaultRelations}
             typeLockReason={
-              typeLocked ? (isPrimaryKey ? LOCK_PRIMARY_KEY : hasRelation ? LOCK_FOREIGN_KEY : LOCK_SERIAL) : null
+              typeLocked
+                ? isPrimaryKey
+                  ? LOCK_PRIMARY_KEY
+                  : !hasRelation
+                    ? LOCK_SERIAL
+                    : sqlDisabled
+                      ? LOCK_FOREIGN_KEY_NO_SQL
+                      : LOCK_FOREIGN_KEY
+                : null
             }
             types={types}
             typeFooter={
               omittedReasons.length > 0 && (
                 <div
                   className="tw-mt-1 tw-flex tw-items-start tw-gap-1.5 tw-border-0 tw-border-t tw-border-solid tw-border-border-weak tw-px-2 tw-pb-1 tw-pt-2 tw-font-body-small tw-text-text-placeholder"
-                  title={`Not supported out of the box:\n• ${omittedReasons.join('\n• ')}\nWrite a SQL migration from the migration history drawer for these.`}
+                  title={
+                    sqlDisabled
+                      ? undefined
+                      : `Not supported out of the box:\n• ${omittedReasons.join('\n• ')}\nWrite a SQL migration from the migration history drawer for these.`
+                  }
                   data-cy="data-type-omitted-footer"
                 >
                   <CircleAlert className="tw-mt-px tw-size-3.5 tw-shrink-0 tw-text-icon-strong" aria-hidden />
-                  <span>Not seeing the type you need? Some conversions need a SQL migration.</span>
+                  <span>
+                    {sqlDisabled
+                      ? 'Some type changes need SQL mode, which is disabled.'
+                      : 'Not seeing the type you need? Some conversions need a SQL migration.'}
+                  </span>
                 </div>
               )
             }

@@ -21,6 +21,7 @@ import {
   findHeadMigrationId,
   formatMigrationNumber,
   isEnvironmentLocked,
+  isSqlModeDisabled,
   TABLE_ABSENT_TOOLTIP,
 } from '../../constants';
 import { MigrationTimelineItem } from './MigrationTimelineItem';
@@ -114,6 +115,10 @@ const MigrationHistoryDrawer = ({
   // without a multi-environment license the backend rejects it (403), so pre-gate here
   // instead of surfacing an error toast after the click.
   const canPromote = nextEnv && nextEnvBehind && !isEnvironmentLocked(nextEnv, multiEnvLocked);
+
+  // Raw SQL authoring always targets the table's own development relation
+  // (recordRawSqlMigration resolves it with no environment_id) - only offer it there.
+  const canWriteSql = activeTab === 0 && !isSqlModeDisabled();
 
   const handleClose = () => {
     setExpandedMigrationId(null);
@@ -239,54 +244,54 @@ const MigrationHistoryDrawer = ({
           </div>
         </div>
 
-        <footer className="tw-flex tw-shrink-0 tw-items-center tw-justify-end tw-gap-2 tw-border-0 tw-border-t tw-border-solid tw-border-border-weak tw-px-4 tw-py-3">
-          {/* Raw SQL authoring always targets the table's own development relation
-              (recordRawSqlMigration resolves it with no environment_id) - only offer it there. */}
-          {activeTab === 0 && (
-            <Button
-              variant="outline"
-              leadingVisual={<Plus />}
-              onClick={() =>
-                runMigration({
-                  run: () => Promise.resolve({}),
-                  tableId: selectedTable?.id,
-                  showSqlEditor: true,
-                  // The SQL is the whole migration: there is no structured change to fall back on.
-                  sqlRequired: true,
-                  changes: [],
-                  modalTitle: 'New migration',
-                  titlePlaceholder: 'Explain your changes briefly..',
-                  // The migration ran against development - refetchMigrations only updates this
-                  // drawer's list. The cached table metadata is stale now, so it is read again
-                  // (same as PromotePreviewView.runPromote below).
-                  onSuccess: () => {
-                    refetchMigrations();
-                    queryClient.invalidateQueries({ queryKey: METADATA_KEY });
-                    runUnlessDirty(() => switchEnvironment(allEnvironments[activeTab]));
-                  },
-                })
-              }
-              data-cy="new-migration-button"
-            >
-              New migration
-            </Button>
-          )}
-          {canPromote && (
-            <Button
-              trailingVisual={<ArrowRight />}
-              onClick={() =>
-                setPromoteTarget({
-                  sourceEnvironment: allEnvironments[activeTab],
-                  environment: nextEnv,
-                  sourceHeadId: headMigrationId,
-                })
-              }
-              data-cy="migration-history-promote-button"
-            >
-              Run in {nextEnv.name}
-            </Button>
-          )}
-        </footer>
+        {(canWriteSql || canPromote) && (
+          <footer className="tw-flex tw-shrink-0 tw-items-center tw-justify-end tw-gap-2 tw-border-0 tw-border-t tw-border-solid tw-border-border-weak tw-px-4 tw-py-3">
+            {canWriteSql && (
+              <Button
+                variant="outline"
+                leadingVisual={<Plus />}
+                onClick={() =>
+                  runMigration({
+                    run: () => Promise.resolve({}),
+                    tableId: selectedTable?.id,
+                    showSqlEditor: true,
+                    // The SQL is the whole migration: there is no structured change to fall back on.
+                    sqlRequired: true,
+                    changes: [],
+                    modalTitle: 'New migration',
+                    titlePlaceholder: 'Explain your changes briefly..',
+                    // The migration ran against development - refetchMigrations only updates this
+                    // drawer's list. The cached table metadata is stale now, so it is read again
+                    // (same as PromotePreviewView.runPromote below).
+                    onSuccess: () => {
+                      refetchMigrations();
+                      queryClient.invalidateQueries({ queryKey: METADATA_KEY });
+                      runUnlessDirty(() => switchEnvironment(allEnvironments[activeTab]));
+                    },
+                  })
+                }
+                data-cy="new-migration-button"
+              >
+                New migration
+              </Button>
+            )}
+            {canPromote && (
+              <Button
+                trailingVisual={<ArrowRight />}
+                onClick={() =>
+                  setPromoteTarget({
+                    sourceEnvironment: allEnvironments[activeTab],
+                    environment: nextEnv,
+                    sourceHeadId: headMigrationId,
+                  })
+                }
+                data-cy="migration-history-promote-button"
+              >
+                Run in {nextEnv.name}
+              </Button>
+            )}
+          </footer>
+        )}
         {newMigrationModal}
       </div>
     </Drawer>

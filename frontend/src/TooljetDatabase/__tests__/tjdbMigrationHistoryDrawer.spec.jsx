@@ -54,6 +54,54 @@ describe('MigrationHistoryDrawer migration rows', () => {
     });
   });
 
+  test('should offer no new migration while SQL mode is disabled, and still show recorded SQL', async () => {
+    const publicConfig = window.public_config;
+    window.public_config = { ...publicConfig, TJDB_SQL_MODE_DISABLE: 'true' };
+    try {
+      renderDrawer([migration({ kind: 'raw_sql', sql: 'UPDATE "{{self}}" SET a = 1;' })]);
+
+      expect(screen.queryByRole('button', { name: 'New migration' })).not.toBeInTheDocument();
+      // Nothing is left to put in the footer, so there is no empty bar.
+      expect(document.querySelector('[data-cy="migration-history-drawer"] footer')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'View SQL' }));
+      expect(screen.getByText(/UPDATE/)).toBeInTheDocument();
+    } finally {
+      window.public_config = publicConfig;
+    }
+  });
+
+  test('should still offer to run in staging while SQL mode is disabled', () => {
+    const publicConfig = window.public_config;
+    window.public_config = { ...publicConfig, TJDB_SQL_MODE_DISABLE: 'true' };
+    const staging = { id: 'env-staging', name: 'staging', priority: 2, enabled: true };
+    try {
+      render(
+        <MigrationHistoryDrawer
+          isOpen
+          onClose={() => {}}
+          migrations={[migration()]}
+          environments={[
+            { environment_id: DEVELOPMENT.id, applied_migration_ids: ['m-1'] },
+            { environment_id: staging.id, applied_migration_ids: [] },
+          ]}
+          allEnvironments={[DEVELOPMENT, staging]}
+          relationsByEnvironment={[
+            { environment_id: DEVELOPMENT.id, has_relation: true },
+            { environment_id: staging.id, has_relation: true },
+          ]}
+          organizationId="org-1"
+          selectedTable={{ id: 'table-1', table_name: 'orders' }}
+          refetchMigrations={() => {}}
+        />
+      );
+
+      expect(screen.getByRole('button', { name: 'Run in staging' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'New migration' })).not.toBeInTheDocument();
+    } finally {
+      window.public_config = publicConfig;
+    }
+  });
+
   test('should show each migration with its number, title and date', () => {
     renderDrawer([migration({ kind: 'structured', sql: 'CREATE TABLE orders ();' })]);
 

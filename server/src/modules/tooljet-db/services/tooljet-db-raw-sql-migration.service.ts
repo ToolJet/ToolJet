@@ -9,6 +9,7 @@ import {
   createTooljetDatabaseConnection,
   decryptTooljetDatabasePassword,
   findTenantSchema,
+  isSQLModeDisabled,
 } from 'src/helpers/tooljet_db.helper';
 import { buildTableSchemaSnapshot, TableSchemaSnapshot } from '../helpers/table-schema-snapshot';
 import { unsupportedColumnTypes } from '../helpers/column-type-change';
@@ -73,6 +74,7 @@ export class TooljetDbRawSqlMigrationService {
     tableId: string,
     dto: RawSqlMigrationDto
   ): Promise<RawSqlMigrationResult> {
+    this.assertSqlModeEnabled();
     const internalTable = await this.manager.findOne(InternalTable, { where: { id: tableId, organizationId } });
     if (!internalTable) throw new NotFoundException('Internal table not found: ' + tableId);
 
@@ -218,6 +220,7 @@ export class TooljetDbRawSqlMigrationService {
     migrationId: string,
     dto: RevertMigrationDto
   ): Promise<RawSqlMigrationResult> {
+    this.assertSqlModeEnabled();
     // Org-scope before anything else: recordRawSqlMigration below re-checks this itself, but
     // deciding whether to reveal the destructive-column warning on `targetMigration` first would
     // leak that column's name to a caller who supplied someone else's org id.
@@ -263,6 +266,12 @@ export class TooljetDbRawSqlMigrationService {
       refs: dto.refs,
       reverts_migration_id: migrationId,
     });
+  }
+
+  private assertSqlModeEnabled(): void {
+    if (isSQLModeDisabled()) {
+      throw new BadRequestException('SQL migrations are not available because SQL mode is disabled');
+    }
   }
 
   /**

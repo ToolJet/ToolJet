@@ -3590,6 +3590,8 @@ export class TooljetDbTableOperationsService {
     const organizationId = targetInternalTable.organizationId;
 
     const migrations = await this.loadMigrationsInOrder(migrationIds, appManager);
+    // Before anything is recorded, so that a refusal leaves no trace.
+    this.assertNoSqlToRun(migrations);
 
     // Thread `appManager` through every recorder call: when a data migration drives applyMigrations
     // (rollout migration B's foreign-key pass), the recorder's own injected manager is a different
@@ -3868,6 +3870,16 @@ export class TooljetDbTableOperationsService {
     throw new BadRequestException(
       `${names.join(', ')} still has a foreign key to this table that git doesn't account for; remove it and push, ` +
         'then pull again'
+    );
+  }
+
+  /** A raw SQL line can't run while SQL mode is disabled. */
+  assertNoSqlToRun(migrations: { kind: string; name?: string | null }[]): void {
+    if (!isSQLModeDisabled()) return;
+    const rawSql = migrations.find((migration) => migration.kind === 'raw_sql');
+    if (!rawSql) return;
+    throw new BadRequestException(
+      `"${rawSql.name ?? 'Raw SQL migration'}" is a SQL migration, and SQL mode is disabled`
     );
   }
 
@@ -4194,7 +4206,16 @@ export class TooljetDbTableOperationsService {
     const { appManager } = connectionManagers;
     const { action, request } = sourceMigration.payload as StructuredMigrationPayload;
     const postSchema = sourceMigration.resultingSchema as TableSchemaSnapshot | null;
-    const uuidBefore = (name: string) => priorSchema?.columns.find((column) => column.name === name)?.uuid;
+    // The previous line's ids, and the target's own where that line has none. Without SQL mode the target's own come
+    // first: a rename and its revert may not have run here, and the recorded schema has the revert's id.
+    const recordedIds = Object.fromEntries(
+      (priorSchema?.columns ?? []).filter((column) => column.uuid).map((column) => [column.name, column.uuid])
+    );
+    const ownIds = targetRelation.configurations?.columns?.column_names ?? {};
+    const idsBefore: Record<string, string> = isSQLModeDisabled()
+      ? { ...recordedIds, ...ownIds }
+      : { ...ownIds, ...recordedIds };
+    const uuidBefore = (name: string) => idsBefore[name];
     const uuidAfter = (name: string) => postSchema?.columns.find((column) => column.name === name)?.uuid;
     const tenantSchema = findTenantSchema(organizationId);
     const physicalName = concatSchemaAndTableName(tenantSchema, targetRelation.id);
@@ -4277,9 +4298,7 @@ export class TooljetDbTableOperationsService {
         return;
       }
       case 'edit_table': {
-        const sourceColumnNames: Record<string, string> = {};
-        priorSchema?.columns.forEach((column) => (sourceColumnNames[column.name] = column.uuid));
-        const diff = this.buildEditTableColumnDiff(request, sourceColumnNames, (name) => uuidAfter(name));
+        const diff = this.buildEditTableColumnDiff(request, idsBefore, (name) => uuidAfter(name));
         await this.applyEditTable(
           { organizationId, ...diff, newTableName: request.new_table_name },
           targetRelation,

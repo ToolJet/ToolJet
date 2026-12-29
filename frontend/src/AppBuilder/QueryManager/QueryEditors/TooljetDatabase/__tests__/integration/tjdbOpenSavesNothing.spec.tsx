@@ -141,4 +141,81 @@ describe('TJDB query editor | opening a query', () => {
 
     expect(storedNow()[operation]).toMatchObject(key);
   });
+
+  describe('SQL mode disabled', () => {
+    const host = window as unknown as { public_config?: Record<string, string> };
+    let publicConfig: Record<string, string> | undefined;
+
+    beforeEach(() => {
+      publicConfig = host.public_config;
+      host.public_config = { ...publicConfig, TJDB_SQL_MODE_DISABLE: 'true' };
+    });
+    afterEach(() => {
+      host.public_config = publicConfig;
+    });
+
+    const modeDropdown = () => document.querySelector('[data-cy="tooljetdb-mode-dropdown"]');
+
+    it('lets a saved SQL query switch back to GUI mode, and saves nothing until then', async () => {
+      const options = {
+        table_id: ORDERS.id,
+        activeTab: 'SQL mode',
+        operation: 'sql_execution',
+        prev_operation_selected: 'list_rows',
+        sql_execution: { sqlQuery: 'SELECT 1' },
+      };
+      await open(options);
+
+      expect(writes.mock.calls).toEqual([]);
+      expect(storedNow()).toEqual(options);
+      expect(modeDropdown()).toBeInTheDocument();
+
+      await choose('SQL mode', 'GUI mode');
+
+      expect(storedNow()).toMatchObject({ activeTab: 'GUI mode', operation: 'list_rows' });
+      expect(screen.getByText('List rows')).toBeInTheDocument();
+      expect(modeDropdown()).not.toBeInTheDocument();
+    });
+
+    it('offers no mode choice on a GUI query', async () => {
+      await open({ operation: 'list_rows' });
+
+      expect(modeDropdown()).not.toBeInTheDocument();
+    });
+  });
+
+  it.each([
+    ['shows', 'on', undefined, 1],
+    ['hides', 'off', 'true', 0],
+  ])('%s the nested JSON hint with SQL mode %s', async (_, __, disabled, count) => {
+    const host = window as unknown as { public_config?: Record<string, string> };
+    const publicConfig = host.public_config;
+    host.public_config = { ...publicConfig, ...(disabled && { TJDB_SQL_MODE_DISABLE: disabled }) };
+    try {
+      const seen = serve();
+      server.use(
+        http.get('*/tooljet-db/organizations/:organizationId/table/:tableName', () => {
+          seen.metadata += 1;
+          return HttpResponse.json({
+            result: { columns: [{ column_name: 'meta', data_type: 'jsonb', column_id: 'col-meta' }], foreign_keys: [] },
+          });
+        })
+      );
+      render(
+        <StatefulEditor
+          initial={{
+            table_id: ORDERS.id,
+            operation: 'create_row',
+            create_row: { a: { column: 'meta', columnId: 'col-meta', value: '1' } },
+          }}
+        />
+      );
+      await waitFor(() => expect(seen.metadata).toBeGreaterThan(0));
+      await settle();
+
+      expect(screen.queryAllByText(/Use SQL mode to update values/)).toHaveLength(count);
+    } finally {
+      host.public_config = publicConfig;
+    }
+  });
 });
