@@ -26,9 +26,9 @@ jobs:
   Cypress-Marketplace:
     runs-on: ubuntu-22.04
 
+    # Label runs follow the label that was just added, not every label on the PR.
     if: inputs.edition ||
-      contains(github.event.pull_request.labels.*.name, 'run-cypress') ||
-      contains(github.event.pull_request.labels.*.name, 'run-cypress-marketplace-ee') ||
+      contains(fromJSON('["run-cypress","run-cypress-marketplace-ee"]'), github.event.label.name) ||
       github.event_name == 'workflow_dispatch'
 
     strategy:
@@ -517,7 +517,9 @@ jobs:
   Cypress-Marketplace-Subpath:
     runs-on: ubuntu-22.04
 
-    if: contains(github.event.pull_request.labels.*.name, 'run-cypress-marketplace-subpath')
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'run-cypress-marketplace-subpath')
+      && (github.event_name != 'pull_request_target' || github.event.label.name == 'run-cypress-marketplace-subpath')
 
     steps:
       # Security: stop before anything else runs if this is a fork PR, or if the
@@ -660,7 +662,7 @@ jobs:
     # Run after the matrix whenever at least one test job actually ran (not all
     # skipped — avoids posting on unrelated labels).
     if: >-
-      always() &&
+      always() && !cancelled() &&
       (needs.Cypress-Marketplace.result != 'skipped' ||
        needs.Cypress-Marketplace-Subpath.result != 'skipped')
     runs-on: ubuntu-latest
@@ -682,10 +684,9 @@ jobs:
           CHANNEL: ${{ secrets.SLACK_CHANNEL_ID }}
           # Suite name rendered in the Slack headline (e.g. "❌ Cypress Marketplace Failed").
           SUITE: Marketplace
-          # Red unless every test job that ran passed (skipped cells don't count).
+          # Red unless every test job that ran passed (skipped cells don't count; a timed-out job is red).
           OVERALL: >-
-            ${{ (needs.Cypress-Marketplace.result == 'failure' ||
-                 needs.Cypress-Marketplace-Subpath.result == 'failure')
+            ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
                 && 'failure' || 'success' }}
           REPO: ${{ github.repository }}
           ACTOR: ${{ github.actor }}
