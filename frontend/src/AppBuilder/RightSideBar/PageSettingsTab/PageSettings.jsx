@@ -421,7 +421,6 @@ const NavigationMenu = ({ moduleId, darkMode, pageSettings, pageSettingChanged }
                   pageSettingChanged({ style: value }, 'properties');
                 }}
                 placeholder={'Select...'}
-                useMenuPortal={false}
                 width={'168px'}
                 className={`${darkMode ? 'select-search-dark' : 'select-search'}`}
               />

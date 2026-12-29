@@ -62,25 +62,27 @@ export class CustomDomainCacheService implements OnModuleInit {
     }
   }
 
-  // --- CORS origins set (cross-pod shared cache) ---
+  // --- CORS origins map (cross-pod shared cache) ---
 
-  private readonly ORIGINS_KEY = 'custom_domain:cors_origins';
+  // A hash of origin -> owning workspace id.
+  private readonly ORIGINS_KEY = 'custom_domain:cors_origin_orgs';
   private readonly ORIGINS_TTL_SECONDS = 700; // ~12 min — outlasts the 10-min scheduler interval
 
   /**
-   * Rebuilds the Redis Set of all active custom domain origins.
+   * Rebuilds the Redis hash of all live custom domain origins and their workspaces.
    * Called whenever a domain is activated, deactivated, or deleted.
-   * Uses a pipeline for atomicity: DEL + SADD + EXPIRE.
+   * Uses a pipeline for atomicity: DEL + HSET + EXPIRE.
    */
   async rebuildOriginsSet(): Promise<void> {
     try {
       const redis = this.redisService.getClient();
-      const activeDomains = await this.repository.find({ where: LIVE_DOMAIN, select: ['domain'] });
-      const origins = activeDomains.map((d) => `https://${d.domain}`);
+      const activeDomains = await this.repository.find({ where: LIVE_DOMAIN, select: ['domain', 'organizationId'] });
+      const origins: Record<string, string> = {};
+      for (const d of activeDomains) origins[`https://${d.domain.toLowerCase()}`] = d.organizationId;
       const pipeline = redis.pipeline();
       pipeline.del(this.ORIGINS_KEY);
-      if (origins.length > 0) {
-        pipeline.sadd(this.ORIGINS_KEY, ...origins);
+      if (activeDomains.length > 0) {
+        pipeline.hset(this.ORIGINS_KEY, origins);
         pipeline.expire(this.ORIGINS_KEY, this.ORIGINS_TTL_SECONDS);
       }
       const results = await pipeline.exec();
@@ -94,22 +96,22 @@ export class CustomDomainCacheService implements OnModuleInit {
         }
       }
       if (!anyError) {
-        this.logger.log(`Rebuilt CORS origins set in Redis: ${origins.length} origin(s)`);
+        this.logger.log(`Rebuilt CORS origins map in Redis: ${activeDomains.length} origin(s)`);
       }
     } catch (error) {
-      this.logger.error(`Failed to rebuild CORS origins set: ${error.message}`);
+      this.logger.error(`Failed to rebuild CORS origins map: ${error.message}`);
     }
   }
 
   /**
-   * Returns the Set of active custom domain origins from Redis.
+   * Returns live custom domain origins mapped to their workspace id, from Redis.
    * Returns null if Redis is empty/down (caller should fall back to DB).
    */
-  async getOriginsSet(): Promise<Set<string> | null> {
+  async getOriginsMap(): Promise<Map<string, string> | null> {
     try {
-      const members = await this.redisService.getClient().smembers(this.ORIGINS_KEY);
-      if (members.length === 0) return null;
-      return new Set(members);
+      const entries = await this.redisService.getClient().hgetall(this.ORIGINS_KEY);
+      if (!entries || Object.keys(entries).length === 0) return null;
+      return new Map(Object.entries(entries));
     } catch (error) {
       this.logger.error(`Failed to read CORS origins from Redis: ${error.message}`);
       return null;

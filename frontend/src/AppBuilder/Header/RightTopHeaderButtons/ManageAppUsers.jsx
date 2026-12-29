@@ -151,6 +151,7 @@ class ManageAppUsersComponent extends React.Component {
 
           replaceEditorURL(value, this.props.pageHandle);
           useStore.getState().setSlug(value);
+          useStore.getState().refreshDraftGitStatus?.();
         })
         .catch(({ error }) => {
           this.setState({

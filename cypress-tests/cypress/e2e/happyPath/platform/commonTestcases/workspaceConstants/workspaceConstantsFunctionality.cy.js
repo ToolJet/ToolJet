@@ -123,10 +123,10 @@ describe("Workspace constants", () => {
         cy.get(commonSelectors.dashboardIcon).click();
         importConstantsApp("cypress/fixtures/templates/workspace_constants.json");
         cy.wait(2000);
+        cy.get("body").type("{esc}");
+        cy.get(".create-draft-button").should("not.exist");
         // Verify constants in textinput1 and range
-        cy.get(
-            '[data-cy="textinput1-input"]'
-        ).verifyVisibleElement("have.value", "customHeader");
+        cy.get('[data-cy="textinput1-input"]').should("have.value", "customHeader");
 
         verifyInputValues(3, 16, "Development environment testing");
 

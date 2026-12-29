@@ -1,7 +1,7 @@
 import React, { memo, useRef, useState, useCallback } from 'react';
 import cx from 'classnames';
 import * as Icons from '@tabler/icons-react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Grid2x2 } from 'lucide-react';
 import { isLinkedAppValid } from '@/AppBuilder/_stores/utils';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import EyeDisable from '@/_ui/Icon/solidIcons/EyeDisable';
@@ -18,10 +18,12 @@ import { ToolTip } from '@/_components';
 import Skip from '@/_ui/Icon/solidIcons/Skip';
 import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers.js';
 import { RIGHT_SIDE_BAR_TAB } from '@/AppBuilder/RightSideBar/rightSidebarConstants';
+import { ALL_APPS_ITEM_NAME } from '@/AppBuilder/_helpers/allAppsNavItems';
 
 export const PAGE_TYPES = {
   default: '',
-  app: 'TJ app',
+  app: 'App',
+  all_apps: 'All apps',
   url: 'URL',
   custom: 'Custom',
 };
@@ -33,8 +35,18 @@ export const PageMenuItem = withRouter(
     const isHomePage = page.id === homePageId;
     const currentPageId = useStore((state) => state.modules[moduleId].currentPageId);
     const isCurrentPage = page.id === currentPageId;
+    // The row whose configuration the right panel shows is the selected one; with none shown, the current
+    // page. A nav item never becomes the current page, so this is how its row shows it was picked.
+    const configuredPageId = useStore((state) =>
+      state.isRightSidebarOpen && state.activeRightSideBarTab === RIGHT_SIDE_BAR_TAB.PAGE_CONFIGURATION
+        ? state.editingPage?.id
+        : undefined
+    );
+    const isSelected = configuredPageId ? page.id === configuredPageId : isCurrentPage;
     const isHidden = useStore((state) => state.getPagesVisibility('canvas', page?.id));
     const isDisabled = page?.disabled ?? false;
+    // One "All apps" item per app: it is not a page you can open, duplicate or restrict on its own.
+    const isAllApps = page?.type === 'all_apps';
     const linkedAppsMap = useStore((state) => state.appStore.modules[moduleId]?.linkedApps);
     const linkedAppValidation = page?.type === 'app' ? isLinkedAppValid(page?.targetCorelationId, linkedAppsMap) : null;
     const linkedAppErrorMessage =
@@ -64,6 +76,14 @@ export const PageMenuItem = withRouter(
     const moreBtnRef = useRef(null);
 
     const icon = (props) => {
+      if (isAllApps) {
+        return (
+          <Grid2x2
+            {...props}
+            className="tw-h-[16px] tw-w-[16px] tw-mr-[6px] tw-shrink-0 tw-text-[var(--icons-default)]"
+          />
+        );
+      }
       const iconName = isHomePage && !page.icon ? 'IconHome2' : page.icon;
       // eslint-disable-next-line import/namespace
       const Icon = Icons?.[iconName] ?? Icons?.['IconFile'];
@@ -85,7 +105,7 @@ export const PageMenuItem = withRouter(
       };
 
       switch (true) {
-        case isCurrentPage: {
+        case isSelected: {
           return {
             ...baseStyles,
             text: {
@@ -126,7 +146,7 @@ export const PageMenuItem = withRouter(
           };
         }
       }
-    }, [styles, isCurrentPage, isHovered, page.id, editingPage?.id]);
+    }, [styles, isSelected, isHovered, page.id, editingPage?.id]);
 
     const computedStyles = computeStyles();
 
@@ -202,7 +222,10 @@ export const PageMenuItem = withRouter(
         }}
       >
         <div
-          className={cx('page-menu-item', { 'dark-theme theme-dark': darkMode, 'is-selected': isCurrentPage })}
+          className={cx('page-menu-item', {
+            'dark-theme theme-dark': darkMode,
+            'is-selected': isSelected,
+          })}
           aria-current={isCurrentPage ? 'page' : undefined}
           data-page-id={page?.id}
           style={{
@@ -214,7 +237,7 @@ export const PageMenuItem = withRouter(
           <div className="left" data-cy={`pages-name-${generateCypressDataCy(page?.name)}`}>
             <div className="main-page-icon-wrapper">{icon()}</div>
             <OverflowTooltip childrenClassName="page-name" style={{ ...computedStyles?.text }}>
-              {page.name}
+              {isAllApps ? ALL_APPS_ITEM_NAME : page.name}
             </OverflowTooltip>
             <span className="color-slate09 meta-text d-flex align-items-center justify-content-center">
               {linkedAppErrorMessage && (
@@ -272,13 +295,15 @@ export const PageMenuItem = withRouter(
                   'options-opened': showPageOptions,
                 })}
               >
-                <div onClick={handlePageSwitch} className="icon-btn">
-                  <ToolTip message="Go to page" placement="bottom">
-                    <div className=" d-flex align-items-center justify-content-center">
-                      <SolidIcon name="arrowright01" fill="var(--icons-strong)" />
-                    </div>
-                  </ToolTip>
-                </div>
+                {!isAllApps && (
+                  <div onClick={handlePageSwitch} className="icon-btn">
+                    <ToolTip message="Go to page" placement="bottom">
+                      <div className=" d-flex align-items-center justify-content-center">
+                        <SolidIcon name="arrowright01" fill="var(--icons-strong)" />
+                      </div>
+                    </ToolTip>
+                  </div>
+                )}
                 <div
                   ref={moreBtnRef}
                   onClick={(e) => {
@@ -326,18 +351,20 @@ export const PageMenuItem = withRouter(
                           }}
                         />
                       )}
-                      <PageOptions
-                        text="Duplicate page"
-                        icon="copy"
-                        darkMode={darkMode}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          e.preventDefault();
-                          toggleShowPageOptions(false);
+                      {!isAllApps && (
+                        <PageOptions
+                          text="Duplicate page"
+                          icon="copy"
+                          darkMode={darkMode}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            toggleShowPageOptions(false);
 
-                          clonePage(page?.id);
-                        }}
-                      />
+                            clonePage(page?.id);
+                          }}
+                        />
+                      )}
                       <PageOptions
                         text={
                           <ToolTip

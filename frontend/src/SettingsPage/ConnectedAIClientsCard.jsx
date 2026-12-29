@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import config from 'config';
+import TeamMcpUrl from './TeamMcpUrl';
 import { authHeader } from '@/_helpers';
 import { authenticationService } from '@/_services';
 
@@ -8,6 +9,7 @@ const api = `${config.apiUrl}/mcp-oauth/connections`;
 export default function ConnectedAIClientsCard() {
   const [connections, setConnections] = useState(null);
   const [error, setError] = useState('');
+  const teamUrl = window.public_config?.MCP_OAUTH_TEAM_URL;
   const [pending, setPending] = useState(null);
   const workspace = authenticationService.currentSessionValue?.current_organization_id;
   const currentWorkspace = useRef(workspace);
@@ -56,6 +58,14 @@ export default function ConnectedAIClientsCard() {
       <div className="card-body">
         <h3 className="card-title">Connected AI clients</h3>
         <p>Connections authorized by you in this workspace.</p>
+        {teamUrl && (
+          <TeamMcpUrl
+            key={teamUrl}
+            teamUrl={teamUrl}
+            className="mb-3"
+            description="Share this link so teammates can connect their AI client and sign in here."
+          />
+        )}
         {error && (
           <p role="alert" className="text-danger">
             {error}

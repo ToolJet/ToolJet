@@ -1,3 +1,4 @@
+import { currentPrivateInstallation } from './private-installation';
 import { isMcpOAuthEnabled } from './http-security';
 import { ConfigService } from '@nestjs/config';
 import { NotFoundException } from '@nestjs/common';
@@ -5,6 +6,14 @@ import { trustedUrl, validateRedirects, stringParam, CLIENT_AUTH_METHODS, OAuthF
 
 export function parseOAuthSettings(config: ConfigService) {
   if (!isMcpOAuthEnabled(config.get('TOOLJET_EDITION'), config.get('MCP_OAUTH_ENABLED'))) throw new NotFoundException();
+  const installation = currentPrivateInstallation(config.get('TOOLJET_EDITION'), config.get('MCP_OAUTH_ENABLED'));
+  if (installation)
+    return {
+      browser: installation.browser,
+      issuer: installation.issuer,
+      resource: installation.resource,
+      exchangeSecret: installation.exchangeSecret,
+    };
   const subpath = (config.get<string>('SUB_PATH') || '').replace(/^\/+|\/+$/g, '');
   const browser = trustedUrl(config.get<string>('TOOLJET_HOST')).origin + (subpath ? `/${subpath}` : '');
   const configuredIssuer = config.get<string>('MCP_OAUTH_ISSUER') || `${browser}/api/mcp-oauth`;
@@ -32,7 +41,7 @@ export function parseOAuthSettings(config: ConfigService) {
     throw new Error(
       'MCP OAuth issuer must use the TOOLJET_HOST hostname and scheme; proxy /api/mcp-oauth through the browser host'
     );
-  return { browser, issuer, resource };
+  return { browser, issuer, resource, exchangeSecret: config.get<string>('MCP_OAUTH_EXCHANGE_SECRET') };
 }
 
 export function parseRegistration(body: Record<string, unknown>) {

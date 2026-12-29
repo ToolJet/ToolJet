@@ -128,6 +128,10 @@
 
       // Handles a message sent down from the parent window (load/props/invokeAction).
       const handleMessageFromParent = async (e) => {
+        // Only accept messages from the ToolJet origin that served this frame. A page on another
+        // origin that embeds this shell becomes window.parent, so pinning the origin — not the parent
+        // identity — is what stops it driving the loader (import of an attacker bundle, etc.).
+        if (e.origin !== window.location.origin) return;
         const { type, bundleUrl, componentName, cssUrl, data, styles } = e.data ?? {};
 
         if (type === 'load') {

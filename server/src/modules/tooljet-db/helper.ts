@@ -1,8 +1,15 @@
 import { EntityManager } from 'typeorm';
 
+const DEFAULT_STATEMENT_TIMEOUT_MS = 60000;
+
+export function resolveStatementTimeoutMs(raw: unknown): number {
+  const ms = Number(raw || DEFAULT_STATEMENT_TIMEOUT_MS);
+  return Number.isNaN(ms) ? DEFAULT_STATEMENT_TIMEOUT_MS : Math.trunc(ms);
+}
+
 export async function reconfigurePostgrest(
   tooljetDbManager: EntityManager,
-  options: { user: string; enableAggregates: boolean; statementTimeoutInSecs: number }
+  options: { user: string; enableAggregates: boolean; statementTimeoutMs: number }
 ) {
   const maxRetries = 3;
   const retryDelay = 1000; // 1 second
@@ -39,7 +46,7 @@ export async function reconfigurePostgrest(
       $$ language sql;
       `);
           await transactionalEntityManager.queryRunner.query(
-            `ALTER ROLE "${options.user}" SET statement_timeout TO '${options.statementTimeoutInSecs}s'`
+            `ALTER ROLE "${options.user}" SET statement_timeout TO ${Math.trunc(options.statementTimeoutMs)}`
           );
         });
       } finally {
@@ -76,7 +83,7 @@ export async function reconfigurePostgrest(
  */
 export async function reconfigurePostgrestWithoutSchemaSync(
   tooljetDbManager: EntityManager,
-  options: { user: string; enableAggregates: boolean; statementTimeoutInSecs: number }
+  options: { user: string; enableAggregates: boolean; statementTimeoutMs: number }
 ) {
   const maxRetries = 3;
   const retryDelay = 1000; // 1 second
@@ -110,7 +117,7 @@ export async function reconfigurePostgrestWithoutSchemaSync(
           `);
 
           await transactionalEntityManager.queryRunner.query(
-            `ALTER ROLE "${options.user}" SET statement_timeout TO '${options.statementTimeoutInSecs}s'`
+            `ALTER ROLE "${options.user}" SET statement_timeout TO ${Math.trunc(options.statementTimeoutMs)}`
           );
         });
       } finally {

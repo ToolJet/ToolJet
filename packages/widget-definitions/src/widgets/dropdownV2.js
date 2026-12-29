@@ -127,6 +127,12 @@ export const dropdownV2Config = {
       validation: { schema: { type: 'boolean' }, defaultValue: true },
       section: 'additionalActions',
     },
+    readOnlyState: {
+      type: 'toggle',
+      displayName: 'Read-only',
+      validation: { schema: { type: 'boolean' }, defaultValue: false },
+      section: 'additionalActions',
+    },
     // Renders first in the Additional Actions section. Its displayName is the
     // visible "Tooltip" label for the whole pair; the `tooltip` code field below
     // hides its own label via showLabel:false so we don't get a duplicate.
@@ -389,6 +395,11 @@ export const dropdownV2Config = {
       displayName: 'Set disable',
       params: [{ handle: 'setDisable', displayName: 'Value', defaultValue: `{{false}}`, type: 'toggle' }],
     },
+    {
+      handle: 'setReadOnly',
+      displayName: 'Set read-only',
+      params: [{ handle: 'setReadOnly', displayName: 'Value', defaultValue: `{{false}}`, type: 'toggle' }],
+    },
   ],
   definition: {
     others: {
@@ -444,6 +455,7 @@ export const dropdownV2Config = {
 
       collapseWhenHidden: { value: '{{false}}' },
       disabledState: { value: '{{false}}' },
+      readOnlyState: { value: '{{false}}' },
       loadingState: { value: '{{false}}' },
       tooltip: { value: '' },
       tooltipFormat: { value: 'plainText' },

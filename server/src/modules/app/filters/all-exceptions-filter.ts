@@ -3,7 +3,8 @@ import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from
 import { SentryExceptionCaptured } from '@sentry/nestjs';
 import { Logger } from 'nestjs-pino';
 import { QueryFailedError } from 'typeorm';
-import { sanitizeOAuthUrl, sanitizeTraceObject } from '@otel/sanitize';
+import { sanitizeOAuthUrl } from '@otel/sanitize';
+import { scrubSecretsIn } from '@helpers/secret-scrub.helper';
 
 interface ErrorResponse {
   message: string;
@@ -15,6 +16,21 @@ enum PostgresErrorCode {
   CheckViolation = '23514',
   NotNullViolation = '23502',
   ForeignKeyViolation = '23503',
+}
+
+// Allow list, not deny list: a header we did not think of must not reach the log.
+const LOGGABLE_HEADERS = [
+  'user-agent',
+  'content-type',
+  'accept',
+  'origin',
+  'referer',
+  'x-request-id',
+  'tj-workspace-id',
+];
+
+function pickLoggableHeaders(headers: Record<string, unknown> = {}): Record<string, unknown> {
+  return Object.fromEntries(LOGGABLE_HEADERS.filter((name) => name in headers).map((name) => [name, headers[name]]));
 }
 
 @Catch()
@@ -36,9 +52,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
         {
           method: request.method,
           url,
-          headers: request.headers && {
-            ...sanitizeTraceObject(request.headers),
-            referer: sanitizeOAuthUrl(request.headers.referer),
+          headers: {
+            ...pickLoggableHeaders(request.headers),
+            ...(request.headers?.referer && { referer: sanitizeOAuthUrl(request.headers.referer) }),
           },
           exception: carriedSecret
             ? { name: exception.name, message: exception.message, ...exception, parameters: '[REDACTED]' }
@@ -62,6 +78,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const validationWarnings = Array.isArray(exception?.response?.warnings) ? exception.response.warnings : [];
       // A machine-readable reason a client can act on, when the exception carries one.
       const reason = typeof exception?.response?.reason === 'string' ? exception.response.reason : undefined;
+      const diagnostics = exception?.response?.diagnostics;
 
       if (exception instanceof HttpException) {
         errorResponse = { status: exception.getStatus(), message };
@@ -77,7 +94,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
         statusCode: errorResponse.status,
         timestamp: new Date().toISOString(),
         path: request.url,
-        message: errorResponse.message,
+        // Errors from git and other providers can echo authenticated URLs or tokens; never send them out.
+        message: scrubSecretsIn(errorResponse.message),
         code: code,
         ...(statement && { statement }),
         ...(organizationSlug && { organizationSlug }),
@@ -85,6 +103,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         // AI parallel-run refusal: app of the running action
         ...(exception?.runningApp && { runningApp: exception.runningApp }),
         ...(reason && { reason }),
+        ...(diagnostics && { diagnostics }),
       });
     } catch (error) {
       this.logger.error('Error while processing uncaught exception', (error as any).stack);

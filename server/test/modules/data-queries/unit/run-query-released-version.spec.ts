@@ -10,6 +10,7 @@ import { DataSource } from '@entities/data_source.entity';
 import { User } from '@entities/user.entity';
 import { AppValidationService } from '@modules/app-validation/service';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
+import { QueryLibraryService } from '@modules/query-library/service';
 
 /**
  * Running a query from the editor writes the posted options back to the query (an authoring
@@ -52,6 +53,7 @@ describe('DataQueriesService.runQueryOnBuilder on the released version', () => {
       {} as DataQueriesUtilService,
       {} as DataSourcesRepository,
       {} as AppValidationService,
+      {} as QueryLibraryService,
       {} as GitSyncConfigsUtilService
     );
     runAndGetResult = jest.spyOn(service as any, 'runAndGetResult').mockResolvedValue({ status: 'ok' });

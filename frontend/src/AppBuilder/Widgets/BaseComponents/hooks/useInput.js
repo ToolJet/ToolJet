@@ -48,6 +48,9 @@ export const useInput = ({
   inputType,
   width,
   beforeSetInputValue,
+  // Only the widgets that register a Read-only property opt in, so every other input built on this hook
+  // keeps its exposed surface (no `isReadOnly`, no `setReadOnly`).
+  supportsReadOnly = false,
 }) => {
   /* ── PROPERTIES AND REFS ───────────────────────────────────────────────────────────────────────────── */
 
@@ -60,7 +63,7 @@ export const useInput = ({
   const beforeSetInputValueRef = useRef(beforeSetInputValue);
   beforeSetInputValueRef.current = beforeSetInputValue;
 
-  const { loadingState, disabledState, label, visibility: initialVisibility } = properties;
+  const { loadingState, disabledState, readOnlyState, label, visibility: initialVisibility } = properties;
   const isResizing = useGridStore((state) => state.resizingComponentId === id);
 
   /* ── STATE ─────────────────────────────────────────────────────────────────────────────────────────── */
@@ -69,6 +72,11 @@ export const useInput = ({
   const [visibility, setVisibility] = useState(initialVisibility);
   const [loading, setLoading] = useState(loadingState);
   const [disable, setDisable] = useState(disabledState);
+  // Read-only blocks the USER only: the field keeps its normal look, stays focusable and selectable, and values
+  // the app writes (setText, Default value, Form reset) still land. Disable and Loading win over it on screen.
+  const [readOnly, setReadOnlyState] = useState(supportsReadOnly && !!readOnlyState);
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
 
   const numberFormat = properties?.numberFormat;
   const [country, setCountry] = useState(properties.defaultCountry || 'US');
@@ -107,7 +115,10 @@ export const useInput = ({
   const [isFocused, setIsFocused] = useState(false);
   const [labelWidth, setLabelWidth] = useState(0);
 
-  const { isValid, validationError } = validationStatus;
+  // A read-only field is never judged: the user could not fix what it reports. The raw verdict is kept so it
+  // comes back the moment Read-only is turned off.
+  const { isValid, validationError } = readOnly ? { isValid: true, validationError: '' } : validationStatus;
+  const toExposedIsValid = (status) => (readOnlyRef.current ? true : status?.isValid);
   const isMandatory = validation?.mandatory ?? false;
   const decimalPlaces = resolveDecimalPlaces(properties?.decimalPlaces).places;
 
@@ -150,6 +161,18 @@ export const useInput = ({
   }, [disabledState]);
 
   useEffect(() => {
+    if (!supportsReadOnly) return;
+    readOnly !== !!readOnlyState && setReadOnlyState(!!readOnlyState);
+    if (isInitialRender.current) return;
+    setExposedVariable('isReadOnly', !!readOnlyState);
+  }, [readOnlyState]);
+
+  useEffect(() => {
+    if (isInitialRender.current) return;
+    setExposedVariable('isValid', readOnly ? true : validationStatus?.isValid);
+  }, [readOnly]);
+
+  useEffect(() => {
     visibility !== properties.visibility && setVisibility(properties.visibility);
     if (isInitialRender.current) return;
     setExposedVariable('isVisible', properties.visibility);
@@ -170,7 +193,7 @@ export const useInput = ({
     if (isInitialRender.current) return;
     const validationStatus = validate(toValidationValue(value));
     setValidationStatus(validationStatus);
-    setExposedVariable('isValid', validationStatus?.isValid);
+    setExposedVariable('isValid', toExposedIsValid(validationStatus));
   }, [validate]);
 
   useEffect(() => {
@@ -261,6 +284,14 @@ export const useInput = ({
       };
     }
 
+    if (supportsReadOnly) {
+      exposedVariables.isReadOnly = readOnly;
+      exposedVariables.setReadOnly = async function (value) {
+        setReadOnlyState(!!value);
+        setExposedVariable('isReadOnly', !!value);
+      };
+    }
+
     if (inputType !== 'phone' && inputType !== 'currency') {
       exposedVariables.setText = async function (text) {
         setInputValue(text);
@@ -286,7 +317,7 @@ export const useInput = ({
     else setExposedVariable('value', exposed);
     const validationStatus = validateRef.current(forValidation);
     setValidationStatus(validationStatus);
-    setExposedVariable('isValid', validationStatus?.isValid);
+    setExposedVariable('isValid', toExposedIsValid(validationStatus));
   };
 
   // Generic value setter shared by all input types.
@@ -354,6 +385,7 @@ export const useInput = ({
   /* ── DOM HANDLERS ──────────────────────────────────────────────────────────────────────────────────── */
 
   const handleChange = (e) => {
+    if (readOnlyRef.current) return;
     setInputValue(e.target.value);
     fireEvent('onChange');
   };
@@ -374,7 +406,8 @@ export const useInput = ({
   };
 
   const handleKeyUp = (e) => {
-    if (e.key === 'Enter') {
+    // A read-only field can be focused, but Enter on it is not a submission.
+    if (e.key === 'Enter' && !readOnlyRef.current) {
       setInputValue(e.target.value);
       fireEvent('onEnterPressed');
     }
@@ -391,6 +424,7 @@ export const useInput = ({
     visibility,
     loading,
     disable,
+    readOnly,
     country,
     setCountry,
     showValidationError,

@@ -161,6 +161,40 @@ export class AppsRepository extends Repository<App> {
     return app;
   }
 
+  /**
+   * Released, public front-end apps in a workspace: anyone can open them. Name, slug and the
+   * public flag live on the app's versions, so each is read from the same default-branch row
+   * findAppBySlug resolves; filtering on the flag afterwards keeps a stale non-canonical row
+   * from deciding it.
+   */
+  async findPublicReleasedApps(
+    organizationId: string
+  ): Promise<{ id: string; name: string; slug: string; currentVersionId: string }[]> {
+    const rows: { id: string; name: string; slug: string; currentVersionId: string; isPublic: boolean }[] =
+      await this.dataSource
+        .getRepository(AppVersion)
+        .createQueryBuilder('av')
+        .innerJoin('av.app', 'app')
+        .leftJoin(WorkspaceBranch, 'wb', 'wb.id = av.branch_id')
+        .distinctOn(['app.id'])
+        .select('app.id', 'id')
+        .addSelect('av.app_name', 'name')
+        .addSelect('av.slug', 'slug')
+        .addSelect('av.is_public', 'isPublic')
+        .addSelect('app.current_version_id', 'currentVersionId')
+        .where('app.organization_id = :organizationId', { organizationId })
+        .andWhere('app.type = :type', { type: APP_TYPES.FRONT_END })
+        .andWhere('app.current_version_id IS NOT NULL')
+        .andWhere(appVersionOnDefaultBranch('av', 'wb'))
+        .orderBy('app.id')
+        .addOrderBy(nullBranchLast('av.branch_id'), 'ASC')
+        .addOrderBy('av.is_synced', 'DESC')
+        .addOrderBy('av.updated_at', 'DESC')
+        .getRawMany();
+
+    return rows.filter((row) => row.isPublic === true).map(({ isPublic: _isPublic, ...app }) => app);
+  }
+
   async retrieveAppDataUsingSlug(slug: string): Promise<SessionAppData> {
     // Only plain app columns are read here, so skip AppsSubscriber.afterLoad: it would run once
     // per loaded App (one per matching version row), each holding extra pooled connections while

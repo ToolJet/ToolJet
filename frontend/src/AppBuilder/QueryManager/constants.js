@@ -8,7 +8,11 @@ const allStaticDataSources = [
   { kind: 'tooljetdb', id: 'null', name: 'ToolJet Database', shortName: 'ToolJet DB' },
   { kind: 'tooljetstorage', id: 'null', name: 'ToolJet Storage', shortName: 'ToolJet Storage' },
   { kind: 'workflows', id: 'null', name: 'Run Workflow', shortName: 'Workflows' },
+  { kind: 'library', id: 'null', name: 'Query library', shortName: 'Query library' },
 ];
+
+// A query library can't contain these: libraries nest nothing, and Python/workflows have no library runtime.
+export const LIBRARY_UNSUPPORTED_KINDS = ['library', 'runpy', 'workflows'];
 
 export const staticDataSources = allStaticDataSources.filter(
   (source) => source.kind !== 'workflows' || isWorkflowsFeatureEnabled()
@@ -118,6 +122,7 @@ export const schemaUnavailableOptions = {
   },
   runpy: {},
   workflows: {},
+  library: { inputs: {} },
 };
 
 const allDefaultSources = {
@@ -127,6 +132,7 @@ const allDefaultSources = {
   tooljetstorage: { kind: 'tooljetstorage', id: 'null', name: 'ToolJet Storage' },
   runpy: { kind: 'runpy', id: 'runpy', name: 'Run Python code' },
   workflows: { kind: 'workflows', id: 'null', name: 'Run Workflow' },
+  library: { kind: 'library', id: 'null', name: 'Query library' },
 };
 
 export const defaultSources = isWorkflowsFeatureEnabled()

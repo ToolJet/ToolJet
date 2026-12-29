@@ -6,6 +6,7 @@ export const TextInput = (props) => {
   const transformedProps = {
     ...props,
     inputType: 'TextInput',
+    supportsReadOnly: true,
   };
   const inputLogic = useInput(transformedProps);
   const showClearBtn = props.properties?.showClearBtn;

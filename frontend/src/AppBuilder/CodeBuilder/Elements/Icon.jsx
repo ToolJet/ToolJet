@@ -17,8 +17,9 @@ export const Icon = ({
   iconVisibility,
   meta,
 }) => {
-  // A field whose meta says `visibility: false` (a library component's icon prop) has no show/hide toggle.
-  const showVisibilityToggle = isVisibilityEnabled && meta?.visibility !== false;
+  // A pack component's icon prop (meta.hideVisibilityToggle, set by the library inspector) has no show/hide
+  // toggle. Not `visibility`: built-in widget icon fields carry a leftover `visibility: false` of their own.
+  const showVisibilityToggle = isVisibilityEnabled && !meta?.hideVisibilityToggle;
   const [searchText, setSearchText] = useState('');
   const [showPopOver, setPopOverVisibility] = useState(false);
   const iconList = useRef(Object.keys(Icons));

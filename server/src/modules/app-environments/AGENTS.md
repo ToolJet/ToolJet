@@ -31,6 +31,9 @@ Owns `AppEnvironment` (development → staging → production, priority-ordered,
 - The frontend reads `response.editorVersion.app.id` from EE `init`; keep the `app` relation loaded.
 - Partial `App` reads must retain `organizationId`: `AppsSubscriber.afterLoad` uses it to resolve workspace git configuration, including when calculating environment button visibility.
 - `GET :id` / `GET default` are already workspace-scoped through `get(organizationId, …)`.
+- `getVersionsByEnvironment` selects an explicit column list. The builder header's git status tag
+  reads `hasUncommittedChanges` and `syncedCommitSha`/`_message`/`syncedAt` from it, so dropping one
+  of those columns silently empties the tag rather than failing.
 
 ## Related modules
 

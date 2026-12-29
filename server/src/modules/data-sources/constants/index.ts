@@ -34,6 +34,7 @@ export const DefaultDataSourceKinds: DefaultDataSourceKind[] = [
   'runpy',
   'tooljetdb',
   'workflows',
+  'library',
   'tooljetstorage',
 ];
 

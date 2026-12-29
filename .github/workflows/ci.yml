@@ -491,7 +491,15 @@ jobs:
         if: steps.server-nm.outputs.cache-hit != 'true'
       - run: NODE_ENV= npm run --prefix server db:create
       - run: NODE_ENV= npm run --prefix server db:migrate
+      - name: Runner resources
+        run: nproc && grep -E 'MemTotal|MemAvailable' /proc/meminfo
       - name: Unit tests
+        # A smaller heap than the job default turns a runaway worker into a named
+        # "heap out of memory" instead of a silent SIGKILL (exit 137).
+        # The cap also applies to the Jest parent, which holds every suite's coverage
+        # and JSON result until the shard ends and reaches about 3 GB on its own.
+        env:
+          NODE_OPTIONS: '--max-old-space-size=4096'
         # --group=-gitsync excludes the git-sync unit specs (they run in the test-gitsync job).
         # --shard splits the file list before the groups runner filters it, so every
         # spec runs in exactly one shard.
