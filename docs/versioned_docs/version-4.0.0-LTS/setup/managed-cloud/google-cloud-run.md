@@ -33,7 +33,7 @@ Google Cloud Run runs the ToolJet container for you, with no servers to manage, 
 
    Leaving the command empty lets the image's own entrypoint run. It starts PostgREST and Redis and sets up the databases, before it starts ToolJet.
    <!-- TODO screenshot: recapture with 4 GiB of memory -->
-   <img className="screenshot-full img-m" src="/img/cloud-run/port-and-capacity-postgrest-v2.png" alt="Container port, arguments and resources" />
+   <img className="screenshot-full img-m screenshot-cropped" src="/img/cloud-run/port-and-capacity-postgrest-v2-cropped.png" alt="Container port, arguments and resources" />
 4. **Add the variables.** Enter your address and your Cloud SQL instance's private IP address, then add these under **Variables & Secrets**. You can keep the keys and passwords in [Secret Manager](https://cloud.google.com/run/docs/configuring/services/secrets).
 
    <SetupBuilder platform="google-cloud-run" />
