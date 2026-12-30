@@ -145,7 +145,7 @@ function AppResourcePermissions({
                   data-cy="app-hide-from-dashboard-radio"
                 />
                 <span className="form-check-label" data-cy="app-hide-from-dashboard-label">
-                  {'Hide from dashbaord'}
+                  {'Hide from dashboard'}
                 </span>
                 <span class={`tj-text-xxsm`} data-cy="app-hide-from-dashboard-helper-text">
                   App will be accessible by URL only
