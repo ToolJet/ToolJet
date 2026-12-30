@@ -431,5 +431,17 @@
     "tags": [
       "AI"
     ]
+  },
+  {
+    "name": "OpiCalc",
+    "description": "Clinical reference API datasource",
+    "version": "1.0.0",
+    "id": "opicalc",
+    "author": "OpiCalc",
+    "timestamp": "Sun, 20 Dec 2026 11:27:30 GMT",
+    "repo": "https://github.com/ToolJet/ToolJet/tree/main/marketplace/plugins/opicalc",
+    "tags": [
+      "Healthcare"
+    ]
   }
 ]
