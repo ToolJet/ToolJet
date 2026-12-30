@@ -20,7 +20,7 @@ React + Webpack. Edition composition (webpack aliases, registries, `fetchEdition
 - **Run** (from `frontend/`):
   - `npx jest <path>`, or `npm test` for the full suite;
   - `npx jest --changedSince=origin/<base>` to run what a branch touched. `test:unit:changed` (`--onlyChanged`) only sees uncommitted files.
-- **CI** runs `test:layout`, then the full `test:ci`, on any frontend change. There is no frontend coverage gate.
+- **CI** runs the full suite on any frontend change, split into two `test:ci --shard` matrix jobs (`test:layout` runs in the first). There is no frontend coverage gate.
 
 ### App Builder (`src/AppBuilder/**`)
 
