@@ -1,7 +1,7 @@
 import { fake } from "Fixtures/fake";
 import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
-import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
+import { CONNECTION_UNREACHABLE, fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { postgresUIConfig, postgresFormConfig, postgresQueryConfig, postgresQueryFillConfig } from "Constants/constants/marketplace/datasources/postgres";
 import { openQueriesPanel, verifyPreviewData } from "Support/utils/appBuilder/querymanager/queries";
 import { dataSourceSelector } from "Constants/selectors/marketplace/dataSource";
@@ -116,7 +116,7 @@ describe("PostgreSQL", () => {
         verifyDSConnection("failed", `password authentication failed for user "postgres"`);
 
         fillDSConnectionForm(postgresFormConfig, postgresFormConfig.invalidPort);
-        verifyDSConnection("failed", "Connection test failed: connect ECONNREFUSED");
+        verifyDSConnection("failed", CONNECTION_UNREACHABLE);
     });
 
     it("4. PostgreSQL - Verify query editor", () => {

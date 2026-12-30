@@ -1,7 +1,7 @@
 import { fake } from "Fixtures/fake";
 import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
-import { fillDSConnectionForm, verifyDSConnection, fillDSConnectionDropdown } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
+import { CONNECTION_UNREACHABLE, fillDSConnectionForm, verifyDSConnection, fillDSConnectionDropdown } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { mongodbUIConfig, mongodbFormConfig } from "Constants/constants/marketplace/datasources/mongodb";
 
 const data = {};
@@ -112,7 +112,7 @@ describe("MongoDB", () => {
         verifyDSConnection("failed", "getaddrinfo ENOTFOUND invalid-host");
 
         fillDSConnectionForm(mongodbFormConfig, mongodbFormConfig.invalidPort);
-        verifyDSConnection("failed", "connect ECONNREFUSED");
+        verifyDSConnection("failed", CONNECTION_UNREACHABLE);
 
 
         // Note: need to get new creds

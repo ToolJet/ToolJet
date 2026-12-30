@@ -87,11 +87,13 @@ describe("Cloud Onboarding — Workspace Signup and Invites", { retries: 0 }, ()
     cy.clearCookies();
 
     [knownEmail, uniqueEmail("cloud-forgot-unknown")].forEach((email) => {
-      // The page re-renders when its metadata and migration status arrive; typing before that detaches the input.
-      cy.intercept("GET", "**/api/metadata").as("metadata");
-      cy.intercept("GET", "**/api/migration-status").as("migrationStatus");
-      cy.visit("/forgot-password");
-      cy.wait(["@metadata", "@migrationStatus"]);
+      // The form is rebuilt once the app handles its metadata, when it also stores currentVersion.
+      cy.visit("/forgot-password", {
+        onBeforeLoad: (win) => win.localStorage.removeItem("currentVersion"),
+      });
+      cy.window().should((win) => {
+        expect(win.localStorage.getItem("currentVersion"), "metadata handled").to.not.equal(null);
+      });
       cy.get(onboardingSelectors.forgotEmailInput).should("be.visible").type(email);
       cy.get(commonSelectors.resetPasswordLinkButton).click();
       cy.get(onboardingSelectors.checkYourMailHeader).verifyVisibleElement(

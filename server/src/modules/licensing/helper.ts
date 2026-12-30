@@ -205,6 +205,9 @@ export function getLicenseFieldValue(type: LICENSE_FIELD, licenseInstance: Licen
     case LICENSE_FIELD.VERSION_REVIEW:
       return licenseInstance.versionReview;
 
+    case LICENSE_FIELD.APP_TESTS:
+      return licenseInstance.appTests;
+
     case LICENSE_FIELD.APP_JS_LIBRARIES:
       return licenseInstance.appJsLibraries;
 

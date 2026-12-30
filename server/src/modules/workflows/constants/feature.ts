@@ -6,6 +6,8 @@ export const FEATURES: FeaturesConfig = {
   [MODULES.WORKFLOWS]: {
     [FEATURE_KEY.EXECUTE_WORKFLOW]: {
       auditLogsKey: 'EXECUTE_WORKFLOW',
+      // Written by the executions service for every run; listed so the audit log filter offers it.
+      auditLogsKeys: ['WORKFLOW_RUN'],
       skipAuditLogs: true,
     },
 
@@ -50,6 +52,7 @@ export const FEATURES: FeaturesConfig = {
     // only makes it selectable in the audit log action filter.
     [FEATURE_KEY.HUMAN_IN_THE_LOOP]: {
       auditLogsKey: 'WORKFLOW_APPROVAL_RESOLVED',
+      auditLogsKeys: ['WORKFLOW_APPROVAL_CANCELLED'],
       skipAuditLogs: true,
     },
     [FEATURE_KEY.LIST_APPROVAL_REQUESTS]: {},

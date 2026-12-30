@@ -1,7 +1,7 @@
 import { fake } from "Fixtures/fake";
 import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
-import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
+import { CONNECTION_UNREACHABLE, fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { elasticsearchUIConfig, elasticsearchFormConfig } from "Constants/constants/marketplace/datasources/elasticsearch";
 
 const data = {};
@@ -100,7 +100,7 @@ describe("Elasticsearch", () => {
         verifyDSConnection("failed", "getaddrinfo ENOTFOUND invalid-host");
 
         fillDSConnectionForm(elasticsearchFormConfig, elasticsearchFormConfig.invalidPort);
-        verifyDSConnection("failed", "connect ECONNREFUSED");
+        verifyDSConnection("failed", CONNECTION_UNREACHABLE);
     });
 });
 
