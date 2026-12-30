@@ -57,6 +57,7 @@ describe('DataQueriesUtilService.runQuery: request details in the response', () 
           useValue: {
             // The data source options after resolution: credentials sit in a header and a URL parameter.
             parseSourceOptions,
+            validateQueryHostsForSSRF: jest.fn(),
             resolveOAuthRedirectHost: jest.fn().mockResolvedValue('http://localhost'),
           },
         },

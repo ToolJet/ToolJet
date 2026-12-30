@@ -1,4 +1,4 @@
-import { QueryError, QueryResult, QueryService } from '@tooljet-plugins/common';
+import { QueryError, QueryResult, QueryService, assertSameApiHost } from '@tooljet-plugins/common';
 import got, { Headers } from 'got';
 import { SourceOptions } from './types';
 
@@ -24,6 +24,8 @@ export default class StripeQueryService implements QueryService {
     for (const param of Object.keys(pathParams)) {
       url = url.replace(`{${param}}`, pathParams[param]);
     }
+
+    assertSameApiHost(url, baseUrl);
 
     let response = null;
 

@@ -133,3 +133,18 @@ Follow `marketplace/plugins/quickbooks/lib/index.ts` for behavior (all four piec
   the provider does not issue a new one: `refresh_token: result.refresh_token || previous`.
 - In `run`, read the token with `getCurrentToken` when `multiple_auth_enabled` is set, and throw
   `OAuthUnauthorizedClientError` on 401/403 so ToolJet refreshes the token and retries.
+
+## Outbound addresses
+
+The server checks the real address of every connection a plugin opens, so a plugin written in JavaScript
+needs no code for it. Two rules remain:
+
+- A driver with native code opens its connections outside Node, where the server cannot see them. Keep its
+  address in the `host` option, or add its option name to `hostsToCheck` in
+  `server/src/modules/ssrf/outbound-hosts.ts`.
+- A plugin that joins a fixed API address with a path from the query calls `assertSameApiHost(url, baseUrl)`
+  before sending, so a crafted path cannot move the request and its credentials to another host.
+- A host built from an option (a subdomain, an account name) is checked against the characters a host label can
+  hold before it goes into the URL (`plugins/packages/zendesk/lib/index.ts`).
+- Free-form connection options go through `withoutAddressOptions` before they reach the driver, so they can
+  tune a connection but not say where it goes.

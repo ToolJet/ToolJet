@@ -8,6 +8,7 @@ import {
   QueryError,
   getTooljetEdition,
   createQueryBuilder,
+  withoutAddressOptions,
 } from '@tooljet-plugins/common';
 import { SourceOptions, QueryOptions } from './types';
 import knex, { Knex } from 'knex';
@@ -786,7 +787,8 @@ export default class PostgresqlQueryService implements QueryService {
     Object.keys(connectionOptions).forEach((key) =>
       connectionOptions[key] === '' ? delete connectionOptions[key] : {}
     );
-    return connectionOptions;
+    // The address and the driver come from the data source's own fields, never from these options.
+    return withoutAddressOptions(connectionOptions);
   }
 
   private async buildConnection(sourceOptions: SourceOptions): Promise<Knex> {

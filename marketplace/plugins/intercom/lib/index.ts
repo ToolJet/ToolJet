@@ -1,4 +1,10 @@
-import { QueryError, QueryResult, QueryService, ConnectionTestResult } from '@tooljet-marketplace/common';
+import {
+  QueryError,
+  QueryResult,
+  QueryService,
+  ConnectionTestResult,
+  assertSameApiHost,
+} from '@tooljet-marketplace/common';
 import got, { HTTPError } from 'got';
 import { SourceOptions, QueryOptions } from './types';
 
@@ -42,6 +48,8 @@ export default class Intercom implements QueryService {
     for (const [param, value] of Object.entries(pathParams)) {
       url = url.replace(`{${param}}`, encodeURIComponent(String(value)));
     }
+
+    assertSameApiHost(url, this.BASE_URL);
 
     const requestOptions: Record<string, unknown> = {
       method: operation,

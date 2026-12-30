@@ -486,7 +486,11 @@ export class DataSourcesService implements IDataSourcesService {
     branchId?: string,
     resolvedOptions?: object
   ): Promise<QueryResult> {
-    const service = await this.pluginsServiceSelector.getService(dataSource.pluginId, dataSource.kind);
+    const service = await this.pluginsServiceSelector.getService(
+      dataSource.pluginId,
+      dataSource.kind,
+      dataSource.type === DataSourceTypes.SAMPLE
+    );
 
     if (!service.invokeMethod) {
       throw new BadRequestException(`Plugin ${dataSource.kind} does not support method invocation`);
@@ -527,6 +531,8 @@ export class DataSourcesService implements IDataSourcesService {
       : args;
 
     try {
+      await this.dataSourcesUtilService.validateQueryHostsForSSRF(dataSource, sourceOptions, resolvedArgs?.host);
+
       const result = await service.invokeMethod(
         methodName,
         {

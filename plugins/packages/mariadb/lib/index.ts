@@ -8,6 +8,7 @@ import {
   generateSourceOptionsHash,
   createQueryBuilder,
   isEmpty,
+  withoutAddressOptions,
 } from '@tooljet-plugins/common';
 import { SourceOptions, QueryOptions } from './types';
 import { Client } from 'ssh2';
@@ -146,7 +147,8 @@ export default class Mariadb implements QueryService {
         delete connectionOptions[key];
       }
     });
-    return connectionOptions;
+    // The address and the driver come from the data source's own fields, never from these options.
+    return withoutAddressOptions(connectionOptions);
   }
 
   // ─── SQL mode ────────────────────────────────────────────────────────────────

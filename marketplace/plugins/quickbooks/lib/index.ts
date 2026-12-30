@@ -5,6 +5,7 @@ import {
   getCurrentToken,
   User,
   App,
+  assertSameApiHost,
 } from '@tooljet-marketplace/common';
 import { SourceOptions, QueryResult } from './types';
 import got from 'got';
@@ -211,6 +212,8 @@ export default class QuickBooks implements QueryService {
     for (const param in pathParams) {
       url = url.split(`{${param}}`).join(encodeURIComponent(pathParams[param]));
     }
+
+    assertSameApiHost(url, SANDBOX_URL);
 
     console.log('[QuickBooks] Request:', operation?.toUpperCase(), url);
 

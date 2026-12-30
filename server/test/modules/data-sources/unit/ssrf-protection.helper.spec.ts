@@ -157,13 +157,12 @@ describe('cross-copy SSRF parity (runtime key present)', () => {
     publishRanges('::1/128');
     await expect(validateUrlForSSRF('http://[::1]/')).resolves.toBeUndefined();
   });
-  describe('hosts-file fallback when resolve4/resolve6 find nothing', () => {
+  describe('names are resolved the way the connection resolves them, with dns.lookup', () => {
     let spies: jest.SpyInstance[] = [];
     const mockDns = (lookupAnswer: { address: string; family: number }[]) => {
-      const notFound = Object.assign(new Error('queryA ENOTFOUND tooljet.localhost'), { code: 'ENOTFOUND' });
       spies = [
-        jest.spyOn(dnsPromises, 'resolve4').mockRejectedValue(notFound),
-        jest.spyOn(dnsPromises, 'resolve6').mockRejectedValue(notFound),
+        jest.spyOn(dnsPromises, 'resolve4'),
+        jest.spyOn(dnsPromises, 'resolve6'),
         jest.spyOn(dnsPromises, 'lookup').mockResolvedValue(lookupAnswer as never),
       ];
     };
@@ -180,10 +179,16 @@ describe('cross-copy SSRF parity (runtime key present)', () => {
       const privateIP = /resolves to a private network address \(192\.168\.49\.2\)/;
       await expect(validateUrlForSSRF('http://tooljet.localhost/')).rejects.toThrow(privateIP);
     });
-    it('blocks it when the hosts-file lookup finds nothing either', async () => {
+    it('blocks it when the lookup finds nothing', async () => {
       mockDns([]);
       publishRanges('192.168.49.0/24');
       await expect(validateUrlForSSRF('http://tooljet.localhost/')).rejects.toThrow();
+    });
+    it('does not ask the DNS servers directly, which can take many seconds when they do not answer', async () => {
+      mockDns([{ address: '93.184.215.14', family: 4 }]);
+      publishRanges();
+      await validateUrlForSSRF('http://tooljet.localhost/');
+      expect(spies.map((spy) => spy.mock.calls.length)).toEqual([0, 0, 1]);
     });
   });
   describe('block messages name the host, the reason and where to allow it', () => {
@@ -198,21 +203,14 @@ describe('cross-copy SSRF parity (runtime key present)', () => {
       );
     });
     it('says which private address a hostname resolves to', async () => {
-      spies = [
-        jest.spyOn(dnsPromises, 'resolve4').mockResolvedValue(['192.168.49.2']),
-        jest.spyOn(dnsPromises, 'resolve6').mockRejectedValue(new Error('queryAaaa ENODATA db.corp')),
-      ];
+      spies = [jest.spyOn(dnsPromises, 'lookup').mockResolvedValue([{ address: '192.168.49.2', family: 4 }] as never)];
       publishRanges();
       await expect(validateUrlForSSRF('http://db.corp/')).rejects.toThrow(
         `Requests to db.corp are blocked because it resolves to a private network address (192.168.49.2). ${hint}`
       );
     });
     it('keeps the resolver error for a host that does not resolve', async () => {
-      spies = [
-        jest.spyOn(dnsPromises, 'resolve4').mockRejectedValue(new Error('queryA ENOTFOUND invalid-host')),
-        jest.spyOn(dnsPromises, 'resolve6').mockRejectedValue(new Error('queryAaaa ENOTFOUND invalid-host')),
-        jest.spyOn(dnsPromises, 'lookup').mockRejectedValue(new Error('getaddrinfo ENOTFOUND invalid-host')),
-      ];
+      spies = [jest.spyOn(dnsPromises, 'lookup').mockRejectedValue(new Error('getaddrinfo ENOTFOUND invalid-host'))];
       publishRanges();
       await expect(validateUrlForSSRF('http://invalid-host/')).rejects.toThrow(
         `Requests to invalid-host are blocked because it could not be resolved (getaddrinfo ENOTFOUND invalid-host). ${hint}`
@@ -253,15 +251,12 @@ describe('edition defaults without a runtime key', () => {
 
   it('Cloud allows a public IPv6 literal without a DNS lookup', async () => {
     process.env.TOOLJET_EDITION = 'cloud';
-    const resolve4 = jest.spyOn(dnsPromises, 'resolve4');
-    const resolve6 = jest.spyOn(dnsPromises, 'resolve6');
+    const lookup = jest.spyOn(dnsPromises, 'lookup');
     try {
       await expect(validateUrlForSSRF('http://[2606:4700:4700::1111]/')).resolves.toBeUndefined();
-      expect(resolve4).not.toHaveBeenCalled();
-      expect(resolve6).not.toHaveBeenCalled();
+      expect(lookup).not.toHaveBeenCalled();
     } finally {
-      resolve4.mockRestore();
-      resolve6.mockRestore();
+      lookup.mockRestore();
     }
   });
 
@@ -271,15 +266,13 @@ describe('edition defaults without a runtime key', () => {
     ['2606:4700:4700::1111', 'allows'],
   ])('CE classifies a resolved address %s and %s the hostname', async (address, verdict) => {
     process.env.TOOLJET_EDITION = 'ce';
-    const resolve4 = jest.spyOn(dnsPromises, 'resolve4').mockRejectedValue(new Error('ENODATA'));
-    const resolve6 = jest.spyOn(dnsPromises, 'resolve6').mockResolvedValue([address]);
+    const lookup = jest.spyOn(dnsPromises, 'lookup').mockResolvedValue([{ address, family: 6 }] as never);
     try {
       const check = expect(validateUrlForSSRF('http://answer.example/'));
       if (verdict === 'blocks') await check.rejects.toThrow(BadRequestException);
       else await check.resolves.toBeUndefined();
     } finally {
-      resolve4.mockRestore();
-      resolve6.mockRestore();
+      lookup.mockRestore();
     }
   });
 
