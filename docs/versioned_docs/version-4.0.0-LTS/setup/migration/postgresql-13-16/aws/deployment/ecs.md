@@ -4,191 +4,62 @@ title: ECS
 slug: /setup/postgresql-13-16/aws/deployment/ecs/
 ---
 
-### Step 1: Upload Certificate to ECS Container Instances
+import { PgConnect } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-#### Using AWS CLI (SSM)
+After the upgrade, RDS expects SSL. On ECS, you add two variables to ToolJet's task definition, and deploy the new revision:
 
-```bash
-# Copy certificate to ECS container instances
-aws ssm send-command \
-  --document-name "AWS-RunShellScript" \
-  --parameters 'commands=["mkdir -p /opt/ssl-certs","wget -O /opt/ssl-certs/global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem","chmod 644 /opt/ssl-certs/global-bundle.pem"]' \
-  --targets "Key=tag:aws:autoscaling:groupName,Values=your-ecs-asg"
-```
+<PgConnect cloud="aws" platform="ecs" />
 
-#### Using AWS Console (SSM Run Command)
+### Step 1: Nothing to Upload {#step-1-upload-certificate-to-ecs-container-instances}
 
-1. Navigate to **AWS Systems Manager Console** → **Run Command**
-2. Click **Run command**
-3. Select **AWS-RunShellScript** document
-4. In **Command parameters**, enter:
-   ```bash
-   mkdir -p /opt/ssl-certs
-   wget -O /opt/ssl-certs/global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
-   chmod 644 /opt/ssl-certs/global-bundle.pem
-   ```
-5. In **Targets** section:
-   - Choose **Specify instance tags**
-   - Tag key: `aws:autoscaling:groupName`
-   - Tag value: `your-ecs-asg`
-6. Click **Run**
-7. Wait for command execution to complete on all instances
+<Anchors ids="using-aws-cli-ssm using-aws-console-ssm-run-command step-3-alternative---using-efs-for-certificate-storage using-aws-cli-1 using-aws-console-1" />
 
-### Step 2: Update ECS Task Definition
+The ToolJet image already includes the RDS certificate bundle, at `/home/appuser/certs/global-bundle.pem`, and refreshes it each time a task starts. You don't need to copy it to your container instances, mount a volume, or store it on EFS. This works the same on Fargate and on EC2.
 
-#### Using AWS CLI
+### Step 2: Update the Task Definition {#step-2-update-ecs-task-definition}
 
-Create a new task definition file `tooljet-task-updated.json`:
+<Anchors ids="using-aws-cli using-aws-console" />
 
-```json
-{
-  "family": "tooljet-task",
-  "taskDefinition": {
-    "containerDefinitions": [
-      {
-        "name": "tooljet",
-        "environment": [
-          {
-            "name": "PG_HOST",
-            "value": "your-rds-endpoint.region.rds.amazonaws.com"
-          },
-          {
-            "name": "PGSSLMODE",
-            "value": "require"
-          },
-          {
-            "name": "NODE_EXTRA_CA_CERTS",
-            "value": "/certs/global-bundle.pem"
-          }
-        ],
-        "mountPoints": [
-          {
-            "sourceVolume": "ssl-certs",
-            "containerPath": "/certs",
-            "readOnly": true
-          }
-        ]
-      }
-    ],
-    "volumes": [
-      {
-        "name": "ssl-certs",
-        "host": {
-          "sourcePath": "/opt/ssl-certs"
-        }
-      }
-    ]
-  }
-}
-```
-
-Register the updated task definition:
-
-```bash
-aws ecs register-task-definition --cli-input-json file://tooljet-task-updated.json
-```
-
-#### Using AWS Console
-
-1. Navigate to **ECS Console** → **Task Definitions**
-2. Select your ToolJet task definition
-3. Click **Create new revision**
-4. Scroll to **Container definitions** and click on your ToolJet container
-5. In **Environment** section, add/update environment variables:
-   - `PG_HOST`: `your-rds-endpoint.region.rds.amazonaws.com`
+1. Go to **ECS Console** → **Task definitions**, select ToolJet's task definition, and click **Create new revision**.
+2. Under **Container definitions**, open the ToolJet container.
+3. Under **Environment variables**, add:
    - `PGSSLMODE`: `require`
-   - `NODE_EXTRA_CA_CERTS`: `/certs/global-bundle.pem`
-6. In **Storage and Logging** section:
-   - **Mount points**: Add mount point
-     - Source volume: `ssl-certs`
-     - Container path: `/certs`
-     - Read only: ✅ Checked
-7. Scroll to **Volumes** section at the bottom:
-   - Click **Add volume**
-   - **Name**: `ssl-certs`
-   - **Volume type**: **Bind mount**
-   - **Source path**: `/opt/ssl-certs`
-8. Click **Update** then **Create**
+   - `NODE_EXTRA_CA_CERTS`: `/home/appuser/certs/global-bundle.pem`
 
-### Step 3: Alternative - Using EFS for Certificate Storage
+   If the upgrade gave your database a new endpoint, also update `PG_HOST`, and `TOOLJET_DB_HOST` if it's the same database.
+4. Click **Create**.
 
-#### Using AWS CLI
+<!-- TODO screenshot: the ToolJet container's environment variables in a new task definition revision, with PGSSLMODE and NODE_EXTRA_CA_CERTS -->
 
-Update your task definition to use EFS:
+If you run workers from a second task definition, add the same variables there.
 
-```json
-{
-  "volumes": [
-    {
-      "name": "ssl-certs",
-      "efsVolumeConfiguration": {
-        "fileSystemId": "fs-xxxxxxxxx",
-        "rootDirectory": "/ssl-certs"
-      }
-    }
-  ]
-}
-```
+### Step 3: Update the Service {#step-4-update-ecs-service}
 
-#### Using AWS Console
+<Anchors ids="using-aws-cli-2 using-aws-console-2" />
 
-1. First, create EFS file system and upload certificate:
-   - Go to **EFS Console** → **Create file system**
-   - Upload `global-bundle.pem` to `/ssl-certs/` directory in EFS
-2. In your ECS task definition (Step 2 above):
-   - In **Volumes** section, instead of **Bind mount**:
-     - **Volume type**: **EFS**
-     - **Name**: `ssl-certs`
-     - **File system ID**: `fs-xxxxxxxxx`
-     - **Root directory**: `/ssl-certs`
+1. Go to **ECS Console** → **Clusters**, select your cluster, and open the **Services** tab.
+2. Select ToolJet's service, and click **Update**.
+3. Choose the revision you just created, and select **Force new deployment**.
+4. Click **Update**, and wait for the deployment to finish.
 
-### Step 4: Update ECS Service
-
-#### Using AWS CLI
+Or, with the AWS CLI:
 
 ```bash
 aws ecs update-service \
-  --cluster your-cluster-name \
-  --service tooljet-service \
-  --task-definition tooljet-task:latest \
+  --cluster <your-cluster> \
+  --service <your-service> \
+  --task-definition <task-family> \
   --force-new-deployment
 ```
 
-#### Using AWS Console
+### Step 4: Verify {#step-5-verify-configuration}
 
-1. Navigate to **ECS Console** → **Clusters**
-2. Select your cluster
-3. Click on the **Services** tab
-4. Select your ToolJet service
-5. Click **Update**
-6. In **Configure service** step:
-   - **Task Definition**: Select the latest revision you just created
-   - **Force new deployment**: ✅ Checked
-7. Click **Skip to review**
-8. Click **Update Service**
-9. Wait for deployment to complete
-
-### Step 5: Verify Configuration
-
-**Check service status:**
+Check that the service's **Running count** matches its **Desired count**:
 
 ```bash
-# Via CLI
-aws ecs describe-services --cluster your-cluster-name --services tooljet-service
-
-# Via Console: Go to ECS Console → Clusters → Your Cluster → Services → ToolJet Service
-# Check that "Running count" matches "Desired count"
+aws ecs describe-services --cluster <your-cluster> --services <your-service> \
+  --query 'services[0].[runningCount,desiredCount]'
 ```
 
-**Verify SSL certificate mount:**
-
-```bash
-# Connect to running container and verify certificate
-aws ecs execute-command \
-  --cluster your-cluster-name \
-  --task your-task-id \
-  --container tooljet \
-  --command "ls -la /certs/"
-```
-
-**Reference**: [ToolJet ECS Setup Documentation](https://docs.tooljet.com/docs/setup/ecs)
+Then look for the line that says ToolJet started in the task's logs, in CloudWatch. If it doesn't start, see [Verification and Troubleshooting](/docs/setup/postgresql-13-16/aws/verification/). For the full ECS setup, see [AWS ECS](/docs/setup/ecs).

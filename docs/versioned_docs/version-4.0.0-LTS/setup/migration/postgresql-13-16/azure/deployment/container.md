@@ -1,43 +1,42 @@
 ---
 id: container
-title: Azure Container Instances Setup
+title: Azure Container Apps
 slug: /setup/postgresql-13-16/azure/deployment/container/
 ---
 
-For Azure Container Instances deployment, follow the comprehensive setup guide in the ToolJet documentation which includes detailed Azure CLI commands, ARM templates, and configuration options.
+import { PgConnect } from '@site/src/components/DeployOverview';
 
-### Important Environment Variables for PostgreSQL 16
+The upgrade keeps your server's name, so ToolJet's connection settings stay the same. Make sure the ToolJet container connects with `PGSSLMODE=require`, which Azure needs. If you set ToolJet up with [Azure Container Apps](/docs/setup/azure-container), it's already there.
 
-When configuring your Azure Container Instance, ensure you include these critical environment variables:
+<PgConnect cloud="azure" platform="azure-container" />
 
-```bash
-# Required environment variables for Azure PostgreSQL connection
-PG_HOST=your-server.postgres.database.azure.com
-PG_PORT=5432
-PG_DB=your-database-name
-PG_USER=your-username
-PGSSLMODE=require  # MANDATORY for Azure PostgreSQL
-```
+### Important Environment Variables for PostgreSQL 16 {#important-environment-variables-for-postgresql-16}
 
-```bash
-# Secure environment variables (use --secure-environment-variables)
-PG_PASS=your-password
-```
+Check these environment variables on the ToolJet container, in your container app's **Containers** settings:
+
+| Variable | Value |
+|:--|:--|
+| `PG_HOST` | `<server>.postgres.database.azure.com` |
+| `PG_PORT` | `5432` |
+| `PG_DB` | Your application database |
+| `PG_USER` | Your database user |
+| `PG_PASS` | Your password, kept as a secret |
+| `PGSSLMODE` | `require` |
 
 :::warning
-The `PGSSLMODE=require` environment variable is mandatory for Azure PostgreSQL connections. Azure Container Instances automatically handles SSL/TLS encryption when this variable is set.
+Azure Database for PostgreSQL accepts only encrypted connections, so `PGSSLMODE=require` is needed. Without it, ToolJet can't connect.
 :::
 
-### Verification
+Changing a variable creates a new revision of the app, which restarts the containers with the new settings.
 
-After deployment, verify your container is running and connecting to the upgraded PostgreSQL 16 database:
+### Verification {#verification}
+
+Check that ToolJet started, in the ToolJet container's logs, and that it answers its health check:
 
 ```bash
-# View container logs to verify successful startup
-az container logs --resource-group your-rg --name tooljet-container | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
-
-# Test database connectivity
-curl http://your-container-fqdn:3000/api/health
+az containerapp logs show --name <your-app> --resource-group <your-resource-group> \
+  --container <tooljet-container> --tail 300 | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
+curl https://<your-app-address>/api/health
 ```
 
-**Reference**: [ToolJet Azure Container Setup Documentation](https://docs.tooljet.com/docs/setup/azure-container)
+If ToolJet doesn't start, see [Verification and Troubleshooting](/docs/setup/postgresql-13-16/azure/verification/).

@@ -4,44 +4,36 @@ title: Docker
 slug: /setup/postgresql-13-16/aws/deployment/docker/
 ---
 
-### 1. Update docker-compose.yaml
+import { PgConnect } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-Add volume mount only
+After the upgrade, RDS expects SSL. ToolJet needs two more variables in its `.env` file, and a restart:
 
-```yaml
-services:
-tooljet:
-  # ... other configuration
-  volumes:
-    - /path/to/global-bundle.pem:/certs/global-bundle.pem
-```
+<PgConnect cloud="aws" platform="docker" />
 
-### 2. Update .env file
+### 1. Check docker-compose.yaml {#1-update-docker-composeyaml}
+
+You don't need to change `docker-compose.yaml`. The ToolJet image already includes the RDS certificate bundle, at `/home/appuser/certs/global-bundle.pem`, so there's nothing to mount.
+
+### 2. Update the .env File {#2-update-env-file}
+
+Add the two variables to `.env`, next to your database settings. If the upgrade gave your database a new endpoint, also update `PG_HOST`, and `TOOLJET_DB_HOST` if it's the same database:
 
 ```bash
-# Database connection settings
-PG_HOST=your-rds-endpoint.region.rds.amazonaws.com
-PG_USER=postgres
-PG_PASS=your-password
-PG_DB=your-database-name
+PG_HOST=tooljet-db.abc123xyz.us-east-1.rds.amazonaws.com
 PG_PORT=5432
 
-# SSL Configuration
 PGSSLMODE=require
-
-# Critical SSL certificate configuration
-NODE_EXTRA_CA_CERTS=/certs/global-bundle.pem
+NODE_EXTRA_CA_CERTS=/home/appuser/certs/global-bundle.pem
 ```
 
-### 3. Apply Changes
+### 3. Apply the Changes {#3-apply-changes}
+
+From the folder with `docker-compose.yaml`, re-create the containers, then check the log for the line that says ToolJet started:
 
 ```bash
-# Restart containers
-docker-compose down
-docker-compose up -d
-
-# Verify SSL connection
-docker-compose logs tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
+docker compose up -d
+docker compose logs tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
 ```
 
-**Reference**: [ToolJet Docker Setup Documentation](https://docs.tooljet.com/docs/setup/docker)
+If ToolJet doesn't start, see [Verification and Troubleshooting](/docs/setup/postgresql-13-16/aws/verification/). For the full Docker setup, see [Docker](/docs/setup/docker).

@@ -4,42 +4,41 @@ title: Best Practices and Additional Resources
 slug: /setup/postgresql-13-16/azure/best-practices/
 ---
 
-## Post-Upgrade Checklist
+import { Checklist } from '@site/src/components/DeployOverview';
 
-- [ ] Database upgrade completed successfully to PostgreSQL 16
-- [ ] `PGSSLMODE=require` environment variable configured
-- [ ] SSL connections verified and working
-- [ ] Application starts without SSL errors
-- [ ] Database operations working correctly
-- [ ] SSL connection verified in logs
-- [ ] Performance testing completed
-- [ ] Backup verification completed
-- [ ] Monitoring and alerting updated
-- [ ] Documentation updated with new configuration
-- [ ] Team trained on new setup
+## Post-Upgrade Checklist {#post-upgrade-checklist}
 
-## Security Best Practices
+<Checklist id="pg16-azure-done" title="After the upgrade" items={[
+  ['upgraded', 'The server runs PostgreSQL 16'],
+  ['sslmode', '`PGSSLMODE=require` is set on ToolJet, and on every worker'],
+  ['started', 'ToolJet starts, with no SSL errors in its logs'],
+  ['works', 'Apps, queries, ToolJet Database and workflows work'],
+  ['analyze', '`ANALYZE` has run in both databases', '/docs/setup/postgresql-13-16/azure/db-upgrade/#refresh-statistics'],
+  ['performance', 'Response times are as good as before, or better'],
+  ['backups', 'Backups are in place, and you know how to restore one'],
+  ['monitoring', 'Monitoring and alerts point at the upgraded server'],
+  ['notes', 'Your team’s runbooks mention PostgreSQL 16'],
+]} />
 
-1. **Always require SSL connections**: Set `PGSSLMODE=require` for all Azure PostgreSQL connections
-2. **Use Azure Key Vault**: Store database passwords and sensitive configuration in Azure Key Vault
-3. **Enable Azure PostgreSQL audit logs**: Monitor database access and changes
-4. **Network security**: Use private endpoints when possible for Azure PostgreSQL
-5. **Regular security audits**: Monitor connection logs for SSL issues
-6. **Backup encryption**: Ensure backups are encrypted (enabled by default in Azure)
-7. **Use Azure AD authentication**: When supported, use Azure AD instead of passwords
-8. **Implement proper RBAC**: Use Azure RBAC for resource management permissions
+## Security Best Practices {#security-best-practices}
 
-## Additional Resources
+1. **Keep `PGSSLMODE=require`** for every connection to Azure Database for PostgreSQL.
+2. **Keep secrets in a vault.** Store database passwords in Azure Key Vault, or as Kubernetes or Container Apps secrets, not in plain configuration.
+3. **Turn on audit logging** on the server, to see who connects and what changes.
+4. **Use private access.** Put the server in a virtual network, or behind a private endpoint, where you can.
+5. **Watch the logs** for connection and SSL errors.
+6. **Encrypt backups.** Azure encrypts them by default.
+7. **Use Microsoft Entra ID authentication** where you can, instead of passwords.
+8. **Limit who can manage the server**, with Azure role-based access control.
 
-- [Azure Database for PostgreSQL Documentation](https://docs.microsoft.com/en-us/azure/postgresql/)
-- [Azure PostgreSQL Flexible Server Major Version Upgrade](https://learn.microsoft.com/en-us/azure/postgresql/flexible-server/how-to-perform-major-version-upgrade)
-- [Azure PostgreSQL SSL Configuration](https://docs.microsoft.com/en-us/azure/postgresql/concepts-ssl-connection-security)
-- [ToolJet Environment Variables Documentation](https://docs.tooljet.com/docs/setup/env-vars/)
-- [Azure Kubernetes Service Documentation](https://docs.microsoft.com/en-us/azure/aks/)
-- [Azure Container Instances Documentation](https://docs.microsoft.com/en-us/azure/container-instances/)
-- [ToolJet Kubernetes AKS Setup](https://docs.tooljet.com/docs/setup/kubernetes-aks)
-- [ToolJet Azure Container Setup](https://docs.tooljet.com/docs/setup/azure-container)
+## Additional Resources {#additional-resources}
+
+- [Azure Database for PostgreSQL documentation](https://learn.microsoft.com/en-us/azure/postgresql/)
+- [Major version upgrades](https://learn.microsoft.com/en-us/azure/postgresql/flexible-server/how-to-perform-major-version-upgrade)
+- [Secure connectivity with TLS](https://learn.microsoft.com/en-us/azure/postgresql/flexible-server/concepts-networking-ssl-tls)
+- [ToolJet environment variables](/docs/setup/env-vars)
+- [ToolJet on AKS](/docs/setup/kubernetes-aks) and [ToolJet on Azure Container Apps](/docs/setup/azure-container)
 
 :::note
-**Important Note**: The `PGSSLMODE=require` environment variable is mandatory for connecting to Azure Database for PostgreSQL Flexible Server. This ensures secure SSL/TLS encrypted connections are established and is a requirement for all Azure PostgreSQL databases.
+ToolJet needs `PGSSLMODE=require` to connect to Azure Database for PostgreSQL. Set it on every ToolJet container, including workers.
 :::

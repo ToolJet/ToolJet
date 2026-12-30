@@ -17,6 +17,8 @@ export { TagAnatomy } from './versions';
 export { TryCommand, TryParts } from './try';
 export { ProxyFlow, ProxyBuilder, SubpathBuilder } from './network';
 export { PlatformMap, SetupBuilder, HelmBuilder, Workers, Steps, PortRules } from './platforms';
+export { AiRoute, AiPicker, AiEnvBuilder, AiDomains } from './ai';
+export { UpgradePath, UpgradeLinks, Shift, Swap, Checklist, EngineMap, WorkerPlanner, Symptoms, Symptom, PgPlan, PgConnect, StartCheck, RollbackPlanner } from './upgrades';
 
 /* The numbered sections of the page, in order. Ids match the headings. */
 const STEPS = [

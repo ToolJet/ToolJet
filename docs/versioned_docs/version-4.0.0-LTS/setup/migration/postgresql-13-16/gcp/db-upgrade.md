@@ -4,116 +4,62 @@ title: Database Upgrade Process
 slug: /setup/postgresql-13-16/gcp/db-upgrade/
 ---
 
-Follow these steps to upgrade the database:
+import { PgPlan } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-## Step 1: Prepare for Upgrade
+These are the steps to upgrade your production instance, once you've [tried them on a clone](/docs/setup/postgresql-13-16/gcp/overview/#phase-1-production-database-clone-testing). ToolJet can't reach the database while it upgrades, so do this in your maintenance window.
 
-Ensure you have a recent backup and enable point-in-time recovery:
+Enter your instance's name, and copy the commands, or follow the console steps below:
 
-### Using Google Cloud Console
+<PgPlan cloud="gcp" mode="production" />
 
-1. Navigate to **Cloud SQL** → **Instances**
-2. Select your PostgreSQL 13 instance
-3. Click **Edit**
-4. Under **Backup**:
-   - Enable **Automated backups**
-   - Enable **Point-in-time recovery**
-5. Click **Save**
+## Step 1: Prepare for the Upgrade {#step-1-prepare-for-upgrade}
 
-### Using gcloud CLI
+<Anchors ids="using-google-cloud-console using-gcloud-cli" />
+
+Make sure automated backups and point-in-time recovery are on, and take a backup of your own:
+
+1. In **Cloud SQL** → **Instances**, select your PostgreSQL 13 instance, and click **Edit**.
+2. Under **Data protection**, turn on **Automated backups** and **Point-in-time recovery**.
+3. Click **Save**.
+
+Or, with the gcloud CLI:
 
 ```bash
-# Create an on-demand backup before upgrade
-gcloud sql backups create \
-  --instance=your-instance-id \
-  --description="Pre-upgrade backup before PostgreSQL 16 migration"
-
-# Enable point-in-time recovery if not already enabled
-gcloud sql instances patch your-instance-id \
+gcloud sql instances patch <instance> \
   --backup-start-time=03:00 \
   --enable-point-in-time-recovery
 ```
 
-## Step 2: Upgrade Cloud SQL PostgreSQL to 16
+## Step 2: Upgrade Cloud SQL PostgreSQL to 16 {#step-2-upgrade-cloud-sql-postgresql-to-16}
 
-### Using Google Cloud Console (Recommended)
+<Anchors ids="using-google-cloud-console-recommended using-gcloud-cli-1" />
 
-**Following the console workflow from the screenshots:**
+1. In **Cloud SQL** → **Instances**, open your PostgreSQL 13 instance.
+2. Click **Upgrade** next to **Database version upgrades are available**, or click **Edit**, then **Go to upgrade page**.
+3. Under **Database version to upgrade**, choose **PostgreSQL 16**, and click **Continue**.
+4. Review the summary. Cloud SQL takes a backup before it upgrades. Click **Upgrade instance**.
+5. Wait while the instance shows **Maintenance**. Depending on the size of the database, it takes 15 to 45 minutes. When it's **Runnable** again, **Database version** shows PostgreSQL 16.
 
-1. **Navigate to Cloud SQL**:
-   - Go to **Google Cloud Console** → **Cloud SQL** → **Instances**
-2. **Select Your Database Instance**:
-   - Click on your PostgreSQL 13 database instance
-3. **Access the Upgrade Interface**:
-   - Look for **Database version upgrades are available** notification
-   - Click **Upgrade** next to this notification
-   - OR click **Edit** and look for upgrade options
-   - When prompted "Go to instance upgrade page?", click **Go to upgrade page**
-4. **Choose Database Version**:
-   - On the "Upgrade database version" page:
-     - **Current database version** will show: PostgreSQL 13
-     - In **Database version to upgrade** dropdown, select: **PostgreSQL 16**
-   - Important notes displayed:
-     - Review documentation to ensure your system is ready
-     - Test on a clone first (you should have done this!)
-     - Cloud SQL will create a backup automatically
-     - Take your own pre-upgrade backup as well
-   - Click **Continue**
-5. **Review and Confirm**:
-   - Review the upgrade summary
-   - Important post-upgrade steps are shown (run ANALYZE to refresh database statistics)
-   - Click **Upgrade instance** to begin
-6. **Monitor Upgrade Progress**:
-   - The instance status will show "MAINTENANCE" 
-   - Upgrade typically takes 15-45 minutes depending on database size
-   - Wait for status to return to "RUNNABLE"
-   - Verify **Database version** shows **PostgreSQL 16** in instance details
+## Step 3: SSL Certificates {#step-3-ssl-certificate-configuration-optional}
 
-### Using gcloud CLI
+The upgrade doesn't change how ToolJet connects, so you don't need any certificates for it. If you've set the instance to accept only SSL connections, ToolJet needs a way to trust the instance's own certificate authority: the [Cloud SQL Auth Proxy](https://cloud.google.com/sql/docs/postgres/sql-proxy) handles this for you.
+
+<!-- TODO verify: how ToolJet connects to a Cloud SQL instance that accepts only SSL connections -->
+
+To test the connection with `psql` over SSL, download the instance's server certificate:
 
 ```bash
-# Upgrade your Cloud SQL instance to PostgreSQL 16
-gcloud sql instances patch your-instance-id \
-  --database-version=POSTGRES_16 \
-  --async
-
-# Monitor the operation
-gcloud sql operations list --instance=your-instance-id --limit=5
-
-# Check instance status
-gcloud sql instances describe your-instance-id \
-  --format="value(state,databaseVersion)"
+gcloud sql instances describe <instance> \
+  --format="value(serverCaCert.cert)" > server-ca.pem
+head -1 server-ca.pem   # -----BEGIN CERTIFICATE-----
 ```
 
-## Step 3: SSL Certificate Configuration (Optional)
+## Step 4: Refresh the Statistics {#refresh-statistics}
 
-:::note
-Google Cloud SQL automatically handles SSL encryption and certificate validation. SSL certificates are only required if you have specific custom SSL configurations or use client certificates for authentication.
-:::
-
-For most standard deployments, you can skip this step and proceed directly to your deployment configuration.
-
-**If you need custom SSL certificate configuration:**
+A major upgrade doesn't carry over the query planner's statistics, and Cloud SQL reminds you to refresh them. Until you do, some queries can be slow. Run `ANALYZE` in both of ToolJet's databases:
 
 ```bash
-# Download the Google Cloud SQL server CA certificate
-gcloud sql ssl-certs list --instance=your-instance-id
-
-# Download the server CA certificate
-gcloud sql ssl-certs describe server-ca-cert \
-  --instance=your-instance-id \
-  --format="value(cert)" > server-ca.pem
-
-# Verify the certificate file
-head -5 server-ca.pem
-# Should show: -----BEGIN CERTIFICATE-----
-```
-
-**Alternative method using curl:**
-```bash
-# Download Google Cloud SQL CA certificates
-curl -o server-ca.pem https://dl.google.com/cloudsql/cloud-sql-ca-cert.pem
-
-# Verify the certificate file
-head -5 server-ca.pem
+psql "host=<instance-ip> dbname=<PG_DB> user=<user>" -c "ANALYZE;"
+psql "host=<instance-ip> dbname=<TOOLJET_DB> user=<user>" -c "ANALYZE;"
 ```

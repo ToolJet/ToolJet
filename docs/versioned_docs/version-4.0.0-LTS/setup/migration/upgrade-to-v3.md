@@ -4,134 +4,120 @@ title: ToolJet 3.0 Migration Guide
 slug: /setup/upgrade-to-v3/
 ---
 
-ToolJet 3.0 is a new **major version**, including **breaking changes** that require you to adjust your applications accordingly. We will guide you through this process and mention a few important changes.
+import { Checklist, Swap } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-:::tip Before Upgrade
+ToolJet 3.0 is a **major version**, with **breaking changes** that need you to adjust your apps. This guide walks you through each one, and what to change.
 
-Before upgrading, we recommend reviewing your existing applications for any usage of deprecated features. Addressing these ahead of time will help reduce the work needed to upgrade to ToolJet 3.0.
-
-For complex applications, we also recommend setting up thorough testing procedures to ensure your apps function correctly after the upgrade.
+:::tip Before you upgrade
+Look through your apps for the features this guide says are removed or no longer supported. Fixing them ahead of time makes the upgrade much smaller. For complex apps, plan how you'll test that everything still works afterwards.
 :::
 
-## Upgrading to ToolJet 3.0
+## Upgrading to ToolJet 3.0 {#upgrading-to-tooljet-30}
 
-### Prerequisites ⚠️
+<Anchors ids="prerequisites prerequisites-️" />
 
-Before attempting to upgrade to the ToolJet 3.0:
+Before you upgrade:
 
-- **Database Backup**: Create a complete backup of your database
-- **Application Review**: Check your apps for breaking and deprecated features listed in this guide.
-- **Test Environment**: Only attempt upgrade in a testing environment first.
+- **Back up your database**, completely.
+- **Review your apps** for the breaking and deprecated features below.
+- **Upgrade a test environment first**, never production.
 
-To upgrade, checkout the latest docker image **[here](/docs/setup/choose-your-tooljet)**.
+To get the image, see [Deployment Version](/docs/setup/choose-your-tooljet). Then work through this list. It's saved in this browser, so you can come back to it.
 
-## Breaking Changes
+<Checklist id="upgrade-to-v3" title="Your 3.0 upgrade checklist" items={[
+  ['backup', 'Back up your database'],
+  ['test', 'Set up a test environment to upgrade first'],
+  ['dynamic', 'Replace dynamic component references with static ones', '#dynamic-input-restrictions'],
+  ['names', 'Rename components and queries that share a name', '#component-and-query-naming'],
+  ['checks', 'Update variable checks in the property panel', '#property-panel-logic'],
+  ['pages', 'Give components unique names across pages, where queries use them', '#multi-page-component-names'],
+  ['kanban', 'Replace the old **Kanban Board** with the new **Kanban**', '#kanban-board'],
+  ['local', 'Move local data sources to global data sources', '#local-data-sources'],
+  ['constants', 'Replace workspace variables with workspace constants', '#workspace-variables'],
+  ['metadata', 'Change `responseHeaders` to `metadata`', '#response-headers-and-metadata'],
+  ['tjdb', 'Set up PostgREST and the ToolJet Database variables', '#tooljet-database'],
+]} />
 
-The following changes are breaking and require immediate action to ensure your applications continue to function correctly after the upgrade.
+## Breaking Changes {#breaking-changes}
 
-## Dynamic Input Restrictions
+These changes break apps that rely on the old behavior, so fix them before you upgrade.
 
-You can no longer dynamically change references to component names.
+### Dynamic Input Restrictions {#dynamic-input-restrictions}
 
-### Action Required
+<Anchors ids="action-required examples-and-details" />
 
-- Review your applications for any dynamic component name references and refactor as necessary
-- Replace all dynamic component references with static references
-- Test all component interactions after making these changes
+You can no longer build references to component names dynamically. These patterns stop working:
 
-### Examples and Details
+<Swap bad="Variables in a component name" good="A static reference">
 
-The following patterns are no longer supported:
-
-1. Using variables to construct component names:
-
-   ```javascript
-   // This will no longer work
-   {
-     {
-       components[variables.componentNameVariable].value;
-     }
-   }
-   ```
-
-2. Dynamically referencing components:
-
-   ```javascript
-   // This is not supported
-   {
-     {
-       components["textinput" + components.tabs1.currentTab].value;
-     }
-   }
-   ```
-
-3. Dynamically accessing nested properties:
-   ```javascript
-   // This dynamic property access is not allowed
-   {
-     {
-       components.table1[components.textinput1.value];
-     }
-   }
-   ```
-
-Instead, use static references to components:
-
-```javascript
-{
-  {
-    components.textinput1.value;
-  }
-}
-{
-  {
-    components.table1.selectedRow;
-  }
-}
-{
-  {
-    queries.query1.data;
-  }
-}
+```js
+{{components[variables.componentNameVariable].value}}
 ```
 
-## Component and Query Naming
+```js
+{{components.textinput1.value}}
+```
+
+</Swap>
+
+<Swap bad="A component name built from strings" good="A static reference">
+
+```js
+{{components["textinput" + components.tabs1.currentTab].value}}
+```
+
+```js
+{{components.textinput2.value}}
+```
+
+</Swap>
+
+<Swap bad="A property chosen at runtime" good="A static property">
+
+```js
+{{components.table1[components.textinput1.value]}}
+```
+
+```js
+{{components.table1.selectedRow}}
+```
+
+</Swap>
+
+**What to do:**
+
+- Find dynamic component references in your apps, and replace them with static ones.
+- Test every component interaction after the change.
+
+### Component and Query Naming {#component-and-query-naming}
+
+<Anchors ids="action-required-1 details-and-examples" />
 
 :::note
-This is only an issue during the upgrade process. Once your application is running on ToolJet 3.0, you can use identical names for components and queries without any problems.
+This matters only during the upgrade. Once you're on ToolJet 3.0, components and queries can share names again without any problem.
 :::
 
-### Action Required
+If a component refers to a query with the same name, the upgrade can break that link. ToolJet used to keep one map of IDs to names for both components and queries, and 3.0 splits it in two. For example, a table named `userData` that uses a query also named `userData` may lose its data.
 
-- Review your applications for any instances where queries and components share the same name
-- Temporarily rename either the component or the query to ensure unique names
-- Document all renamed components/queries for potential post-upgrade reversion
-- Test affected components and queries after renaming
+**What to do:**
 
-### Details and Examples
+- Find components and queries that share a name.
+- Rename one of each pair for now, and note what you renamed, so you can change it back after the upgrade.
+- Test the affected components and queries.
 
-When upgrading, if a component is referencing a query with the same name, the upgrade process may break that mapping. This occurs because ToolJet previously used a global ID-to-name map for both components and queries, which is now split in 3.0.
+### Property Panel Logic {#property-panel-logic}
 
-Example scenario: If a table component named `userData` is referencing a query also named `userData`, this reference may break during the upgrade process.
+<Anchors ids="action-required-2 new-variable-access-rules" />
 
-## Property Panel Logic
+The ways you can read variables, and check that they exist, in the property panel have changed:
 
-### Action Required
+- For components, queries and page variables, at least two keys must follow `components`, `queries` or `page`.
+- For variables, at least one key must follow `variables`.
 
-- Review all property panel variable checks
-- Update any existing variable existence checks to use the new recommended format
-- Remove any instances of unsupported logic patterns
-- Test all components using variable checks after updates
+These forms still work:
 
-### New Variable Access Rules
-
-There are changes to how you can access and check for the existence of variables in the property panel:
-
-- For components, queries, and page variables, a minimum of two keys must be available after the `component/query/page` keyword
-- For variables, a minimum of one key should be present after the `variables` keyword
-
-```javascript
-// Supported formats
+```js
 components.textinput1.value;
 components?.textinput1?.value;
 components["textinput1"].value;
@@ -139,141 +125,102 @@ queries.restapi1.data;
 page.variables.name;
 variables["name"];
 variables.name;
-
-// No longer supported
-{
-  {
-    "name" in variables;
-  }
-}
-{
-  {
-    Object.keys(variables).includes("name");
-  }
-}
-{
-  {
-    variables.hasOwnProperty("name");
-  }
-}
-// Recommended approach for checking existence
-{
-  {
-    variables["name"] ?? false;
-  }
-}
 ```
 
-:::caution
-These changes may affect how your application interacts with variables and components. Be sure to test thoroughly after making these updates.
-:::
+To check whether a variable exists, use `??` instead:
 
-## Multi-Page Component Names
+<Swap>
 
-### Action Required
+```js
+{{"name" in variables}}
+{{Object.keys(variables).includes("name")}}
+{{variables.hasOwnProperty("name")}}
+```
 
-- Review multi-page applications for components with identical names
-- Either rename components to ensure uniqueness across pages
-- Or modify queries to use query parameters instead of direct references
-- Document all component name changes
-- Test affected pages and their interactions after making changes
+```js
+{{variables["name"] ?? false}}
+```
 
-### Current Limitations and Details
+</Swap>
 
-When the same component name exists on multiple pages and is linked to queries, the query will only work correctly on the page where the component was originally associated with it.
+**What to do:** find the variable checks in your property panels, change them to the supported form, and test the components that use them.
 
-Example scenario:
+### Multi-Page Component Names {#multi-page-component-names}
 
-1. You have `page1` and `page2`, each containing a component named `textinput1`
-2. You create a query in `page1` that is linked to `textinput1`
-3. The query will only function properly on `page1`
-4. When you switch to `page2`, the query will not work as expected, even though there's a component with the same name
+<Anchors ids="action-required-3 current-limitations-and-details" />
+
+When the same component name is used on more than one page and a query uses it, the query works only on the page where it was first linked to the component.
+
+For example, `page1` and `page2` each have a component named `textinput1`. You create a query on `page1` that uses `textinput1`. The query works on `page1`, but not on `page2`, even though `page2` has a component with the same name.
+
+**What to do:** give components unique names across pages, or pass values to queries with query parameters instead of referring to components directly. Test the affected pages afterwards.
 
 :::tip
-When building multi-page applications, it's recommended to use unique component names across all pages to avoid any potential issues with query bindings.
+In multi-page apps, use unique component names across all pages, so queries always find the right component. A future release will make component names unique across pages.
 :::
 
-Future resolution: We will be adding functionality to enforce unique component names across all pages in upcoming releases.
+## Removal of Deprecated Features {#removal-of-deprecated-features}
 
-## Removal of Deprecated Features
+### Kanban Board {#kanban-board}
 
-### Kanban Board
+<Anchors ids="required-actions" />
 
-The old deprecated **Kanban Board** component will cease functioning entirely. Applications using this component will crash after the upgrade if not updated.
+The old, deprecated **Kanban Board** component stops working completely. Apps that still use it crash after the upgrade.
 
-<img className="screenshot-full" src="/img/widgets/kanban/kanban.png" alt="ToolJet - Widget Reference - Kanban widget" />
+<img className="screenshot-full" src="/img/widgets/kanban/kanban.png" alt="The old Kanban Board component" />
 
-#### Required Actions
+**What to do:**
 
-1. Immediately identify all instances of the old **Kanban Board** component in your applications
-2. Create new boards using the new **Kanban** component.
-3. Transfer your data and configuration to the new component
-4. Remove the old Kanban Board components
-5. Update any queries or workflows that were connected to the old boards
-6. Test thoroughly to ensure all functionality is preserved
+1. Find every old **Kanban Board** in your apps.
+2. Build a new board with the **Kanban** component, and move its data and settings across.
+3. Update the queries and workflows that used the old board.
+4. Remove the old **Kanban Board**, and test the new one thoroughly.
 
 :::caution
-After the 3.0 upgrade, applications with the old Kanban Board component will crash and become unusable. Make sure to replace all instances of the old component with the new Kanban component before upgrading.
+After the 3.0 upgrade, apps with the old Kanban Board crash and can't be used. Replace it before you upgrade.
 :::
 
-### Local Data Sources
+### Local Data Sources {#local-data-sources}
 
-#### Action Required
+<Anchors ids="action-required-4 action-required-after-upgrade" />
 
-- Identify all local data sources in your applications
-- Migrate them to global workspace data sources
-- Update all queries and components using these data sources
-- Test all affected components and queries after migration
+Local data sources are no longer supported. Move each one to a global data source in your workspace, update the queries and components that use it, and test them.
 
-#### Action Required After Upgrade
+If you upgrade without moving them, you'll see an error saying local data sources are no longer supported. For the steps, see the [Local Data Sources Migration Guide](/docs/3.0.0-LTS/data-sources/local-data-sources-migration).
 
-If you haven't migrated your local data sources to global data sources, you will encounter an error message indicating that local data sources are no longer supported. For detailed instructions on migrating from Local Data Sources to the new Data Sources, please refer to our [Local Data Sources Migration Guide](/docs/3.0.0-LTS/data-sources/local-data-sources-migration).
+### Workspace Variables {#workspace-variables}
 
-### Workspace Variables
+<Anchors ids="action-required-5" />
 
-#### Action Required
+Workspace variables are replaced by **workspace constants**. Constants are resolved on the server only, which keeps them secure, and you can give a role permission to create, update and delete them.
 
-- Identify all uses of Workspace Variables
-- Replace them with Workspace Constants
-- Update all components and queries using these variables
-- Configure appropriate role-based access for the new constants
-- Test all affected functionality after migration
+**What to do:** replace each workspace variable with a constant, update the components and queries that use it, set up role-based access for the constants, and test. For the steps, see the [Workspace Variables Migration Guide](/docs/3.5.0-LTS/security/constants/variables).
 
-Workspace Constants are designed to be resolved on the server-side only, ensuring a high level of security. You can assign users to a specific role and provide create, update, and delete access to Workspace Constants.
+## Response Headers and Metadata {#response-headers-and-metadata}
 
-For detailed instructions on migrating from Workspace Variables to Workspace Constants, please refer to our [Workspace Variables Migration Guide](/docs/3.5.0-LTS/security/constants/variables).
+<Anchors ids="action-required-6" />
 
-## Response Headers and Metadata
+Every data source now returns extra information as `metadata`. Before, only REST API and GraphQL did. If you read response headers, change the reference:
 
-#### Action Required
+<Swap>
 
-- Identify all instances where response headers are being accessed
-- Update the code to use the new metadata format
-- Test all affected queries and components after migration
-
-We've introduced a capability to expose additional information through metadata for all datasources. Previously, this was only available for REST API and GraphQL data sources.
-
-Before, you could access response headers like this:
-
-```javascript
+```js
 {{queries.<queryName>.responseHeaders}}
 ```
 
-Now, you should use:
-
-```javascript
+```js
 {{queries.<queryName>.metadata}}
 ```
 
-The `metadata` object will contain detailed information about the request and response, including request URL, method, headers, parameters, response status code, and headers. You can read more about metadata [here](/docs/data-sources/restapi/metadata-and-cookies/#metadata).
+</Swap>
 
-## System Changes
+`metadata` holds the request URL, method, headers and parameters, and the response's status code and headers. See [Metadata](/docs/data-sources/restapi/metadata-and-cookies/#metadata). Test the affected queries and components after the change.
 
-### ToolJet Database
+## System Changes {#system-changes}
 
-ToolJet Database is now a core requirement for the ToolJet 3.0.
-To use ToolJet Database, you'd have to set up and deploy PostgREST server which helps querying ToolJet Database. <br/>
-Please check the environment variables that you need to configure to set up:
+### ToolJet Database {#tooljet-database}
+
+ToolJet Database is required from ToolJet 3.0. To use it, you also run PostgREST, which serves its queries. Set up these environment variables:
 
 - [PostgREST](/docs/setup/env-vars#postgrest)
 - [ToolJet Database](/docs/setup/env-vars#tooljet-database)

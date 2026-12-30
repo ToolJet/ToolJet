@@ -4,65 +4,72 @@ title: ToolJet 3.16 Migration Guide
 slug: /setup/upgrade-to-v3.16/
 ---
 
-ToolJet 3.16 introduces a set of **new features and platform updates**. All changes are **non-breaking**, but there are a few that may require minor layout adjustments. This guide summarise all key updates.
+import { Checklist, Shift } from '@site/src/components/DeployOverview';
+
+ToolJet 3.16 brings new features and platform updates. None of them break your apps, but a few change layouts, so it's worth checking your apps after the upgrade. This guide sums up what changed and what to look at.
 
 :::tip Before upgrading
-We recommend reviewing this guide and testing in a staging environment to evaluate UI differences. For self-hosted users, ensure `.env` changes are applied for audit log retention.
+Read this guide, and try the upgrade on a staging instance to see the layout differences. If you self-host, set the audit log retention you want in your environment variables.
 :::
 
-## Suggested Updates (Medium Severity)
+<Checklist id="upgrade-to-v3.16" title="What to check after upgrading" items={[
+  ['header', 'Apps that hid the app header: the header now shows, so check the layout', '#app-builder-changes'],
+  ['dark-mode', 'Apps with a hidden page menu: add a button with the **Toggle App Mode** action, if people switch dark mode', '#app-builder-changes'],
+  ['menu', 'Page menus: icons stay visible when collapsed, and **Text only** and **Icon only** menus no longer collapse', '#app-builder-changes'],
+  ['branding', 'Branding: the logo and title now sit side by side in the page menu', '#app-builder-changes'],
+  ['audit', 'Self-hosted: set `AUDIT_LOG_RETENTION_PERIOD` if 90 days doesn’t suit you', '#platform-changes'],
+  ['groups', 'LDAP and SAML: manage group sync in the UI from now on', '#group-synchronization-migration-only'],
+]} />
 
-### App Builder Changes
+## Suggested Updates {#suggested-updates-medium-severity}
 
-These are layout or usability improvements that may require tweaks depending on your app setup.
+These changes improve layouts and usability, and may need small adjustments, depending on how your apps are built.
 
-| Area                                | Change                                                                                                                                                                                                                                |
-| :---------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| App Header                          | The **Hide app header** option has been deprecated and is now included under the Page & Navigation features. If you previously had the app header hidden, it will now be displayed. Ensure your layout accounts for this change.      |
-| Dark Mode & Header                  | **Toggle App Mode icon** disappears if the page menu is hidden. **Workaround**: Use a Button with the `Toggle App Mode` action.                                                                                                       |
-| Page Menu (Text and icon)           | For page menus using the **Text and icon** style, icons will now stay visible when the menu is collapsed. This was not the case before and may slightly affect your layout.                                                           |
-| Page Menu (Text only and Icon only) | Page menus using **Text only** or **Icon only** styles can no longer be collapsed. If your layout depended on collapsing these, adjustments may be needed.                                                                            |
-| Branding                            | The app logo and title now appear side-by-side in the top-left corner of the page menu. The separate top bar that previously held the title and logo has been removed. This change may affect layout balance and branding visibility. |
+### App Builder Changes {#app-builder-changes}
 
-### Platform Changes
+| Area | Change |
+| :--- | :--- |
+| App header | The **Hide app header** option is deprecated, and is now part of the Page & Navigation features. If you hid the app header, it now shows, so make sure your layout allows for it. |
+| Dark mode and header | The **Toggle App Mode** icon disappears when the page menu is hidden. **Workaround:** use a Button with the **Toggle App Mode** action. |
+| Page menu, **Text and icon** | Icons now stay visible when the menu is collapsed. They didn't before, which may slightly change your layout. |
+| Page menu, **Text only** and **Icon only** | These page menus can no longer be collapsed. If your layout relied on collapsing them, it may need adjusting. |
+| Branding | The app logo and title now appear side by side, in the top-left corner of the page menu. The separate top bar that held them is gone, which may change how your layout and branding look. |
 
-Audit logs are the reports of all the activities done in your ToolJet account. Below are the default retention periods that determine how long these logs are stored, depending on your deployment type.
+### Platform Changes {#platform-changes}
 
-| Deployment  | Notes                                                                                   |
-| :---------- | :-------------------------------------------------------------------------------------- |
-| Cloud       | No change. Audit logs remain fixed to 90 days.                                          |
-| Self-Hosted | Audit logs now default to 90 days. Override via `.env`: `AUDIT_LOG_RETENTION_PERIOD=90` |
+Audit logs record everything people do in your ToolJet account. How long they're kept depends on your deployment:
 
-#### Group Synchronization (Migration Only)
+| Deployment | Audit log retention |
+| :--- | :--- |
+| ToolJet Cloud | No change: audit logs are kept for 90 days. |
+| Self-hosted | Audit logs are now kept for 90 days by default. To change it, set `AUDIT_LOG_RETENTION_PERIOD` in your environment variables, for example `AUDIT_LOG_RETENTION_PERIOD=90`. |
 
-Group synchronization for LDAP and SAML has moved from **environment variables** to **UI-based configuration**.
+#### Group Synchronization (Migration Only) {#group-synchronization-migration-only}
 
-Previously, the following variables were used during login:
+Group synchronization for LDAP and SAML has moved from **environment variables** to **settings in the UI**.
 
-- `DISABLE_LDAP_GROUP_SYNC=true`
-- `DISABLE_SAML_GROUP_SYNC=true`
+<Shift
+  from="Before 3.16"
+  to="ToolJet 3.16"
+  before="`DISABLE_LDAP_GROUP_SYNC=true` and `DISABLE_SAML_GROUP_SYNC=true` turned group sync off when people signed in."
+  after="Both variables are kept only for backward compatibility while you migrate, and have no effect on new installations. After upgrading, manage group sync in the UI."
+/>
 
-In ToolJet 3.16, these variables are retained **only for backward compatibility during migration**.  
-For new installations, they have **no effect**.
+## Minor Component Changes {#minor-component-changes-low-severity}
 
-After upgrading, group synchronization should be managed exclusively via the UI.
+These changes may shift things slightly, and need no action unless they affect your layout.
 
-
-## Minor Component Changes (Low Severity)
-
-These changes may cause **minor visual shifts** but require no action unless affecting your layout.
-
-| Component        | Change Description                                                                                                    |
-| :--------------- | :-------------------------------------------------------------------------------------------------------------------- |
-| Container        | Padding updates applied. This may slightly affect alignment of tightly placed child components like headers or cards. |
-| File Picker      | Enhanced UI with added file size range selection, list titles, and improved visual feedback.                          |
-| Tab              | Tab headers have undergone minor visual polish, including alignment and spacing improvements.                         |
-| List View        | Padding on individual records has been slightly adjusted for consistency with other layout components.                |
-| Form             | Internal padding revised to align with updated container spacing logic.                                               |
-| Table            | A horizontal scrollbar has been added for overflow content. Scrollbar is now also wider for better accessibility.     |
-| Daterange Picker | Calendar popup design modernised with better visual grouping and clarity of date selection.                           |
-| Steps            | Step indicators have updated padding and width, improving alignment and usability in multi-step forms.                |
-| Image            | Fallback UI for broken images has been improved—display is cleaner and more informative.                              |
-| Dividers         | Side padding removed on both horizontal and vertical dividers, making them appear slightly larger or more prominent.  |
-| Canvas           | When the page menu expands, the canvas now shrinks more predictably to avoid layout clipping.                         |
-| Page Menu (Icon) | The pin icon has been replaced with a hamburger menu icon to better reflect toggle behaviour in collapsed mode.       |
+| Component | What changed |
+| :--- | :--- |
+| Container | Updated padding. It may slightly change the alignment of tightly placed children, such as headers or cards. |
+| File Picker | A new design, with file size limits, list titles and clearer feedback. |
+| Tab | Small polish to tab headers, including alignment and spacing. |
+| List View | Slightly adjusted padding on each record, to match other layout components. |
+| Form | Revised internal padding, to match the updated container spacing. |
+| Table | A horizontal scrollbar for content that overflows. The scrollbar is also wider, so it's easier to use. |
+| Daterange Picker | A modern calendar popup, with clearer grouping and date selection. |
+| Steps | Updated padding and width for the step indicators, for better alignment in multi-step forms. |
+| Image | A cleaner, more informative fallback for broken images. |
+| Dividers | No more side padding on horizontal and vertical dividers, so they look slightly longer. |
+| Canvas | When the page menu expands, the canvas now shrinks more predictably, so the layout isn't clipped. |
+| Page menu, icon style | A hamburger menu icon replaces the pin icon, to show that it toggles the collapsed menu. |

@@ -4,41 +4,39 @@ title: Azure Kubernetes Service (AKS)
 slug: /setup/postgresql-13-16/azure/deployment/aks/
 ---
 
-For Azure Kubernetes Service (AKS) deployment, follow the comprehensive setup guide in the ToolJet documentation which includes detailed Kubernetes manifests, Helm charts, and configuration options.
+import { PgConnect } from '@site/src/components/DeployOverview';
 
-### Important Environment Variables for PostgreSQL 16
+The upgrade keeps your server's name, so ToolJet's connection settings stay the same. Make sure ToolJet connects with `PGSSLMODE=require`, which Azure needs. If you set ToolJet up with [Kubernetes (AKS)](/docs/setup/kubernetes-aks), it's already there. Choose how you deployed:
 
-When configuring your AKS deployment, ensure you include these critical environment variables in your deployment configuration:
+<PgConnect cloud="azure" platform="kubernetes-aks" />
 
-```bash
-# Required environment variables for Azure PostgreSQL connection
-PG_HOST=your-server.postgres.database.azure.com
-PG_PORT=5432
-PG_DB=your-database-name
-PG_USER=your-username
-PGSSLMODE=require  # MANDATORY for Azure PostgreSQL
-```
+### Important Environment Variables for PostgreSQL 16 {#important-environment-variables-for-postgresql-16}
 
-```bash
-# Secure environment variables (store in Kubernetes secrets)
-PG_PASS=your-password
+ToolJet reads its database settings from the `tooljet-server` Secret. Check these values under `stringData` in `tooljet-secret.yaml`:
+
+```yaml
+stringData:
+  PG_HOST: "<server>.postgres.database.azure.com"
+  PG_PORT: "5432"
+  PG_DB: "<database>"
+  PG_USER: "<user>"
+  PG_PASS: "<password>"
+  PGSSLMODE: "require"
 ```
 
 :::warning
-The `PGSSLMODE=require` environment variable is mandatory for Azure PostgreSQL connections. This ensures secure SSL/TLS encrypted connections are established.
+Azure Database for PostgreSQL accepts only encrypted connections, so `PGSSLMODE=require` is needed. Without it, ToolJet can't connect.
 :::
 
-### Verification
+If you change the Secret, apply it and restart the pods, as above. Pods read the Secret only when they start.
 
-After deployment, verify your AKS deployment is running and connecting to the upgraded PostgreSQL 16 database:
+### Verification {#verification}
+
+Check that ToolJet started, and that the database runs PostgreSQL 16:
 
 ```bash
-# Check logs for successful startup
-kubectl logs deployment/tooljet -n tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
-
-# Verify database connectivity
-kubectl exec -it deployment/tooljet -n tooljet -- \
-  psql "postgresql://username:password@your-server.postgres.database.azure.com:5432/database?sslmode=require"
+kubectl logs deployment/tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
+psql "host=<server>.postgres.database.azure.com dbname=<database> user=<user> sslmode=require" -c "SELECT version();"
 ```
 
-**Reference**: [ToolJet Kubernetes AKS Setup Documentation](https://docs.tooljet.com/docs/setup/kubernetes-aks)
+If ToolJet doesn't start, see [Verification and Troubleshooting](/docs/setup/postgresql-13-16/azure/verification/).

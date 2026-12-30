@@ -4,87 +4,86 @@ title: Verification and Troubleshooting
 slug: /setup/postgresql-13-16/gcp/verification/
 ---
 
-## Verification Steps
+import { StartCheck, Symptoms, Symptom } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-### Docker on GCE
+## Verification Steps {#verification-steps}
 
-```bash
-sudo journalctl -u tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
-sudo docker-compose logs tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
-```
+<Anchors ids="docker-on-gce gke cloud-run" />
 
-### GKE
+When ToolJet connects to the upgraded database and finishes starting, it logs `TOOLJET APPLICATION STARTED SUCCESSFULLY`. Choose where you run ToolJet, and look for that line:
 
-```bash
-kubectl logs deployment/tooljet -n tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
-```
+<StartCheck platforms={['docker', 'kube', 'google-cloud-run']} />
 
-### Cloud Run
+### Database Version Verification {#database-version-verification}
 
 ```bash
-gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=tooljet" \
-  --filter="textPayload:TOOLJET APPLICATION STARTED SUCCESSFULLY" \
-  --limit=10
+gcloud sql instances describe <instance> --format="value(databaseVersion)"
 ```
 
-### Database Version Verification
+It should show `POSTGRES_16`.
+
+## Common Issues and Solutions {#common-issues-and-solutions}
+
+<Anchors ids="certificate-not-found ssl-connection-errors cloud-sql-connection-timeout issue-authentication-errors" />
+
+Choose what you see:
+
+<Symptoms>
+
+<Symptom title="The connection times out" error="Timeout, or connection refused">
+
+ToolJet can't reach the instance.
+
+1. Make sure the instance is **Runnable**, and the upgrade has finished.
+2. With a private IP, check that ToolJet's network reaches the instance's VPC network. With a public IP, check the instance's authorized networks.
+3. Check your VPC firewall rules for port `5432`.
+4. Check that `PG_HOST` is still the instance's IP address.
+
+</Symptom>
+
+<Symptom title="The password is rejected" error="password authentication failed for user">
+
+1. Check `PG_USER` and `PG_PASS`, and `TOOLJET_DB_USER` and `TOOLJET_DB_PASS`.
+2. Check that the user exists, and can reach both databases.
+3. Check the database names.
+4. Try the same credentials from Cloud Shell, as below.
+
+</Symptom>
+
+<Symptom title="The instance requires SSL" error="no pg_hba.conf entry for host … no encryption">
+
+The instance accepts only SSL connections, and ToolJet connected without SSL. Connect through the [Cloud SQL Auth Proxy](https://cloud.google.com/sql/docs/postgres/sql-proxy), which encrypts the connection for you, or let the instance accept connections without SSL from ToolJet's private network.
+
+<!-- TODO verify: the supported way for ToolJet to connect to a Cloud SQL instance that accepts only SSL connections -->
+
+</Symptom>
+
+<Symptom title="ToolJet doesn't trust the certificate" error="self-signed certificate in certificate chain">
+
+ToolJet connected over SSL, but doesn't trust the instance's own certificate authority. Don't turn off certificate checks with `NODE_TLS_REJECT_UNAUTHORIZED=0`: it turns them off for every connection ToolJet makes. Use the [Cloud SQL Auth Proxy](https://cloud.google.com/sql/docs/postgres/sql-proxy) instead.
+
+</Symptom>
+
+</Symptoms>
+
+## Manual Connection Testing {#manual-connection-testing}
+
+From Cloud Shell:
 
 ```bash
-psql "postgresql://username:password@your-cloud-sql-ip:5432/database" -c "SELECT version();"
+gcloud sql connect <instance> --user=<user> --database=<database>
 ```
 
-## Common Issues and Solutions
-
-### Certificate Not Found
-
-**Symptoms**: `ENOENT: no such file or directory, open '/certs/server-ca.pem'`
-
-**Solutions**:
-1. Verify certificate path and file permissions
-2. Check volume mounts in Kubernetes/Docker configurations
-3. Ensure Secret Manager permissions for Cloud Run
-
-### SSL Connection Errors
-
-**Symptoms**: `SELF_SIGNED_CERT_IN_CHAIN` or `certificate verify failed`
-
-**Solutions**:
-1. Verify SSL connections work properly
-2. Ensure certificate file is readable by the application
-3. Check that the certificate is the correct Cloud SQL CA certificate
-4. Consider using Cloud SQL Proxy for automatic SSL handling
-
-### Cloud SQL Connection Timeout
-
-**Symptoms**: Connection timeouts or refused connections
-
-**Solutions**:
-1. Check Cloud SQL instance's authorized networks
-2. Verify VPC/firewall rules
-3. Ensure Cloud SQL instance is in RUNNABLE state
-4. Check if Private IP is configured correctly
-
-#### Issue: Authentication Errors
-
-**Symptoms**: `password authentication failed for user`
-
-**Solutions**:
-1. Verify database credentials
-2. Check if user exists and has proper permissions
-3. Confirm database name is correct
-4. Test connection from Cloud Shell
-
-## Manual Connection Testing
+From a machine that can reach the instance's IP address:
 
 ```bash
-# Test Cloud SQL connection with SSL from Cloud Shell
-gcloud sql connect your-instance-id --user=postgres --database=your-database
-
-# Test from local machine with SSL
-psql "postgresql://username:password@your-cloud-sql-ip:5432/database" -c "SELECT version();"
-
-# Test using Cloud SQL Proxy locally
-./cloud-sql-proxy your-project-id:your-region:your-instance-id &
-psql "postgresql://username:password@127.0.0.1:5432/database" -c "SELECT version();"
+psql "host=<instance-ip> port=5432 dbname=<database> user=<user>" -c "SELECT version();"
 ```
 
+Through the Cloud SQL Auth Proxy, on your own computer:
+
+```bash
+./cloud-sql-proxy <project>:<region>:<instance> &
+psql "host=127.0.0.1 port=5432 dbname=<database> user=<user>" -c "SELECT version();"
+```

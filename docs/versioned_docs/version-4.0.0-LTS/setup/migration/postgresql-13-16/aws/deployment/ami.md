@@ -4,47 +4,47 @@ title: AMI
 slug: /setup/postgresql-13-16/aws/deployment/ami/
 ---
 
-### 1. Download Certificate on AMI Instance
+import { PgConnect } from '@site/src/components/DeployOverview';
+
+After the upgrade, RDS expects SSL. On the ToolJet AMI, add two variables to `~/app/.env`, and run `setup_app` again:
+
+<PgConnect cloud="aws" platform="ami" />
+
+### 1. Check the Certificate Bundle {#1-download-certificate-on-ami-instance}
+
+`setup_app` downloads the RDS certificate bundle to `/home/ubuntu/certs/global-bundle.pem` each time it runs, so you don't need to download it yourself. To check it's there, connect to the instance and look at the file:
 
 ```bash
-# SSH into your AMI instance
-ssh user@your-ami-instance
-
-# Create certs directory if it doesn't exist
-sudo mkdir -p /path/to/certs/
-
-# Download the global CA bundle directly on the instance
-cd /path/to/certs/
-sudo wget https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
-
-# OR using curl
-sudo curl -O https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
-
-# Set proper permissions
-sudo chmod 644 /path/to/certs/global-bundle.pem
-
-# Verify the certificate file
-head -5 global-bundle.pem
+ssh -i <path-to-key.pem> ubuntu@<instance-ip>
+head -1 /home/ubuntu/certs/global-bundle.pem   # -----BEGIN CERTIFICATE-----
 ```
 
-### 2. Update Environment Configuration
+### 2. Update the Environment File {#2-update-environment-configuration}
+
+Open `~/app/.env`:
 
 ```bash
-# Edit the environment file
-sudo nano /path/to/.env
+nano ~/app/.env
+```
 
-# Add/update these variables
-PG_HOST=your-rds-endpoint.region.rds.amazonaws.com
+Add the two variables. If the upgrade gave your database a new endpoint, also update `PG_HOST`:
+
+```bash
+PG_HOST=tooljet-db.abc123xyz.us-west-1.rds.amazonaws.com
 PGSSLMODE=require
-NODE_EXTRA_CA_CERTS=/path/to/certs/global-bundle.pem
+NODE_EXTRA_CA_CERTS=/home/ubuntu/certs/global-bundle.pem
 ```
 
-### 3. Restart ToolJet Application
+Put each value on its own line, with no comment after it: systemd reads this file, and doesn't allow comments at the end of a line.
+
+### 3. Restart ToolJet {#3-restart-tooljet-application}
+
+Run `setup_app` again. It keeps the keys it generated the first time, and restarts ToolJet with the new settings:
 
 ```bash
-# Restart ToolJet using the setup script
-cd /app/tooljet
-sudo ./setup_app
+cd ~/app && ./setup_app
 ```
 
-**Reference**: [ToolJet AMI Setup Documentation](https://docs.tooljet.com/docs/setup/ami)
+At the end it follows ToolJet's log. When you see `TOOLJET APPLICATION STARTED SUCCESSFULLY`, ToolJet is running. Later, you can check with `sudo journalctl -u nest`.
+
+For the full AMI setup, see [AWS AMI](/docs/setup/ami).

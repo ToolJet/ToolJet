@@ -4,72 +4,26 @@ title: Google Kubernetes Engine
 slug: /setup/postgresql-13-16/gcp/deployment/gke/
 ---
 
-### Step 1: Create ConfigMap for Database Configuration
+The upgrade keeps your instance's connection details, so ToolJet's settings stay the same. Restart the ToolJet pods after the upgrade, so they reconnect, and check that they started.
 
-:::note
-SSL certificate secrets are not required for standard GCP Cloud SQL connections as SSL is handled automatically.
-:::
+### Step 1: Check the Database Settings {#step-1-create-configmap-for-database-configuration}
 
-```yaml
-# db-config.yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: tooljet-db-config
-  namespace: tooljet
-data:
-  PG_HOST: "your-cloud-sql-ip"
-  PG_PORT: "5432"
-  PG_DB: "your-database-name"
-  PG_USER: "postgres"
-```
+If you set ToolJet up with [Kubernetes (GKE)](/docs/setup/kubernetes-gke), it reads its database settings from the `tooljet-server` Secret. Check that `PG_HOST`, and `TOOLJET_DB_HOST` if it's the same database, are still your Cloud SQL instance's IP address:
 
 ```bash
-# Apply the ConfigMap
-kubectl apply -f db-config.yaml
+kubectl get secret tooljet-server -o jsonpath='{.data.PG_HOST}' | base64 -d; echo
 ```
 
-### Step 2: Update ToolJet Deployment
+You don't need a new ConfigMap, or any other change, for the upgrade.
 
-```yaml
-# tooljet-deployment.yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: tooljet
-  namespace: tooljet
-spec:
-  template:
-    spec:
-      containers:
-        - name: tooljet
-          image: tooljet/tooljet:latest
-          envFrom:
-            - configMapRef:
-                name: tooljet-db-config
-            - secretRef:
-                name: tooljet-secrets # Your existing secrets
-          env:
-            - name: PG_PASS
-              valueFrom:
-                secretKeyRef:
-                  name: tooljet-db-secrets
-                  key: postgres-password
-          ports:
-            - containerPort: 3000
-              name: http
-          livenessProbe:
-            httpGet:
-              path: /api/health
-              port: 3000
-            initialDelaySeconds: 30
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /api/health
-              port: 3000
-            initialDelaySeconds: 10
-            periodSeconds: 5
+### Step 2: Restart ToolJet {#step-2-update-tooljet-deployment}
+
+```bash
+kubectl rollout restart deployment/tooljet
+kubectl rollout status deployment/tooljet
+kubectl logs deployment/tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
 ```
 
-**Reference**: [ToolJet Kubernetes GKE Setup Documentation](https://docs.tooljet.com/docs/setup/kubernetes-gke)
+If you run workers, restart `tooljet-worker` too. With Helm, restart `tooljet` and `tooljet-worker-deployment`.
+
+If ToolJet doesn't start, see [Verification and Troubleshooting](/docs/setup/postgresql-13-16/gcp/verification/).

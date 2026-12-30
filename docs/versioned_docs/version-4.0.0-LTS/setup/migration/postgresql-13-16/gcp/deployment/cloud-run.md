@@ -4,84 +4,27 @@ title: Cloud Run
 slug: /setup/postgresql-13-16/gcp/deployment/cloud-run/
 ---
 
-### Step 1: Deploy to Cloud Run
+The upgrade keeps your instance's connection details, so ToolJet's settings stay the same. You don't need to redeploy ToolJet with new settings.
 
-:::note
-SSL certificates are not required for Cloud Run with Cloud SQL as SSL connections are handled automatically.
-:::
+### Step 1: Check ToolJet on Cloud Run {#step-1-deploy-to-cloud-run}
 
-**Method A: Using gcloud CLI**
+If you set ToolJet up with [Google Cloud Run](/docs/setup/google-cloud-run), it reaches Cloud SQL at the instance's private IP address, through your VPC network. Check that `PG_HOST`, and `TOOLJET_DB_HOST` if it's the same database, are still that address:
 
 ```bash
-# Deploy to Cloud Run with direct database connection
-gcloud run deploy tooljet \
-  --image=tooljet/tooljet:latest \
-  --platform=managed \
-  --region=your-region \
-  --allow-unauthenticated \
-  --memory=2Gi \
-  --cpu=2 \
-  --max-instances=10 \
-  --set-env-vars="PG_HOST=your-cloud-sql-ip,PG_PORT=5432,PG_DB=your-database-name,PG_USER=postgres" \
-  --set-secrets="PG_PASS=db-password:latest"
+gcloud run services describe <service> --region=<region> \
+  --format="yaml(spec.template.spec.containers[0].env)"
 ```
 
-**Method B: Using YAML configuration**
-
-Create `service.yaml`:
-
-```yaml
-apiVersion: serving.knative.dev/v1
-kind: Service
-metadata:
-  name: tooljet
-spec:
-  template:
-    metadata:
-      annotations:
-        autoscaling.knative.dev/maxScale: "10"
-    spec:
-      containerConcurrency: 80
-      timeoutSeconds: 300
-      containers:
-        - image: tooljet/tooljet:latest
-          resources:
-            limits:
-              memory: 2Gi
-              cpu: 2000m
-          env:
-            - name: PG_HOST
-              value: "your-cloud-sql-ip"
-            - name: PG_PORT
-              value: "5432"
-            - name: PG_DB
-              value: "your-database-name"
-            - name: PG_USER
-              value: "postgres"
-            - name: PG_PASS
-              valueFrom:
-                secretKeyRef:
-                  name: db-password
-                  key: password
-          ports:
-            - containerPort: 3000
-          livenessProbe:
-            httpGet:
-              path: /api/health
-              port: 3000
-            initialDelaySeconds: 30
-            periodSeconds: 10
-          readinessProbe:
-            httpGet:
-              path: /api/health
-              port: 3000
-            initialDelaySeconds: 10
-            periodSeconds: 5
-```
+Then check that ToolJet started after the upgrade:
 
 ```bash
-# Deploy using YAML
-gcloud run services replace service.yaml --region=your-region
+gcloud logging read \
+  'resource.type="cloud_run_revision" AND textPayload:"TOOLJET APPLICATION STARTED SUCCESSFULLY"' \
+  --limit 1 --freshness 1h
 ```
 
-**Reference**: [ToolJet Google Cloud Run Setup Documentation](https://docs.tooljet.com/docs/setup/google-cloud-run)
+If ToolJet lost its connection during the upgrade and didn't recover, restart it with a new revision: open the service in the Cloud Run console, click **Edit & deploy new revision**, and click **Deploy** without changing anything.
+
+Keep the service at one instance, unless you've added a shared Redis: see [Workflows and More Instances](/docs/setup/google-cloud-run#workflows).
+
+If ToolJet doesn't start, see [Verification and Troubleshooting](/docs/setup/postgresql-13-16/gcp/verification/).

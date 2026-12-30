@@ -4,100 +4,56 @@ title: Kubernetes EKS
 slug: /setup/postgresql-13-16/aws/deployment/eks/
 ---
 
-### 1. Create ConfigMap for SSL Certificate
+import { PgConnect } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
+
+After the upgrade, RDS expects SSL. On EKS, you add two values to ToolJet's Secret, or to your Helm values, and restart the pods. Choose how you deployed:
+
+<PgConnect cloud="aws" platform="kubernetes-eks" />
+
+### 1. No ConfigMap Needed {#1-create-configmap-for-ssl-certificate}
+
+<Anchors ids="3-alternative-using-kubernetes-secret" />
+
+The ToolJet image already includes the RDS certificate bundle, at `/home/appuser/certs/global-bundle.pem`, and refreshes it each time a pod starts. You don't need a ConfigMap, a Secret or a volume for it.
+
+### 2. Update ToolJet's Settings {#2-update-tooljet-deployment}
+
+If you deployed with the manifests from [Kubernetes (EKS)](/docs/setup/kubernetes-eks), ToolJet reads its settings from the `tooljet-server` Secret. Add the two values under `stringData` in `tooljet-secret.yaml`:
 
 ```yaml
-# ssl-cert-configmap.yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: rds-ssl-cert
-  namespace: tooljet
-data:
-  global-bundle.pem: |
-    -----BEGIN CERTIFICATE-----
-    # Paste the entire content of global-bundle.pem here
-    -----END CERTIFICATE-----
-```
-
-```bash
-# Apply the ConfigMap
-kubectl apply -f ssl-cert-configmap.yaml
-```
-
-### 2. Update ToolJet Deployment
-
-```yaml
-# tooljet-deployment.yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: tooljet
-  namespace: tooljet
-spec:
-  template:
-    spec:
-      containers:
-        - name: tooljet
-          env:
-            - name: PG_HOST
-              value: "your-rds-endpoint.region.rds.amazonaws.com"
-            - name: PGSSLMODE
-              value: "require"
-            - name: NODE_EXTRA_CA_CERTS
-              value: "/certs/global-bundle.pem"
-          volumeMounts:
-            - name: ssl-certs
-              mountPath: /certs
-              readOnly: true
-      volumes:
-        - name: ssl-certs
-          configMap:
-            name: rds-ssl-cert
-```
-
-### 3. Alternative: Using Kubernetes Secret
-
-```bash
-# Create secret from certificate file
-kubectl create secret generic rds-ssl-cert \
-  --from-file=global-bundle.pem=./global-bundle.pem \
-  -n tooljet
-```
-
-```yaml
-# In deployment.yaml
-volumes:
-  - name: ssl-certs
-    secret:
-      secretName: rds-ssl-cert
-```
-
-### 4. Apply Configuration
-
-```bash
-kubectl apply -f tooljet-deployment.yaml
-kubectl rollout status deployment/tooljet -n tooljet
-```
-
-### 5. Using Helm (if applicable)
-
-```yaml
-# values.yaml
-env:
-  PG_HOST: "your-rds-endpoint.region.rds.amazonaws.com"
+stringData:
   PGSSLMODE: "require"
-  NODE_EXTRA_CA_CERTS: "/certs/global-bundle.pem"
-
-extraVolumes:
-  - name: ssl-certs
-    configMap:
-      name: rds-ssl-cert
-
-extraVolumeMounts:
-  - name: ssl-certs
-    mountPath: /certs
-    readOnly: true
+  NODE_EXTRA_CA_CERTS: "/home/appuser/certs/global-bundle.pem"
 ```
 
-**Reference**: [ToolJet Kubernetes EKS Setup Documentation](https://docs.tooljet.com/docs/setup/kubernetes-eks)
+If the upgrade gave your database a new endpoint, also update `PG_HOST`, and `TOOLJET_DB_HOST` if it's the same database.
+
+### 3. Apply the Configuration {#4-apply-configuration}
+
+```bash
+kubectl apply -f tooljet-secret.yaml
+kubectl rollout restart deployment/tooljet
+kubectl rollout status deployment/tooljet
+```
+
+Pods read the Secret when they start, so the restart is what applies the change. If you run workers, restart `tooljet-worker` too.
+
+### 4. With Helm {#5-using-helm-if-applicable}
+
+The chart puts everything under `env` into ToolJet's Secret, so add the two values there, in `values.yaml`:
+
+```yaml
+env:
+  PGSSLMODE: "require"
+  NODE_EXTRA_CA_CERTS: "/home/appuser/certs/global-bundle.pem"
+```
+
+Then upgrade the release, and restart the pods. The chart doesn't restart them when only its Secret changes:
+
+```bash
+helm upgrade tooljet tooljet/tooljet -f values.yaml
+kubectl rollout restart deployment/tooljet deployment/tooljet-worker-deployment
+```
+
+If ToolJet doesn't start, see [Verification and Troubleshooting](/docs/setup/postgresql-13-16/aws/verification/).
