@@ -294,9 +294,15 @@ export const GlobalDataSourcesPage = (props) => {
       return res;
     });
 
+  // Folder changes reload only the folder list, so re-read the header's git status tag too.
+  const refreshAfterFolderChange = () => {
+    fetchFolders();
+    refreshUncommittedStatus();
+  };
+
   const renameDataSourceFolder = (name, id) =>
     dataSourceFolderService.renameFolder(name, id).then((res) => {
-      fetchFolders();
+      refreshAfterFolderChange();
       return res;
     });
 
@@ -304,7 +310,7 @@ export const GlobalDataSourcesPage = (props) => {
     dataSourceFolderService.deleteFolder(id).then((res) => {
       // Auto-expanding folders that no longer exist would leak stale ids; prune on delete.
       setExpandedFolderIds((prev) => prev.filter((fid) => fid !== id));
-      fetchFolders();
+      refreshAfterFolderChange();
       return res;
     });
 
@@ -318,14 +324,14 @@ export const GlobalDataSourcesPage = (props) => {
         ? dataSourceFolderService.bulkAddToFolder(ids, folderId)
         : dataSourceFolderService.addToFolder(ids[0], folderId);
     return request.then((res) => {
-      fetchFolders();
+      refreshAfterFolderChange();
       return res;
     });
   };
 
   const removeDataSourceFromFolder = (dataSourceId, folderId) =>
     dataSourceFolderService.removeFromFolder(dataSourceId, folderId).then((res) => {
-      fetchFolders();
+      refreshAfterFolderChange();
       return res;
     });
 
@@ -346,7 +352,7 @@ export const GlobalDataSourcesPage = (props) => {
     return Promise.all(
       removals.map((entry) => dataSourceFolderService.removeFromFolder(entry.id, entry.folderId))
     ).then((res) => {
-      fetchFolders();
+      refreshAfterFolderChange();
       return res;
     });
   };

@@ -78,8 +78,23 @@ export class FoldersService implements IFoldersService {
           message: 'This folder name is already taken.',
         },
       ]);
+      if (folder.type === DATA_SOURCE_FOLDER_TYPE && folderName !== folder.name) {
+        await this.markDataSourcesUncommitted(folder.id, manager);
+      }
       return decamelizeKeys(result);
     });
+  }
+
+  // The folder name is part of its data sources' path in git, so renaming or deleting the folder needs
+  // a commit. Never-pushed data sources are skipped, as in FolderDataSourcesUtilService.
+  protected async markDataSourcesUncommitted(folderId: string, manager: EntityManager): Promise<void> {
+    await manager.query(
+      `UPDATE data_source_versions v SET has_uncommitted_changes = true
+         FROM folder_data_sources f
+        WHERE f.folder_id = $1 AND v.data_source_id = f.data_source_id AND v.branch_id = f.branch_id
+          AND v.is_synced = true AND v.has_uncommitted_changes = false`,
+      [folderId]
+    );
   }
 
   protected async checkFolderManagePermission(
@@ -169,6 +184,8 @@ export class FoldersService implements IFoldersService {
       });
 
       await this.assertFolderDeletable(user, folder, manager);
+      // Before the delete: it cascades away the folder_data_sources rows.
+      if (folder.type === DATA_SOURCE_FOLDER_TYPE) await this.markDataSourcesUncommitted(folder.id, manager);
 
       return manager.delete(Folder, { id: folder.id, organizationId: user.organizationId });
     });

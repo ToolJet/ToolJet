@@ -171,6 +171,7 @@ export class SessionUtilService {
         oauthAuthenticationMfaVerified,
         oauthAuthenticationReset: explicitReset,
         ssoOrganizationId: loginSsoOrganizationId,
+        ssoType: loginSsoType,
         // eslint-disable-next-line @typescript-eslint/no-unused-vars -- stripped so it is never echoed to the client
         sessionCreatedAt,
         ...publicExtraData
@@ -182,6 +183,10 @@ export class SessionUtilService {
           : loggedInUser?.id === user.id
             ? loggedInUser.ssoOrganizationId
             : undefined;
+      // Newest SSO login wins; a workspace switch or same-user re-login keeps it.
+      const ssoType: string | undefined = isPatLogin
+        ? undefined
+        : (loginSsoType ?? (loggedInUser?.id === user.id ? loggedInUser?.ssoType : undefined));
       // Legacy OIDC may use a configured verifier; its browser login cannot authorize MCP consent.
       const oauthAuthenticationReset =
         explicitReset || (oauthAuthenticationMethod === 'openid' && oauthAuthenticationMcpVerified !== true);
@@ -213,6 +218,7 @@ export class SessionUtilService {
         isSSOLogin: isPatLogin ? false : loggedInUser?.isSSOLogin || isInstanceSSO,
         ...(!isPatLogin && ssoOrganizationId ? { ssoOrganizationId } : {}),
         isPasswordLogin: isPatLogin ? false : loggedInUser?.isPasswordLogin || isPasswordLogin,
+        ...(ssoType ? { ssoType } : {}),
         ...(invitedOrganizationId ? { invitedOrganizationId } : {}),
         ...(isPatLogin ? { isPATLogin: true } : {}),
         ...(isPatLogin && extraData?.token ? { token: extraData?.token } : {}),
@@ -505,7 +511,8 @@ export class SessionUtilService {
     response: Response,
     user: User,
     source: string,
-    manager?: EntityManager
+    manager?: EntityManager,
+    ssoType?: string
   ): Promise<any> {
     const request = RequestContext?.currentContext?.req;
     const clientIp = (request as any)?.clientIp;
@@ -528,6 +535,7 @@ export class SessionUtilService {
       organizationIds: [],
       isSSOLogin: source === 'sso',
       isPasswordLogin: source === 'signup',
+      ...(source === 'sso' && ssoType ? { ssoType } : {}),
     };
 
     const cookieOptions = this.authCookieOptions();

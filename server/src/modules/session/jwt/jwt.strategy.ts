@@ -161,6 +161,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           // The OAuth service authorizes the chosen destination separately.
           user.organizationId = payload.workspaceAuthentication?.organizationId;
           user.isSSOLogin = payload.isSSOLogin;
+          user.ssoType = payload.ssoType;
           user.isPasswordLogin = payload.isPasswordLogin;
           user.workspaceAuthentication = payload.workspaceAuthentication;
         }
@@ -219,6 +220,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         user.isPasswordLogin = payload.isPasswordLogin;
         user.isSSOLogin = payload.isSSOLogin;
         user.ssoOrganizationId = payload.ssoOrganizationId;
+        user.ssoType = payload.ssoType;
         user.sessionId = payload.sessionId;
         user.tjApiSource = payload.tj_api_source;
         user.aiAppId = payload.aiAppId;

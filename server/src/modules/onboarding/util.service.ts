@@ -406,7 +406,8 @@ export class OnboardingUtilService implements IOnboardingUtilService {
     organizationParams: Partial<OrganizationUser>,
     manager?: EntityManager,
     defaultOrganization = null,
-    source = 'signup'
+    source = 'signup',
+    ssoType?: string
   ) {
     return dbTransactionWrap(async (manager: EntityManager) => {
       const { invitationToken, organizationId } = organizationParams;
@@ -421,9 +422,10 @@ export class OnboardingUtilService implements IOnboardingUtilService {
             passwordLogin,
             null,
             manager,
-            organizationId
+            organizationId,
+            ssoType ? { ssoType } : undefined
           )
-        : await this.sessionUtilService.generateInviteSignupPayload(response, user, source, manager);
+        : await this.sessionUtilService.generateInviteSignupPayload(response, user, source, manager, ssoType);
       const organizationInviteUrl = generateOrgInviteURL(invitationToken, organizationId, false);
       return { ...session, organizationInviteUrl };
     }, manager);
