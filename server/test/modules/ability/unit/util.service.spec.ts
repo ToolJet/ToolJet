@@ -9,7 +9,9 @@
 // with no DB dependency:
 //   - canAccessAppInEnvironment: the OR-merge gate every env permission check goes through.
 //   - getAppTypeConditions: resource-type → app-type SQL condition mapping (dedup + skip).
-import { AbilityUtilService } from '@modules/ability/util.service';
+import { AbilityUtilService, resolveTooljetDbPermissions } from '@modules/ability/util.service';
+import { GranularPermissions } from '@entities/granular_permissions.entity';
+import { ResourceType } from '@modules/group-permissions/constants';
 import { UserAppsPermissions } from '@modules/ability/types';
 import { MODULES } from '@modules/app/constants/modules';
 
@@ -99,5 +101,71 @@ describe('AbilityUtilService.getAppTypeConditions (private)', () => {
 
     expect(conditions).toEqual([]);
     expect(params).toEqual({});
+  });
+});
+
+describe('resolveTooljetDbPermissions — ToolJet Database rows of every group the user is in', () => {
+  const TABLE_A = 'table-a';
+  const TABLE_B = 'table-b';
+
+  function tooljetDbRow(opts: { isAll?: boolean; canEdit?: boolean; canUse?: boolean; tableIds?: string[] }) {
+    return {
+      type: ResourceType.TOOLJET_DB_TABLE,
+      isAll: !!opts.isAll,
+      tooljetDbTablesGroupPermission: {
+        canEdit: !!opts.canEdit,
+        canUse: !!opts.canUse,
+        groupTooljetDbTables: (opts.tableIds ?? []).map((tableId) => ({ tableId })),
+      },
+    } as unknown as GranularPermissions;
+  }
+
+  it('should give nothing with no ToolJet Database row', () => {
+    expect(resolveTooljetDbPermissions([], [])).toEqual({
+      editableTablesId: [],
+      isAllEditable: false,
+      usableTablesId: [],
+      isAllUsable: false,
+    });
+  });
+
+  it('should make every table editable and usable with Edit on all tables', () => {
+    expect(resolveTooljetDbPermissions([tooljetDbRow({ isAll: true, canEdit: true })], [])).toMatchObject({
+      isAllEditable: true,
+      isAllUsable: true,
+    });
+  });
+
+  it('should make every table usable but none editable with Build with on all tables', () => {
+    expect(resolveTooljetDbPermissions([tooljetDbRow({ isAll: true, canUse: true })], [])).toMatchObject({
+      isAllEditable: false,
+      isAllUsable: true,
+    });
+  });
+
+  it('should merge picked tables of several groups, Edit counting as Build with', () => {
+    const result = resolveTooljetDbPermissions(
+      [
+        tooljetDbRow({ canEdit: true, tableIds: [TABLE_A] }),
+        tooljetDbRow({ canUse: true, tableIds: [TABLE_A, TABLE_B] }),
+      ],
+      []
+    );
+    expect(result.editableTablesId).toEqual([TABLE_A]);
+    expect(result.usableTablesId.sort()).toEqual([TABLE_A, TABLE_B]);
+  });
+
+  it('should make tables the user created editable without a grant', () => {
+    const result = resolveTooljetDbPermissions([], [TABLE_B]);
+    expect(result.editableTablesId).toEqual([TABLE_B]);
+    expect(result.usableTablesId).toEqual([TABLE_B]);
+  });
+
+  it('should ignore rows of other resource types', () => {
+    const other = {
+      ...tooljetDbRow({ isAll: true, canEdit: true }),
+      type: ResourceType.DATA_SOURCE,
+    } as GranularPermissions;
+    expect(resolveTooljetDbPermissions([other], []).isAllEditable).toBe(false);
   });
 });

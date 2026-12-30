@@ -9,6 +9,7 @@ import SolidIcon from '@/_ui/Icon/SolidIcons';
 import Menu from '../../Icons/Menu.svg';
 import { ToolTip } from '@/_components/ToolTip';
 import { SCHEMA_ENV_TOOLTIP } from '../../constants';
+import { DISABLED_TABLE_ACTION } from '../../tableActionState';
 
 export const ListItemPopover = ({
   onEdit,
@@ -18,66 +19,71 @@ export const ListItemPopover = ({
   onExportCsv,
   onMenuToggle,
   onAddNewColumnBtnClick,
-  canEditTjdb,
-  canEditSchema,
+  editTableAction = DISABLED_TABLE_ACTION,
+  deleteTableAction = DISABLED_TABLE_ACTION,
 }) => {
   const closeMenu = () => {
     document.body.click();
   };
 
-  // A schema affordance can be blocked either because the user lacks the TJDB permission
-  // (canEditTjdb false) or because they are not on Development (canEditTjdb true, canEditSchema
-  // false). Only the latter gets the environment tooltip - a permission block keeps its existing,
-  // tooltip-less greyed treatment.
-  const blockedByEnvironment = canEditTjdb && !canEditSchema;
-  const ddlItemClass = `col text-truncate${!canEditSchema ? ' tj-text-muted' : ''}`;
-  const ddlRowClass = `row${!canEditSchema ? ' tj-disabled-row' : ' cursor-pointer'}`;
-  const wrapIfEnvBlocked = (row) => (
-    <ToolTip message={SCHEMA_ENV_TOOLTIP} placement="top" show={blockedByEnvironment}>
-      <div>{row}</div>
+  // Only an environment block gets the tooltip; a permission block stays greyed without one.
+  const actionRow = (action, content, className = '') => (
+    <ToolTip message={SCHEMA_ENV_TOOLTIP} placement="top" show={action.blockedByEnvironment}>
+      <div>
+        <div
+          className={cx('row', className, action.enabled ? 'cursor-pointer' : 'tj-disabled-row')}
+          style={action.enabled ? {} : { opacity: 0.5 }}
+        >
+          {content}
+        </div>
+      </div>
     </ToolTip>
   );
+  const itemClass = (action) => cx('col text-truncate', { 'tj-text-muted': !action.enabled });
 
   const popover = (
     <Popover id="popover-contained" className={`table-list-items ${darkMode && 'dark-theme'}`}>
       <Popover.Body className={`${darkMode && 'dark-theme'}`}>
-        {wrapIfEnvBlocked(
-          <div className={ddlRowClass} style={!canEditSchema ? { opacity: 0.5 } : {}}>
+        {actionRow(
+          editTableAction,
+          <>
             <div className="col-auto" data-cy="edit-option-icon">
               <EditIcon />
             </div>
             <div
-              className={ddlItemClass}
+              className={itemClass(editTableAction)}
               data-cy="rename-table-option"
               onClick={(event) => {
                 event.stopPropagation();
-                if (!canEditSchema) return;
+                if (!editTableAction.enabled) return;
                 closeMenu();
                 onEdit();
               }}
             >
               Edit table
             </div>
-          </div>
+          </>
         )}
-        {wrapIfEnvBlocked(
-          <div className={`mt-3 ${ddlRowClass}`} style={!canEditSchema ? { opacity: 0.5 } : {}}>
+        {actionRow(
+          editTableAction,
+          <>
             <div className="col-auto" data-cy="add-new-column-icon">
               <SolidIcon name="column" width="14" />
             </div>
             <div
-              className={ddlItemClass}
+              className={itemClass(editTableAction)}
               data-cy="add-new-column-option"
               onClick={(event) => {
                 event.stopPropagation();
-                if (!canEditSchema) return;
+                if (!editTableAction.enabled) return;
                 closeMenu();
                 onAddNewColumnBtnClick();
               }}
             >
               Add new column
             </div>
-          </div>
+          </>,
+          'mt-3'
         )}
         <div className="row mt-3 cursor-pointer">
           <div className="col-auto" data-cy="export-schema-option-icon">
@@ -115,23 +121,25 @@ export const ListItemPopover = ({
           </div>
           <div className="col text-truncate">Duplicate</div>
         </div> */}
-        {wrapIfEnvBlocked(
-          <div className={`mt-3 ${ddlRowClass}`} style={!canEditSchema ? { opacity: 0.5 } : {}}>
+        {actionRow(
+          deleteTableAction,
+          <>
             <div className="col-auto" data-cy="delete-table-option-icon">
               <DeleteIcon />
             </div>
             <div
-              className={ddlItemClass}
+              className={itemClass(deleteTableAction)}
               data-cy="delete-table-option"
               onClick={() => {
-                if (!canEditSchema) return;
+                if (!deleteTableAction.enabled) return;
                 closeMenu();
                 onDelete();
               }}
             >
               Delete table
             </div>
-          </div>
+          </>,
+          'mt-3'
         )}
       </Popover.Body>
     </Popover>

@@ -393,6 +393,38 @@ describe('GroupPermissionsControllerV2', () => {
         appDelete: true,
       });
     });
+
+    it('should keep the legacy tjdbCRUD flag and the ToolJet Database create and delete flags equal', async () => {
+      const {
+        organization: { adminUser, organization },
+      } = await setupOrganizations();
+      const cookie = await authenticate('admin@tooljet.io');
+      await createGroupViaApi(cookie, adminUser.defaultOrganizationId, 'tjdb-legacy');
+      const group = await findEntityOrFail(GroupPermissions, {
+        organizationId: organization.id,
+        name: 'tjdb-legacy',
+      } as any);
+      const update = (body: object) =>
+        request(nestApp.getHttpServer())
+          .put(`/api/v2/group-permissions/${group.id}`)
+          .set('tj-workspace-id', adminUser.defaultOrganizationId)
+          .set('Cookie', cookie)
+          .send(body);
+
+      expect((await update({ tjdbCRUD: true })).statusCode).toBe(200);
+      expect(await findEntity(GroupPermissions, { id: group.id } as any)).toMatchObject({
+        tjdbCRUD: true,
+        tjdbCreate: true,
+        tjdbDelete: true,
+      });
+
+      expect((await update({ tjdbCreate: false, tjdbDelete: false })).statusCode).toBe(200);
+      expect(await findEntity(GroupPermissions, { id: group.id } as any)).toMatchObject({
+        tjdbCRUD: false,
+        tjdbCreate: false,
+        tjdbDelete: false,
+      });
+    });
   });
 
   // -------------------------------------------------------------------------

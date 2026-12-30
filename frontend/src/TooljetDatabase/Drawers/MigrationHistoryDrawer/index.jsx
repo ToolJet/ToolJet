@@ -58,6 +58,7 @@ const MigrationHistoryDrawer = ({
   selectedTable,
   refetchMigrations,
   refetchTables,
+  canEditTable = false,
 }) => {
   const [activeTab, setActiveTab] = useState(0);
   const [expandedMigrationId, setExpandedMigrationId] = useState(null);
@@ -101,7 +102,7 @@ const MigrationHistoryDrawer = ({
   // Promote replays migrations through the sibling relation in the target environment;
   // without a multi-environment license the backend rejects it (403), so pre-gate here
   // instead of surfacing an error toast after the click.
-  const canPromote = nextEnv && nextEnvBehind && !isEnvironmentLocked(nextEnv, multiEnvLocked);
+  const canPromote = canEditTable && nextEnv && nextEnvBehind && !isEnvironmentLocked(nextEnv, multiEnvLocked);
 
   const handleClose = () => {
     setExpandedMigrationId(null);
@@ -211,7 +212,7 @@ const MigrationHistoryDrawer = ({
           <div>
             {/* Raw SQL authoring always targets the table's own development relation
                 (recordRawSqlMigration resolves it with no environment_id) - only offer it there. */}
-            {activeTab === 0 && (
+            {canEditTable && activeTab === 0 && (
               <ButtonSolid
                 variant="tertiary"
                 onClick={() =>

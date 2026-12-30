@@ -21,6 +21,8 @@ import {
 } from 'typeorm';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { InternalTable } from 'src/entities/internal_table.entity';
+import { GroupTooljetDbTables } from 'src/entities/group_tooljet_db_tables.entity';
+import { GranularPermissions } from 'src/entities/granular_permissions.entity';
 import { tablePlaceholderNames } from '../helpers/sql-placeholders';
 import { InternalTableRelation } from 'src/entities/internal_table_relation.entity';
 import { AppEnvironment } from 'src/entities/app_environments.entity';
@@ -69,7 +71,7 @@ import { TooljetDbMigrationRecorderService, StructuredMigrationPayload } from '.
 import { reconcileColumns } from '../helpers/reconcile-columns';
 import { matchRecordedForeignKeys } from '../helpers/foreign-key-parents';
 import { InternalTableMigration } from 'src/entities/internal_table_migration.entity';
-import { InternalTableRepository } from '../repository';
+import { InternalTableRepository, tablesInJoin } from '../repository';
 
 enum AggregateFunctions {
   sum = 'SUM',
@@ -498,7 +500,7 @@ export class TooljetDbTableOperationsService {
   protected async viewTables(organizationId: string) {
     const tables = await this.manager.find(InternalTable, {
       where: { organizationId },
-      select: ['id', 'tableName'],
+      select: ['id', 'tableName', 'createdBy'],
       order: { tableName: 'ASC' },
     });
     if (isEmpty(tables)) return tables;
@@ -544,6 +546,7 @@ export class TooljetDbTableOperationsService {
     return tables.map((table) => ({
       id: table.id,
       tableName: table.tableName,
+      createdBy: table.createdBy,
       environments: environments.map((environment) => {
         const relation = relationsByTable.get(table.id)?.find((r) => r.environmentId === environment.id);
         return {
@@ -717,10 +720,13 @@ export class TooljetDbTableOperationsService {
     try {
       const payload = await this.normalizeCreateTable(organizationId, params, queryRunner.manager);
 
+      // Not part of the table definition; keep out of the recorded migration.
+      const { createdBy = null, ...request } = params;
       const internalTable = queryRunner.manager.create(InternalTable, {
         tableName,
         organizationId,
         co_relation_id: uuidv4(),
+        createdBy,
       });
 
       await queryRunner.manager.save(internalTable);
@@ -751,7 +757,7 @@ export class TooljetDbTableOperationsService {
       // already committed - create_table is the one exception, because there is no table id to
       // record against until these two rows exist.
       const migration = await this.migrationRecorderService.record(
-        { action: 'create_table', request: params },
+        { action: 'create_table', request },
         internalTable,
         relation,
         queryRunner.manager
@@ -820,6 +826,7 @@ export class TooljetDbTableOperationsService {
     const tenantSchema = findTenantSchema(payload.organizationId);
 
     await appManager.softDelete(InternalTable, { id: payload.internalTable.id });
+    await this.removeDroppedTableFromGroupPermissions(appManager, payload.internalTable.id);
     for (const relation of relations) {
       // ifExist: a relation row can outlive its physical table (e.g. a failed baseline).
       await tjdbManager.queryRunner.dropTable(new Table({ schema: tenantSchema, name: relation.id }), true);
@@ -828,6 +835,28 @@ export class TooljetDbTableOperationsService {
       // columns don't - clear configurations so it stops describing a table that no longer exists.
       relation.configurations = { columns: { column_names: {}, configurations: {} } };
       await appManager.save(relation);
+    }
+  }
+
+  // A dropped table never comes back, so its picks go; a Custom row left with no picks grants nothing and goes too.
+  protected async removeDroppedTableFromGroupPermissions(appManager: EntityManager, tableId: string) {
+    const picks = await appManager.find(GroupTooljetDbTables, { where: { tableId } });
+    if (!picks.length) return;
+    await appManager.delete(GroupTooljetDbTables, { tableId });
+    const rowIds = [...new Set(picks.map((pick) => pick.tooljetDbTablesGroupPermissionsId))];
+    const emptyRows: { granular_permission_id: string }[] = await appManager.query(
+      `SELECT t.granular_permission_id
+       FROM tooljet_db_tables_group_permissions t
+       JOIN granular_permissions gp ON gp.id = t.granular_permission_id AND gp.is_all = false
+       WHERE t.id = ANY($1::uuid[])
+         AND NOT EXISTS (SELECT 1 FROM group_tooljet_db_tables g WHERE g.tooljet_db_tables_group_permissions_id = t.id)`,
+      [rowIds]
+    );
+    if (emptyRows.length) {
+      await appManager.delete(
+        GranularPermissions,
+        emptyRows.map((row) => row.granular_permission_id)
+      );
     }
   }
 
@@ -1620,24 +1649,8 @@ export class TooljetDbTableOperationsService {
 
     if (!tjdbTenantConfigs) throw new NotFoundException(`Tooljet database schema configuration doesn't exists`);
 
-    // Gathering tables used, from Join coditions
-    const tableSet = new Set();
     // The from-table reaches buildJoinQuery's .from() unvalidated otherwise, so it must join the rest here.
-    if (joinQueryJson?.from?.name) tableSet.add(joinQueryJson.from.name);
-    const joinOptions = joinQueryJson?.['joins'];
-    (joinOptions || []).forEach((join) => {
-      const { table, conditions } = join;
-      tableSet.add(table);
-      conditions?.conditionsList?.forEach((condition) => {
-        const { leftField, rightField } = condition;
-        if (leftField?.table) {
-          tableSet.add(leftField?.table);
-        }
-        if (rightField?.table) {
-          tableSet.add(rightField?.table);
-        }
-      });
-    });
+    const tableSet = new Set(tablesInJoin(joinQueryJson));
 
     const tables = [...tableSet].map((tableId: string) => ({
       name: tableId,

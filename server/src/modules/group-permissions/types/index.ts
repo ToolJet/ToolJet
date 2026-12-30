@@ -20,6 +20,8 @@ export interface CreateDefaultGroupObject {
   moduleFolderDelete?: boolean;
   orgConstantCRUD?: boolean;
   tjdbCRUD?: boolean;
+  tjdbCreate?: boolean;
+  tjdbDelete?: boolean;
   dataSourceCreate?: boolean;
   dataSourceDelete?: boolean;
 }
@@ -70,7 +72,11 @@ interface Features {
   [FEATURE_KEY.GET_ADDABLE_APPS]: FeatureConfig;
   [FEATURE_KEY.UPDATE_GRANULAR_APP_PERMISSIONS]: FeatureConfig;
   [FEATURE_KEY.UPDATE_GRANULAR_DATA_PERMISSIONS]: FeatureConfig;
+  [FEATURE_KEY.CREATE_GRANULAR_TOOLJET_DB_PERMISSIONS]: FeatureConfig;
+  [FEATURE_KEY.UPDATE_GRANULAR_TOOLJET_DB_PERMISSIONS]: FeatureConfig;
+  [FEATURE_KEY.DELETE_GRANULAR_TOOLJET_DB_PERMISSIONS]: FeatureConfig;
   [FEATURE_KEY.GET_ADDABLE_DS]: FeatureConfig;
+  [FEATURE_KEY.GET_ADDABLE_TOOLJET_DB_TABLES]: FeatureConfig;
   [FEATURE_KEY.USER_ROLE_CHANGE]: FeatureConfig;
   [FEATURE_KEY.CREATE_GRANULAR_FOLDER_PERMISSIONS]: FeatureConfig;
   [FEATURE_KEY.UPDATE_GRANULAR_FOLDER_PERMISSIONS]: FeatureConfig;

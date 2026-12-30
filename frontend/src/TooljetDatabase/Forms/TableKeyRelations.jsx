@@ -11,6 +11,8 @@ import Target from '../Icons/Target.svg';
 import Actions from '../Icons/Actions.svg';
 import Serial from '../Icons/Serial.svg';
 import { getPrivateRoute } from '@/_helpers/routes';
+import { authenticationService } from '@/_services/authentication.service';
+import { linkableTables } from '../tableActionState';
 import { dataTypes, getColumnDataType } from '../constants';
 
 function SourceKeyRelation({
@@ -91,9 +93,11 @@ function SourceKeyRelation({
           };
         });
 
-  const tableList = tables
-    .filter((item) => item?.table_name !== tableName)
-    .map((item) => ({ value: item?.table_name, label: item?.table_name, id: item.id }));
+  const tableList = linkableTables(authenticationService.currentSessionValue, tables, tableName).map((item) => ({
+    value: item?.table_name,
+    label: item?.table_name,
+    id: item.id,
+  }));
 
   const onUpdateOptions = [
     // {

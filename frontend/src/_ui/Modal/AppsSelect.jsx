@@ -11,6 +11,7 @@ export const RESOURCE_TYPE = {
   DATA_SOURCES: 'data_source',
   WORKFLOWS: 'workflow',
   FOLDERS: 'folder',
+  TOOLJET_DB_TABLES: 'tooljet_db_table',
 };
 
 export const getResourceTypeConfig = (resourceType) => {
@@ -38,6 +39,12 @@ export const getResourceTypeConfig = (resourceType) => {
         placeholder: 'Select folders..',
         noOptionsMessage: 'There are no folders created yet',
         icon: 'folder',
+      };
+    case RESOURCE_TYPE.TOOLJET_DB_TABLES:
+      return {
+        placeholder: 'Select tables..',
+        noOptionsMessage: 'No tables found',
+        icon: 'table',
       };
     default:
       return {

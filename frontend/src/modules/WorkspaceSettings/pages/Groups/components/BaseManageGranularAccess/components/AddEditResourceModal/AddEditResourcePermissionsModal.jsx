@@ -11,7 +11,7 @@ import ModulePermissionsActions from './ModulePermissionActionContainer';
 import WorkflowFolderPermissionsActions from './WorkflowFolderPermissionActionContainer';
 import ModuleFolderPermissionsActions from './ModuleFolderPermissionActionContainer';
 import DataSourceFolderPermissionsActions from './DataSourceFolderPermissionActionContainer';
-import { RESOURCE_TYPE } from '../../../../constants';
+import { RESOURCE_TYPE, ACCESS_LEVEL_VARIANTS } from '../../../../constants';
 
 function AddEditResourcePermissionsModal({
   handleClose,
@@ -62,6 +62,8 @@ function AddEditResourcePermissionsModal({
         return 'This will select all module folders in the workspace including any new module folders created';
       case RESOURCE_TYPE.DATA_SOURCE_FOLDERS:
         return 'This will select all data source folders in the workspace including any new data source folders created';
+      case RESOURCE_TYPE.TOOLJET_DB_TABLES:
+        return 'This will select all tables in the ToolJet Database including any new tables created';
     }
   };
 
@@ -74,6 +76,7 @@ function AddEditResourcePermissionsModal({
     [RESOURCE_TYPE.WORKFLOW_FOLDERS]: 'workflow folders',
     [RESOURCE_TYPE.MODULE_FOLDERS]: 'module folders',
     [RESOURCE_TYPE.DATA_SOURCE_FOLDERS]: 'data source folders',
+    [RESOURCE_TYPE.TOOLJET_DB_TABLES]: 'tables',
   };
 
   const getAllResourceLabel = (resourceType) => {
@@ -94,6 +97,8 @@ function AddEditResourcePermissionsModal({
         return 'All module folders';
       case RESOURCE_TYPE.DATA_SOURCE_FOLDERS:
         return 'All data source folders';
+      case RESOURCE_TYPE.TOOLJET_DB_TABLES:
+        return 'All tables';
       default:
         return 'All resources';
     }
@@ -217,6 +222,16 @@ function AddEditResourcePermissionsModal({
             updateParentState={updateParentState}
             disableBuilderLevelUpdate={disableBuilderLevelUpdate}
             initialPermissionStateDs={initialPermissionStateDs}
+          />
+        );
+
+      case RESOURCE_TYPE.TOOLJET_DB_TABLES:
+        return (
+          <DsPermissionsActions
+            updateParentState={updateParentState}
+            disableBuilderLevelUpdate={disableBuilderLevelUpdate}
+            variant={ACCESS_LEVEL_VARIANTS.tooljetDb}
+            permissionState={currentState?.initialPermissionStateTjdb}
           />
         );
 

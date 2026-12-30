@@ -17,6 +17,8 @@ import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import CodeHinter from '@/AppBuilder/CodeEditor';
 import { ToolTip } from '@/_components';
 import { resolveColumnDisplayName, columnIdOf } from './util';
+import { authenticationService } from '@/_services';
+import { canUseTooljetDbTable } from '@/TooljetDatabase/tableActionState';
 
 const JoinConstraint = ({ darkMode, index, onRemove, onChange, data }) => {
   const { selectedTableId, tables, joinOptions, findTableDetails, tableForeignKeyInfo, tableInfo } =
@@ -331,11 +333,13 @@ const JoinConstraint = ({ darkMode, index, onRemove, onChange, data }) => {
             }
           />
         </Col>
-        <Col sm="5" className="p-0">
+        <Col sm="5" className="p-0" data-cy="tjdb-joining-table-picker">
           <DropDownSelect
             buttonClasses="border rounded-end"
             showPlaceHolder
-            options={tableList}
+            options={tableList.filter(({ value }) =>
+              canUseTooljetDbTable(authenticationService.currentSessionValue, value)
+            )}
             darkMode={darkMode}
             onChange={async (value) => {
               let result = true;

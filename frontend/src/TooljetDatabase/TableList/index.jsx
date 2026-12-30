@@ -9,6 +9,8 @@ import { BreadCrumbContext } from '@/App/BreadCrumbContext';
 import Search from '../Search';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { Button } from '@/components/ui/Button/Button';
+import { authenticationService } from '@/_services/authentication.service';
+import { visibleTables } from '../tableActionState';
 
 const List = () => {
   const {
@@ -40,19 +42,22 @@ const List = () => {
     }
 
     setTablesLoaded(true);
-    if (!isEmpty(data?.result)) {
-      setTables(data.result || []);
-      if (localStorage.getItem('tableDetails')) {
-        const retrievedTableData = JSON.parse(localStorage.getItem('tableDetails'));
-        setSelectedTable(retrievedTableData);
-        updateSidebarNAV(retrievedTableData.table_name);
-        localStorage.removeItem('tableDetails');
+    const result = data?.result ?? [];
+    const shownTables = visibleTables(authenticationService.currentSessionValue, result);
+    const [firstVisible] = shownTables;
+    setTables(result);
+    const storedTable = JSON.parse(localStorage.getItem('tableDetails') ?? 'null');
+    localStorage.removeItem('tableDetails');
+    if (firstVisible) {
+      // The query editor and foreign-key links can store a table this user may not see here.
+      if (storedTable && shownTables.some(({ id }) => id === storedTable.id)) {
+        setSelectedTable(storedTable);
+        updateSidebarNAV(storedTable.table_name);
       } else {
-        setSelectedTable({ table_name: data.result[0].table_name, id: data.result[0].id });
-        updateSidebarNAV(data.result[0].table_name);
+        setSelectedTable({ table_name: firstVisible.table_name, id: firstVisible.id });
+        updateSidebarNAV(firstVisible.table_name);
       }
     } else {
-      setTables([]);
       setSelectedTable({});
       updateSidebarNAV(null);
     }
@@ -75,10 +80,10 @@ const List = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTable]);
 
-  let filteredTables = [...tables];
+  let filteredTables = visibleTables(authenticationService.currentSessionValue, tables);
 
   if (!isEmpty(searchParam)) {
-    filteredTables = tables.filter(({ table_name }) => table_name.toLowerCase().includes(searchParam));
+    filteredTables = filteredTables.filter(({ table_name }) => table_name.toLowerCase().includes(searchParam));
   }
 
   return (

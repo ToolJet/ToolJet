@@ -19,6 +19,8 @@ import { CreateDefaultGroupObject, GranularPermissionQuerySearchParam } from './
 import { GranularPermissions } from '@entities/granular_permissions.entity';
 import { AppsGroupPermissions } from '@entities/apps_group_permissions.entity';
 import { DataSourcesGroupPermissions } from '@entities/data_sources_group_permissions.entity';
+import { TooljetDbTablesGroupPermissions } from '@entities/tooljet_db_tables_group_permissions.entity';
+import { GroupTooljetDbTables } from '@entities/group_tooljet_db_tables.entity';
 import { FoldersGroupPermissions } from '@entities/folders_group_permissions.entity';
 import { GroupApps } from '@entities/group_apps.entity';
 import { skipAppEditingVersionHydration } from '@modules/apps/subscribers/hydration-context';
@@ -143,16 +145,18 @@ export class GroupPermissionsRepository extends Repository<GroupPermissions> {
     if (gps.length === 0) return gps;
 
     const gpIds = gps.map((g) => g.id);
-    const [agps, dgps, fgps] = await Promise.all([
+    const [agps, dgps, fgps, tgps] = await Promise.all([
       em.find(AppsGroupPermissions, { where: { granularPermissionId: In(gpIds) } }),
       em.find(DataSourcesGroupPermissions, { where: { granularPermissionId: In(gpIds) } }),
       em.find(FoldersGroupPermissions, { where: { granularPermissionId: In(gpIds) } }),
+      em.find(TooljetDbTablesGroupPermissions, { where: { granularPermissionId: In(gpIds) } }),
     ]);
 
     const agpIds = agps.map((a) => a.id);
     const dgpIds = dgps.map((d) => d.id);
     const fgpIds = fgps.map((f) => f.id);
-    const [groupApps, groupDataSources, groupFolders] = await Promise.all([
+    const tgpIds = tgps.map((t) => t.id);
+    const [groupApps, groupDataSources, groupFolders, groupTooljetDbTables] = await Promise.all([
       agpIds.length
         ? // One App per granted app; callers only read app columns, so skip the per-App
           // AppsSubscriber.afterLoad hydration (N git-sync + AppVersion lookups).
@@ -175,6 +179,13 @@ export class GroupPermissionsRepository extends Repository<GroupPermissions> {
             relations: { folder: true },
           })
         : Promise.resolve([] as GroupFolders[]),
+      tgpIds.length
+        ? em.find(GroupTooljetDbTables, {
+            where: { tooljetDbTablesGroupPermissionsId: In(tgpIds) },
+            relations: { table: true },
+            order: { createdAt: 'ASC' },
+          })
+        : Promise.resolve([] as GroupTooljetDbTables[]),
     ]);
 
     const groupAppsByAgp = new Map<string, GroupApps[]>();
@@ -198,10 +209,19 @@ export class GroupPermissionsRepository extends Repository<GroupPermissions> {
     for (const agp of agps) agp.groupApps = groupAppsByAgp.get(agp.id) ?? [];
     for (const dgp of dgps) dgp.groupDataSources = groupDssByDgp.get(dgp.id) ?? [];
     for (const fgp of fgps) fgp.groupFolders = groupFoldersByFgp.get(fgp.id) ?? [];
+    const groupTablesByTgp = new Map<string, GroupTooljetDbTables[]>();
+    // The join skips soft-deleted tables, so a dropped table leaves no pick behind.
+    for (const gt of groupTooljetDbTables.filter((groupTable) => groupTable.table)) {
+      const list = groupTablesByTgp.get(gt.tooljetDbTablesGroupPermissionsId) ?? [];
+      list.push(gt);
+      groupTablesByTgp.set(gt.tooljetDbTablesGroupPermissionsId, list);
+    }
+    for (const tgp of tgps) tgp.groupTooljetDbTables = groupTablesByTgp.get(tgp.id) ?? [];
 
     const agpByGp = new Map(agps.map((a) => [a.granularPermissionId, a]));
     const dgpByGp = new Map(dgps.map((d) => [d.granularPermissionId, d]));
     const fgpByGp = new Map(fgps.map((f) => [f.granularPermissionId, f]));
+    const tgpByGp = new Map(tgps.map((t) => [t.granularPermissionId, t]));
     for (const gp of gps) {
       const agp = agpByGp.get(gp.id);
       if (agp) gp.appsGroupPermissions = agp;
@@ -209,6 +229,8 @@ export class GroupPermissionsRepository extends Repository<GroupPermissions> {
       if (dgp) gp.dataSourcesGroupPermission = dgp;
       const fgp = fgpByGp.get(gp.id);
       if (fgp) gp.foldersGroupPermissions = fgp;
+      const tgp = tgpByGp.get(gp.id);
+      if (tgp) gp.tooljetDbTablesGroupPermission = tgp;
     }
 
     return gps;
@@ -227,6 +249,7 @@ export class GroupPermissionsRepository extends Repository<GroupPermissions> {
         appsGroupPermissions: true,
         dataSourcesGroupPermission: true,
         foldersGroupPermissions: true,
+        tooljetDbTablesGroupPermission: true,
       },
     });
   }

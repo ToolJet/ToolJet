@@ -30,6 +30,7 @@ export enum ResourceType {
   WORKFLOW_FOLDER = 'workflow_folder',
   MODULE_FOLDER = 'module_folder',
   DATA_SOURCE_FOLDER = 'data_source_folder',
+  TOOLJET_DB_TABLE = 'tooljet_db_table',
 }
 
 export const DEFAULT_GROUP_PERMISSIONS = {
@@ -52,6 +53,8 @@ export const DEFAULT_GROUP_PERMISSIONS = {
     dataSourceFolderDelete: true,
     orgConstantCRUD: true,
     tjdbCRUD: true,
+    tjdbCreate: true,
+    tjdbDelete: true,
     dataSourceCreate: true,
     dataSourceDelete: true,
     isBuilderLevel: true,
@@ -79,6 +82,8 @@ export const DEFAULT_GROUP_PERMISSIONS = {
     dataSourceFolderDelete: true,
     orgConstantCRUD: true,
     tjdbCRUD: true,
+    tjdbCreate: true,
+    tjdbDelete: true,
     dataSourceCreate: true,
     dataSourceDelete: true,
     isBuilderLevel: true,
@@ -100,6 +105,8 @@ export const DEFAULT_GROUP_PERMISSIONS = {
     workflowFolderDelete: false,
     orgConstantCRUD: false,
     tjdbCRUD: false,
+    tjdbCreate: false,
+    tjdbDelete: false,
     dataSourceCreate: false,
     dataSourceDelete: false,
     isBuilderLevel: false,
@@ -109,6 +116,8 @@ export const DEFAULT_GROUP_PERMISSIONS = {
     patRevoke: false,
   },
 } as Record<string, CreateDefaultGroupObject>;
+
+export const TOOLJET_DB_EDIT_ALL_TABLES = { canEdit: true, canUse: false, canRunQuery: true };
 
 export const DEFAULT_RESOURCE_PERMISSIONS = {
   [USER_ROLE.ADMIN]: {
@@ -127,6 +136,7 @@ export const DEFAULT_RESOURCE_PERMISSIONS = {
         canUse: false,
       },
     },
+    [ResourceType.TOOLJET_DB_TABLE]: { action: TOOLJET_DB_EDIT_ALL_TABLES },
     [ResourceType.WORKFLOWS]: {
       canEdit: true,
       canView: false,
@@ -201,6 +211,7 @@ export const DEFAULT_RESOURCE_PERMISSIONS = {
         canUse: false,
       },
     },
+    [ResourceType.TOOLJET_DB_TABLE]: { action: TOOLJET_DB_EDIT_ALL_TABLES },
     [ResourceType.WORKFLOWS]: {
       canEdit: true,
       canView: false,
@@ -245,6 +256,7 @@ export enum FEATURE_KEY {
   GET_ADDABLE_USERS = 'get_addable_group_user',
   GET_ADDABLE_APPS = 'get_addable_apps',
   GET_ADDABLE_DS = 'get_addable_ds',
+  GET_ADDABLE_TOOLJET_DB_TABLES = 'get_addable_tooljet_db_tables',
   CREATE_GRANULAR_APP_PERMISSIONS = 'create_granular_app_permissions',
   CREATE_GRANULAR_DATA_PERMISSIONS = 'create_granular_data_permissions',
   GET_ALL_GRANULAR_PERMISSIONS = 'get_all_granular_permissions',
@@ -252,6 +264,9 @@ export enum FEATURE_KEY {
   UPDATE_GRANULAR_DATA_PERMISSIONS = 'update_granular_data_permissions',
   DELETE_GRANULAR_APP_PERMISSIONS = 'delete_granular_app_permissions',
   DELETE_GRANULAR_DATA_PERMISSIONS = 'delete_granular_data_permissions',
+  CREATE_GRANULAR_TOOLJET_DB_PERMISSIONS = 'create_granular_tooljet_db_permissions',
+  UPDATE_GRANULAR_TOOLJET_DB_PERMISSIONS = 'update_granular_tooljet_db_permissions',
+  DELETE_GRANULAR_TOOLJET_DB_PERMISSIONS = 'delete_granular_tooljet_db_permissions',
   CREATE_GRANULAR_FOLDER_PERMISSIONS = 'create_granular_folder_permissions',
   UPDATE_GRANULAR_FOLDER_PERMISSIONS = 'update_granular_folder_permissions',
   DELETE_GRANULAR_FOLDER_PERMISSIONS = 'delete_granular_folder_permissions',

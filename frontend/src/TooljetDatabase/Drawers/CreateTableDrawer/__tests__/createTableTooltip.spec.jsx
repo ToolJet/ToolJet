@@ -1,5 +1,3 @@
-// "Create new table" is disabled outside Development; a user blocked by the environment is told
-// why. A user who lacks the TJDB permission is blocked for a different reason and is not.
 import '@/test/setupMsw';
 import React from 'react';
 import { http, HttpResponse } from 'msw';
@@ -10,6 +8,7 @@ import { TooljetDatabaseContext } from '@/TooljetDatabase';
 import { BreadCrumbContext } from '@/App/App';
 import CreateTableDrawer from '@/TooljetDatabase/Drawers/CreateTableDrawer';
 import { SCHEMA_ENV_TOOLTIP } from '@/TooljetDatabase/constants';
+import { tableActionState } from '@/TooljetDatabase/tableActionState';
 
 // jsdom has no layout, so focus-trap finds no tabbable node and throws. External adapter, not product logic.
 jest.mock(
@@ -19,7 +18,7 @@ jest.mock(
       children
 );
 
-function renderDrawer({ canEditTjdb, canEditSchema }) {
+function renderDrawer({ canCreate, isDevelopmentEnvironment }) {
   server.use(
     http.get('*/tooljet-db/tables/limits/:organizationId', () =>
       HttpResponse.json({ tablesCount: { current: 1, total: 10 } })
@@ -33,8 +32,7 @@ function renderDrawer({ canEditTjdb, canEditSchema }) {
           tables: [],
           setTables: () => {},
           setSelectedTable: () => {},
-          canEditTjdb,
-          canEditSchema,
+          createTableAction: tableActionState(canCreate, isDevelopmentEnvironment),
         }}
       >
         <CreateTableDrawer
@@ -57,15 +55,15 @@ const waitForTooltipDelay = () => act(() => new Promise((resolve) => setTimeout(
 
 describe('CreateTableDrawer', () => {
   test('should explain the Development-only rule on the disabled button when the environment is the blocker', async () => {
-    renderDrawer({ canEditTjdb: true, canEditSchema: false });
+    renderDrawer({ canCreate: true, isDevelopmentEnvironment: false });
 
     await hoverCreateButton();
 
     expect(await screen.findByText(SCHEMA_ENV_TOOLTIP)).toBeInTheDocument();
   });
 
-  test('should not show the environment tooltip when the user lacks TJDB permission', async () => {
-    renderDrawer({ canEditTjdb: false, canEditSchema: false });
+  test('should not show the environment tooltip when the user lacks the Create permission', async () => {
+    renderDrawer({ canCreate: false, isDevelopmentEnvironment: false });
 
     await hoverCreateButton();
     await waitForTooltipDelay();

@@ -13,6 +13,7 @@ import { GroupPermissions } from './group_permissions.entity';
 import { AppsGroupPermissions } from './apps_group_permissions.entity';
 import { DataSourcesGroupPermissions } from './data_sources_group_permissions.entity';
 import { FoldersGroupPermissions } from './folders_group_permissions.entity';
+import { TooljetDbTablesGroupPermissions } from './tooljet_db_tables_group_permissions.entity';
 import { ResourceType } from '@modules/group-permissions/constants';
 
 @Entity({ name: 'granular_permissions' })
@@ -60,4 +61,11 @@ export class GranularPermissions extends BaseEntity {
     onDelete: 'CASCADE',
   })
   foldersGroupPermissions: FoldersGroupPermissions;
+
+  @OneToOne(
+    () => TooljetDbTablesGroupPermissions,
+    (tooljetDbTablesGroupPermission) => tooljetDbTablesGroupPermission.granularPermissions,
+    { onDelete: 'CASCADE' }
+  )
+  tooljetDbTablesGroupPermission: TooljetDbTablesGroupPermissions;
 }

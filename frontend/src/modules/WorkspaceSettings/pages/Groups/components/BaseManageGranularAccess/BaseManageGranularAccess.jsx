@@ -18,8 +18,19 @@ import WorkflowFolderResourcePermissions from './components/WorkflowFolderResour
 import ModuleFolderResourcePermissions from './components/ModuleFolderResourcePermission';
 import DataSourceFolderResourcePermissions from './components/DataSourceFolderResourcePermission';
 import Spinner from 'react-bootstrap/Spinner';
-import { RESOURCE_TYPE, APP_TYPES, RESOURCE_NAME_MAPPING } from '../../constants';
+import { RESOURCE_TYPE, APP_TYPES, RESOURCE_NAME_MAPPING, ACCESS_LEVEL_VARIANTS } from '../../constants';
 import posthogHelper from '@/modules/common/helpers/posthogHelper';
+
+const TOOLJET_DB = ACCESS_LEVEL_VARIANTS.tooljetDb;
+
+const ACCESS_LEVEL_VARIANT_BY_TYPE = Object.fromEntries(
+  Object.values(ACCESS_LEVEL_VARIANTS).map((variant) => [variant.resourceType, variant])
+);
+
+const accessLevelChanged = (variant, before, after) =>
+  !!before?.canUse !== !!after?.canUse ||
+  !!before?.[variant.fullAccess.key] !== !!after?.[variant.fullAccess.key] ||
+  (before?.canRunQuery ?? true) !== (after?.canRunQuery ?? true);
 
 class BaseManageGranularAccess extends React.Component {
   constructor(props) {
@@ -82,6 +93,7 @@ class BaseManageGranularAccess extends React.Component {
         canViewApps: false,
         canRunQuery: true,
       },
+      initialPermissionStateTjdb: TOOLJET_DB.emptyState,
       resourceType: null,
       hasChanges: false,
       initialState: {
@@ -117,6 +129,7 @@ class BaseManageGranularAccess extends React.Component {
           canViewApps: false,
           canRunQuery: true,
         },
+        initialPermissionStateTjdb: TOOLJET_DB.emptyState,
         selectedResources: [],
         isAll: true,
         newPermissionName: null,
@@ -137,6 +150,11 @@ class BaseManageGranularAccess extends React.Component {
     if (prevProps.addableDs !== this.props.addableDs) {
       this.setState({
         addableDs: this.props.addableDs,
+      });
+    }
+    if (prevProps.addableTooljetDbTables !== this.props.addableTooljetDbTables) {
+      this.setState({
+        addableTooljetDbTables: this.props.addableTooljetDbTables,
       });
     }
     if (prevProps.addableFolders !== this.props.addableFolders) {
@@ -253,6 +271,7 @@ class BaseManageGranularAccess extends React.Component {
       initialPermissionStateWorkflowFolder,
       initialPermissionStateModuleFolder,
       initialPermissionStateDataSourceFolder,
+      initialPermissionStateTjdb,
       isAll,
       newPermissionName,
       isCustom,
@@ -282,6 +301,8 @@ class BaseManageGranularAccess extends React.Component {
           return {
             folderId: option.value,
           };
+        } else if (type === RESOURCE_TYPE.TOOLJET_DB_TABLES) {
+          return TOOLJET_DB.toResourceItem(option.value);
         } else {
           return {
             dataSourceId: option.value,
@@ -313,6 +334,7 @@ class BaseManageGranularAccess extends React.Component {
         ...(type == RESOURCE_TYPE.WORKFLOW_FOLDERS && { ...initialPermissionStateWorkflowFolder }),
         ...(type == RESOURCE_TYPE.MODULE_FOLDERS && { ...initialPermissionStateModuleFolder }),
         ...(type == RESOURCE_TYPE.DATA_SOURCE_FOLDERS && { ...initialPermissionStateDataSourceFolder }),
+        ...(type == RESOURCE_TYPE.TOOLJET_DB_TABLES && { action: initialPermissionStateTjdb }),
         resourcesToAdd: resourcesToAdd,
       },
     };
@@ -571,6 +593,24 @@ class BaseManageGranularAccess extends React.Component {
           selectedResources: selectedResources,
         },
       });
+    } else if (granularPermission.type === RESOURCE_TYPE.TOOLJET_DB_TABLES) {
+      const row = granularPermission?.[TOOLJET_DB.groupPermissionKey] ?? {};
+      const permissionState = { canEdit: !!row.canEdit, canUse: !!row.canUse, canRunQuery: row.canRunQuery ?? true };
+      const selectedResources = TOOLJET_DB.picks(row).map(TOOLJET_DB.toOption);
+      this.setState({
+        ...fixedState,
+        modalTitle: 'Edit ToolJet Database permissions',
+        resourceType: RESOURCE_TYPE.TOOLJET_DB_TABLES,
+        initialPermissionStateTjdb: permissionState,
+        selectedResources,
+        initialState: {
+          type: RESOURCE_TYPE.TOOLJET_DB_TABLES,
+          initialPermissionStateTjdb: permissionState,
+          isAll: !!granularPermission.isAll,
+          newPermissionName: granularPermission?.name,
+          selectedResources,
+        },
+      });
     } else if (granularPermission.type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS) {
       const foldersGroupPermission = granularPermission?.foldersGroupPermissions;
       const currentFolders = foldersGroupPermission?.groupFolders;
@@ -631,6 +671,18 @@ class BaseManageGranularAccess extends React.Component {
       case RESOURCE_TYPE.DATA_SOURCES:
         return (
           <DataSourceResourcePermissions
+            updateOnlyGranularPermissions={this.updateOnlyGranularPermissions}
+            permissions={permissions}
+            currentGroupPermission={currentGroupPermission}
+            openEditPermissionModal={this.openEditPermissionModal}
+            isEditable={isEditable}
+            key={permissions.id}
+          />
+        );
+      case RESOURCE_TYPE.TOOLJET_DB_TABLES:
+        return (
+          <DataSourceResourcePermissions
+            variant={ACCESS_LEVEL_VARIANTS.tooljetDb}
             updateOnlyGranularPermissions={this.updateOnlyGranularPermissions}
             permissions={permissions}
             currentGroupPermission={currentGroupPermission}
@@ -716,6 +768,8 @@ class BaseManageGranularAccess extends React.Component {
         return this.state.addableApps;
       case RESOURCE_TYPE.DATA_SOURCES:
         return this.state.addableDs;
+      case RESOURCE_TYPE.TOOLJET_DB_TABLES:
+        return this.state.addableTooljetDbTables;
       case RESOURCE_TYPE.WORKFLOWS:
         return this.state.addableWorkflows;
       case RESOURCE_TYPE.FOLDERS:
@@ -782,6 +836,7 @@ class BaseManageGranularAccess extends React.Component {
       initialPermissionStateWorkflowFolder,
       initialPermissionStateModuleFolder,
       initialPermissionStateDataSourceFolder,
+      initialPermissionStateTjdb,
       selectedEnvironments,
     } = this.state;
     const type = currentEditingPermissions.type;
@@ -795,6 +850,10 @@ class BaseManageGranularAccess extends React.Component {
       type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS
     ) {
       currentResource = currentEditingPermissions?.foldersGroupPermissions?.groupFolders?.map((f) => f.folder.id) ?? [];
+    } else if (type === RESOURCE_TYPE.TOOLJET_DB_TABLES) {
+      currentResource = TOOLJET_DB.picks(currentEditingPermissions?.[TOOLJET_DB.groupPermissionKey]).map(
+        TOOLJET_DB.pickId
+      );
     } else {
       currentResource =
         currentEditingPermissions?.dataSourcesGroupPermission?.groupDataSources?.map((ds) => ds.dataSource.id) ?? [];
@@ -819,6 +878,8 @@ class BaseManageGranularAccess extends React.Component {
           return {
             folderId: id,
           };
+        } else if (type === RESOURCE_TYPE.TOOLJET_DB_TABLES) {
+          return TOOLJET_DB.toResourceItem(id);
         } else {
           return {
             dataSourceId: id,
@@ -839,6 +900,10 @@ class BaseManageGranularAccess extends React.Component {
     ) {
       groupResToDelete = currentEditingPermissions?.foldersGroupPermissions?.groupFolders?.filter((groupFolder) =>
         resourceItemsToDelete?.includes(groupFolder.folderId)
+      );
+    } else if (type === RESOURCE_TYPE.TOOLJET_DB_TABLES) {
+      groupResToDelete = TOOLJET_DB.picks(currentEditingPermissions?.[TOOLJET_DB.groupPermissionKey]).filter((pick) =>
+        resourceItemsToDelete?.includes(TOOLJET_DB.pickId(pick))
       );
     } else {
       groupResToDelete = currentEditingPermissions?.dataSourcesGroupPermission?.groupDataSources?.filter((groupDs) =>
@@ -871,6 +936,8 @@ class BaseManageGranularAccess extends React.Component {
       actions = initialPermissionStateModuleFolder;
     } else if (type === RESOURCE_TYPE.DATA_SOURCE_FOLDERS) {
       actions = initialPermissionStateDataSourceFolder;
+    } else if (type === RESOURCE_TYPE.TOOLJET_DB_TABLES) {
+      actions = initialPermissionStateTjdb;
     } else {
       actions = initialPermissionStateDs;
     }
@@ -956,11 +1023,17 @@ class BaseManageGranularAccess extends React.Component {
     // Groups with end-users cannot hold builder-level data source access; only query-run restriction
     const isEndUserGroup = this.props?.groupPermission?.name === 'end-user' || hasEndUsers;
     this.setState((prevState) => ({
-      modalTitle: `Add ${RESOURCE_NAME_MAPPING[resourceType].toLowerCase()} permissions`,
+      // "ToolJet Database" is a product name, so it keeps its capitals.
+      modalTitle: `Add ${
+        resourceType === RESOURCE_TYPE.TOOLJET_DB_TABLES
+          ? RESOURCE_NAME_MAPPING[resourceType]
+          : RESOURCE_NAME_MAPPING[resourceType].toLowerCase()
+      } permissions`,
       resourceType,
       showAddPermissionModal: true,
       initialPermissionState: { ...prevState.initialPermissionState, canView: true },
       initialPermissionStateDs: { ...prevState.initialPermissionStateDs, canUse: !isEndUserGroup, canRunQuery: true },
+      initialPermissionStateTjdb: { ...TOOLJET_DB.emptyState, canUse: !isEndUserGroup },
       initialPermissionStateFolder: { ...prevState.initialPermissionStateFolder, canViewApps: true },
       initialPermissionStateWorkflowFolder: { ...prevState.initialPermissionStateWorkflowFolder, canViewApps: true },
       initialPermissionStateModuleFolder: { ...prevState.initialPermissionStateModuleFolder, canViewApps: true },
@@ -1003,6 +1076,7 @@ class BaseManageGranularAccess extends React.Component {
         canEditApps: false,
         canViewApps: false,
       },
+      initialPermissionStateTjdb: TOOLJET_DB.emptyState,
       selectedResources: [],
       selectedEnvironments: [],
       resourceType: '',
@@ -1039,18 +1113,18 @@ class BaseManageGranularAccess extends React.Component {
 
     const selectedItems = this.state.initialState?.selectedResources;
     const newSelectedItems = newState.selectedResources;
-    const newPermissionState =
-      type === RESOURCE_TYPE.DATA_SOURCES ? newState.initialPermissionStateDs : newState.initialPermissionState;
+    const accessLevelVariant = ACCESS_LEVEL_VARIANT_BY_TYPE[type];
+    const newPermissionState = newState.initialPermissionState;
 
-    const permissionStateChanged =
-      type === RESOURCE_TYPE.DATA_SOURCES
-        ? this.state.initialState.initialPermissionStateDs?.canUse !== newPermissionState?.canUse ||
-          this.state.initialState.initialPermissionStateDs?.canConfigure !== newPermissionState?.canConfigure ||
-          (this.state.initialState.initialPermissionStateDs?.canRunQuery ?? true) !==
-            (newPermissionState?.canRunQuery ?? true)
-        : this.state.initialState.initialPermissionState?.canEdit !== newPermissionState?.canEdit ||
-          newPermissionState?.canView !== this.state.initialState.initialPermissionState?.canView ||
-          newPermissionState?.hideFromDashboard !== this.state.initialState.initialPermissionState?.hideFromDashboard;
+    const permissionStateChanged = accessLevelVariant
+      ? accessLevelChanged(
+          accessLevelVariant,
+          this.state.initialState[accessLevelVariant.stateKey],
+          newState[accessLevelVariant.stateKey]
+        )
+      : this.state.initialState.initialPermissionState?.canEdit !== newPermissionState?.canEdit ||
+        newPermissionState?.canView !== this.state.initialState.initialPermissionState?.canView ||
+        newPermissionState?.hideFromDashboard !== this.state.initialState.initialPermissionState?.hideFromDashboard;
 
     const selectedItemsChanged = JSON.stringify(selectedItems) !== JSON.stringify(newSelectedItems);
     const isAllChanged = this.state.initialState.isAll !== newState.isAll;
@@ -1133,18 +1207,18 @@ class BaseManageGranularAccess extends React.Component {
     const showPermissionInfo = currentGroupPermission.name == 'admin' || currentGroupPermission.name == 'end-user';
     // Adding a data-source permission that grants nothing (no builder access, no restriction) is a no-op; block it.
     // Edit left alone: legacy all-false end-user rows must stay editable (resource list).
-    const { canUse, canConfigure, canRunQuery } = this.state.initialPermissionStateDs;
-    const isEmptyDsPermission =
-      modalType === 'add' &&
-      resourceType === RESOURCE_TYPE.DATA_SOURCES &&
-      !canUse &&
-      !canConfigure &&
-      canRunQuery !== false;
+    const addingVariant = modalType === 'add' && ACCESS_LEVEL_VARIANT_BY_TYPE[resourceType];
+    const addingState = addingVariant && this.state[addingVariant.stateKey];
+    const isEmptyAccessLevelPermission =
+      !!addingVariant &&
+      !addingState?.canUse &&
+      !addingState?.[addingVariant.fullAccess.key] &&
+      addingState?.canRunQuery !== false;
     const addPermissionTooltipMessage = !newPermissionName
       ? 'Please input permissions name'
       : isCustom && this.getSelectedResources().length === 0
         ? 'Please select apps or select all apps option'
-        : isEmptyDsPermission
+        : isEmptyAccessLevelPermission
           ? 'Select an access level or restrict query run'
           : '';
     const isBasicPlan = this.props.isBasicPlan;
@@ -1200,7 +1274,9 @@ class BaseManageGranularAccess extends React.Component {
                           ? 'modules'
                           : resourceType === RESOURCE_TYPE.WORKFLOWS
                             ? 'workflows'
-                            : 'datasource'
+                            : resourceType === RESOURCE_TYPE.TOOLJET_DB_TABLES
+                              ? 'table'
+                              : 'datasource'
                     }
                     fill="var(--slate8)"
                   />
@@ -1234,7 +1310,7 @@ class BaseManageGranularAccess extends React.Component {
                 (modalType === 'add' && !newPermissionName) ||
                 (modalType === 'edit' && !hasChanges) ||
                 (isCustom && this.getSelectedResources().length === 0) ||
-                isEmptyDsPermission,
+                isEmptyAccessLevelPermission,
               tooltipMessage: addPermissionTooltipMessage,
             }}
             disableBuilderLevelUpdate={disableEditUpdate}
@@ -1311,6 +1387,7 @@ class BaseManageGranularAccess extends React.Component {
                         RESOURCE_TYPE.APPS,
                         RESOURCE_TYPE.MODULES,
                         RESOURCE_TYPE.DATA_SOURCES,
+                        RESOURCE_TYPE.TOOLJET_DB_TABLES,
                         RESOURCE_TYPE.WORKFLOWS,
                         RESOURCE_TYPE.FOLDERS,
                         RESOURCE_TYPE.WORKFLOW_FOLDERS,

@@ -13,6 +13,7 @@ import WarningInfo from '../Icons/Edit-information.svg';
 import { serialDataType } from '../constants';
 import ChangesComponent from '../ChangesComponent';
 import posthogHelper from '@/modules/common/helpers/posthogHelper';
+import { withCreatedTable } from '../tableActionState';
 import useMigrationModal from '../MigrationConfirmModal/useMigrationModal';
 import { CHANGE_TYPE } from '../MigrationConfirmModal';
 
@@ -222,6 +223,11 @@ const TableForm = ({
     }
 
     toast.success(`${tableName} created successfully`);
+    const session = authenticationService.currentSessionValue;
+    authenticationService.updateCurrentSession({
+      ...session,
+      tooljet_db_group_permissions: withCreatedTable(session?.tooljet_db_group_permissions, data.result.id),
+    });
     onCreate && onCreate({ id: data.result.id, table_name: tableName });
     posthogHelper.captureEvent('click_create_tooljet_table', {
       workspace_id:

@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { ResourcePermissionQueryObject, ResourcesItem, UserAppsPermissions, EnvironmentPermissionSet } from './types';
+import {
+  ResourcePermissionQueryObject,
+  ResourcesItem,
+  UserAppsPermissions,
+  EnvironmentPermissionSet,
+  UserTooljetDbPermissions,
+} from './types';
 import { Brackets, EntityManager, SelectQueryBuilder } from 'typeorm';
 import { GroupPermissions } from '@entities/group_permissions.entity';
 import { MODULES } from '@modules/app/constants/modules';
@@ -8,10 +14,40 @@ import { AppBase } from '@entities/app_base.entity';
 import { FolderApp } from '@entities/folder_app.entity';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
-import { USER_ROLE } from '@modules/group-permissions/constants';
+import { ResourceType, USER_ROLE } from '@modules/group-permissions/constants';
+import { InternalTable } from '@entities/internal_table.entity';
 import { RESOURCE_TO_APP_TYPE_MAP } from './constants';
 import { RolesRepository } from '@modules/roles/repository';
 import { APP_TYPES } from '@modules/apps/constants';
+
+export function resolveTooljetDbPermissions(
+  granularPermissions: GranularPermissions[],
+  ownedTableIds: string[]
+): UserTooljetDbPermissions {
+  const editable = new Set(ownedTableIds);
+  const usable = new Set(ownedTableIds);
+  let isAllEditable = false;
+  let isAllUsable = false;
+
+  for (const permission of granularPermissions) {
+    const tablesPermission = permission.tooljetDbTablesGroupPermission;
+    if (permission.type !== ResourceType.TOOLJET_DB_TABLE || !tablesPermission) continue;
+
+    const canEdit = tablesPermission.canEdit;
+    const canUse = canEdit || tablesPermission.canUse;
+    if (permission.isAll) {
+      isAllEditable = isAllEditable || canEdit;
+      isAllUsable = isAllUsable || canUse;
+      continue;
+    }
+    for (const { tableId } of tablesPermission.groupTooljetDbTables ?? []) {
+      if (canEdit) editable.add(tableId);
+      if (canUse) usable.add(tableId);
+    }
+  }
+
+  return { editableTablesId: [...editable], isAllEditable, usableTablesId: [...usable], isAllUsable };
+}
 
 @Injectable()
 export class AbilityUtilService {
@@ -118,6 +154,9 @@ export class AbilityUtilService {
           item.resource === MODULES.APP || item.resource === MODULES.WORKFLOWS || item.resource === MODULES.MODULES
       );
       const dataSourcesResourcesList = resources.filter((item) => item.resource === MODULES.GLOBAL_DATA_SOURCE);
+      if (resources.some((item) => item.resource === MODULES.TOOLJET_DATABASE)) {
+        this.addTooljetDbPermissionsToQuery(query);
+      }
       // const foldersResourcesList = resources.filter((item) => item.resource === MODULES.FOLDER);
 
       if (appsAndWorkflowResourcesList?.length) {
@@ -132,6 +171,40 @@ export class AbilityUtilService {
     }
 
     return query;
+  }
+
+  private addTooljetDbPermissionsToQuery(query: SelectQueryBuilder<GroupPermissions>) {
+    query
+      .leftJoin('granularPermissions.tooljetDbTablesGroupPermission', 'tooljetDbTablesGroupPermission')
+      .leftJoin('tooljetDbTablesGroupPermission.groupTooljetDbTables', 'groupTooljetDbTables')
+      .addSelect([
+        'tooljetDbTablesGroupPermission.id',
+        'tooljetDbTablesGroupPermission.canEdit',
+        'tooljetDbTablesGroupPermission.canUse',
+        'tooljetDbTablesGroupPermission.canRunQuery',
+        'groupTooljetDbTables.id',
+        'groupTooljetDbTables.tableId',
+      ]);
+  }
+
+  async createUserTooljetDbPermissions(
+    granularPermissions: GranularPermissions[],
+    user: User,
+    organizationId: string,
+    manager: EntityManager,
+    isEndUser = false
+  ): Promise<UserTooljetDbPermissions> {
+    // Creator rights follow the current role, so a demoted builder loses them and gets them back on promotion.
+    const ownedTables = isEndUser
+      ? []
+      : await manager.find(InternalTable, {
+          where: { createdBy: user.id, organizationId },
+          select: ['id'],
+        });
+    return resolveTooljetDbPermissions(
+      granularPermissions,
+      ownedTables.map((table) => table.id)
+    );
   }
 
   private addFolderPermissionsToQuery(query: SelectQueryBuilder<GroupPermissions>) {

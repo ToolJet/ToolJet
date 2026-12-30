@@ -19,6 +19,11 @@ jest.mock('../../../../src/helpers/database.helper', () => ({
 import { GranularPermissionsUtilService } from '../../../../src/modules/group-permissions/util-services/granular-permissions.util.service';
 import { ERROR_HANDLER } from '../../../../src/modules/group-permissions/constants/error';
 import { LICENSE_FIELD } from '../../../../src/modules/licensing/constants';
+import {
+  isTooljetDbBuilderLevel,
+  syncTjdbWorkspaceFlags,
+  toStoredTooljetDbAccess,
+} from '@modules/group-permissions/helpers/tooljet-db-actions';
 
 function makeService(opts: { getUsersInGroup?: jest.Mock; getRoleUsersList?: jest.Mock; getLicenseTerms?: jest.Mock }) {
   const groupPermissionsRepository = { getUsersInGroup: opts.getUsersInGroup ?? jest.fn() } as any;
@@ -88,6 +93,59 @@ describe('GranularPermissionsUtilService.validateResourceAction (environment-per
 
     await expect((service as any).validateResourceAction(params, false, {} as any)).rejects.toMatchObject({
       response: { message: { error: ERROR_HANDLER.UPDATE_EDITABLE_PERMISSION_END_USER_GROUP } },
+    });
+  });
+});
+
+describe('ToolJet Database access levels of a group permission', () => {
+  describe('isTooljetDbBuilderLevel | only builders may hold Edit or Build with', () => {
+    it.each([
+      [{ canEdit: true }, true],
+      [{ canUse: true }, true],
+      [{ canEdit: false, canUse: false, canRunQuery: false }, false],
+      [undefined, false],
+    ])('should return %p -> %p', (actions, expected) => {
+      expect(isTooljetDbBuilderLevel(actions)).toBe(expected);
+    });
+  });
+
+  describe('toStoredTooljetDbAccess | Edit includes Build with, so only one is stored', () => {
+    it.each([
+      [
+        { canEdit: true, canUse: true },
+        { canEdit: true, canUse: false },
+      ],
+      [
+        { canEdit: false, canUse: true },
+        { canEdit: false, canUse: true },
+      ],
+      [{}, { canEdit: false, canUse: false }],
+    ])('should store %p as %p', (actions, stored) => {
+      expect(toStoredTooljetDbAccess(actions)).toEqual(stored);
+    });
+  });
+
+  describe('syncTjdbWorkspaceFlags | keeps the legacy tjdbCRUD flag and the split flags equal', () => {
+    it.each([
+      ['old client grants tjdbCRUD only', {}, { tjdbCRUD: true }, { tjdbCreate: true, tjdbDelete: true }],
+      ['old client revokes tjdbCRUD only', {}, { tjdbCRUD: false }, { tjdbCreate: false, tjdbDelete: false }],
+      ['create on, delete stays off', { tjdbDelete: false }, { tjdbCreate: true }, { tjdbCRUD: true }],
+      ['delete off, create already on', { tjdbCreate: true }, { tjdbDelete: false }, { tjdbCRUD: true }],
+      [
+        'both off',
+        { tjdbCreate: true, tjdbDelete: true },
+        { tjdbCreate: false, tjdbDelete: false },
+        { tjdbCRUD: false },
+      ],
+      [
+        'split flags win over tjdbCRUD',
+        {},
+        { tjdbCRUD: true, tjdbCreate: false, tjdbDelete: false },
+        { tjdbCRUD: false },
+      ],
+      ['no ToolJet Database flag sent', { tjdbCreate: true }, { appCreate: true }, {}],
+    ])('should handle %s', (_case, current, update, expected) => {
+      expect(syncTjdbWorkspaceFlags(current, update)).toEqual(expected);
     });
   });
 });

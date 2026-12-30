@@ -12,6 +12,7 @@ import { GetUsersResponse } from '../types';
 import { GroupPermissions } from '@entities/group_permissions.entity';
 import { UserPermissions } from '@modules/ability/types';
 import { AddableResourceItem } from '../types/granular_permissions';
+import { ResourceType } from '../constants';
 
 export interface IGroupPermissionsControllerV2 {
   create(user: UserEntity, createGroupPermissionDto: CreateGroupPermissionDto): Promise<GroupPermissions>;
@@ -34,6 +35,7 @@ export interface IGroupPermissionsControllerV2 {
 export interface IGranularPermissionsController {
   getAddableApps(user: UserEntity): Promise<AddableResourceItem[]>;
   getAddableDs(user: UserEntity): Promise<AddableResourceItem[]>;
+  getAddableTooljetDbTables(user: UserEntity): Promise<AddableResourceItem[]>;
   createGranularAppPermissions(
     user: UserEntity,
     groupId: string,
@@ -57,4 +59,15 @@ export interface IGranularPermissionsController {
   ): Promise<void>;
   deleteGranularAppPermissions(user: UserEntity, granularPermissionsId: string): Promise<void>;
   deleteGranularDataPermissions(user: UserEntity, granularPermissionsId: string): Promise<void>;
+  createGranularTooljetDbPermissions(
+    user: UserEntity,
+    groupId: string,
+    createGranularPermissionsDto: CreateGranularPermissionDto
+  ): Promise<GranularPermissions>;
+  updateGranularTooljetDbPermissions(
+    user: UserEntity,
+    granularPermissionsId: string,
+    updateGranularPermissionDto: UpdateGranularPermissionDto<ResourceType.TOOLJET_DB_TABLE>
+  ): Promise<void>;
+  deleteGranularTooljetDbPermissions(user: UserEntity, granularPermissionsId: string): Promise<void>;
 }
