@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from '../args.ts';
 import { readEnv } from '../env.ts';
-import { reachable } from '../net.ts';
+import { hostPort, reachable } from '../net.ts';
 import { defaultBase, nvmrc, repoAt, SUBMODULES } from '../repo.ts';
 import { ports } from '../services.ts';
 import { capture } from '../sh.ts';
@@ -46,7 +46,7 @@ type Check = { name: string; ok: boolean; level: 'fail' | 'warn'; detail: string
 
 export const doctor: Command = {
   name: 'doctor',
-  summary: 'Check prerequisites (node, submodules, env, Postgres, Redis, gh) with fix hints',
+  summary: 'Check prerequisites (node, submodules, env, Postgres, Redis, PostgREST, gh) with fix hints',
   usage: 'tj doctor [--json]',
   async run({ cwd }) {
     const repo = await repoAt(cwd);
@@ -68,6 +68,14 @@ export const doctor: Command = {
     add({ name: 'createdb', ok: createdb.code === 0, level: 'fail', detail: createdb.out || 'missing', hint: 'install Postgres client tools' });
     const redis = `${env.REDIS_HOST || 'localhost'}:${env.REDIS_PORT || 6379}`;
     add({ name: 'redis', ok: await reachable(env.REDIS_HOST || 'localhost', Number(env.REDIS_PORT || 6379)), level: 'warn', detail: redis, hint: 'docker compose up -d redis (needed by tj start)' });
+    const tjdb = hostPort(env.PGRST_HOST || 'http://localhost:3001'); // the server's own default (postgrest-proxy.service.ts)
+    add({
+      name: 'postgrest',
+      ok: await reachable(tjdb.host, tjdb.port),
+      level: 'warn',
+      detail: `${tjdb.host}:${tjdb.port}`,
+      hint: `start PostgREST: server/src/modules/tooljet-db/external-modules/postgrest/README.md  (without it ToolJet Database queries fail with "reading 'rawBody'")`,
+    });
     const gh = await capture('gh', ['auth', 'status'], { cwd: repo.root });
     add({ name: 'gh auth', ok: gh.code === 0, level: 'warn', detail: gh.code === 0 ? 'logged in' : 'not logged in', hint: 'gh auth login' });
     const ghVersion = (await capture('gh', ['--version'], { cwd: repo.root })).out.match(/(\d+)\.(\d+)/);

@@ -9,7 +9,7 @@ import { type Command, parse, resolve } from '../src/args.ts';
 import { installedFrom, nestedModules } from '../src/commands/setup.ts';
 import { unsavedWork } from '../src/commands/wt.ts';
 import { setKeys } from '../src/env.ts';
-import { freePort } from '../src/net.ts';
+import { freePort, hostPort } from '../src/net.ts';
 import { dbNames, slugHash } from '../src/repo.ts';
 
 test('slugHash matches git hash-object, so names match earlier tooling', () => {
@@ -54,6 +54,13 @@ test('freePort skips a port that is in use', async () => {
 test('freePort skips ports already handed out', async () => {
   const from = await freePort(20000);
   assert.notEqual(await freePort(from, new Set([from])), from);
+});
+
+test('hostPort reads every address form PGRST_HOST allows', () => {
+  assert.deepEqual(hostPort('localhost:3001'), { host: 'localhost', port: 3001 });
+  assert.deepEqual(hostPort('http://localhost:3001'), { host: 'localhost', port: 3001 });
+  assert.deepEqual(hostPort('postgrest'), { host: 'postgrest', port: 80 });
+  assert.deepEqual(hostPort('https://tjdb.example.com'), { host: 'tjdb.example.com', port: 443 });
 });
 
 // git hooks export GIT_DIR/GIT_INDEX_FILE; they would point the temp repos below at the real one
