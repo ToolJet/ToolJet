@@ -288,11 +288,17 @@ jobs:
   # Runs in both lanes: the whole suite takes seconds, and scoping it to changed
   # files let PRs pass green without running a test.
   test-frontend:
-    name: 'Test Suite · frontend'
+    name: 'Test Suite · frontend (${{ matrix.shard }}/2)'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: detect-changes
     if: needs.detect-changes.outputs.frontend == 'true'
+    # The suite no longer fits one runner inside the time limit, so jest splits the
+    # spec files between two. ci-gate reads the result of the matrix as a whole.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     defaults:
       run:
         working-directory: frontend
@@ -335,14 +341,17 @@ jobs:
       # Layout first: a misfiled or *.test.* spec silently never runs, so this
       # must fail the build before the suite reports a misleading green.
       - name: Validate test layout
+        if: matrix.shard == 1
         run: npm run test:layout
       # Widget testing contracts are validated in the separate `widget-contracts` job below.
-      - name: Run full test suite with coverage
-        run: npm run test:ci
+      # No coverage merge: nothing downstream reads the frontend report.
+      - name: Run test shard with coverage
+        run: npm run test:ci -- --shard=${{ matrix.shard }}/2
       # Fails if an App Builder source file is not assigned to a subsystem in
       # app-builder-coverage-manifest.json. The harness contract spec already
       # runs in the full suite above via testMatch.
       - name: Validate App Builder coverage manifest
+        if: matrix.shard == 1
         run: npm run validate:app-builder-coverage-manifest
 
   # Separate job, and therefore a separate status check, so a contract violation can't
