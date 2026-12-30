@@ -33,7 +33,7 @@ ToolJet's Terraform scripts create a virtual machine with Docker installed on [A
 
 ### 1. Create the Files {#create-the-files}
 
-Choose where your database runs, and enter the address people will open ToolJet at. You get both files ToolJet needs: `docker-compose.yaml`, which describes the containers, and `.env`, which holds ToolJet's settings.
+Choose where your database runs, and enter the address people will open ToolJet at. For PostgreSQL in Compose, also type the password you want for it. You get both files ToolJet needs: `docker-compose.yaml`, which describes the containers, and `.env`, which holds ToolJet's settings.
 
 <SetupBuilder platform="docker" />
 

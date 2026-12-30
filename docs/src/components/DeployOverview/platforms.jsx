@@ -46,6 +46,19 @@ const WEB_PODS = { ...tooljet({ title: 'ToolJet pods', sub: 'Deployment, port 30
 const WORKER_PODS = { id: 'worker', icon: <Workflow size={18} />, title: 'Workers', sub: 'WORKER=true', many: true, say: 'Worker pods run the same image with WORKER=true, and take workflow jobs from the shared Redis. They’re optional.' };
 const SHARED_REDIS_BOX = { id: 'redis', icon: <Layers size={18} />, title: 'Redis', sub: 'Shared by every pod', say: 'One Redis that every pod shares, so they can coordinate workflow jobs. Run it in the cluster, or use a managed Redis.' };
 
+/* GKE, AKS, EKS and OpenShift: one pod, or more pods with a shared Redis. */
+const PODS_TABS = [['one', 'One pod'], ['many', 'More pods']];
+const morePods = (frame, entry, db, managed, fact) => ({
+  flow: [USERS, { ...entry, chips: undefined }, { frame, items: [{ stack: [WEB_PODS, WORKER_PODS] }] }, { stack: [db, {
+    id: 'redis',
+    icon: <Layers size={18} />,
+    title: 'Redis',
+    sub: managed ? `In the cluster, or ${managed}` : 'In the cluster, or managed',
+    say: `One Redis that every pod shares, so they can coordinate workflow jobs. Run it in the ${frame.startsWith('OpenShift') ? 'project' : 'cluster'} with redis.yaml, or use ${managed || 'a managed Redis'}, with maxmemory-policy set to noeviction.`,
+  }] }],
+  facts: [['Pods', 'ToolJet pods, and worker pods if you want them'], ['Redis', 'One, shared by every pod'], fact],
+});
+
 const MAPS = {
   docker: {
     tabs: [['built-in', 'PostgreSQL in Compose'], ['external', 'Your own PostgreSQL']],
@@ -142,28 +155,52 @@ const MAPS = {
     },
   },
   'kubernetes-gke': {
-    view: () => ({
-      flow: [USERS, { id: 'lb', icon: <Split size={18} />, title: 'Load balancer', sub: 'GKE Ingress, static IP', chips: ['Managed certificate'], say: 'GKE Ingress creates a Google Cloud load balancer at your static IP address, with a Google-managed certificate for your domain.' }, { frame: 'GKE cluster', items: [POD] }, database('Cloud SQL', 'PostgreSQL 16')],
-      facts: [['Address', 'A reserved global static IP'], ['HTTPS', 'A Google-managed certificate'], ['Health check', 'From the pod’s readiness probe, /api/health']],
-    }),
+    tabs: PODS_TABS,
+    view: (tab) => {
+      const lb = { id: 'lb', icon: <Split size={18} />, title: 'Load balancer', sub: 'GKE Ingress, static IP', chips: ['Managed certificate'], say: 'GKE Ingress creates a Google Cloud load balancer at your static IP address, with a Google-managed certificate for your domain.' };
+      const db = database('Cloud SQL', 'PostgreSQL 16');
+      if (tab === 'many') return morePods('GKE cluster', lb, db, 'Memorystore for Redis', ['Address', 'A reserved global static IP']);
+      return {
+        flow: [USERS, lb, { frame: 'GKE cluster', items: [POD] }, db],
+        facts: [['Address', 'A reserved global static IP'], ['HTTPS', 'A Google-managed certificate'], ['Health check', 'From the pod’s readiness probe, /api/health']],
+      };
+    },
   },
   'kubernetes-aks': {
-    view: () => ({
-      flow: [USERS, { id: 'lb', icon: <Split size={18} />, title: 'Load balancer', sub: 'Static public IP', say: 'A Service of type LoadBalancer gives ToolJet an Azure load balancer at a static public IP address.' }, { frame: 'AKS cluster', items: [POD] }, database('Azure Database', 'for PostgreSQL 16')],
-      facts: [['Address', 'A static public IP'], ['Database', 'Azure Database for PostgreSQL flexible server'], ['HTTPS', 'Add an ingress controller in front']],
-    }),
+    tabs: PODS_TABS,
+    view: (tab) => {
+      const lb = { id: 'lb', icon: <Split size={18} />, title: 'Load balancer', sub: 'Static public IP', say: 'A Service of type LoadBalancer gives ToolJet an Azure load balancer at a static public IP address.' };
+      const db = database('Azure Database', 'for PostgreSQL 16');
+      if (tab === 'many') return morePods('AKS cluster', lb, db, 'Azure Managed Redis', ['Address', 'A static public IP']);
+      return {
+        flow: [USERS, lb, { frame: 'AKS cluster', items: [POD] }, db],
+        facts: [['Address', 'A static public IP'], ['Database', 'Azure Database for PostgreSQL flexible server'], ['HTTPS', 'Add an ingress controller in front']],
+      };
+    },
   },
   'kubernetes-eks': {
-    view: () => ({
-      flow: [USERS, { id: 'alb', icon: <Split size={18} />, title: 'Load balancer', sub: 'AWS Load Balancer Controller', say: 'The AWS Load Balancer Controller creates an Application Load Balancer from the Ingress, with your ACM certificate, and checks /api/health.' }, { frame: 'EKS cluster', items: [POD] }, database('Amazon RDS', 'PostgreSQL 16')],
-      facts: [['Load balancer', 'An Application Load Balancer, from the Ingress'], ['HTTPS', 'Your certificate in AWS Certificate Manager'], ['Database', 'Amazon RDS, over SSL']],
-    }),
+    tabs: PODS_TABS,
+    view: (tab) => {
+      const lb = { id: 'alb', icon: <Split size={18} />, title: 'Load balancer', sub: 'AWS Load Balancer Controller', say: 'The AWS Load Balancer Controller creates an Application Load Balancer from the Ingress, with your ACM certificate, and checks /api/health.' };
+      const db = database('Amazon RDS', 'PostgreSQL 16');
+      if (tab === 'many') return morePods('EKS cluster', lb, db, 'Amazon ElastiCache', ['Load balancer', 'An Application Load Balancer, from the Ingress']);
+      return {
+        flow: [USERS, lb, { frame: 'EKS cluster', items: [POD] }, db],
+        facts: [['Load balancer', 'An Application Load Balancer, from the Ingress'], ['HTTPS', 'Your certificate in AWS Certificate Manager'], ['Database', 'Amazon RDS, over SSL']],
+      };
+    },
   },
   openshift: {
-    view: () => ({
-      flow: [USERS, { id: 'route', icon: <Route size={18} />, title: 'Route', sub: 'TLS at the edge', say: 'An OpenShift Route gives ToolJet its address, and the router handles HTTPS.' }, { frame: 'OpenShift project', items: [POD] }, database('PostgreSQL 16', 'In or outside the cluster')],
-      facts: [['Address', 'A Route, with TLS at the edge'], ['Runs as', 'Any user ID, which the image supports'], ['Settings', 'In the tooljet-server Secret']],
-    }),
+    tabs: PODS_TABS,
+    view: (tab) => {
+      const route = { id: 'route', icon: <Route size={18} />, title: 'Route', sub: 'TLS at the edge', say: 'An OpenShift Route gives ToolJet its address, and the router handles HTTPS.' };
+      const db = database('PostgreSQL 16', 'In or outside the cluster');
+      if (tab === 'many') return morePods('OpenShift project', route, db, null, ['Address', 'A Route, with TLS at the edge']);
+      return {
+        flow: [USERS, route, { frame: 'OpenShift project', items: [POD] }, db],
+        facts: [['Address', 'A Route, with TLS at the edge'], ['Runs as', 'Any user ID, which the image supports'], ['Settings', 'In the tooljet-server Secret']],
+      };
+    },
   },
   helm: {
     tabs: [['chart', 'PostgreSQL in the chart'], ['external', 'Your own PostgreSQL']],
@@ -261,13 +298,11 @@ const hex = (bytes) => {
   crypto.getRandomValues(a);
   return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
 };
-/* Letters and digits only, so the password is safe in a connection URL. */
-const password = () => {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-  const a = new Uint32Array(24);
-  crypto.getRandomValues(a);
-  return Array.from(a, (n) => chars[n % chars.length]).join('');
-};
+/* Passwords are never generated: people type their own, or replace these. */
+const DB_PASS = '<your-database-password>';
+const REDIS_PASS = '<your-redis-password>';
+/* Characters that a .env file, or the shell that reads it, would change. */
+const ENV_UNSAFE = /[$\s'"`\\]/;
 
 const IMAGE = 'tooljet/tooljet:ee-lts-latest';
 const RDS_BUNDLE = '/home/appuser/certs/global-bundle.pem';
@@ -525,8 +560,9 @@ export function SetupBuilder({ platform }) {
   const [ssl, setSsl] = useState(Boolean(cfg.ssl));
   const [worker, setWorker] = useState(true);
   const [format, setFormat] = useState('env');
-  const [keys, setKeys] = useState({ lockbox: '', secret: '', jwt: '', pass: '' });
-  const fresh = () => setKeys({ lockbox: hex(32), secret: hex(64), jwt: hex(32), pass: password() });
+  const [dbPass, setDbPass] = useState('');
+  const [keys, setKeys] = useState({ lockbox: '', secret: '', jwt: '' });
+  const fresh = () => setKeys({ lockbox: hex(32), secret: hex(64), jwt: hex(32) });
   useEffect(fresh, []);
 
   const builtIn = cfg.compose && db === 'built-in';
@@ -555,14 +591,15 @@ export function SetupBuilder({ platform }) {
   } catch (e) { /* not an address yet */ }
 
   const P = builtIn
-    ? { host: 'postgres', port: '5432', user: 'postgres', pass: keys.pass, app: 'tooljet_production', tj: 'tooljet_db' }
+    ? { host: 'postgres', port: '5432', user: 'postgres', pass: dbPass, app: 'tooljet_production', tj: 'tooljet_db' }
     : pg;
   const host = P.host.trim() || '<postgresql-host>';
   const user = P.user.trim() || '<username>';
-  const pass = P.pass || '<password>';
+  const pass = P.pass || (builtIn ? DB_PASS : '<password>');
   const port = P.port.trim() || '5432';
   const app = P.app.trim() || 'tooljet_production';
   const tj = cfg.ami ? 'tooljet_db' : (P.tj.trim() || 'tooljet_db');
+  const envUnsafe = Boolean(cfg.compose) && ENV_UNSAFE.test(P.pass);
   const sameDb = !builtIn && app === tj;
   const portBad = !/^\d{1,5}$/.test(port);
   const amiUnsafe = cfg.ami && AMI_UNSAFE.test(P.pass);
@@ -639,6 +676,11 @@ export function SetupBuilder({ platform }) {
         >
           <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="https://tooljet.example.com" spellCheck={false} data-bad={addressBad || undefined} />
         </Field>
+        {builtIn && (
+          <Field label="Database password" span={6} hint={envUnsafe ? 'Avoid $, quotes, backslashes and spaces' : 'Choose one for the postgres user'} bad={envUnsafe}>
+            <input value={dbPass} onChange={(e) => setDbPass(e.target.value)} type="password" autoComplete="new-password" placeholder="Your preferred password" data-bad={envUnsafe || undefined} />
+          </Field>
+        )}
         {!builtIn && (
           <>
             <Field label="PostgreSQL host" span={cfg.ami ? 6 : 4}><input value={pg.host} onChange={set('host')} placeholder={cfg.hostHint} spellCheck={false} /></Field>
@@ -648,8 +690,8 @@ export function SetupBuilder({ platform }) {
               </Field>
             )}
             <Field label="Username" span={3}><input value={pg.user} onChange={set('user')} autoComplete="off" spellCheck={false} /></Field>
-            <Field label="Password" span={3} hint={amiUnsafe ? 'Avoid @ : / # ? % and spaces' : undefined} bad={amiUnsafe}>
-              <input value={pg.pass} onChange={set('pass')} type="password" autoComplete="new-password" data-bad={amiUnsafe || undefined} />
+            <Field label="Password" span={3} hint={amiUnsafe ? 'Avoid @ : / # ? % and spaces' : envUnsafe ? 'Avoid $, quotes, backslashes and spaces' : undefined} bad={amiUnsafe || envUnsafe}>
+              <input value={pg.pass} onChange={set('pass')} type="password" autoComplete="new-password" data-bad={amiUnsafe || envUnsafe || undefined} />
             </Field>
             <Field label="App database" span={cfg.ami ? 6 : 3}><input value={pg.app} onChange={set('app')} spellCheck={false} /></Field>
             {!cfg.ami && (
@@ -701,7 +743,7 @@ export function SetupBuilder({ platform }) {
         <span>
           {cfg.ami
             ? <>The <code>setup_app</code> script fills in the rest for you: <code>LOCKBOX_MASTER_KEY</code>, <code>SECRET_KEY_BASE</code>, <code>PGRST_JWT_SECRET</code>, the <code>TOOLJET_DB</code> variables and <code>PGRST_DB_URI</code>.</>
-            : <>The keys{builtIn ? ' and the database password' : ''} are generated in your browser and never leave it. Keep <code>LOCKBOX_MASTER_KEY</code> safe: it encrypts your data source credentials.</>}
+            : <>The keys are generated in your browser and never leave it. Keep <code>LOCKBOX_MASTER_KEY</code> safe: it encrypts your data source credentials.{builtIn && !dbPass && <> Type a database password above, or replace <code>{DB_PASS}</code> wherever it appears.</>}</>}
         </span>
         {!cfg.ami && (
           <button type="button" className="pm-note__new" onClick={fresh}>
@@ -722,8 +764,10 @@ export function HelmBuilder() {
   const [pg, setPg] = useState({ host: '', port: '5432', user: '', pass: '', app: 'tooljet_production', tj: 'tooljet_db' });
   const [ssl, setSsl] = useState(false);
   const [redis, setRedis] = useState(true);
-  const [keys, setKeys] = useState({ lockbox: '', secret: '', jwt: '', pass: '', redis: '' });
-  const fresh = () => setKeys({ lockbox: hex(32), secret: hex(64), jwt: hex(32), pass: password(), redis: password() });
+  const [chartPass, setChartPass] = useState('');
+  const [redisPass, setRedisPass] = useState('');
+  const [keys, setKeys] = useState({ lockbox: '', secret: '', jwt: '' });
+  const fresh = () => setKeys({ lockbox: hex(32), secret: hex(64), jwt: hex(32) });
   useEffect(fresh, []);
   const set = (key) => (e) => setPg({ ...pg, [key]: e.target.value });
 
@@ -747,7 +791,7 @@ export function HelmBuilder() {
   const sameDb = external && app === tj;
   const uri = external
     ? `postgres://${pg.user.trim() ? encodeURIComponent(pg.user.trim()) : user}:${pg.pass ? encodeURIComponent(pg.pass) : pass}@${host}:${port}/${tj}`
-    : `postgres://postgres:${keys.pass}@tooljet-postgresql:5432/tooljet_db`;
+    : `postgres://postgres:${chartPass ? encodeURIComponent(chartPass) : DB_PASS}@tooljet-postgresql:5432/tooljet_db`;
 
   const values = [
     'apps:',
@@ -760,7 +804,7 @@ export function HelmBuilder() {
     'env:',
     `  TOOLJET_HOST: ${q(origin)}`,
     `  PGRST_JWT_SECRET: ${q(keys.jwt)}`,
-    ...(external ? [] : [`  TOOLJET_DB_PASS: ${q(keys.pass)}`, `  PGRST_DB_URI: ${q(uri)}`]),
+    ...(external ? [] : [`  TOOLJET_DB_PASS: ${q(chartPass || DB_PASS)}`, `  PGRST_DB_URI: ${q(uri)}`]),
     ...(external && ssl ? ['  PGSSLMODE: "require"'] : []),
     '',
     ...(external ? [
@@ -785,7 +829,7 @@ export function HelmBuilder() {
     ] : [
       'postgresql:',
       '  auth:',
-      `    postgresPassword: ${q(keys.pass)}`,
+      `    postgresPassword: ${q(chartPass || DB_PASS)}`,
     ]),
     ...(redis ? [
       '',
@@ -793,7 +837,7 @@ export function HelmBuilder() {
       'redis:',
       '  enabled: true',
       '  auth:',
-      `    password: ${q(keys.redis)}`,
+      `    password: ${q(redisPass || REDIS_PASS)}`,
       '  master:',
       '    persistence:',
       '      enabled: true',
@@ -816,6 +860,11 @@ export function HelmBuilder() {
         <Field label="Where your users will open ToolJet" span={6} hint={addressBad ? 'Start with http:// or https://' : undefined} bad={addressBad}>
           <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="https://tooljet.example.com" spellCheck={false} data-bad={addressBad || undefined} />
         </Field>
+        {!external && (
+          <Field label="Database password" span={redis ? 3 : 6} hint="For the chart’s PostgreSQL">
+            <input value={chartPass} onChange={(e) => setChartPass(e.target.value)} type="password" autoComplete="new-password" placeholder="Your preferred password" />
+          </Field>
+        )}
         {external && (
           <>
             <Field label="PostgreSQL host" span={4}><input value={pg.host} onChange={set('host')} placeholder="postgres.example.com" spellCheck={false} /></Field>
@@ -827,6 +876,11 @@ export function HelmBuilder() {
               <input value={pg.tj} onChange={set('tj')} spellCheck={false} data-bad={sameDb || undefined} />
             </Field>
           </>
+        )}
+        {redis && (
+          <Field label="Redis password" span={external ? 6 : 3} hint="For the chart’s Redis">
+            <input value={redisPass} onChange={(e) => setRedisPass(e.target.value)} type="password" autoComplete="new-password" placeholder="Your preferred password" />
+          </Field>
         )}
       </div>
       <div className="pm-opts">
@@ -843,7 +897,7 @@ export function HelmBuilder() {
       </div>
       <Output label="values.yaml" text={values} lang="yaml" />
       <p className="pm-note">
-        <span>The keys and passwords are generated in your browser and never leave it. Keep <code>values.yaml</code> safe: every upgrade needs the same <code>lockbox_key</code>.</span>
+        <span>The keys are generated in your browser and never leave it. Keep <code>values.yaml</code> safe: every upgrade needs the same <code>lockbox_key</code>.{((!external && !chartPass) || (redis && !redisPass)) && <> Type your passwords above, or replace the placeholders.</>}</span>
         <button type="button" className="pm-note__new" onClick={fresh}>
           <RefreshCw size={13} aria-hidden="true" />New keys
         </button>
@@ -986,8 +1040,6 @@ export function Workers({ platform }) {
   const [tab, setTab] = useState('one');
   const docker = platform === 'docker';
   const kube = KUBE.includes(platform);
-  const [redisPass, setRedisPass] = useState('');
-  useEffect(() => setRedisPass(password()), []);
   return (
     <div className="pm-workers">
       <div className="dp-ai__tabs pm-workers__tabs" role="tablist" aria-label="How to run workflows">
@@ -1011,7 +1063,7 @@ export function Workers({ platform }) {
             <>
               <Files files={[{ name: 'redis.yaml', text: KUBE_REDIS }, { name: 'tooljet-worker.yaml', text: KUBE_WORKER }]} />
               <div className="pm-stack-out">
-                <Output label="Add to stringData in tooljet-secret.yaml" text={`  REDIS_HOST: "redis"\n  REDIS_PORT: "6379"\n  REDIS_PASSWORD: ${q(redisPass)}`} lang="yaml" />
+                <Output label="Add to stringData in tooljet-secret.yaml" text={`  REDIS_HOST: "redis"\n  REDIS_PORT: "6379"\n  REDIS_PASSWORD: ${q(REDIS_PASS)}   # a password you choose`} lang="yaml" />
                 <Output label="Add to the tooljet container in tooljet.yaml" text={'          env:\n            - name: WORKER\n              value: "false"'} lang="yaml" />
               </div>
             </>

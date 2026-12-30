@@ -24,7 +24,7 @@ The ToolJet Helm chart installs ToolJet in your Kubernetes cluster with one comm
 
 ### 1. Create values.yaml {#create-values}
 
-The chart won't install without three keys: `lockbox_key`, `secret_key_base` and `PGRST_JWT_SECRET`. Enter your address and choose your database, and you get a `values.yaml` with all three filled in.
+The chart won't install without three keys: `lockbox_key`, `secret_key_base` and `PGRST_JWT_SECRET`. Enter your address, choose your database, and type the passwords you want for the chart's PostgreSQL and Redis. You get a `values.yaml` with all three keys filled in.
 
 <HelmBuilder />
 
