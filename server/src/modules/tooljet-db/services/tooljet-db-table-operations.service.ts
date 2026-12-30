@@ -3625,6 +3625,8 @@ export class TooljetDbTableOperationsService {
       const history = [...migrationIds, ...(options.alsoInHistory ?? [])];
       const lost = await this.findLostForeignKeyParents(history, targetRelation, organizationId, appManager);
       for (const sourceMigration of migrations) {
+        // The runner remembers a table's columns and doesn't see what raw SQL changed on its own connection.
+        tjdbQueryRunner.loadedTables = [];
         await queryRunner.startTransaction();
         await tjdbQueryRunner.startTransaction();
         try {
