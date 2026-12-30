@@ -292,7 +292,7 @@
   {
     "name": "Gmail",
     "description": "Integrate with Gmail API to organise and manage emails",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "id": "gmail",
     "author": "Tooljet",
     "timestamp": "Mon, 21 Jul 2025 07:17:51 GMT"
@@ -300,7 +300,7 @@
   {
     "name": "Microsoft Graph",
     "description": "Plugin to use Microsoft 365 services (Outlook, Calendars, OneDrive etc)",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "id": "microsoft_graph",
     "author": "Tooljet",
     "timestamp": "Thu, 31 Jul 2025 08:56:30 GMT"

@@ -11,6 +11,16 @@ import { SourceOptions, ConvertedFormat } from './types';
 import got, { OptionsOfTextResponseBody, Headers, HTTPError } from 'got';
 import { getCurrentToken } from '@tooljet-marketplace/common';
 
+// A got error carries the whole request config (client secret, tokens, headers), so never hand it over whole.
+const errorPayload = (error: Error): Record<string, unknown> => {
+  const response = (error as HTTPError)?.response;
+  return {
+    message: error?.message,
+    status: response?.statusCode,
+    errors: response?.body,
+  };
+};
+
 export default class Microsoft_graph implements QueryService {
   authUrl(source_options: SourceOptions) {
     const { clientId, clientSecret, scopes, tenantId, redirectUri } = this.getOAuthCredentials(source_options);
@@ -89,7 +99,7 @@ export default class Microsoft_graph implements QueryService {
 
       return authDetails;
     } catch (error) {
-      throw new QueryError('Authorization Error', error.message, { error: error });
+      throw new QueryError('Authorization Error', error.message, errorPayload(error));
     }
   }
 
@@ -211,7 +221,7 @@ export default class Microsoft_graph implements QueryService {
         throw new QueryError('Query could not be completed', message, result || {});
       } else {
         const errorMessage = error?.message === 'Query could not be completed' ? error?.description : error?.message;
-        throw new QueryError('Query could not be completed', errorMessage, error || {});
+        throw new QueryError('Query could not be completed', errorMessage, errorPayload(error));
       }
     }
     return {
@@ -472,7 +482,7 @@ export default class Microsoft_graph implements QueryService {
         throw new QueryError('Refresh token failed', 'Access token not found in response', {});
       }
     } catch (error) {
-      throw new QueryError('Error while generating refresh access token', JSON.stringify(error), {});
+      throw new QueryError('Error while generating refresh access token', error.message, errorPayload(error));
     }
     return accessTokenDetails;
   }

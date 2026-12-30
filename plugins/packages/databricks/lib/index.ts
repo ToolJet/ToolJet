@@ -17,6 +17,18 @@ import IOperation from '@databricks/sql/dist/contracts/IOperation';
 import got, { Headers } from 'got';
 import Int64 from 'node-int64';
 
+// Databricks quotes identifiers with backticks; an embedded backtick must be doubled.
+const quoteIdentifier = (identifier: string): string => `\`${String(identifier).replace(/`/g, '``')}\``;
+
+// limit/page are interpolated into LIMIT/OFFSET, so only plain non-negative integers may pass.
+const toSqlInteger = (value: unknown, field: string): number => {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new QueryError('Invalid pagination', `${field} must be a non-negative integer`, {});
+  }
+  return parsed;
+};
+
 export default class Databricks implements QueryService {
   private getSourceOptionValue(source_options: any, key: string): string {
     const option = Array.isArray(source_options)
@@ -743,6 +755,8 @@ export default class Databricks implements QueryService {
     | { items: Array<{ value: string; label: string; table_name: string; table_schema: string }>; totalCount: number }
     | Array<{ value: string; label: string; table_name: string; table_schema: string }>
   > {
+    const safeLimit = limit ? toSqlInteger(limit, 'limit') : 0;
+    const safePage = limit ? toSqlInteger(page || 1, 'page') : 1;
     const client = await this.getConnection(sourceOptions);
     const session: IDBSQLSession = await client.openSession();
     try {
@@ -755,8 +769,8 @@ export default class Databricks implements QueryService {
       const searchFilter = safeSearch ? `AND table_name LIKE '%${safeSearch}%' ` : '';
       const baseWhere = `table_type NOT IN ('VIEW', 'MATERIALIZED_VIEW') ${schemaFilter}${searchFilter}`;
 
-      if (limit) {
-        const offset = ((page || 1) - 1) * limit;
+      if (safeLimit) {
+        const offset = (safePage - 1) * safeLimit;
 
         const countOp: IOperation = await session.executeStatement(
           `SELECT COUNT(*) AS cnt FROM ${catalogPrefix}information_schema.tables WHERE ${baseWhere}`,
@@ -766,7 +780,7 @@ export default class Databricks implements QueryService {
         const totalCount = Number((countRows as any[])?.[0]?.cnt ?? (countRows as any[])?.[0]?.CNT ?? 0);
 
         const dataOp: IOperation = await session.executeStatement(
-          `SELECT table_name, table_schema FROM ${catalogPrefix}information_schema.tables WHERE ${baseWhere} ORDER BY table_name LIMIT ${limit} OFFSET ${offset}`,
+          `SELECT table_name, table_schema FROM ${catalogPrefix}information_schema.tables WHERE ${baseWhere} ORDER BY table_name LIMIT ${safeLimit} OFFSET ${offset}`,
           { runAsync: true, queryTimeout: new Int64(10000) }
         );
         const dataRows = (await dataOp.fetchAll()) as any[];
@@ -1097,7 +1111,7 @@ export default class Databricks implements QueryService {
     return sql.replace(/`([^`\s]+\.[^`\s]+)`/g, (_, inner) =>
       inner
         .split('.')
-        .map((p: string) => `\`${p.replace(/`/g, '``')}\``)
+        .map((p: string) => quoteIdentifier(p))
         .join('.')
     );
   }
@@ -1112,17 +1126,19 @@ export default class Databricks implements QueryService {
     const nonPkCols = colPairs.filter((c) => !primaryKeys.includes(c.column));
     const params = colPairs.map((c) => c.value);
 
-    const selectParts = colPairs.map((c) => `? AS \`${c.column}\``);
-    const onParts = primaryKeys.map((pk) => `target.\`${pk}\` = source.\`${pk}\``);
-    const insertCols = colPairs.map((c) => `\`${c.column}\``).join(', ');
-    const insertVals = colPairs.map((c) => `source.\`${c.column}\``).join(', ');
+    const selectParts = colPairs.map((c) => `? AS ${quoteIdentifier(c.column)}`);
+    const onParts = primaryKeys.map((pk) => `target.${quoteIdentifier(pk)} = source.${quoteIdentifier(pk)}`);
+    const insertCols = colPairs.map((c) => quoteIdentifier(c.column)).join(', ');
+    const insertVals = colPairs.map((c) => `source.${quoteIdentifier(c.column)}`).join(', ');
 
-    let sql = `MERGE INTO \`${table}\` AS target`;
+    let sql = `MERGE INTO ${quoteIdentifier(table)} AS target`;
     sql += ` USING (SELECT ${selectParts.join(', ')}) AS source`;
     sql += ` ON (${onParts.join(' AND ')})`;
 
     if (nonPkCols.length > 0) {
-      const updateSet = nonPkCols.map((c) => `target.\`${c.column}\` = source.\`${c.column}\``).join(', ');
+      const updateSet = nonPkCols
+        .map((c) => `target.${quoteIdentifier(c.column)} = source.${quoteIdentifier(c.column)}`)
+        .join(', ');
       sql += ` WHEN MATCHED THEN UPDATE SET ${updateSet}`;
     }
 

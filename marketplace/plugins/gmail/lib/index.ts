@@ -316,7 +316,8 @@ export default class Gmail implements QueryService {
         'Query could not be completed',
         error.message || 'An unexpected error occurred',
         {
-          error: error,
+          // The got error's request headers carry the access token, so pass the message only.
+          error: error.message,
         }
       );
 
