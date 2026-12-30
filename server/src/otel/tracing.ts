@@ -29,6 +29,7 @@ import { getTooljetEdition } from '../helpers/utils.helper';
 import { TOOLJET_EDITIONS } from '../modules/app/constants';
 import { ATTR, ATTR_DEPLOYMENT_ENVIRONMENT_NAME, METRIC, deploymentEnvironmentName } from './semconv';
 import { shutdownOtelLogs } from './logs';
+import { exitAfterCrash } from './crash-exit';
 
 // Set this up to see debug logs
 if (process.env.OTEL_LOG_LEVEL === 'debug') {
@@ -477,6 +478,9 @@ const initializeCustomMetrics = () => {
   });
 };
 
+// Traces/metrics and logs shut down independently.
+const flushTelemetry = () => Promise.all([sdk ? sdk.shutdown() : Promise.resolve(), shutdownOtelLogs()]);
+
 process.on('SIGTERM', () => {
   // Clear cleanup interval
   if (cleanupInterval) {
@@ -494,8 +498,7 @@ process.on('SIGTERM', () => {
     seatPollTimeout = null;
   }
 
-  // Flush traces/metrics and logs before exiting — both shut down independently.
-  Promise.all([sdk ? sdk.shutdown() : Promise.resolve(), shutdownOtelLogs()])
+  flushTelemetry()
     .then(() => {
       if (process.env.OTEL_LOG_LEVEL === 'debug') {
         console.log('OpenTelemetry instrumentation shutdown successfully');
@@ -635,9 +638,8 @@ if (process.env.ENABLE_OTEL === 'true') {
       }
       return;
     }
-    // For non-OTEL errors, log and exit — throwing inside uncaughtException causes a re-emit loop.
-    console.error('[OTEL] Uncaught non-transport exception:', err);
-    // process.exit(1);
+    // Throwing inside uncaughtException causes a re-emit loop, so exit instead.
+    exitAfterCrash(err, flushTelemetry);
   });
 }
 
