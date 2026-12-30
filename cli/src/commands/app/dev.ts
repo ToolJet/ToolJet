@@ -5,7 +5,14 @@ import * as path from 'path';
 import { Project, GEN_FILE } from '../../lib/app/project';
 import { directIdentity, openSession } from '../../lib/app/session';
 import { resolveAppTarget } from '../../lib/app/instance';
-import { appLibrary, appLibraryLine, devBundleOwnerId, pullSnapshot, syncApp } from '../../lib/app/remote';
+import {
+  appLibrary,
+  appLibraryLine,
+  devBundleOwnerId,
+  homePageLine,
+  pullSnapshot,
+  syncApp,
+} from '../../lib/app/remote';
 import { generateTypes } from '../../lib/app/typegen';
 import { checkSources } from '../../lib/app/check';
 import { targetFlags } from '../../lib/app/flags';
@@ -210,6 +217,8 @@ export default class AppDev extends Command {
               `Linked the app's code (${sync.createdPages.length} route pages created). Open: ${sync.editorUrl(appUrl)}`
             )}`
           );
+          const home = homePageLine(sync, project.readApp().codePage.handle);
+          if (home) this.log(`  ${sync.madeHome ? formatSuccess(home) : formatWarning(home)}`);
         }
         // The source follows every build, so the draft's stored code and the build it runs stay the same code (Save
         // version freezes that build). A platform-owned upload names its base revision, so editor edits are not lost.

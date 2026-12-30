@@ -26,7 +26,7 @@ import { DataQueryStatus } from './services/status.service';
 import { recordQueryMetric } from '@otel/audit-metrics';
 import { getOrganizationNameCached, getEnvironmentNameCached } from '@otel/org-name-cache';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
-import { getQueryVariables } from 'lib/utils';
+import { getQueryVariables, normaliseServerGlobals } from 'lib/utils';
 import { DataQueryExecutionOptions } from './interfaces/IUtilService';
 import { AbortControllerHandler } from '@helpers/abortqueryhandler.helper';
 import { AppVersion } from '@entities/app_version.entity';
@@ -169,7 +169,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           ? NaN
           : Number(parsedQueryOptions['query_timeout']);
       // Only if query timeout is set, abortController will be created
-      abortCtrl = new AbortControllerHandler(queryTimeoutMs);
+      abortCtrl = new AbortControllerHandler(queryTimeoutMs, opts?.signal);
       abortCtrl.start();
 
       queryStatus.setOptions(parsedQueryOptions);
@@ -222,6 +222,9 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           dataSourceOptions.updatedAt,
           {
             user: { id: user?.id },
+            // Lets the plugin cancel its request at the query's timeout or the workflow step's deadline
+            signal: abortCtrl.signal ?? undefined,
+            ...(opts?.maxResponseBytes ? { maxResponseBytes: opts.maxResponseBytes } : {}),
             app: {
               id: appToUse?.id,
               isPublic: effectiveIsPublic,
@@ -232,6 +235,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
             },
           }
         );
+        opts?.onQueryStarted?.(queryPromise);
         promises.push(queryPromise);
 
         if (abortCtrl.canAbort) {
@@ -346,6 +350,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
               dataSourceOptions.updatedAt,
               {
                 user: { id: user?.id },
+                signal: abortCtrl.signal ?? undefined,
+                ...(opts?.maxResponseBytes ? { maxResponseBytes: opts.maxResponseBytes } : {}),
                 app: {
                   id: appToUse?.id,
                   isPublic: effectiveIsPublic,
@@ -356,6 +362,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
                 },
               }
             );
+            opts?.onQueryStarted?.(queryPromise);
             promises.push(queryPromise);
 
             if (abortCtrl.canAbort) {
@@ -832,6 +839,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           }
         }
 
+        resolvedValue = normaliseServerGlobals(resolvedValue);
         // b: Handle {{constants.}} or {{secrets.}}
         if (
           (typeof resolvedValue === 'string' && resolvedValue.includes('{{constants.')) ||

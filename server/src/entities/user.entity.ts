@@ -245,6 +245,7 @@ export class User extends BaseEntity {
   isSSOLogin: boolean;
   /** Workspace whose own identity provider signed this session in. */
   ssoOrganizationId?: string;
+  ssoType?: string;
   sessionId: string;
   roleGroup: USER_ROLE;
   workspaceAuthentication?: WorkspaceAuthentication;
