@@ -29,7 +29,7 @@ Then check, before scanning:
 1. **CLI:** `tooljet --version`. If it's missing: `npm install -g @tooljet/cli`.
 2. **Environment:** if `TOOLJET_PAT` or `TOOLJET_TOKEN` is set without `TOOLJET_URL`, or `TOOLJET_URL` names another instance than the one the user gave, run every `tooljet` command with `env -u TOOLJET_URL -u TOOLJET_PAT -u TOOLJET_TOKEN`. Older CLIs also refuse `TOOLJET_URL` without a token, so if a command says "Give both a URL and a token", do the same.
 3. **Login:** your shell shares the user's stored login (`~/.tooljet/credentials.json`). If a command says the CLI isn't signed in, ask the user to run `tooljet auth login --url <API origin>` in their terminal, then retry. Don't continue without a login.
-4. **The app in ToolJet:** creating it is an outward action, so ask once: "Create the app '<name>' in ToolJet now?" `check`, `dev` and the query steps need it.
+4. **The app in ToolJet:** creating it is an outward action. Don't create it before the scan: ask once, together with the other decisions in phase 2, "Create the app '<name>' in ToolJet now?" `check`, `dev` and the query steps need it.
    - If the app already exists, take its id and use `tooljet app clone <appId> <target>` in phase 3 instead of `init`.
 5. **Scanner:** if `tooljet app vet` says the security scanner isn't installed, carry on and mark dependencies "unvetted" in the report.
 6. **ToolJet MCP server:** check whether its tools are available (`list_datasources`, `add_query`, `create_tables`, `run_query`). The CLI creates the app and its code, but never data sources, queries or ToolJet Database tables. Before it writes anything, confirm it points at the approved instance: `list_workspaces` must show the workspace that holds the app, and `use_workspace` selects it. If the MCP server targets another instance or workspace, stop and tell the user. Say in the report who will create them: you through the MCP server, or the user in ToolJet's query editor and Database page from a list you give them.
@@ -45,7 +45,7 @@ Search every file for each pattern below, never a sample, and record each match 
 | Entry point | `createRoot(`, `ReactDOM.render(`, `hydrateRoot(` | ✅ |
 | Routes | `<Route`, `createBrowserRouter`, `useRoutes`, `pages/` or `app/` dirs, `wouter`, `@tanstack/react-router`; relative paths, `path="*"` | ✅ / 🤖 for non-react-router |
 | Path aliases | `paths` in tsconfig, `resolve.alias` in the bundler config | ✅ |
-| Assets | asset imports; `/…` string paths into `public/`, **including paths stored in data files**; `%PUBLIC_URL%`; `?react` / `ReactComponent` SVG imports; formats other than png/jpg/jpeg/gif/webp/svg/woff/woff2/ttf/otf/eot | ✅ / 🤖 |
+| Assets | `data:` addresses in CSS (🤖: see step 7); asset imports; `/…` string paths into `public/`, **including paths stored in data files**; `%PUBLIC_URL%`; `?react` / `ReactComponent` SVG imports; formats other than png/jpg/jpeg/gif/webp/svg/woff/woff2/ttf/otf/eot | ✅ / 🤖 |
 | Network data | `fetch(`, `axios`, `ky`, `XMLHttpRequest`, API client modules, React Query/SWR fetchers | 🤖 |
 | GraphQL | `@apollo/client`, `urql`, `graphql-request`, `gql\`` | 🤖 |
 | Platform SDKs | `firebase/firestore`, `@supabase/supabase-js`, other SDKs that open their own connections | 🤖 |
@@ -69,7 +69,7 @@ Search every file for each pattern below, never a sample, and record each match 
 
 Then run the checks the agent must not guess:
 - `tooljet app vet <every runtime dependency>`: dependencies that fail are ⛔ until upgraded or replaced.
-- Estimate the bundle: the source app's production build size, or the sum of its JS, CSS and imported assets. The limit is 10 MB of JS and 5 MB of CSS. Images are base64-inlined, which adds about a third.
+- Estimate the bundle: the source app's production build size, or the sum of its JS, CSS, imported assets and npm packages. The limit is 10 MB of JS and 5 MB of CSS. Images are base64-inlined, which adds about a third.
 - Check the other ToolJet limits and report each one the project breaks: 1,000 stored files, 512 KB per stored file, about 1 MB of source (the build also embeds a copy of the source in the manifest; if the project is larger, set `"includeSource": false` in `frontend/.tooljet/config.json`), 30 MB per upload (a development build is 2 to 11 times bigger than the published one), and about 1 MB per query call (a file over about 750 KB can't be sent to a backend).
 - ToolJet stores only `.ts/.tsx/.js/.jsx/.css/.json/.md/.svg/.txt` files. Pictures and fonts are not stored, so an app that uses them can't be edited in ToolJet's Code panel and a clone of it doesn't build. Say so in the report.
 - **If the backend's code is here, read every endpoint that the app calls.** A query calls it from ToolJet's server, not from the user's browser. Report with `file:line` what depends on the caller:
@@ -90,7 +90,7 @@ Present the report in chat using [report-template.md](report-template.md), then 
   - **Data** each role may see. A query's whole result reaches the browser of everyone who runs it, and hiding a screen doesn't hide data already loaded. Don't load every table for every user;
   - **Rules** the server enforced, which become browser-only: allowed status changes, computed totals and prices, ownership checks.
 
-  A user ID sent as a query parameter proves nothing, since the credential is shared and anyone can change the parameter. The user decides: accept this and restrict those queries in ToolJet; keep the backend's own authorization flow so it verifies the caller (for example by forwarding a per-user token it can validate, if the backend supports one); or drop those features.
+  A user ID sent as a query parameter proves nothing, since the credential is shared and anyone can change the parameter. The user decides: accept this and restrict those queries in ToolJet; keep the backend's own authorization flow so it verifies the caller (for example by forwarding a per-user token it can validate, if the backend supports one); or drop those features. For a ToolJet Database table, "who" columns and own-row filters use `{{globals.server.currentUser.*}}` (email, id, firstName, groups), which ToolJet resolves on the server; never `{{globals.currentUser.*}}` or a parameter, which the browser sends and anyone can change.
 - **Blockers:** downgrade, rewrite or drop each one.
 
 Stop here if anything is ⛔ and unresolved.
@@ -104,22 +104,23 @@ Stop here if anything is ⛔ and unresolved.
    Always pass `--url` with the API origin the user approved: without it the CLI may use another instance's stored login. Commands run inside the project afterwards use the instance the project recorded.
 
    **Keep `codePage.handle` as `home`.** It is the page's URL, and the app's default home page has that handle. If the user wants another handle, change it before the first `tooljet app dev`; renaming it later leaves the old page behind in ToolJet.
-2. **Copy source:** the target must be a fresh app, so anything already in it is replaced. First delete the template's starter `<target>/frontend/src/App/` folder, so the app's own `src/App/` (if it has one) is copied in and kept. Then copy the app's `src/` into `<target>/frontend/src/`, keeping its structure. On name clashes, keep the app's file. Never overwrite `tooljet.gen.ts`, `lib/router.tsx` or `global.d.ts`. Leave out test files (`*.test.*`, `*.spec.*`, `__tests__/`) and their setup: every file in `src/` is type-checked, and the test packages aren't installed. Copy the `public/` assets the app's code or data uses into `frontend/src/assets/`; skip files only `index.html` referenced (favicon, manifest), since ToolJet serves the page.
+2. **Copy source:** the target must be a fresh app, so anything already in it is replaced. First delete the template's starter `<target>/frontend/src/App/` folder, so the app's own `src/App/` (if it has one) is copied in and kept. Then copy the app's `src/` into `<target>/frontend/src/`, keeping its structure. On name clashes, keep the app's file. Never overwrite `tooljet.gen.ts`, `lib/router.tsx` or `global.d.ts`. Leave out test files (`*.test.*`, `*.spec.*`, `__tests__/`) and their setup: every file in `src/` is type-checked, and the test packages aren't installed. Copy the `LICENSE` file too if the app has one. Copy the `public/` assets the app's code or data uses into `frontend/src/assets/`; skip files only `index.html` referenced (favicon, manifest), since ToolJet serves the page.
 3. **Entry point:** write the wrapper at `src/tooljet-app/index.tsx`, exporting `App` (a path the source doesn't use; pick another name if the source has `src/tooljet-app/`). It must:
    - render the app's providers (state, query client, theme), imported global CSS and root layout inside one wrapper element with the class `app-root`;
    - wrap them in `AppRouter` from `../lib/router` in place of `BrowserRouter`/`HashRouter`;
    - drop `createRoot`/`render` and `basename`.
 
-   Change `src/index.ts` to `export { App } from './tooljet-app';`. Don't edit or delete the source's own `App` files.
+   Change `src/index.ts` to `export { App } from './tooljet-app';`. Don't edit or delete the source's own `App` files, except for the route changes in step 4.
 4. **Routing:**
    - Change `react-router-dom` imports to `react-router` (v7, the same API). Rewrite other routers to react-router.
    - **Every top-level `<Route path>` must be the absolute path listed in `app.json`** (`/recipes/:id`, not `:id`). Layout routes without a `path` are fine. A page's own nested `<Routes>` read their paths relative to that page, so an absolute path never matches there: move them into the main table, under a layout route without a path.
    - **`path="*"` routes:** remove one only when it shows a "not found" page (ToolJet sends unknown routes to the first allowed one; if the app needs its own error page, give it an address and ask). A `path="*"` route that holds other routes becomes a layout route without a path.
+   - The browser's Back button restarts the app in ToolJet (only the address changed, but the page is drawn again), so state that lives only in memory (a basket, a form in progress) is lost. Keep such values in `localStorage` and read them when the app starts; say so in the report.
    - Query strings work: ToolJet ignores `?…` when it matches a route, so keep `useSearchParams` and URL-synced filters as they are.
    - List every route in `app.json` `routes`: lowercase `id`, absolute `path`, `title`. Next.js-style `pages/` routes become explicit `<Route>`s.
 5. **Dependencies:**
    - Merge the app's runtime dependencies into `frontend/package.json`. Keep `react`/`react-dom` at `^18.2.0`. For any other package both sides list, keep the app's version (the template's `lucide-react` 1.x has no brand icons such as `Github`).
-   - Prefer versions at least 7 days old: a package-cooldown check (7 days in the QA runs) can refuse publishing newer ones. `npm view <package> time` shows the date, and `tooljet app vet` prints the rule. If a version is newer, say in the report until when publishing has to wait.
+   - Prefer versions at least 7 days old: a package-cooldown check (7 days in the QA runs) can refuse publishing newer ones. `npm view <package> time` shows the date. If a version is newer, say in the report until when publishing has to wait.
    - Upgrade or replace CommonJS React packages found in the scan (`zustand` → `^5`).
    - Drop the bundler, framework, router-dom, auth SDKs and anything the approved plan removes.
    - Run `tooljet app vet` on what you add, then `tooljet app install`. Never run plain `npm install`; add packages with `npm install --ignore-scripts`.
@@ -130,12 +131,13 @@ Stop here if anything is ⛔ and unresolved.
 7. **Assets:**
    - Add `declare module '*.png'` (and `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`) to `src/global.d.ts`, each exporting a `string`.
    - Replace `public/` path strings in code with imports.
+   - **No `data:` addresses in CSS** (a picture in `url("data:…")`, a font packed into the stylesheet, and stylesheets that contain them, such as Bootstrap's or Tailwind's forms plugin): ToolJet's Code panel refuses every later edit of such an app (its error blames `package-lock.json`), and a copy of it can't be saved as a version. Put the picture into a `.tsx` file as a `data:` string, import it as an SVG file, or drop it.
    - For paths stored in data files, keep the data and resolve it through a map module (`'/images/pasta.png'` → the imported asset).
    - Turn SVG-as-component imports into `<img src={…}>` or inline JSX components.
    - Leave remote URLs only for hosts the user agreed to allowlist. Load fonts with a `<link>` rendered by the app's wrapper, or drop them: a CSS `@import` ends up after ToolJet's own rules, and browsers ignore it there.
 8. **Document-level code:**
    - Apply `html`/`body` styles to `.app-root` instead.
-   - Toggle dark mode on `document.documentElement` **and** on `.app-root`, with the dark colours from step 6: dialogs and menus are drawn outside `.app-root` and only follow `<html>`, while the app itself follows `.app-root`. Move other root classes to `.app-root`.
+   - Toggle dark mode on `document.documentElement` **and** on `.app-root`, with the dark colours from step 6: dialogs and menus are drawn outside `.app-root` and only follow `<html>`, while the app itself follows `.app-root`. Move other root classes to `.app-root`. An app with no dark mode of its own gets `:root, .app-root { color-scheme: light; }`: otherwise, when ToolJet's App mode is Dark, its form fields show white text on white.
    - The app's mount element (`#root`) doesn't exist: replace `getElementById('root')` and portals into it with `.app-root`, and `#root` in CSS with `.app-root`.
    - Replace `navigator.clipboard.writeText` with a helper that falls back to `document.execCommand('copy')`, and `document.cookie` with `localStorage`.
 9. **Env vars:** nothing reads `import.meta.env` or `process.env` at runtime.
@@ -143,23 +145,23 @@ Stop here if anything is ⛔ and unresolved.
    - Hosts and URLs that differ between environments (API origin, file host) never go into code: keep them in the data source, or use URLs the API returns, so they follow ToolJet's environments.
    - Secrets move into the data source the query uses. Never write a secret into code.
 10. **Data:**
-    - **Data sources:** ask the user to create them with their credentials, or confirm existing ones. If the user asks you to create one: set its base URL and auth (for example a bearer token) **for every environment** (development, staging, production), not only the default. A token stored there must outlive a session: ask for a service credential, not a login token that expires.
-    - **Queries:** create one query per approved call group, using the ToolJet MCP server when connected (`list_datasources`, `add_query`), otherwise by listing the exact queries for the user to create in the query editor. A REST API query needs its HTTP method in `options.operation` and in `options.method`; `add_query` may warn that `operation` is an unknown key, which you can ignore.
+    - **Data sources:** neither the CLI nor the MCP server can create them. Ask the user to create them with their credentials, or confirm existing ones, and give them what to enter: the base URL and auth (for example a bearer token) **for every environment** (development, staging, production), not only the default. A token stored there must outlive a session: ask for a service credential, not a login token that expires.
+    - **Queries:** create one query per approved call group, using the ToolJet MCP server when connected (`list_datasources`, `add_query`), otherwise by listing the exact queries for the user to create in the query editor. A REST API query needs its HTTP method in `options.method` (`options.operation` isn't needed and makes the server warn about an unknown key).
     - Every query input uses `{{parameters.<name>}}` and is declared as a parameter on the query. `tooljet app pull` only types declared parameters.
     - **ToolJet Database**, when the approved plan moves the backend into ToolJet (server code, an ORM, a database the app owns):
-      - one table per model the app still needs, with the same columns and types;
-      - seed a small sample (a few rows per table) and ask before seeding more, since every row passes through the conversation;
+      - one table per model the app still needs, with the same columns and types, except that ToolJet Database refuses 158 reserved names as column names (among them `date`, `day`, `count`, `data`, `comment`, `at`, `from`, `class`, `default`, `action`) and names over 31 characters. Rename them in the plan before the user approves (`visit_date`, `logged_at`) and map them back in the code;
+      - seed a small sample (a few rows per table) and ask before seeding more, since every row passes through the conversation. To move the app's existing rows, ToolJet's **Bulk upload data** (Database page > a table > Add new data) takes a CSV file of at most 1,000 rows and 5 MB by default, so split larger data into files and upload them one after the other. Leave `id` cells empty (ToolJet numbers rows as they arrive), and upload the rows that others point at before the rows that point at them;
       - each query is `kind: tooljetdb` with `options.operation` and `options.table_id`, and the operation's own options under its name:
 
         | `operation` | Options under its name |
         |---|---|
-        | `list_rows` | `where_filters`, `order_filters`, `limit`, `offset` |
+        | `list_rows` | `where_filters`, `order_filters`, `limit`, `offset`, and for totals `aggregates` and `group_by` (also joins and SQL: don't total thousands of rows in the browser) |
         | `create_row` | one entry per column: `{ "<key>": { "column": "<name>", "value": "{{parameters.x}}" } }` |
         | `update_rows` | `where_filters`, and `columns` in the same shape as `create_row` |
-        | `delete_rows` | `where_filters`, `limit` (it deletes **1 row** unless you set it) |
+        | `delete_rows` | `where_filters`, `limit` (it deletes **1 row** unless you set it) and `order_column` (the primary key: without it ToolJet refuses and deletes nothing) |
 
         A `where_filters` entry is `{ "column", "operator" (`eq`, `neq`, `gt`, `lt`, `ilike`, …), "value" }`; an `order_filters` entry is `{ "column", "order": "asc" | "desc" }`. Both are maps keyed by any id.
-      - tables are per environment: they are created in development. Tell the user to **promote** them to staging and production from ToolJet's Database page before promoting the app.
+      - tables are per environment: they are created in development. Tell the user to **promote** the app: the promote dialog names the tables that are missing in the next environment and takes them along, but **not their rows**. Rows are per environment, so lists the app needs (and any migrated data) must be added in staging and production too: say so in the report.
     - **Run one read query with the MCP server (`run_query`) before rewriting code.** Pick one that takes no parameters: `run_query` sends none, so a parameterised read gets `undefined` values and can return no rows without being broken. If it fails, stop and fix the cause, or ask the user to; don't continue on an assumption. `Cannot read properties of undefined (reading 'rawBody')` on a ToolJet Database query means ToolJet can't reach its database service (PostgREST): ask the user to start it.
     - Run `tooljet app pull`, read `frontend/src/tooljet.gen.ts`, and rewrite the calls:
       - reads: `const orders = useAppQuery('orders')` → `{ data, loading, error, run }`. A read only starts by itself when its query has `runOnPageLoad: true`; otherwise call `run()` when the screen opens, or the screen shows an empty list with no error;
@@ -171,9 +173,9 @@ Stop here if anything is ⛔ and unresolved.
     - Read a query once per screen and pass the result down. A hook that runs the query in every component that calls it sends one request per component.
     - Use only names and fields listed in `tooljet.gen.ts`.
 11. **Auth:**
-    - Remove login pages, auth providers, token storage and auth guards.
+    - Remove login pages, auth providers, token storage and auth guards (keep demo pages that only look like a login).
     - Read the user from `ToolJet.useGlobals().currentUser` (`name`, `groups`).
-    - Replace role checks with group checks, and record which groups and route permissions the user must set up.
+    - Replace role checks with group checks, and record which groups and route permissions the user must set up. The group itself needs access to the app: until then its members are refused, even if they get in through another group.
     - Filter the app's own menus and links with `useAllowedRoutes()` from `lib/router.tsx`: a screen the user may not open otherwise stays in the menu, and clicking it does nothing.
 12. **Remove:**
     - service worker registration, unapproved third-party scripts, and code left unused by the steps above;
