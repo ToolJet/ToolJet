@@ -15,5 +15,10 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.GET_APP_SUMMARY]: licensed,
     [FEATURE_KEY.GET_APP_ACTIVE_USERS]: licensed,
     [FEATURE_KEY.GET_APP_USERS]: licensed,
+    [FEATURE_KEY.GET_WORKFLOWS_SUMMARY]: licensed,
+    [FEATURE_KEY.GET_WORKFLOWS_RUNS]: licensed,
+    [FEATURE_KEY.GET_WORKFLOWS_LIST]: licensed,
+    [FEATURE_KEY.GET_WORKFLOW_SUMMARY]: licensed,
+    [FEATURE_KEY.GET_WORKFLOW_RUNS]: licensed,
   },
 };

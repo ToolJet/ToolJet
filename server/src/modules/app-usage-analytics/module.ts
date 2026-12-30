@@ -14,13 +14,10 @@ export class AppUsageAnalyticsModule extends SubModule {
     const cached = this.getCachedModule(cacheKey);
     if (cached) return cached;
 
-    const { AppUsageAnalyticsController, AppUsageAnalyticsService } = await this.getProviders(
-      configs,
-      'app-usage-analytics',
-      ['controller', 'service']
-    );
+    const { AppUsageAnalyticsController, AppUsageAnalyticsService, WorkflowRunsAnalyticsService } =
+      await this.getProviders(configs, 'app-usage-analytics', ['controller', 'service', 'workflow-runs.service']);
 
-    const providers: Provider[] = [AppUsageAnalyticsService, FeatureAbilityFactory];
+    const providers: Provider[] = [AppUsageAnalyticsService, WorkflowRunsAnalyticsService, FeatureAbilityFactory];
     const imports: NonNullable<DynamicModule['imports']> = [];
 
     const edition = getTooljetEdition();
@@ -30,7 +27,8 @@ export class AppUsageAnalyticsModule extends SubModule {
     if (isEEOrCloud) {
       const importPath = await getImportPath(configs?.IS_GET_CONTEXT);
       const { AppUsageAnalyticsRepository } = await import(`${importPath}/app-usage-analytics/repository`);
-      providers.push(AppUsageAnalyticsRepository);
+      const { WorkflowRunsRepository } = await import(`${importPath}/app-usage-analytics/workflow-runs.repository`);
+      providers.push(AppUsageAnalyticsRepository, WorkflowRunsRepository);
       imports.push(
         BullModule.registerQueue({
           name: APP_USAGE_QUEUE,

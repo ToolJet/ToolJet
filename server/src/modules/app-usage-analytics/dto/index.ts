@@ -1,6 +1,6 @@
 import { Exclude, Expose, Type } from 'class-transformer';
 import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
-import { TIME_GRAINS, TimeGrain } from '../constants';
+import { CountedRunTrigger, TIME_GRAINS, TimeGrain } from '../constants';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -66,6 +66,8 @@ export class AnalyticsStatusResponseDto {
   @Expose() licensed: boolean;
   /** First recorded open in this workspace; charts mark it. Null before any data. */
   @Expose() trackingStartedAt: string | null;
+  /** Longest range a request may ask for (ANALYTICS_MAX_RANGE_DAYS). App routes cap it at 400. */
+  @Expose() maxRangeDays: number;
 }
 
 @Exclude()
@@ -186,4 +188,96 @@ export class AppUserRowDto {
 export class AppUsersResponseDto {
   @Expose() @Type(() => AppUserRowDto) items: AppUserRowDto[];
   @Expose() total: number;
+}
+
+// ---------- Workflow runs ----------
+
+export const WORKFLOWS_SORTS = ['failed_desc', 'runs_desc', 'last_run_desc'] as const;
+export type WorkflowsSort = (typeof WORKFLOWS_SORTS)[number];
+
+export class WorkflowsListQueryDto extends PagedRangeQueryDto {
+  @IsOptional()
+  @IsIn(WORKFLOWS_SORTS)
+  sort?: WorkflowsSort;
+}
+
+@Exclude()
+export class RunCountsDto {
+  /** Every counted run, runs in progress included. */
+  @Expose() total: number;
+  @Expose() completed: number;
+  @Expose() failed: number;
+  /** Runs refused before they started. Always 0 until run admission limits record a reason. */
+  @Expose() refused: number;
+  @Expose() inProgress: number;
+}
+
+@Exclude()
+export class TriggerRunsDto {
+  @Expose() trigger: CountedRunTrigger;
+  @Expose() runs: number;
+}
+
+@Exclude()
+export class WorkflowsSummaryResponseDto {
+  @Expose() @Type(() => AnalyticsRangeDto) range: AnalyticsRangeDto;
+  @Expose() @Type(() => RunCountsDto) runs: RunCountsDto;
+  @Expose() previousRuns: number;
+  /** (runs − previous) ÷ previous; null when the previous period had no runs. */
+  @Expose() trend: number | null;
+  /** completed ÷ (completed + failed); null when no run has finished. */
+  @Expose() successRate: number | null;
+  @Expose() previousSuccessRate: number | null;
+  /** Mean run time of completed runs, waiting time included; null when none completed. */
+  @Expose() averageRunMs: number | null;
+  @Expose() activeWorkflows: number;
+  @Expose() totalWorkflows: number;
+  @Expose() @Type(() => TriggerRunsDto) byTrigger: TriggerRunsDto[];
+}
+
+@Exclude()
+export class RunSeriesPointDto {
+  /** First day of the bucket (YYYY-MM-DD). */
+  @Expose() bucket: string;
+  @Expose() completed: number;
+  @Expose() failed: number;
+  @Expose() refused: number;
+}
+
+@Exclude()
+export class RunSeriesResponseDto {
+  @Expose() @Type(() => AnalyticsRangeDto) range: AnalyticsRangeDto;
+  @Expose() grain: TimeGrain;
+  @Expose() @Type(() => RunSeriesPointDto) points: RunSeriesPointDto[];
+}
+
+@Exclude()
+export class WorkflowRowDto {
+  @Expose() workflowId: string;
+  @Expose() name: string;
+  @Expose() runs: number;
+  @Expose() completed: number;
+  @Expose() failed: number;
+  @Expose() successRate: number | null;
+  @Expose() averageRunMs: number | null;
+  @Expose() lastRunAt: string | null;
+}
+
+@Exclude()
+export class WorkflowsListResponseDto {
+  @Expose() @Type(() => WorkflowRowDto) items: WorkflowRowDto[];
+  @Expose() total: number;
+}
+
+@Exclude()
+export class AnalyticsWorkflowDto {
+  @Expose() id: string;
+  @Expose() name: string;
+}
+
+@Exclude()
+export class WorkflowSummaryResponseDto extends WorkflowsSummaryResponseDto {
+  @Expose() @Type(() => AnalyticsWorkflowDto) workflow: AnalyticsWorkflowDto;
+  /** Most recent counted run in the range. */
+  @Expose() lastRunAt: string | null;
 }

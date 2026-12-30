@@ -7,13 +7,15 @@ Workspace-admin dashboards of how released apps are used (glossary: **Usage anal
 | File | Role |
 |---|---|
 | `module.ts` | CE: controller only (`status` answers 501; data routes answer 451 when unlicensed, else 501). EE/Cloud: queue `app-usage-analytics`, listener + partition scheduler (runtime), processor (`WORKER=true`), repository |
-| `controller.ts` | `GET /api/analytics/{status, workspace/summary, workspace/active-users, workspace/apps, apps/:appId/summary, apps/:appId/active-users, apps/:appId/users}`; JwtAuthGuard + admin-only ability; strict DTOs in `dto/` |
-| `service.ts` | CE contract; every method throws 501 |
+| `controller.ts` | `GET /api/analytics/{status, workspace/summary, workspace/active-users, workspace/apps, apps/:appId/summary, apps/:appId/active-users, apps/:appId/users, workflows/{summary, runs, list}, workflows/:workflowId/{summary, runs}}`; JwtAuthGuard + admin-only ability; strict DTOs in `dto/` |
+| `service.ts`, `workflow-runs.service.ts` | CE contracts; every method throws 501 |
 | `constants/`, `types/` | Feature keys, `APP_OPENED_EVENT`, `AppOpenedEvent` (Segment `track` shape) |
 | `server/ee/app-usage-analytics/service.ts` | Metrics; 5-minute per-instance response cache |
 | `server/ee/app-usage-analytics/repository.ts` | All SQL (writes and reads) |
 | `server/ee/app-usage-analytics/metrics.ts` | Pure helpers: period math, buckets, batch aggregation, partition names |
 | `server/ee/app-usage-analytics/{listener,processor,scheduler}.ts` | Event → queue; batched upserts; monthly partitions |
+| `server/ee/app-usage-analytics/workflow-runs.{service,repository}.ts` | Workflow run numbers, read live from `workflow_executions` (no collection, no rollup) |
+| `server/ee/app-usage-analytics/response-cache.ts` | 5-minute per-instance cache shared by both services |
 
 ## Flow
 
@@ -35,13 +37,19 @@ Workspace-admin dashboards of how released apps are used (glossary: **Usage anal
 - Workspaces whose plan lacks the feature keep only `UNLICENSED_RETENTION_DAYS` (60) of daily rows (scheduler trim after partition upkeep). The licence is read with `{ strict: true }`, so a failed Cloud licence fetch skips the workspace instead of deleting its history.
 - Reach (`countReach`): denominator = active workspace members in groups with view/edit on the app (or all apps) plus the admin group, from today's permissions; numerator = those of them who opened the app in the range. Both count the same people, so archived users and lost grants never give "17 of 9"; they still count in Active users.
 - The licence check is on (`APP_USAGE_ANALYTICS_LICENCE_CHECK` in `licensing/configs/LicenseBase.ts`). Setting it to false licenses every EE/Cloud workspace.
-- Env: `ANALYTICS_ENABLED=false` stops collection and shows the "turned off" page (default on). There is no separate UI switch: the dashboards show as soon as the workspace is licensed.
+- Env: `ANALYTICS_ENABLED=false` stops collection and shows the "turned off" page for apps and workflows (default on). There is no separate UI switch: the dashboards show as soon as the workspace is licensed.
+- Env: `ANALYTICS_MAX_RANGE_DAYS` (default 400; a value below 90, the longest preset, or not a whole number falls back) is the longest range of a request. `status` returns it as `maxRangeDays`, and the page reads it from there. App routes cap it at 400, because app rows are kept 13 months.
+- Workflow runs count real use only, as app opens do: triggers `webhook`, `schedule`, `app`, `unknown` (old rows); not `manual` (editor test runs) or child runs (`parent_execution_id`). Production only when the workspace has multi-environment (the default environment, plus rows with no environment); without it, every environment counts, because webhooks then run in development.
+- A run in progress keeps the column default `success`, so completed = `success` with `finished_at`. Failed = `failure` or `terminated`. Success rate = completed ÷ (completed + failed). `refused` is always 0 until run admission limits record `refused_reason`.
+- Run rows are never trimmed, so the workflow previous period is always comparable. Deleting a workflow deletes its runs (FK cascade), which lowers past totals.
+- A workflow's name is on its version row (`app_versions.app_name`, last updated); `apps.name` is the fallback for old rows.
 
 ## Tests
 
 - `server/ee/test/modules/app-usage-analytics/unit/metrics.spec.ts` — pure helpers.
 - `server/ee/test/modules/app-usage-analytics/unit/background.spec.ts` — listener (never throws), processor batching (5 s / 500, failed batch rejects all, flush on shutdown), scheduler lock, unlicensed trim.
 - `server/ee/test/modules/app-usage-analytics/e2e/app-usage-analytics.spec.ts` — merge rules, every endpoint, admin-only, workspace scoping (HTTP and repository), week/month buckets, previous period past retention, emit (incl. public apps), partitions, random-data lifecycle invariants (incl. a deleted app).
+- `server/ee/test/modules/app-usage-analytics/e2e/workflow-runs.spec.ts` — what counts (trigger, environment, child, in progress), every workflow route, admin-only, workspace scoping, the env range limit.
 - `server/test/modules/app-usage-analytics/e2e/` — CE answers 501 under the test licence.
 
 ## Related modules
@@ -49,3 +57,4 @@ Workspace-admin dashboards of how released apps are used (glossary: **Usage anal
 - `apps` — emits the event; `PublicAppViewerGuard`.
 - `licensing` — `LICENSE_FIELD.APP_USAGE_ANALYTICS`.
 - `group-permissions` — reach query mirrors `findUserGroupsWithAppAccess`.
+- `workflows` — owns `workflow_executions`, `WORKFLOW_TRIGGER_TYPE` and `WORKFLOW_RUN_STATUS`.
