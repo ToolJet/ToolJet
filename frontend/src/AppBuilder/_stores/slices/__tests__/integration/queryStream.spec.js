@@ -12,6 +12,7 @@ import { dataqueryService } from '@/_services';
 import { openQueryStream } from '@/AppBuilder/_utils/queryStreamClient';
 import { closeAllQueryStreams, getStreamState } from '@/AppBuilder/_utils/queryStreams';
 import { clearAllPeriodicTimers } from '@/AppBuilder/_stores/slices/componentsSlice';
+import { toast } from 'react-hot-toast';
 
 const state = () => useStore.getState();
 
@@ -135,6 +136,22 @@ describe('streaming queries in the store', () => {
     });
     expect(eventCount(onEvent, 'onDataQueryFailure')).toBe(1);
     expect(state().debugger.logs.some((log) => log.key === 'events' && log.message === 'Topic not found')).toBe(true);
+  });
+
+  it('shows a refused (403) live query as an error toast in the viewer, like a restricted run', () => {
+    const toastError = jest.spyOn(toast, 'error');
+    start();
+    callbacks.onStatus('error');
+    callbacks.onError({ status: 403, message: 'You do not have permission to run queries on this data source' });
+    expect(toastError).toHaveBeenCalledWith('You do not have permission to run queries on this data source');
+  });
+
+  it('does not toast other live query failures in the viewer', () => {
+    const toastError = jest.spyOn(toast, 'error');
+    start();
+    callbacks.onStatus('error');
+    callbacks.onError({ code: 'TOPIC_NOT_FOUND', message: 'Topic not found' });
+    expect(toastError).not.toHaveBeenCalled();
   });
 
   it('abortQuery closes the stream but keeps state; resetQuery forgets it; run restarts with the same state', () => {

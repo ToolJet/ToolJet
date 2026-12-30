@@ -83,7 +83,11 @@ describe('KafkaQueryService.run', () => {
         { ...source, allowed_topics: 'audit.*' },
         { operation: 'produce', topic: 'orders', value: 'x' }
       )
-    ).rejects.toThrow('not in the allowed topics');
+    ).rejects.toMatchObject({
+      message: 'Topic is not in the allowed topics',
+      // The Debugger quotes a text description, so a quoted topic inside it would show doubled quotes.
+      description: 'Topic orders is not allowed by this data source',
+    });
   });
 
   it('tells the builder that subscribe runs as a stream', async () => {

@@ -184,6 +184,19 @@ describe('KafkaQueryService.subscribe: ready, broker pre-check and failure kinds
     expect(s.adapter.connectConsumer).not.toHaveBeenCalled();
   });
 
+  it('reports refused SASL credentials at connect as AUTHORIZATION_FAILED, not CONNECT_FAILED', async () => {
+    const s = setup();
+    s.adapter.connectProducer.mockRejectedValue(
+      Object.assign(new Error('SASL authentication error: Authentication failed: Invalid username or password'), {
+        code: -169,
+      })
+    );
+    await expect(subscribe(s)).rejects.toMatchObject({
+      description: 'SASL authentication error: Authentication failed: Invalid username or password',
+      data: { code: 'AUTHORIZATION_FAILED', retryable: false },
+    });
+  });
+
   it('does not create the consumer when the viewer left during the pre-check', async () => {
     const s = setup();
     s.producer.getBrokerHosts.mockImplementation(async () => {

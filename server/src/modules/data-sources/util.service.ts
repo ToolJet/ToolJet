@@ -1295,8 +1295,9 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       result = {
         status: 'failed',
         ...(error instanceof NotImplementedException ? { category: 'unsupported', supported: false } : {}),
-        message: `${error.message}${error?.description ? `: ${error.description}` : ''}
-        ${error?.data ? ` - ${JSON.stringify(error.data)}` : ''}`,
+        message: `${error.message}${
+          error?.description && error.description !== error.message ? `: ${error.description}` : ''
+        }${error?.data && Object.keys(error.data).length ? ` - ${JSON.stringify(error.data)}` : ''}`,
       };
     }
 

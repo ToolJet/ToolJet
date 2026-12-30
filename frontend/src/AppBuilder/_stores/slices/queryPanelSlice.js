@@ -1384,6 +1384,8 @@ export const createQueryPanelSlice = (set, get) => ({
             error,
             isQuerySuccessLog: false,
           });
+          // A refusal (403) toasts in every mode, as toastIfQueryRunRestricted does for a run.
+          if (error?.status === 403) toast.error(error.message);
           if (!resumed) onEvent('onDataQueryFailure', queryEvents());
           callbackFns?.onFailure?.(error);
         },

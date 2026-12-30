@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events';
 import {
   handleClientErrors,
+  connectClient,
   isNonRecoverable,
   mayMeanTopicGone,
   nonRecoverableKind,
@@ -76,5 +77,35 @@ describe('handleClientErrors', () => {
       client.emit('error', new Error('oauthbearer_token_refresh_cb: Could not get an OAuth token'))
     ).not.toThrow();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Could not get an OAuth token'));
+  });
+});
+
+describe('connectClient', () => {
+  // librdkafka reports refused SASL credentials only as a log line, then retries until the connect times out (10 s)
+  // and calls back with "broker transport failure"; a disconnect waits for that pending connect.
+  const fakeClient = () =>
+    Object.assign(new EventEmitter(), {
+      connect: jest.fn(), // never calls back, like a connect stuck retrying a refused login
+      disconnect: jest.fn(),
+    });
+
+  it('fails at once with the authentication error when the broker refuses the SASL login', async () => {
+    const client = fakeClient();
+    const connecting = connectClient(client);
+    client.emit('event.log', {
+      fac: 'FAIL',
+      message:
+        'sasl_plaintext://localhost:9096/bootstrap: SASL authentication error: Authentication failed: Invalid username or password (after 302ms in state AUTH_REQ)',
+    });
+    await expect(connecting).rejects.toMatchObject({
+      code: -169,
+      message: 'SASL authentication error: Authentication failed: Invalid username or password',
+    });
+    expect(client.disconnect).toHaveBeenCalled();
+    expect(client.listenerCount('event.log')).toBe(0);
+  });
+
+  it('turns on the event callback, which delivers those log lines', () => {
+    expect(toLibrdkafkaConfig({})['event_cb']).toBe(true);
   });
 });

@@ -57,6 +57,8 @@ const KafkaLib: any = (Kafka as any).default ?? Kafka;
 export function toLibrdkafkaConfig(config: Record<string, unknown>): Record<string, unknown> {
   const clean: Record<string, unknown> = {
     'socket.connection.setup.timeout.ms': TIMEOUT_MS,
+    // Delivers librdkafka's log lines as event.log, the only place refused SASL credentials show up (connectClient).
+    event_cb: true,
   };
   for (const [key, value] of Object.entries(config)) {
     if (value !== undefined && value !== null) clean[key] = value;
@@ -85,17 +87,35 @@ const disconnectClient = (client: any): Promise<void> =>
     }
   });
 
+// librdkafka reports refused SASL credentials only as a FAIL log line (no event.error), then retries until the connect
+// times out with "broker transport failure". Measured against a SASL PLAIN broker: the log line arrives in about 300 ms.
+const SASL_AUTH_FAILED = /SASL authentication error.*?(?=\s*\(after |$)/;
+const AUTHENTICATION_CODE = -169; // _AUTHENTICATION, which isNonRecoverable and nonRecoverableKind read as unauthorized
+
 /**
- * Connects and resolves once the initial metadata request succeeds. Failure is read from the connect callback only:
- * `event.error` fires repeatedly with generic codes while librdkafka retries.
+ * Connects and resolves once the initial metadata request succeeds. Failure is read from the connect callback, or from
+ * the log line of a refused SASL login, which fails at once: `event.error` fires repeatedly with generic codes while
+ * librdkafka retries.
  */
-async function connectClient(client: any): Promise<void> {
+export async function connectClient(client: any): Promise<void> {
+  let onLog: (log: any) => void = () => undefined;
+  const refused = new Promise<never>((_, reject) => {
+    onLog = (log) => {
+      const reason = SASL_AUTH_FAILED.exec(log?.message ?? '')?.[0];
+      if (reason) reject(Object.assign(new Error(reason), { code: AUTHENTICATION_CODE }));
+    };
+  });
+  client.on('event.log', onLog);
   try {
-    await call((cb) => client.connect({ allTopics: false, timeout: TIMEOUT_MS }, cb));
+    await Promise.race([call((cb) => client.connect({ allTopics: false, timeout: TIMEOUT_MS }, cb)), refused]);
   } catch (error) {
-    // Release the native handle; librdkafka would otherwise keep retrying the bootstrap brokers.
-    await disconnectClient(client);
+    // Release the native handle; librdkafka would otherwise keep retrying the bootstrap brokers. A disconnect waits
+    // for a pending connect to time out, so a refused login does not wait for it.
+    const disconnected = disconnectClient(client);
+    if (error?.code !== AUTHENTICATION_CODE) await disconnected;
     throw error;
+  } finally {
+    client.removeListener('event.log', onLog);
   }
 }
 

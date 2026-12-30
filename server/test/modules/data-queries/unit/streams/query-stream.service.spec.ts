@@ -138,6 +138,17 @@ describe('QueryStreamService', () => {
     await expect(service.stream(params(fakeRes(), fakeReq()))).rejects.toMatchObject({ status: 403 });
   });
 
+  it("keeps the access check's reason in the 403", async () => {
+    const { service, util } = setup();
+    const reason = 'You do not have permission to run queries on this data source';
+    util.assertQueryAccess.mockRejectedValue(
+      Object.assign(new Error('Query could not be completed'), {
+        data: { type: 'tj-403', responseObject: { statusCode: 403, responseBody: reason } },
+      })
+    );
+    await expect(service.stream(params(fakeRes(), fakeReq()))).rejects.toMatchObject({ status: 403, message: reason });
+  });
+
   it('refuses with 403, never 401, when resolution throws Unauthorized', async () => {
     const { service, util } = setup();
     util.resolveQueryExecution.mockRejectedValue(new UnauthorizedException());

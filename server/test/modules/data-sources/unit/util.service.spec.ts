@@ -39,6 +39,18 @@ describe('DataSourcesUtilService.testConnection', () => {
     expect(result).toMatchObject({ status: 'failed', message: expect.stringContaining('connection refused') });
     expect(result).not.toHaveProperty('category');
   });
+
+  it('words a failure as message, description and data, leaving out an empty data object and a repeated description', async () => {
+    const fail = (description: string, data: object) =>
+      serviceWith({
+        testConnection: jest.fn().mockRejectedValue(Object.assign(new Error('Invalid broker'), { description, data })),
+      }).testConnection(input, 'organization');
+
+    await expect(fail('Invalid broker', {})).resolves.toMatchObject({ message: 'Invalid broker' });
+    await expect(fail('Use host:port', { code: 'X' })).resolves.toMatchObject({
+      message: 'Invalid broker: Use host:port - {"code":"X"}',
+    });
+  });
 });
 
 describe('DataSourcesUtilService.testConnection | option & credential binding', () => {

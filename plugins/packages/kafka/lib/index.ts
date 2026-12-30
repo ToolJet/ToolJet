@@ -10,7 +10,7 @@ import { runSubscription } from './subscribe';
 export function assertTopicAllowed(topic: string, sourceOptions: SourceOptions): void {
   if (!topic) throw new QueryError('Topic is required', 'Enter a topic', { code: 'TOPIC_REQUIRED', retryable: false });
   if (!isTopicAllowed(topic, sourceOptions.allowed_topics)) {
-    throw new QueryError('Topic is not in the allowed topics', `"${topic}" is not allowed by this data source`, {
+    throw new QueryError('Topic is not in the allowed topics', `Topic ${topic} is not allowed by this data source`, {
       code: 'TOPIC_NOT_ALLOWED',
       retryable: false,
     });

@@ -138,9 +138,12 @@ export class QueryStreamService implements BeforeApplicationShutdown {
 
     try {
       await this.util.assertQueryAccess(user, dataQuery, app, mode);
-    } catch {
-      // Never 401: the frontend treats any 401 as an expired session.
-      throw new ForbiddenException('You do not have access to this query');
+    } catch (error) {
+      // Never 401: the frontend treats any 401 as an expired session. A 403 refusal keeps its reason.
+      const refusal = (error as { data?: { responseObject?: { statusCode?: number; responseBody?: unknown } } })?.data
+        ?.responseObject;
+      const reason = refusal?.statusCode === 403 && typeof refusal.responseBody === 'string' && refusal.responseBody;
+      throw new ForbiddenException(reason || 'You do not have access to this query');
     }
 
     let resolved: ResolvedExecution;

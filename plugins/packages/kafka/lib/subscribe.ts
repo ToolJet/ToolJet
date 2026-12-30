@@ -5,9 +5,14 @@ import { assertAdvertisedBrokersAllowed, assertBrokersAllowed } from './brokers'
 import { computeStartOffsets } from './offsets';
 import { matchesKeyFilter, toStreamMessage } from './messages';
 import { QueryOptions, SourceOptions } from './types';
+import { isNonRecoverable, nonRecoverableKind } from './rdkafka-adapter';
 
+// Refused credentials keep AUTHORIZATION_FAILED, so they do not read as an unreachable broker.
 const connectFailed = (error: any): never => {
-  throw new QueryError('Could not connect to Kafka', error?.message, { code: 'CONNECT_FAILED', retryable: false });
+  const failure = isNonRecoverable(error)
+    ? FAILURES[nonRecoverableKind(error)]
+    : { code: 'CONNECT_FAILED', retryable: false };
+  throw new QueryError('Could not connect to Kafka', error?.message, failure);
 };
 
 // Only a transient failure is worth a reconnect: refused credentials or ACLs would fail the same way every time.
