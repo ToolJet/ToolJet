@@ -30,7 +30,7 @@
 /frontend/.firebase
 /.env
 /.env.test
-/.env.bak
+.env.bak*
 /docs/.firebase
 /docs/.firebaserc
 /node_modules

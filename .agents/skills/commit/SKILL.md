@@ -55,7 +55,9 @@ Order: **server/ee → frontend/ee → root**. Per dirty repo:
    echo "=== UNTRACKED ==="
    git -C <path> ls-files --others --exclude-standard
    ```
-2. **Stage:** already staged → commit only that, add nothing. Nothing staged → `git -C <path> add -A`.
+2. **Stage:** already staged → commit only that, add nothing. Nothing staged → from the two lists above, add the files this change consists of, by path: `git -C <path> add -- <file> <file>`.
+   - Never `add -A` or `add .`. A checkout also holds local files (env backups, dumps, notes, other tools' folders), and the root repo is public.
+   - Leave the other files unstaged, list them under *Left out* in the summary, and ask there about any you can't place.
 3. **Diff for the message:** `git -C <path> diff --cached`
 4. **Commit.** User message → `git -C <path> commit -m "<user message>"`. Otherwise generate one:
    - Subject: `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`, `test:`, `perf:` or `ci:` + summary, under 72 chars
@@ -93,6 +95,8 @@ Pointer changes staged → `git -C <root> commit -m "chore: update submodule poi
 | frontend/ee | ✓ committed / — clean | <short hash> <subject> |
 | root | ✓ committed / — clean | <short hash> <subject> |
 | root (pointers) | ✓ updated / — no changes | <short hash if committed> |
+
+Left out: <files not committed, per repo, or none>
 ```
 
 ## Rules
