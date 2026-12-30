@@ -32,7 +32,7 @@ An AI build is one trace. The server starts it (`ai.build_turn`), and passes a W
 |---|---|---|
 | Traces | HTTP requests, controllers, SQL queries, git sync, AI builds | `server/src/otel/tracing.ts`, `instrumentation-config.ts` |
 | HTTP, database, Node.js and host metrics | `http.server.duration`, `db.client.operation.duration`, `nodejs.eventloop.*` | OpenTelemetry libraries |
-| App metrics | `tooljet.query.*`, `tooljet.app.active_users`, `tooljet.organization.seats`, `tooljet.query_cache.*` | `METRIC` in `server/src/otel/semconv.ts` |
+| App metrics | `tooljet.query.*`, `tooljet.app.active_users`, `tooljet.organization.seats`, `tooljet.query_cache.*`, `tooljet.app_validation.issues` | `METRIC` in `server/src/otel/semconv.ts` |
 | Workflow metrics | runs refused, limits exceeded, waits | `server/src/modules/workflows/governance-metrics.ts` |
 | Browser metrics | `tooljet.frontend.*`, sent through `POST /api/otel/frontend-metrics` | `server/src/modules/frontend-metrics/` |
 | Logs | Server logs at `LOG_LEVEL`, browser errors | `server/src/otel/logs.ts` |
@@ -65,6 +65,7 @@ The AI services use the standard names instead: `OTEL_EXPORTER_OTLP_ENDPOINT` (b
 | Which route is slowest? | **Tooljet Monitoring**, "Route health". 10 s is the highest value it can show |
 | Which route fails most? | **Tooljet Monitoring**, "Failing routes" |
 | Which app query fails most? | **Tooljet Monitoring**, "Top failing queries" |
+| Which problems does app validation find? | **Tooljet Monitoring**, "Validation issues/min by code" |
 | What did a failed request contain? | `tooljet.request.body_shape` on its request span: field names, types and sizes |
 | Everything about one conversation | Explore > Tempo: `{ span.gen_ai.conversation.id="<id>" }` |
 | Logs for a trace | "Related logs" in the trace, or Loki: `{service_name=~".+"} \| trace_id="<id>"` |
@@ -89,4 +90,4 @@ Passwords, tokens, keys, prompts, tool arguments or results, query results, or r
 
 What traces do hold: `server/src/otel/sanitize.ts` removes credentials from URLs, parameters and query strings, but other values in them are kept, as are IP addresses, user agents and exception messages. SQL text is recorded without its bound values; a value written into the SQL itself is kept. With `ORM_LOGGING` on, server logs print bound values too.
 
-Tests: `cd server && npm test -- test/modules/otel/unit`. `span-privacy.spec.ts` shows how to prove that something is not recorded.
+Tests: `cd server && npm test -- test/modules/otel/unit`. Example metric: `server/src/modules/app-validation/core/telemetry.ts`. `span-privacy.spec.ts` shows how to prove that something is not recorded.
