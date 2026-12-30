@@ -75,6 +75,13 @@ export const dropdownV2Config = {
       accordian: 'Options',
       isFxNotRequired: true,
     },
+    removeDuplicateOptions: {
+      type: 'toggle',
+      displayName: 'Remove duplicate options',
+      validation: { schema: { type: 'boolean' }, defaultValue: false },
+      accordian: 'Options',
+      isFxNotRequired: true,
+    },
     showClearBtn: {
       type: 'toggle',
       displayName: 'Show clear selection button',
@@ -447,6 +454,7 @@ export const dropdownV2Config = {
       label: { value: 'Select' },
       optionsLoadingState: { value: '{{false}}' },
       sort: { value: 'none' },
+      removeDuplicateOptions: { value: '{{false}}' },
       placeholder: { value: 'Select an option' },
       showClearBtn: { value: '{{true}}' },
       showSearchInput: { value: '{{true}}' },

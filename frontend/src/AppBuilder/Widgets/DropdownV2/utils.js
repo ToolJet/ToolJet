@@ -87,3 +87,14 @@ export const sortArray = (arr, sort) => {
   }
   return arr;
 };
+
+// Keeps the first option for each value (strict comparison) and drops the rest. Runs on the full list,
+// hidden options included, so a hidden first copy still removes the copies after it.
+export const removeDuplicateValues = (options) => {
+  const seen = new Set();
+  return options.filter((option) => {
+    if (seen.has(option?.value)) return false;
+    seen.add(option?.value);
+    return true;
+  });
+};

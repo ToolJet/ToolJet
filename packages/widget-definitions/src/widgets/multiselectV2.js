@@ -157,6 +157,13 @@ export const multiselectV2Config = {
       accordian: 'Options',
       isFxNotRequired: true,
     },
+    removeDuplicateOptions: {
+      type: 'toggle',
+      displayName: 'Remove duplicate options',
+      validation: { schema: { type: 'boolean' }, defaultValue: false },
+      accordian: 'Options',
+      isFxNotRequired: true,
+    },
     showClearBtn: {
       type: 'toggle',
       displayName: 'Show clear selection button',
@@ -427,6 +434,7 @@ export const multiselectV2Config = {
       maxLimit: { value: '' },
       optionsLoadingState: { value: '{{false}}' },
       sort: { value: 'none' },
+      removeDuplicateOptions: { value: '{{false}}' },
       placeholder: { value: 'Select the options' },
       showAllSelectedLabel: { value: '{{true}}' },
       showClearBtn: { value: '{{true}}' },

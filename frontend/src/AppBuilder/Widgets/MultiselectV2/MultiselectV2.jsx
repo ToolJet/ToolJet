@@ -11,7 +11,13 @@ import cx from 'classnames';
 import Label from '@/_ui/Label';
 const tinycolor = require('tinycolor2');
 import { CustomDropdownIndicator, CustomClearIndicator } from '../DropdownV2/DropdownV2';
-import { getInputBackgroundColor, getInputBorderColor, getInputFocusedColor, sortArray } from '../DropdownV2/utils';
+import {
+  getInputBackgroundColor,
+  getInputBorderColor,
+  getInputFocusedColor,
+  removeDuplicateValues,
+  sortArray,
+} from '../DropdownV2/utils';
 import { getModifiedColor, getSafeRenderableValue } from '@/AppBuilder/Widgets/utils';
 import {
   getLabelFontSize,
@@ -44,6 +50,7 @@ export const MultiselectV2 = ({
     loadingState: multiSelectLoadingState,
     optionsLoadingState,
     sort,
+    removeDuplicateOptions,
     showAllSelectedLabel,
     showClearBtn,
     showSearchInput,
@@ -106,8 +113,15 @@ export const MultiselectV2 = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [properties.visibility, multiSelectLoadingState, disabledState]);
 
-  const selectOptions = useMemo(() => {
+  // The active option source, minus repeated values when Remove duplicate options is on.
+  const activeOptions = useMemo(() => {
     const _options = advanced ? schema : options;
+    return removeDuplicateOptions && Array.isArray(_options) ? removeDuplicateValues(_options) : _options;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [advanced, JSON.stringify(schema), JSON.stringify(options), removeDuplicateOptions]);
+
+  const selectOptions = useMemo(() => {
+    const _options = activeOptions;
     let _selectOptions = Array.isArray(_options)
       ? _options
           .filter((data) => data?.visible ?? true)
@@ -120,8 +134,7 @@ export const MultiselectV2 = ({
           }))
       : [];
     return sortArray(_selectOptions, sort);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [advanced, JSON.stringify(schema), JSON.stringify(options), sort]);
+  }, [activeOptions, sort]);
 
   const hasMaxLimit = maxLimit !== '' && maxLimit !== null && maxLimit !== undefined && !Number.isNaN(Number(maxLimit));
   const maxSelectionLimit = hasMaxLimit ? Math.max(0, Math.floor(Number(maxLimit))) : null;
@@ -165,7 +178,9 @@ export const MultiselectV2 = ({
 
   function findDefaultItem(value, isAdvanced, isDefault) {
     if (isAdvanced) {
-      const foundItem = Array.isArray(schema) ? schema.filter((item) => item?.visible && item?.default) : [];
+      const foundItem = Array.isArray(activeOptions)
+        ? activeOptions.filter((item) => item?.visible && item?.default)
+        : [];
       return foundItem;
     }
     if (isDefault) {

@@ -616,6 +616,17 @@ export function Select({ componentMeta, darkMode, ...restProps }) {
             currentState,
             allComponents
           )}
+        {componentMeta?.properties?.removeDuplicateOptions &&
+          renderElement(
+            component,
+            componentMeta,
+            paramUpdated,
+            dataQueries,
+            'removeDuplicateOptions',
+            'properties',
+            currentState,
+            allComponents
+          )}
         {isTagsInput &&
           renderElement(
             component,

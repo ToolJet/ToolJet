@@ -14,7 +14,13 @@ import CustomMenuList from './CustomMenuList';
 import CustomOption from './CustomOption';
 import Label from '@/_ui/Label';
 import cx from 'classnames';
-import { getInputBackgroundColor, getInputBorderColor, getInputFocusedColor, sortArray } from './utils';
+import {
+  getInputBackgroundColor,
+  getInputBorderColor,
+  getInputFocusedColor,
+  removeDuplicateValues,
+  sortArray,
+} from './utils';
 import { useMenuWidth } from './useMenuWidth';
 import { getModifiedColor, getSafeRenderableValue } from '@/AppBuilder/Widgets/utils';
 import { isMobileDevice } from '@/_helpers/appUtils';
@@ -88,6 +94,7 @@ export const DropdownV2 = ({
     readOnlyState,
     optionsLoadingState,
     sort,
+    removeDuplicateOptions,
     showClearBtn,
     showSearchInput,
     serverSideSearch,
@@ -120,7 +127,11 @@ export const DropdownV2 = ({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isMandatory = validation?.mandatory ?? false;
   const options = properties?.options;
-  const [currentValue, setCurrentValue] = useState(() => findDefaultItem(advanced ? schema : options));
+  const activeOptions = useMemo(() => {
+    const _options = advanced ? schema : options;
+    return removeDuplicateOptions && Array.isArray(_options) ? removeDuplicateValues(_options) : _options;
+  }, [advanced, schema, options, removeDuplicateOptions]);
+  const [currentValue, setCurrentValue] = useState(() => findDefaultItem(activeOptions));
   const [validationStatus, setValidationStatus] = useState(validate(currentValue));
   // Read-only blocks the USER only: the field keeps its normal look and stays focusable, and values the app writes
   // (selectOption, clear, Default value, Form reset) still land. Disable and Loading win over it on screen.
@@ -159,7 +170,7 @@ export const DropdownV2 = ({
   }
 
   const selectOptions = useMemo(() => {
-    let _options = advanced ? schema : options;
+    let _options = activeOptions;
     if (Array.isArray(_options)) {
       let _selectOptions = _options
         .filter((data) => data?.visible ?? true)
@@ -175,7 +186,7 @@ export const DropdownV2 = ({
     } else {
       return [];
     }
-  }, [advanced, schema, options, sort]);
+  }, [activeOptions, sort]);
 
   function selectOption(value) {
     const val = selectOptions.filter((option) => !option.isDisabled)?.find((option) => option.value === value);
@@ -250,9 +261,9 @@ export const DropdownV2 = ({
   }, [isMenuOpen, componentName, id]);
 
   useEffect(() => {
-    setInputValue(findDefaultItem(advanced ? schema : options));
+    setInputValue(findDefaultItem(activeOptions));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [advanced, JSON.stringify(schema), JSON.stringify(options)]);
+  }, [advanced, JSON.stringify(schema), JSON.stringify(options), removeDuplicateOptions]);
 
   useEffect(() => {
     if (visibility !== properties.visibility) setVisibility(properties.visibility);

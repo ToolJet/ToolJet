@@ -74,7 +74,7 @@ import { isolateInteractiveEvents } from '@/AppBuilder/Widgets/LibraryComponent/
 const ID = 'dd1';
 const NAME = 'dropdown1';
 
-const widget = createWidgetHarness({
+const HARNESS = {
   componentType: 'DropdownV2',
   handle: NAME,
   id: ID,
@@ -109,7 +109,9 @@ const widget = createWidgetHarness({
     padding: binding('default'),
   },
   offsetHeight: 300,
-});
+};
+
+const widget = createWidgetHarness(HARNESS);
 
 const OPTIONS = { value: [option('Alpha', 'a'), option('Beta', 'b'), option('Gamma', 'c')] };
 
@@ -1990,5 +1992,267 @@ describe('DropdownV2 read-only', () => {
     expect(control().className).not.toMatch(/tj-dropdown-readonly/);
     expect(widget.exposed().isReadOnly).toBe(true);
     expect(widget.exposed().isDisabled).toBe(true);
+  });
+});
+
+describe('DropdownV2 remove duplicate options', () => {
+  const ON = binding('{{true}}');
+  const DUPLICATES = [option('Apple', 1), option('Apricot', 1), option('Banana', 2)];
+
+  /** Static options as the inspector saves them, or the same rows as a resolved `schema`. */
+  function sourceProps(source, rows) {
+    if (source === 'static') return { options: { value: rows } };
+    const plain = rows.map((row) => ({
+      label: row.label,
+      value: row.value,
+      caption: row.caption,
+      visible: row.visible.value === '{{true}}',
+      disable: row.disable.value === '{{true}}',
+      default: row.default.value === '{{true}}',
+    }));
+    return { advanced: binding('{{true}}'), schema: binding(`{{${JSON.stringify(plain)}}}`) };
+  }
+
+  describe('in an app saved before the setting existed', () => {
+    // No registered seeding: the definition holds only the harness keys, so
+    // `removeDuplicateOptions` is absent, as in every app saved before it shipped.
+    const savedAppWidget = createWidgetHarness({ ...HARNESS, seedFromRegisteredDefinition: false });
+    beforeEach(() => savedAppWidget.setup());
+    afterEach(() => savedAppWidget.teardown());
+
+    test('[DropdownV2-DEDUP-001] a missing setting keeps every option, duplicates included', async () => {
+      // Break this catches: treating a missing setting as on, which would
+      // silently drop options from every existing app after the upgrade.
+      savedAppWidget.render({ properties: { options: { value: DUPLICATES } } });
+
+      const combobox = await screen.findByRole('combobox');
+      fireEvent.click(combobox.closest('.dropdownV2-widget'));
+
+      await waitFor(() => expect(optionLabels()).toEqual(['Apple', 'Apricot', 'Banana']));
+      expect(savedAppWidget.exposed().options).toEqual([
+        { label: 'Apple', value: 1, caption: null },
+        { label: 'Apricot', value: 1, caption: null },
+        { label: 'Banana', value: 2, caption: null },
+      ]);
+    });
+  });
+
+  describe('in a current app', () => {
+    beforeEach(() => widget.setup());
+    afterEach(() => widget.teardown());
+
+    test('[DropdownV2-DEDUP-001] the setting turned off keeps every option, duplicates included', async () => {
+      // Break this catches: reading the setting by presence instead of value,
+      // so a saved `{{false}}` still removes options.
+      widget.render({ properties: { options: { value: DUPLICATES }, removeDuplicateOptions: binding('{{false}}') } });
+
+      await openMenu();
+
+      await waitFor(() => expect(optionLabels()).toEqual(['Apple', 'Apricot', 'Banana']));
+      expect(widget.exposed().options).toEqual([
+        { label: 'Apple', value: 1, caption: null },
+        { label: 'Apricot', value: 1, caption: null },
+        { label: 'Banana', value: 2, caption: null },
+      ]);
+    });
+
+    test.each(['static', 'dynamic'])(
+      '[DropdownV2-DEDUP-002] with %s options, the first option per value stays, compared strictly',
+      async (source) => {
+        // Break this catches: keeping the last copy instead of the first,
+        // comparing loosely so 1 and '1' collapse, de-duplicating only one of
+        // the two option sources, or searching the raw list.
+        widget.render({
+          properties: {
+            ...sourceProps(source, [option('Apple', 1), option('Apricot', 1), option('One', '1'), option('Banana', 2)]),
+            removeDuplicateOptions: ON,
+          },
+        });
+
+        await openMenu();
+
+        await waitFor(() => expect(optionLabels()).toEqual(['Apple', 'One', 'Banana']));
+        expect(widget.exposed().options).toEqual([
+          { label: 'Apple', value: 1, caption: null },
+          { label: 'One', value: '1', caption: null },
+          { label: 'Banana', value: 2, caption: null },
+        ]);
+
+        await widget.session.user.type(await screen.findByPlaceholderText('Search'), 'Apr');
+        await waitFor(() => expect(optionLabels()).toEqual([]));
+      }
+    );
+
+    test('[DropdownV2-DEDUP-003] a hidden first copy still removes the visible copies after it', async () => {
+      // Break this catches: dropping hidden options before removing
+      // duplicates, which would bring the later visible copy back (D-28).
+      widget.render({
+        properties: {
+          options: { value: [option('Apple', 1, { visible: false }), option('Apricot', 1), option('Banana', 2)] },
+          removeDuplicateOptions: ON,
+        },
+      });
+
+      await openMenu();
+
+      await waitFor(() => expect(optionLabels()).toEqual(['Banana']));
+      expect(widget.exposed().options).toEqual([{ label: 'Banana', value: 2, caption: null }]);
+    });
+
+    test('[DropdownV2-DEDUP-003] the first written copy stays even when sorting would put another first', async () => {
+      // Break this catches: removing duplicates after sorting, which keeps
+      // whichever copy sorts first instead of the one written first.
+      widget.render({
+        properties: {
+          options: { value: [option('Banana', 1), option('Apple', 1), option('Avocado', 2)] },
+          sort: binding('asc'),
+          removeDuplicateOptions: ON,
+        },
+      });
+
+      await openMenu();
+
+      await waitFor(() => expect(optionLabels()).toEqual(['Avocado', 'Banana']));
+      expect(widget.exposed().options).toEqual([
+        { label: 'Avocado', value: 2, caption: null },
+        { label: 'Banana', value: 1, caption: null },
+      ]);
+    });
+
+    test('[DropdownV2-DEDUP-004] a disabled first copy wins and its value cannot be picked', async () => {
+      // Break this catches: preferring an enabled later copy, which makes a
+      // value the builder disabled selectable again.
+      widget.render({
+        properties: {
+          options: { value: [option('Apple', 1, { disable: true }), option('Apricot', 1), option('Banana', 2)] },
+          removeDuplicateOptions: ON,
+        },
+      });
+      widget.setEvents(countingEventOn(ID, 'onSelect', 'selectCount'));
+
+      await openMenu();
+      await waitFor(() => expect(optionLabels()).toEqual(['Apple', 'Banana']));
+      const apple = screen.getAllByRole('option').find((el) => el.textContent === 'Apple');
+      expect(apple).toHaveAttribute('aria-disabled', 'true');
+
+      await widget.session.user.click(apple);
+      expect(widget.exposed().value).toBeUndefined();
+
+      await widget.act('selectOption', 1);
+      expect(widget.exposed().value).toBeUndefined();
+      expect(widget.exposed().selectedOption).toBeNull();
+      expect(countOf('selectCount')).toBe(0);
+    });
+
+    test.each(['static', 'dynamic'])(
+      '[DropdownV2-DEDUP-005] with %s options, a removed copy marked default selects nothing',
+      async (source) => {
+        // Break this catches: reading defaults from the raw option list, so a
+        // removed copy still pre-selects its value (D-31).
+        widget.render({
+          properties: {
+            ...sourceProps(source, [
+              option('Apple', 1),
+              option('Apricot', 1, { isDefault: true }),
+              option('Banana', 2),
+            ]),
+            placeholder: binding('Select an option'),
+            removeDuplicateOptions: ON,
+          },
+        });
+
+        await waitFor(() => expect(displayedText()).toContain('Select an option'));
+        expect(widget.exposed().value).toBeUndefined();
+        expect(widget.exposed().selectedOption).toBeNull();
+      }
+    );
+
+    test.each(['static', 'dynamic'])(
+      '[DropdownV2-DEDUP-005] with %s options, the kept copy marked default is selected',
+      async (source) => {
+        // Break this catches: removing the default copy itself, or losing the
+        // default once duplicates are removed.
+        widget.render({
+          properties: {
+            ...sourceProps(source, [
+              option('Apple', 1, { isDefault: true }),
+              option('Apricot', 1),
+              option('Banana', 2),
+            ]),
+            removeDuplicateOptions: ON,
+          },
+        });
+
+        await waitFor(() => expect(widget.exposed().value).toBe(1));
+        expect(widget.exposed().selectedOption).toEqual({ label: 'Apple', value: 1, caption: null });
+        expect(displayedText()).toContain('Apple');
+      }
+    );
+
+    test('[DropdownV2-DEDUP-006] picking, selectOption and selectedOption all use the kept copy', async () => {
+      // Break this catches: a second row for the value surviving, so the user
+      // can pick a copy whose label and caption are never published.
+      widget.render({
+        properties: {
+          options: {
+            value: [option('Apple', 1, { caption: 'a' }), option('Apricot', 1, { caption: 'b' }), option('Banana', 2)],
+          },
+          removeDuplicateOptions: ON,
+        },
+      });
+
+      await openMenu();
+      await waitFor(() => expect(optionLabels()).toEqual(['Applea', 'Banana']));
+      await pickOption('Apple');
+
+      await waitFor(() => expect(widget.exposed().value).toBe(1));
+      expect(widget.exposed().selectedOption).toEqual({ label: 'Apple', value: 1, caption: 'a' });
+      expect(displayedText()).toContain('Apple');
+
+      await widget.act('clear');
+      await widget.act('selectOption', { value: 1 });
+      await waitFor(() => expect(widget.exposed().value).toBe(1));
+      expect(widget.exposed().selectedOption).toEqual({ label: 'Apple', value: 1, caption: 'a' });
+
+      await openMenu();
+      await pickOption('Apple');
+      await waitFor(() => expect(widget.exposed().value).toBeNull());
+    });
+
+    test('[DropdownV2-DEDUP-007] changing the setting re-derives the options and the default like an options edit', async () => {
+      // Break this catches: the default-selection effect not watching the
+      // setting, so the removed copy's default stays selected after it is
+      // turned on, or the menu keeps the stale list.
+      widget.render({
+        properties: {
+          options: { value: [option('Apple', 1), option('Apricot', 1, { isDefault: true }), option('Banana', 2)] },
+          removeDuplicateOptions: binding('{{false}}'),
+        },
+      });
+      // Off, Apricot's default selects value 1 (shown by its first match, Apple, as today).
+      await waitFor(() => expect(widget.exposed().value).toBe(1));
+      widget.setEvents(countingEventOn(ID, 'onSelect', 'selectCount'));
+
+      await widget.session.store.act(() => {
+        widget.setComponentProperty(ID, 'removeDuplicateOptions', '{{true}}', 'properties');
+      });
+
+      await waitFor(() =>
+        expect(widget.exposed().options).toEqual([
+          { label: 'Apple', value: 1, caption: null },
+          { label: 'Banana', value: 2, caption: null },
+        ])
+      );
+      await waitFor(() => expect(widget.exposed().value).toBeUndefined());
+      expect(widget.exposed().selectedOption).toBeNull();
+
+      await widget.session.store.act(() => {
+        widget.setComponentProperty(ID, 'removeDuplicateOptions', '{{false}}', 'properties');
+      });
+
+      await waitFor(() => expect(widget.exposed().options).toHaveLength(3));
+      await waitFor(() => expect(widget.exposed().value).toBe(1));
+      expect(countOf('selectCount')).toBe(0);
+    });
   });
 });
