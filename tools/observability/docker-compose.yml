@@ -1,0 +1,16 @@
+# Local development only: no login, ports on 127.0.0.1. Start with `tj obs up`.
+name: tooljet-observability
+services:
+  lgtm:
+    image: grafana/otel-lgtm:0.44.0
+    environment:
+      ENABLE_LOGS_OTELCOL: 'true' # collector errors in `docker logs`
+      OTELCOL_EXTRA_ARGS: --config=file:/etc/tooljet/collector.yaml
+    ports: ['127.0.0.1:3900:3000', '127.0.0.1:4318:4318']
+    volumes:
+      - ./collector.yaml:/etc/tooljet/collector.yaml:ro
+      - ./dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/tooljet.yaml:ro
+      - ./dashboards:/etc/tooljet/dashboards:ro
+      - data:/data
+volumes:
+  data:
