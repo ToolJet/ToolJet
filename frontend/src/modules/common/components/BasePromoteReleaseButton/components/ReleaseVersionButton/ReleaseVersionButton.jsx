@@ -17,11 +17,14 @@ import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { useVersionActionRequest } from '@/AppBuilder/_utils/versionActions';
 import { NESTED_WORKFLOW_PINS_BLOCKED } from '@/AppBuilder/Header/NestedWorkflowPinsBlockedDialog';
 import { useVersionManagerStore } from '@/_stores/versionManagerStore';
+import { ConfirmDialog } from '@/_components/ConfirmDialog';
+import { TESTS_BLOCK_RELEASE, overrideTests } from '../../appTestsGate';
 
 const ReleaseVersionButton = function DeployVersionButton({ version = null, variant = 'default', darkMode = false }) {
   const { versions, selectedVersionId, releasedVersionId, capabilities = {}, actions } = useVersionLifecycle();
   const [isReleasing, setIsReleasing] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
+  const [testsBlock, setTestsBlock] = useState(null);
   const { moduleId } = useModuleContext();
   const isReleaseVersionEnabled = capabilities.canRelease;
   const versionToBeReleased = version?.id || selectedVersionId;
@@ -66,6 +69,12 @@ const ReleaseVersionButton = function DeployVersionButton({ version = null, vari
             ? rawError.error
             : rawError || `${name} could not be released. Please try again!`;
         const errorDetails = typeof rawError === 'object' ? rawError.details : errorMessage;
+        if (rawError?.code === TESTS_BLOCK_RELEASE) {
+          setTestsBlock(rawError);
+          setIsReleasing(false);
+          setShowConfirmation(false);
+          return;
+        }
         if (rawError?.code === NESTED_WORKFLOW_PINS_BLOCKED) {
           useVersionManagerStore.getState().setPinsBlocked(rawError);
         } else {
@@ -92,6 +101,47 @@ const ReleaseVersionButton = function DeployVersionButton({ version = null, vari
     releaseVersion();
   };
 
+  const publishAnyway = () => {
+    setIsReleasing(true);
+    overrideTests(appId, versionToBeReleased)
+      .then(() => {
+        setTestsBlock(null);
+        releaseVersion();
+      })
+      .catch((error) => {
+        setIsReleasing(false);
+        toast.error(error.message);
+      });
+  };
+
+  const testsDialog = (
+    <ConfirmDialog
+      show={!!testsBlock}
+      title="Tests are failing"
+      message={
+        <div data-cy="release-tests-blocked">
+          <p>{testsBlock?.message}</p>
+          {testsBlock?.failing?.length > 0 && (
+            <ul className="tw-max-h-40 tw-overflow-auto tw-pl-4">
+              {testsBlock.failing.slice(0, 20).map((name) => (
+                <li key={name}>{name}</li>
+              ))}
+            </ul>
+          )}
+          <p className="tw-text-[var(--text-placeholder)]">
+            See them in the Tests tab of the bottom panel.
+            {testsBlock?.overridable && ' Publish anyway is recorded with your name.'}
+          </p>
+        </div>
+      }
+      confirmButtonText={testsBlock?.overridable ? 'Publish anyway' : 'OK'}
+      confirmButtonLoading={isReleasing}
+      onConfirm={testsBlock?.overridable ? publishAnyway : () => setTestsBlock(null)}
+      onCancel={() => setTestsBlock(null)}
+      darkMode={darkMode}
+    />
+  );
+
   // Inline variant for dropdown
   if (variant === 'inline') {
     return (
@@ -99,6 +149,7 @@ const ReleaseVersionButton = function DeployVersionButton({ version = null, vari
         {/* Rendered inside the version row: keep the dialog's clicks from reselecting the row and
             closing the menu (and with it this dialog). */}
         <span onClick={(event) => event.stopPropagation()}>
+          {testsDialog}
           <ReleaseConfirmation
             show={showConfirmation}
             darkMode={darkMode}
@@ -135,6 +186,7 @@ const ReleaseVersionButton = function DeployVersionButton({ version = null, vari
   // Default variant (header button)
   return (
     <>
+      {testsDialog}
       <ReleaseConfirmation
         show={showConfirmation}
         darkMode={darkMode}
