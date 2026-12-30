@@ -351,14 +351,15 @@ export class SessionUtilService {
         select: ['id'],
       });
       return branch?.id ?? null;
-    }, manager);
+    }, manager || getConnectionInstance().manager);
   }
 
   async isForeignBranch(branchId: string, organizationId: string): Promise<boolean> {
     if (!isUUID(branchId)) return true;
     return dbTransactionWrap(
       async (manager: EntityManager) =>
-        (await manager.count(WorkspaceBranch, { where: { id: branchId, organizationId: Not(organizationId) } })) > 0
+        (await manager.count(WorkspaceBranch, { where: { id: branchId, organizationId: Not(organizationId) } })) > 0,
+      getConnectionInstance().manager
     );
   }
 
@@ -385,7 +386,7 @@ export class SessionUtilService {
         }
       }
       return this.getDefaultBranchId(organizationId, manager);
-    }, manager);
+    }, manager || getConnectionInstance().manager);
   }
 
   async checkUserWorkspaceStatus(userId: string, manager?: EntityManager): Promise<boolean> {
@@ -408,7 +409,7 @@ export class SessionUtilService {
           manager
         )
       );
-    }, manager);
+    }, manager || getConnectionInstance().manager);
   }
 
   async createSession(
@@ -519,8 +520,8 @@ export class SessionUtilService {
 
       const noWorkspaceAttachedInTheSession = (await this.checkUserWorkspaceStatus(user.id)) && !isSuperAdmin(user);
       const isAllWorkspacesArchived = await this.#isAllWorkspacesArchivedBySuperAdmin(user.id);
-      const onboardingFlags = await this.#onboardingFlags(user);
       const metadata = await this.metadataUtilService.fetchMetadata();
+      const onboardingFlags = await this.#onboardingFlags(user, metadata);
       return decamelizeKeys({
         id: user.id,
         email: user.email,
@@ -552,7 +553,7 @@ export class SessionUtilService {
     return activeWorkspaces === 0;
   }
 
-  async #onboardingFlags(user: User) {
+  async #onboardingFlags(user: User, metadata: { onboarded?: boolean }) {
     let isFirstUserOnboardingCompleted = true;
     const isOnboardingCompleted = true;
     // const isOnboardingQuestionsEnabled =
@@ -563,7 +564,6 @@ export class SessionUtilService {
     });
 
     /* Superadmin / First user check */
-    const metadata = await this.metadataUtilService.fetchMetadata();
     if (instanceUsersCount === 1 && user.userType === USER_TYPE.INSTANCE && !metadata?.onboarded) {
       /* User is only one super admin in the instance & first user */
       isFirstUserOnboardingCompleted = user.onboardingStatus === OnboardingStatus.ONBOARDING_COMPLETED;
@@ -635,8 +635,11 @@ export class SessionUtilService {
     organizationId?: string,
     options?: { fixedExpiry?: boolean }
   ): Promise<void> {
+    if (!userId || !sessionId) throw new UnauthorizedException();
+
     await dbTransactionWrap(async (manager: EntityManager) => {
-      const session: UserSessions = await manager.findOne(UserSessions, {
+      // find, not findOne: with a joined to-many relation findOne runs a second query to apply its limit
+      const [session] = await manager.find(UserSessions, {
         where: {
           id: sessionId,
           expiry: MoreThanOrEqual(new Date()),
@@ -690,7 +693,8 @@ export class SessionUtilService {
       // Update last_logged_in
       session.lastLoggedIn = new Date();
 
-      manager.save(session).catch((err) => {
+      const { expiry, lastLoggedIn } = session;
+      manager.update(UserSessions, { id: session.id }, { expiry, lastLoggedIn }).catch((err) => {
         console.error('error while extending session expiry', err);
       });
 
@@ -698,7 +702,7 @@ export class SessionUtilService {
       if (organizationId) {
         this.organizationRepository.touchLastAccessedAt(organizationId);
       }
-    });
+    }, getConnectionInstance().manager);
   }
 
   findOrganization(slug: string, manager?: EntityManager): Promise<Organization> {
@@ -710,7 +714,7 @@ export class SessionUtilService {
       if (organization && organization.status !== WORKSPACE_STATUS.ACTIVE)
         throw new BadRequestException('Organization is Archived');
       return organization;
-    }, manager);
+    }, manager || getConnectionInstance().manager);
   }
 
   protected fetchJWTErrorType(options: { userStatusInOrganization: string }): string {

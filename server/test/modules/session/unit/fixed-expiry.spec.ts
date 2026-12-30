@@ -1,6 +1,9 @@
 jest.mock('@modules/mcp-oauth/service', () => ({ McpOAuthService: class {} }));
-const manager = { findOne: jest.fn(), save: jest.fn() };
-jest.mock('@helpers/database.helper', () => ({ dbTransactionWrap: (operation) => operation(manager) }));
+const manager = { find: jest.fn(), update: jest.fn() };
+jest.mock('@helpers/database.helper', () => ({
+  dbTransactionWrap: (operation) => operation(manager),
+  getConnectionInstance: () => ({ manager }),
+}));
 jest.mock('@helpers/utils.helper', () => ({
   isHttpsEnabled: () => false,
   isSuperAdmin: () => false,
@@ -21,20 +24,21 @@ describe('validateUserSession, PAT sessions', () => {
       pat: { expiresAt: new Date(Date.now() + 86400000), sessionExpiryMinutes: 125 },
       user: {},
     };
-    manager.findOne.mockResolvedValue(session);
-    manager.save.mockResolvedValue(session);
+    manager.find.mockResolvedValue([session]);
+    manager.update.mockResolvedValue({});
     const util = Object.create(SessionUtilService.prototype);
     await util.validateUserSession('user-1', 'session-1', undefined, options);
-    return { session, expiry };
+    const [, , written] = manager.update.mock.lastCall;
+    return { written, expiry };
   };
 
   it('extends an ordinary PAT session', async () => {
-    const { session, expiry } = await validate();
-    expect(session.expiry.getTime()).toBeGreaterThan(expiry.getTime());
+    const { written, expiry } = await validate();
+    expect(written.expiry.getTime()).toBeGreaterThan(expiry.getTime());
   });
 
   it('leaves a fixed-expiry session where it is', async () => {
-    const { session, expiry } = await validate({ fixedExpiry: true });
-    expect(session.expiry).toBe(expiry);
+    const { written, expiry } = await validate({ fixedExpiry: true });
+    expect(written.expiry).toBe(expiry);
   });
 });

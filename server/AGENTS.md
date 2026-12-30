@@ -47,12 +47,13 @@ modules/{feature}/
 
 - `@Injectable()` class extending `Repository<Entity>`, `DataSource` injected; named `{Entity}Repository`, one per module.
 - Custom typed query methods (e.g. `getQueriesByVersionId()`, `getOneById()`).
-- Wrap mutations in `dbTransactionWrap()`.
+- Wrap mutations in `dbTransactionWrap()`. A read does not need its own transaction: pass `manager || this.manager` (repositories) or `manager || getConnectionInstance().manager` (services), so it joins the caller's transaction and opens none otherwise. Without a manager, `dbTransactionWrap()` adds a `START TRANSACTION` and a `COMMIT` round trip.
+- `findOne()` with a joined to-many relation runs two queries. On a unique key, use `find()` and take the first row. `User.organizationUsers` is eager, so this applies to every `User` lookup.
 
 ### Controllers
 
 - `@Controller()` + `@InitModule(MODULES.X)` + `@InitFeature(FEATURE_KEY.X)`.
-- Guards: `@UseGuards(JwtAuthGuard, ValidAppGuard, FeatureAbilityGuard)`.
+- Guards: `@UseGuards(JwtAuthGuard, ValidAppGuard, FeatureAbilityGuard)`. A subclass controller also runs its parent's class-level guards. `JwtAuthGuard` authenticates a request once; other guards run again.
 - DTOs from `@modules/{module}/dto/`; custom param decorators like `@App() app: AppEntity`.
 
 ### Services

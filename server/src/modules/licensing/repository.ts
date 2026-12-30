@@ -1,5 +1,5 @@
 import { InstanceSettings } from '@entities/instance_settings.entity';
-import { dbTransactionWrap } from '@helpers/database.helper';
+import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { RequestContext } from '@modules/request-context/service';
 import { Injectable } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
@@ -20,7 +20,7 @@ export class LicenseRepository {
 
     const setting = await dbTransactionWrap((m: EntityManager) => {
       return m.findOneOrFail(InstanceSettings, { where: { key: 'LICENSE_KEY' } });
-    });
+    }, getConnectionInstance().manager);
 
     if (ctx) RequestContext.setLocals(REQUEST_MEMO_KEY, setting);
     return setting;

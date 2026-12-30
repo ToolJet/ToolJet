@@ -232,13 +232,14 @@ export class UserRepository extends Repository<User> {
     status?: string | Array<string>,
     manager?: EntityManager
   ): Promise<User> {
+    if (!email) return null;
+
     return await dbTransactionWrap(async (manager: EntityManager) => {
       let user: User;
 
       if (!organizationId) {
-        user = await manager.findOne(User, {
-          where: { email },
-        });
+        // find, not findOne: with a joined to-many relation findOne runs a second query to apply its limit
+        [user = null] = await manager.find(User, { where: { email } });
       } else {
         const statusList = status
           ? typeof status === 'object'
@@ -246,7 +247,7 @@ export class UserRepository extends Repository<User> {
             : [status]
           : [WORKSPACE_USER_STATUS.ACTIVE, WORKSPACE_USER_STATUS.INVITED, WORKSPACE_USER_STATUS.ARCHIVED];
 
-        user = await manager.findOne(User, {
+        [user] = await manager.find(User, {
           where: {
             email: email,
             organizationUsers: {
@@ -259,22 +260,20 @@ export class UserRepository extends Repository<User> {
         });
 
         if (!user) {
-          user = await manager.findOne(User, {
-            where: { email },
-          });
+          [user] = await manager.find(User, { where: { email } });
 
           if (isSuperAdmin(user)) {
-            await this.setupSuperAdmin(user, organizationId);
+            await this.setupSuperAdmin(user, organizationId, manager);
           } else {
             return;
           }
         }
       }
       return user;
-    }, manager);
+    }, manager || this.manager);
   }
 
-  async setupSuperAdmin(user: User, organizationId?: string): Promise<void> {
+  async setupSuperAdmin(user: User, organizationId?: string, manager?: EntityManager): Promise<void> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
       // Use Organization repository
       const organizations: Organization[] = await manager.find(
@@ -306,6 +305,6 @@ export class UserRepository extends Repository<User> {
           reload: null,
         };
       });
-    });
+    }, manager || this.manager);
   }
 }
