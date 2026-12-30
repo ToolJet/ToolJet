@@ -288,7 +288,7 @@ jobs:
   # Runs in both lanes: the whole suite takes seconds, and scoping it to changed
   # files let PRs pass green without running a test.
   test-frontend:
-    name: 'Test Suite · frontend (${{ matrix.shard }}/2)'
+    name: 'Test Suite · frontend'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: detect-changes
