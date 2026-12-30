@@ -55,7 +55,6 @@ export const obsDown: Command = {
   usage: 'tj obs down [--purge --yes]',
   options: {
     purge: { type: 'boolean', desc: 'Also delete stored traces, metrics and logs' },
-    yes: { type: 'boolean', desc: 'Confirm --purge' },
   },
   async run({ values, cwd }) {
     if (values.purge && !values.yes) {

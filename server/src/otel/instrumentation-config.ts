@@ -70,8 +70,8 @@ export const HTTP_INSTRUMENTATION_CONFIG: HttpInstrumentationConfig = {
 };
 
 export const EXPRESS_INSTRUMENTATION_CONFIG: ExpressInstrumentationConfig = {
-  // Global middleware adds nothing: the request span already shows its time and errors. A mounted app (`handler`,
-  // like the queue dashboard) must stay, or the instrumentation drops its path from http.route.
+  // Named global middleware adds nothing: the request span already shows its time and errors. `handler` must stay:
+  // it is a mounted app (like the queue dashboard), whose path http.route needs. Nest's own middleware shares that name.
   ignoreLayers: [/^middleware - (?!handler$)/],
   requestHook: (span: Span, { request }) => {
     // Route template only, to keep span names low-cardinality.
