@@ -89,6 +89,11 @@ Cypress.Commands.add(
 const currentPlanOf = (access) =>
   access.licenseStatus?.licenseType === "trial" ? "trial" : access.plan;
 
+// Within a day: the expiry column has no timezone, so the server can read it shifted by its own offset.
+const hasExpiry = (access, expiry) =>
+  !expiry ||
+  Math.abs(new Date(access.licenseStatus?.expiryDate) - new Date(expiry)) < DAY_MS;
+
 /**
  * @tjType   forCloudPlan.wait
  * @tjBlock  cloud
@@ -96,17 +101,17 @@ const currentPlanOf = (access) =>
  */
 Cypress.Commands.add(
   "waitForCloudPlan",
-  (expectedPlan, workspaceId = Cypress.env("workspaceId"), attempts = 15) => {
+  (expectedPlan, workspaceId = Cypress.env("workspaceId"), { expiry, attempts = 15 } = {}) => {
     return cy.apiGetLicenseAccess(workspaceId).then((access) => {
-      if (currentPlanOf(access) === expectedPlan) return access;
+      if (currentPlanOf(access) === expectedPlan && hasExpiry(access, expiry)) return access;
       if (attempts <= 1) {
         throw new Error(
-          `Workspace ${workspaceId} plan is "${currentPlanOf(access)}", expected "${expectedPlan}"`
+          `Workspace ${workspaceId} plan is "${currentPlanOf(access)}" (expiry ${access.licenseStatus?.expiryDate}), expected "${expectedPlan}"${expiry ? ` (expiry ${expiry})` : ""}`
         );
       }
       // The server caches a workspace licence for up to 30s.
       cy.wait(3000, { log: false });
-      return cy.waitForCloudPlan(expectedPlan, workspaceId, attempts - 1);
+      return cy.waitForCloudPlan(expectedPlan, workspaceId, { expiry, attempts: attempts - 1 });
     });
   }
 );
@@ -132,13 +137,15 @@ Cypress.Commands.add(
     assertCloudTarget();
     const workspace = sqlLiteral(workspaceId);
 
-    const applied = () =>
-      wait ? cy.waitForCloudPlan(plan === "expired" ? "basic" : plan, workspaceId) : cy.wrap(null);
+    const applied = (expiry) =>
+      wait
+        ? cy.waitForCloudPlan(plan === "expired" ? "basic" : plan, workspaceId, { expiry })
+        : cy.wrap(null);
 
     if (plan === "basic") {
       return cy
         .runSqlQueryOnDB(`DELETE FROM organization_license WHERE organization_id = ${workspace};`)
-        .then(applied);
+        .then(() => applied());
     }
 
     const upsert = (planTerms, type, planName) => {
@@ -162,13 +169,16 @@ Cypress.Commands.add(
       if (!terms) {
         throw new Error("apiSetCloudPlan('trial') needs the trial terms saved from a cloud signup");
       }
-      return upsert(terms, "trial", null).then(applied);
+      // A new signup is already on trial, so only the expiry shows that the update was applied.
+      return upsert(terms, "trial", null).then(() =>
+        applied(isoDaysFromNow(expiryDays + graceDays))
+      );
     }
 
     return cy
       .task("cloudPlanTerms", plan, { log: false })
       .then((planTerms) => upsert({ ...planTerms, ...terms }, licenseType || "business", plan))
-      .then(applied);
+      .then(() => applied());
   }
 );
 
@@ -248,11 +258,14 @@ Cypress.Commands.add(
   "apiSeedCustomDomain",
   ({ workspaceId = Cypress.env("workspaceId"), domain, status = "pending_verification" }) => {
     assertCloudTarget();
+    // The server routes to a domain only when its certificate is active too.
+    const sslStatus = status === "active" ? sqlLiteral("active") : "NULL";
     return cy.runSqlQueryOnDB(`
-      INSERT INTO custom_domains (organization_id, domain, status, cname_target)
-      VALUES (${sqlLiteral(workspaceId)}, ${sqlLiteral(domain)}, ${sqlLiteral(status)}, 'cname.tooljet.test')
+      INSERT INTO custom_domains (organization_id, domain, status, ssl_status, cname_target)
+      VALUES (${sqlLiteral(workspaceId)}, ${sqlLiteral(domain)}, ${sqlLiteral(status)}, ${sslStatus}, 'cname.tooljet.test')
       ON CONFLICT (organization_id) DO UPDATE SET
-        domain = EXCLUDED.domain, status = EXCLUDED.status, updated_at = now();`);
+        domain = EXCLUDED.domain, status = EXCLUDED.status,
+        ssl_status = EXCLUDED.ssl_status, updated_at = now();`);
   }
 );
 
