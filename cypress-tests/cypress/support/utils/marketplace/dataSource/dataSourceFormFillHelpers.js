@@ -90,6 +90,14 @@ export const saveAndDiscardDSChanges = (option) => {
   cy.get(dsCommonSelector.dataSourceNameButton(option)).click();
 };
 
+// Depending on the network, a closed port is either refused or times out
+export const CONNECTION_UNREACHABLE = /ECONNREFUSED|ETIMEDOUT|time(d )?out/i;
+
+const expectMessage = (actual, expected) =>
+  expected instanceof RegExp
+    ? expect(actual).to.match(expected)
+    : expect(actual).to.contain(expected);
+
 let _testConnCounter = 0;
 export const verifyDSConnection = (expectedStatus = "success", customMessage = null) => {
   const alias = `testConnection${_testConnCounter++}`;
@@ -116,7 +124,7 @@ export const verifyDSConnection = (expectedStatus = "success", customMessage = n
 
         if (customMessage) {
           const errorMsg = responseBody.data?.message || responseBody.message || JSON.stringify(responseBody);
-          expect(errorMsg).to.contain(customMessage);
+          expectMessage(errorMsg, customMessage);
         }
         break;
     }
@@ -137,7 +145,7 @@ export const verifyDSConnection = (expectedStatus = "success", customMessage = n
             cy.get('[data-cy="connection-alert-text"]')
               .scrollIntoView()
               .should("be.visible")
-              .and("contain.text", customMessage);
+              .and(($alert) => expectMessage($alert.text(), customMessage));
           }
         });
       }
