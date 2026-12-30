@@ -196,6 +196,8 @@ export class AbilityUtilService {
     appType: APP_TYPES = APP_TYPES.FRONT_END,
     ownerGetsViewAccess = false
   ): Promise<UserAppsPermissions> {
+    // Read-only — no txn needed
+    manager = manager || getConnectionInstance().manager;
     const appsOwnedByUser = await dbTransactionWrap(async (manager: EntityManager) => {
       return await manager.find(AppBase, {
         where: { userId: user.id, organizationId: user.organizationId, type: appType },
@@ -214,7 +216,6 @@ export class AbilityUtilService {
     // viewableFolderDerivedAppIds are still tracked separately because they also drive
     // editableAppsId/viewableAppsId (app management UI), which does distinguish edit vs. view.
     {
-      const manager = getConnectionInstance().manager;
       const editableFolderDerivedAppIds = new Set<string>();
       const viewableFolderDerivedAppIds = new Set<string>();
 
@@ -472,8 +473,8 @@ export class AbilityUtilService {
     );
   }
 
-  async isBuilder(user: User): Promise<boolean> {
-    return USER_ROLE.BUILDER === (await this.roleRepository.getUserRole(user.id, user.organizationId))?.name;
+  async isBuilder(user: User, manager?: EntityManager): Promise<boolean> {
+    return USER_ROLE.BUILDER === (await this.roleRepository.getUserRole(user.id, user.organizationId, manager))?.name;
   }
 
   static canAccessAppInEnvironment(

@@ -102,6 +102,47 @@ export class SessionUtilService {
     extraData?: any,
     isPatLogin?: boolean
   ): Promise<any> {
+    // Resolved before the transaction: these reads take their own connections.
+    // Only actual login callers set this marker; workspace switching never invents new proof.
+    const {
+      oauthAuthenticationMethod,
+      oauthAuthenticationProviderId,
+      oauthAuthenticationMcpVerified,
+      oauthAuthenticationMfaVerified,
+      oauthAuthenticationReset: explicitReset,
+      ssoOrganizationId: loginSsoOrganizationId,
+      ...publicExtraData
+    } = extraData || {};
+    // Each SSO login sets or clears it; re-issues keep the session's value.
+    const ssoOrganizationId =
+      extraData && 'ssoOrganizationId' in extraData
+        ? loginSsoOrganizationId
+        : loggedInUser?.id === user.id
+          ? loggedInUser.ssoOrganizationId
+          : undefined;
+    // Legacy OIDC may use a configured verifier; its browser login cannot authorize MCP consent.
+    const oauthAuthenticationReset =
+      explicitReset || (oauthAuthenticationMethod === 'openid' && oauthAuthenticationMcpVerified !== true);
+    let workspaceAuthentication =
+      !isPatLogin && !oauthAuthenticationReset && loggedInUser?.id === user.id
+        ? loggedInUser.workspaceAuthentication
+        : undefined;
+    if (!isPatLogin && !oauthAuthenticationReset && oauthAuthenticationMethod) {
+      try {
+        workspaceAuthentication = await this.mcpOAuthService.captureAuthentication(
+          organization?.id,
+          oauthAuthenticationMethod,
+          oauthAuthenticationProviderId
+        );
+        if (workspaceAuthentication && oauthAuthenticationMfaVerified === true) {
+          workspaceAuthentication = { ...workspaceAuthentication, mfaVerified: true };
+        }
+      } catch {
+        // Ordinary login remains available; OAuth fails closed without its signed evidence.
+        workspaceAuthentication = undefined;
+      }
+    }
+
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const request = RequestContext?.currentContext?.req;
       const organizationIds = new Set([
@@ -122,45 +163,6 @@ export class SessionUtilService {
         sessionId = session.id;
       }
 
-      // Only actual login callers set this marker; workspace switching never invents new proof.
-      const {
-        oauthAuthenticationMethod,
-        oauthAuthenticationProviderId,
-        oauthAuthenticationMcpVerified,
-        oauthAuthenticationMfaVerified,
-        oauthAuthenticationReset: explicitReset,
-        ssoOrganizationId: loginSsoOrganizationId,
-        ...publicExtraData
-      } = extraData || {};
-      // Each SSO login sets or clears it; re-issues keep the session's value.
-      const ssoOrganizationId =
-        extraData && 'ssoOrganizationId' in extraData
-          ? loginSsoOrganizationId
-          : loggedInUser?.id === user.id
-            ? loggedInUser.ssoOrganizationId
-            : undefined;
-      // Legacy OIDC may use a configured verifier; its browser login cannot authorize MCP consent.
-      const oauthAuthenticationReset =
-        explicitReset || (oauthAuthenticationMethod === 'openid' && oauthAuthenticationMcpVerified !== true);
-      let workspaceAuthentication =
-        !isPatLogin && !oauthAuthenticationReset && loggedInUser?.id === user.id
-          ? loggedInUser.workspaceAuthentication
-          : undefined;
-      if (!isPatLogin && !oauthAuthenticationReset && oauthAuthenticationMethod) {
-        try {
-          workspaceAuthentication = await this.mcpOAuthService.captureAuthentication(
-            organization?.id,
-            oauthAuthenticationMethod,
-            oauthAuthenticationProviderId
-          );
-          if (workspaceAuthentication && oauthAuthenticationMfaVerified === true) {
-            workspaceAuthentication = { ...workspaceAuthentication, mfaVerified: true };
-          }
-        } catch {
-          // Ordinary login remains available; OAuth fails closed without its signed evidence.
-          workspaceAuthentication = undefined;
-        }
-      }
       const JWTPayload: JWTPayload = {
         ...(workspaceAuthentication ? { workspaceAuthentication } : {}),
         sessionId: sessionId,
@@ -606,19 +608,17 @@ export class SessionUtilService {
       throw new UnauthorizedException('Please log in to continue');
     }
 
-    return await dbTransactionWrap(async (manager: EntityManager) => {
-      // Updating default organization Id
-      await this.userRepository.updateOne(newUser.id, { defaultOrganizationId: newUser.organizationId }, manager);
+    // Updating default organization Id
+    await this.userRepository.updateOne(newUser.id, { defaultOrganizationId: newUser.organizationId });
 
-      return await this.generateLoginResultPayload(
-        response,
-        user,
-        organization,
-        user.isSSOLogin,
-        user.isPasswordLogin,
-        user
-      );
-    });
+    return await this.generateLoginResultPayload(
+      response,
+      user,
+      organization,
+      user.isSSOLogin,
+      user.isPasswordLogin,
+      user
+    );
   }
 
   verifyToken(payload: string): any {

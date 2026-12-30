@@ -86,82 +86,73 @@ export class AuthService implements IAuthService {
       isSuperAdmin(user) ||
       (await this.instanceSettingsUtilService.getSettings(INSTANCE_USER_SETTINGS.ALLOW_PERSONAL_WORKSPACE)) === 'true';
 
-    return await dbTransactionWrap(async (manager: EntityManager) => {
-      if (!organizationId) {
-        // Global login
-        // Determine the organization to be loaded
+    // Everything is read before the transaction, which holds only the writes. A request that keeps one
+    // connection while it waits for another exhausts the pool when many users log in at once.
+    let createsPersonalWorkspace = false;
 
-        const organizationList: Organization[] = await this.organizationRepository.findOrganizationWithLoginSupport(
-          user,
-          'form'
-        );
+    if (!organizationId) {
+      // Global login
+      // Determine the organization to be loaded
 
-        const defaultOrgDetails: Organization = organizationList?.find((og) => og.id === user.defaultOrganizationId);
-        const activeOrgs = organizationList?.filter((org) => org.status !== 'archived') || [];
-        // Filter out archived organizations to get only active organizations available for login ---> Prevents users from being assigned to an archived organizations during login
-        if (defaultOrgDetails && defaultOrgDetails?.status !== 'archived') {
-          // default organization form login enabled
-          organization = defaultOrgDetails;
-        } else if (activeOrgs.length > 0) {
-          // default organization form login not enabled, picking first one from form enabled list
-          organization = activeOrgs[0];
-        } else if (allowPersonalWorkspace && !isInviteRedirect) {
-          // no form login enabled organization available for user - creating new one
-          const { name, slug } = generateNextNameAndSlug('My workspace');
-          organization = await this.setupOrganizationsUtilService.create({ name, slug }, user, manager);
-        } else {
-          if (!isInviteRedirect) throw new UnauthorizedException('User is not assigned to any workspaces');
-        }
+      const organizationList: Organization[] = await this.organizationRepository.findOrganizationWithLoginSupport(
+        user,
+        'form'
+      );
 
-        if (organization) user.organizationId = organization.id;
-        /* CASE: No active workspace. But one workspace with invited status. waiting for activation */
-        if (isInviteRedirect && !organization) user.organizationId = invitingOrganizationId ?? '';
-
-        // Validate password domain for global login (org overrides instance)
-        if (organization && !isSuperAdmin(user)) {
-          if (
-            !(await validatePasswordDomain(
-              email,
-              organization.passwordAllowedDomains,
-              organization.passwordRestrictedDomains,
-              this.instanceSettingsUtilService
-            ))
-          ) {
-            throw new UnauthorizedException(
-              `This login method is not available for your domain. Please contact admin or try another method.`
-            );
-          }
-        }
+      const defaultOrgDetails: Organization = organizationList?.find((og) => og.id === user.defaultOrganizationId);
+      const activeOrgs = organizationList?.filter((org) => org.status !== 'archived') || [];
+      // Filter out archived organizations to get only active organizations available for login ---> Prevents users from being assigned to an archived organizations during login
+      if (defaultOrgDetails && defaultOrgDetails?.status !== 'archived') {
+        // default organization form login enabled
+        organization = defaultOrgDetails;
+      } else if (activeOrgs.length > 0) {
+        // default organization form login not enabled, picking first one from form enabled list
+        organization = activeOrgs[0];
+      } else if (allowPersonalWorkspace && !isInviteRedirect) {
+        // no form login enabled organization available for user - creating new one
+        createsPersonalWorkspace = true;
       } else {
-        // organization specific login
-        // No need to validate user status, validateUser() already covers it
-        user.organizationId = organizationId;
-
-        organization = await this.organizationRepository.get(user.organizationId);
-
-        const formConfigs: SSOConfigs = organization?.ssoConfigs?.find((sso) => sso.sso === 'form');
-
-        if (!formConfigs?.enabled && !isSuperAdmin(user)) {
-          // no configurations in organization side or Form login disabled for the organization
-          throw new UnauthorizedException('Password login is disabled for the organization');
-        }
-
-        // Validate password domain with org/instance hierarchy (org overrides instance)
-        if (!isSuperAdmin(user)) {
-          if (
-            !(await validatePasswordDomain(
-              email,
-              organization.passwordAllowedDomains,
-              organization.passwordRestrictedDomains,
-              this.instanceSettingsUtilService
-            ))
-          ) {
-            throw new UnauthorizedException(
-              `This login method is not available for your domain. Please contact admin or try another method.`
-            );
-          }
-        }
+        if (!isInviteRedirect) throw new UnauthorizedException('User is not assigned to any workspaces');
       }
+    } else {
+      // organization specific login
+      // No need to validate user status, validateUser() already covers it
+      organization = await this.organizationRepository.get(organizationId);
+
+      const formConfigs: SSOConfigs = organization?.ssoConfigs?.find((sso) => sso.sso === 'form');
+
+      if (!formConfigs?.enabled && !isSuperAdmin(user)) {
+        // no configurations in organization side or Form login disabled for the organization
+        throw new UnauthorizedException('Password login is disabled for the organization');
+      }
+    }
+
+    // Validate password domain with org/instance hierarchy (org overrides instance). A workspace about to be
+    // created has no rules of its own, so the instance rules decide.
+    if ((organization || createsPersonalWorkspace) && !isSuperAdmin(user)) {
+      if (
+        !(await validatePasswordDomain(
+          email,
+          organization?.passwordAllowedDomains,
+          organization?.passwordRestrictedDomains,
+          this.instanceSettingsUtilService
+        ))
+      ) {
+        throw new UnauthorizedException(
+          `This login method is not available for your domain. Please contact admin or try another method.`
+        );
+      }
+    }
+
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      if (createsPersonalWorkspace) {
+        const { name, slug } = generateNextNameAndSlug('My workspace');
+        organization = await this.setupOrganizationsUtilService.create({ name, slug }, user, manager);
+      }
+
+      if (organization) user.organizationId = organization.id;
+      /* CASE: No active workspace. But one workspace with invited status. waiting for activation */
+      if (isInviteRedirect && !organization) user.organizationId = invitingOrganizationId ?? '';
 
       const shouldUpdateDefaultOrgId =
         user.defaultOrganizationId && user.organizationId && user.defaultOrganizationId !== user.organizationId;
@@ -173,37 +164,37 @@ export class AuthService implements IAuthService {
       };
 
       await this.userRepository.updateOne(user.id, updateData, manager);
-
-      if (!isInviteRedirect) {
-        RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, {
-          userId: user.id,
-          organizationId: organization.id,
-          resourceId: user.id,
-          resourceName: user.email,
-          resourceData: {
-            auth_method: 'password',
-          },
-        });
-
-        const mfaChallenge = await this.maybeRequireMfa(user);
-        if (mfaChallenge) {
-          return mfaChallenge;
-        }
-      }
-
-      return await this.sessionUtilService.generateLoginResultPayload(
-        response,
-        user,
-        organization,
-        false,
-        true,
-        loggedInUser,
-        manager,
-        undefined,
-        // Invitation login intentionally skips MFA; it cannot authorize a new OAuth connection.
-        isInviteRedirect ? { oauthAuthenticationReset: true } : { oauthAuthenticationMethod: 'form' }
-      );
     });
+
+    if (!isInviteRedirect) {
+      RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, {
+        userId: user.id,
+        organizationId: organization.id,
+        resourceId: user.id,
+        resourceName: user.email,
+        resourceData: {
+          auth_method: 'password',
+        },
+      });
+
+      const mfaChallenge = await this.maybeRequireMfa(user);
+      if (mfaChallenge) {
+        return mfaChallenge;
+      }
+    }
+
+    return await this.sessionUtilService.generateLoginResultPayload(
+      response,
+      user,
+      organization,
+      false,
+      true,
+      loggedInUser,
+      undefined,
+      undefined,
+      // Invitation login intentionally skips MFA; it cannot authorize a new OAuth connection.
+      isInviteRedirect ? { oauthAuthenticationReset: true } : { oauthAuthenticationMethod: 'form' }
+    );
   }
 
   // Overridden on EE to gate login behind authenticator-app MFA. Returns null when MFA

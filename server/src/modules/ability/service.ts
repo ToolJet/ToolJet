@@ -90,7 +90,7 @@ export class AbilityService extends IAbilityService {
       userPermissions.isSuperAdmin = false;
 
       if (!adminGroup) {
-        const isBuilder = await this.abilityUtilService.isBuilder(user);
+        const isBuilder = await this.abilityUtilService.isBuilder(user, m);
         if (isBuilder) {
           userPermissions.isBuilder = true;
         } else {
