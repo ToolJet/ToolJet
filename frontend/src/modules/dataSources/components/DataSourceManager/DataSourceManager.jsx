@@ -39,7 +39,7 @@ import { LicenseTooltip } from '@/LicenseTooltip';
 import { DATA_SOURCE_TYPE } from '@/_helpers/constants';
 import InfoIcon from '@assets/images/info.svg';
 import './dataSourceManager.theme.scss';
-import { canUpdateDataSource } from '@/_helpers';
+import { canUpdateDataSource, canConfigureDataSourceInEnvironment } from '@/_helpers';
 import DataSourceSchemaManager from '@/_helpers/dataSourceSchemaManager';
 // eslint-disable-next-line import/no-unresolved
 import { allManifests } from '@tooljet/plugins/client';
@@ -1102,6 +1102,10 @@ export class DataSourceManagerComponent extends React.Component {
           selectedDataSource?.name === datasourceName
         : true);
     this.props.setGlobalDataSourceStatus({ isEditing: !isSaveDisabled });
+    const isEnvironmentReadOnly =
+      !!selectedDataSource?.id &&
+      canUpdateDataSource(selectedDataSource.id) &&
+      !canConfigureDataSourceInEnvironment(selectedDataSource.id, this.props.currentEnvironment);
     const docLink = isSampleDb
       ? 'https://docs.tooljet.com/docs/data-sources/sample-data-sources'
       : selectedDataSource?.pluginId && selectedDataSource.pluginId.trim() !== ''
@@ -1183,6 +1187,7 @@ export class DataSourceManagerComponent extends React.Component {
                                 (this.props.isWorkspaceBranchLocked &&
                                   (selectedDataSource?.is_synced === true || selectedDataSource?.isSynced === true)) ||
                                 !canUpdateDataSource(selectedDataSource.id) ||
+                                isEnvironmentReadOnly ||
                                 selectedDataSource.is_dummy
                               }
                             />
@@ -1288,7 +1293,12 @@ export class DataSourceManagerComponent extends React.Component {
                 <Modal.Body style={sampleDBmodalBodyStyle}>
                   {selectedDataSource && !isSampleDb ? (
                     <div className="dataSourceWrapper">
-                      {this.renderSourceComponent(selectedDataSource.kind, isPlugin)}
+                      <fieldset
+                        disabled={isEnvironmentReadOnly}
+                        className={cx({ 'tw-pointer-events-none': isEnvironmentReadOnly })}
+                      >
+                        {this.renderSourceComponent(selectedDataSource.kind, isPlugin)}
+                      </fieldset>
                     </div>
                   ) : (
                     selectedDataSource && isSampleDb && this.renderSampleDBModal()
@@ -1409,7 +1419,7 @@ export class DataSourceManagerComponent extends React.Component {
                           appId={this.state.appId}
                         />
                       </div>
-                      {!isSampleDb && this.props.showSaveBtn !== false && (
+                      {!isSampleDb && this.props.showSaveBtn !== false && !isEnvironmentReadOnly && (
                         <div className="col-auto" data-cy="db-connection-save-button">
                           <ButtonSolid
                             className={`m-2 datasource-save-btn-white-icon ${isSaving ? 'btn-loading' : ''}`}
@@ -1454,7 +1464,7 @@ export class DataSourceManagerComponent extends React.Component {
                           {this.props.t('globals.readDocumentation', 'Read documentation')}
                         </a>
                       </div>
-                      {this.props.showSaveBtn !== false && (
+                      {this.props.showSaveBtn !== false && !isEnvironmentReadOnly && (
                         <div className="col-auto" data-cy="db-connection-save-button">
                           <ButtonSolid
                             leftIcon="floppydisk"

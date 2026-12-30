@@ -96,6 +96,22 @@ export class UpdateGroupPermissionDto {
 
   @IsBoolean()
   @IsOptional()
+  modulePromote: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  moduleRelease: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  workflowPromote: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  workflowRelease: boolean;
+
+  @IsBoolean()
+  @IsOptional()
   patCreate: boolean;
 
   @IsBoolean()

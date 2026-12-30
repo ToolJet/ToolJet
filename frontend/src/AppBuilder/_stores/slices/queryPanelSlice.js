@@ -990,7 +990,8 @@ export const createQueryPanelSlice = (set, get) => ({
             })(),
             modeStore.modules.canvas.currentMode,
             abortController?.signal,
-            refreshCache
+            refreshCache,
+            moduleId !== 'canvas' ? appStore.modules.canvas.app?.appId : undefined
           );
         }
 

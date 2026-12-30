@@ -224,9 +224,7 @@ export class AppEnvironmentUtilService implements IAppEnvironmentUtilService {
     const requested = envs.find((env) => env.id === requestedEnvironmentId);
     if (requested && !requested.enabled) {
       throw new ForbiddenException(
-        licensed
-          ? 'This environment is disabled for this workspace.'
-          : MULTI_ENV_LICENSE_REQUIRED
+        licensed ? 'This environment is disabled for this workspace.' : MULTI_ENV_LICENSE_REQUIRED
       );
     }
 

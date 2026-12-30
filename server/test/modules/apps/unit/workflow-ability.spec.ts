@@ -28,6 +28,7 @@ const buildWorkflowPermissions = (overrides: {
   isAllExecutable?: boolean;
   editableWorkflowsId?: string[];
   executableWorkflowsId?: string[];
+  workflowRelease?: boolean;
 }) =>
   buildPermissions({
     superAdmin: overrides.superAdmin,
@@ -35,6 +36,7 @@ const buildWorkflowPermissions = (overrides: {
     userPermission: {
       workflowCreate: overrides.workflowCreate ?? false,
       workflowDelete: overrides.workflowDelete ?? false,
+      workflowRelease: overrides.workflowRelease ?? false,
       [MODULES.WORKFLOWS]: {
         isAllEditable: overrides.isAllEditable ?? false,
         isAllExecutable: overrides.isAllExecutable ?? false,
@@ -93,8 +95,8 @@ describe('defineWorkflowAbility', () => {
   });
 
   describe('editable grants (isAllEditable / editableWorkflowsId)', () => {
-    it('grants the edit bucket when isAllEditable is true, but not DELETE without workflowDelete', () => {
-      const perms = buildWorkflowPermissions({ isAllEditable: true });
+    it('grants the edit bucket when isAllEditable is true and workflowRelease is on, but not DELETE without workflowDelete', () => {
+      const perms = buildWorkflowPermissions({ isAllEditable: true, workflowRelease: true });
       const { can, build } = makeBuilder();
       defineWorkflowAbility(can, perms);
       const ability = build();
@@ -103,7 +105,7 @@ describe('defineWorkflowAbility', () => {
     });
 
     it('grants DELETE in addition to the edit bucket when workflowDelete is also true', () => {
-      const perms = buildWorkflowPermissions({ isAllEditable: true, workflowDelete: true });
+      const perms = buildWorkflowPermissions({ isAllEditable: true, workflowDelete: true, workflowRelease: true });
       const { can, build } = makeBuilder();
       defineWorkflowAbility(can, perms);
       const ability = build();
@@ -111,9 +113,9 @@ describe('defineWorkflowAbility', () => {
       expectFeatures(ability, App, { allowed: [...EDIT_ACTIONS, FEATURE_KEY.DELETE] });
     });
 
-    it('grants the edit bucket when the workflowId is in editableWorkflowsId', () => {
+    it('grants the edit bucket when the workflowId is in editableWorkflowsId and workflowRelease is on', () => {
       const workflowId = 'workflow-1';
-      const perms = buildWorkflowPermissions({ editableWorkflowsId: [workflowId] });
+      const perms = buildWorkflowPermissions({ editableWorkflowsId: [workflowId], workflowRelease: true });
       const { can, build } = makeBuilder();
       defineWorkflowAbility(can, perms, workflowId);
       const ability = build();
@@ -128,6 +130,37 @@ describe('defineWorkflowAbility', () => {
       const ability = build();
 
       expectFeatures(ability, App, { denied: EDIT_ACTIONS });
+    });
+
+    it('withholds RELEASE but keeps the rest of the edit bucket for an editor without workflowRelease', () => {
+      const workflowId = 'workflow-1';
+      const perms = buildWorkflowPermissions({ editableWorkflowsId: [workflowId] });
+      const { can, build } = makeBuilder();
+      defineWorkflowAbility(can, perms, workflowId);
+      const ability = build();
+
+      expectFeatures(ability, App, {
+        allowed: EDIT_ACTIONS.filter((action) => action !== FEATURE_KEY.RELEASE),
+        denied: [FEATURE_KEY.RELEASE],
+      });
+    });
+
+    it('denies RELEASE with workflowRelease but no Edit on this workflow', () => {
+      const perms = buildWorkflowPermissions({ editableWorkflowsId: ['other-workflow'], workflowRelease: true });
+      const { can, build } = makeBuilder();
+      defineWorkflowAbility(can, perms, 'workflow-1');
+      const ability = build();
+
+      expect(ability.can(FEATURE_KEY.RELEASE, App)).toBe(false);
+    });
+
+    it('denies RELEASE to an execute-only user with workflowRelease', () => {
+      const perms = buildWorkflowPermissions({ isAllExecutable: true, workflowRelease: true });
+      const { can, build } = makeBuilder();
+      defineWorkflowAbility(can, perms, 'workflow-1');
+      const ability = build();
+
+      expect(ability.can(FEATURE_KEY.RELEASE, App)).toBe(false);
     });
 
     it('workflowDelete alone (no edit access) does not grant DELETE', () => {

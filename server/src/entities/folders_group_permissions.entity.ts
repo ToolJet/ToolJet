@@ -38,6 +38,19 @@ export class FoldersGroupPermissions extends BaseEntity {
   @Column({ name: 'can_run_query', nullable: false, default: true })
   canRunQuery: boolean;
 
+  @Column({ name: 'can_access_development', nullable: false, default: true })
+  canAccessDevelopment: boolean;
+
+  @Column({ name: 'can_access_staging', nullable: false, default: true })
+  canAccessStaging: boolean;
+
+  @Column({ name: 'can_access_production', nullable: false, default: true })
+  canAccessProduction: boolean;
+
+  // Unused by data source folders.
+  @Column({ name: 'can_access_released', nullable: false, default: true })
+  canAccessReleased: boolean;
+
   @CreateDateColumn({ default: () => 'now()', name: 'created_at' })
   createdAt: Date;
 

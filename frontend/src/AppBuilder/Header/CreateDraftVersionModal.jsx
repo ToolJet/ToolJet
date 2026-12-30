@@ -45,9 +45,7 @@ const CreateDraftVersionModal = ({ showCreateAppVersion, setShowCreateAppVersion
 
   // Filter out draft versions - show all saved versions (PUBLISHED + any released)
   const savedVersions = capabilities.copyableVersionIds
-    ? versions.filter(
-        (version) => capabilities.copyableVersionIds.includes(version.id) && version.status !== 'DRAFT'
-      )
+    ? versions.filter((version) => capabilities.copyableVersionIds.includes(version.id) && version.status !== 'DRAFT')
     : developmentVersions.filter((version) => version.status !== 'DRAFT');
   const [selectedVersionForCreation, setSelectedVersionForCreation] = useState(null);
 

@@ -344,7 +344,15 @@ describe('Modules lifecycle characterization', () => {
     const lifecycleEnvironments = [
       { id: 'dev', name: 'development', priority: 1, enabled: true, allowEdit: true, appVersionsCount: 2 },
       { id: 'stage', name: 'staging', priority: 2, enabled: true, allowEdit: false, appVersionsCount: 1 },
-      { id: 'prod', name: 'production', priority: 3, enabled: true, allowEdit: false, appVersionsCount: 1, isDefault: true },
+      {
+        id: 'prod',
+        name: 'production',
+        priority: 3,
+        enabled: true,
+        allowEdit: false,
+        appVersionsCount: 1,
+        isDefault: true,
+      },
     ];
     let promotedEnvironmentIndex = 0;
     await setup([saved, draft], false, [

@@ -53,10 +53,14 @@ const withModule = (id, app) =>
 
 describe('useAppVersionLifecycle', () => {
   // the workflow editor has no ModuleProvider, so moduleId is 'canvas'; the workflow app lives under 'workflow'.
-  it('does not restrict Staging and Production for a Development-only builder in a workflow app', () => {
+  it('ignores app permissions in a workflow app: a Development-only app builder keeps the workflow environments', () => {
     authenticationService.updateCurrentSession({
       ...authenticationService.currentSessionValue,
       app_group_permissions: { is_all_editable: true, environment_access: { development: true } },
+      workflow_group_permissions: {
+        is_all_editable: true,
+        environment_access: { development: true, staging: true, production: true, released: true },
+      },
     });
     seed({ appId: 'wf-1' });
     withModule('workflow', { appId: 'wf-1' });
@@ -67,6 +71,26 @@ describe('useAppVersionLifecycle', () => {
     expect(options.map((o) => o.environment.name)).toEqual(['development', 'staging', 'production']);
     options.forEach((o) => expect(o.tooltipMessage).not.toMatch(/restricted/));
     expect(options.every((o) => !o.disabled)).toBe(true);
+  });
+
+  it('restricts a workflow to the environments its workflow permissions give', () => {
+    authenticationService.updateCurrentSession({
+      ...authenticationService.currentSessionValue,
+      app_group_permissions: {
+        is_all_editable: true,
+        environment_access: { development: true, staging: true, production: true },
+      },
+      workflow_group_permissions: { is_all_editable: true, environment_access: { development: true } },
+    });
+    seed({ appId: 'wf-1' });
+    withModule('workflow', { appId: 'wf-1' });
+
+    const { result } = renderHook(() => useAppVersionLifecycle(), { wrapper });
+
+    const disabled = result.current.capabilities.environmentOptions
+      .filter((o) => o.disabled)
+      .map((o) => o.environment.name);
+    expect(disabled).toEqual(['staging', 'production']);
   });
 
   // the workflow editor keeps the correlation id on the store, not on modules.canvas.app.

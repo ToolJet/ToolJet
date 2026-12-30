@@ -149,3 +149,91 @@ describe('FeatureAbilityFactory — data-sources ability', () => {
     });
   });
 });
+
+describe('FeatureAbilityFactory — data-sources ability | UPDATE needs access to the environment being changed', () => {
+  const DEV = { id: 'env-dev', isDefault: false, priority: 1 };
+  const PROD = { id: 'env-prod', isDefault: true, priority: 3 };
+  const devOnly = { development: true, staging: false, production: false };
+  const none = { development: false, staging: false, production: false };
+
+  /** Builds the ability for a PUT /data-sources/:id?environment_id=... request, with the environment lookup stubbed. */
+  async function canUpdate(
+    permissions: UserAllPermissions,
+    environmentId: string | undefined,
+    environments: Array<typeof DEV> = [DEV, PROD],
+    routeFeature: FEATURE_KEY = FEATURE_KEY.UPDATE
+  ): Promise<{ allowed: boolean; lookups: number }> {
+    const { can, build } = new AbilityBuilder<FeatureAbility>(Ability as any);
+    const factory = new FeatureAbilityFactory({} as any);
+    const findEnvironment = jest
+      .spyOn(factory as any, 'findEnvironment')
+      .mockImplementation(
+        async (id?: string) => environments.find((env) => (id ? env.id === id : env.isDefault)) ?? null
+      );
+    await (factory as any).defineAbilityFor(
+      can,
+      permissions,
+      { moduleName: MODULES.GLOBAL_DATA_SOURCE, features: [routeFeature] },
+      { tj_resource_id: DATA_SOURCE_ID, query: { environment_id: environmentId } }
+    );
+    const ability = build({ detectSubjectType: (item: any) => item.constructor });
+    return { allowed: ability.can(FEATURE_KEY.UPDATE, DataSource), lookups: findEnvironment.mock.calls.length };
+  }
+
+  const configureAll = (environmentAccess?: typeof devOnly, specific?: Record<string, typeof devOnly>) =>
+    builderPermissions({
+      dataSource: { isAllConfigurable: true, environmentAccess, dataSourceSpecificEnvironmentAccess: specific } as any,
+    });
+
+  it('should allow saving in an environment the all-data-sources access includes', async () => {
+    expect((await canUpdate(configureAll(devOnly, {}), DEV.id)).allowed).toBe(true);
+  });
+
+  it('should refuse saving in an environment the user has no access to', async () => {
+    expect((await canUpdate(configureAll(devOnly, {}), PROD.id)).allowed).toBe(false);
+  });
+
+  it('should check the default environment when the save sends no environment id', async () => {
+    expect((await canUpdate(configureAll(devOnly, {}), undefined)).allowed).toBe(false);
+    expect((await canUpdate(configureAll({ ...devOnly, production: true }, {}), undefined)).allowed).toBe(true);
+  });
+
+  it('should allow saving in an environment granted for that data source only', async () => {
+    const permissions = builderPermissions({
+      dataSource: {
+        configurableDataSourceId: [DATA_SOURCE_ID],
+        environmentAccess: none,
+        dataSourceSpecificEnvironmentAccess: { [DATA_SOURCE_ID]: devOnly },
+      } as any,
+    });
+    expect((await canUpdate(permissions, DEV.id)).allowed).toBe(true);
+    expect((await canUpdate(permissions, PROD.id)).allowed).toBe(false);
+  });
+
+  it('should not limit environments when no environment access is set (CE)', async () => {
+    const result = await canUpdate(configureAll(undefined), PROD.id);
+    expect(result).toEqual({ allowed: true, lookups: 0 });
+  });
+
+  it('should refuse an environment that is not found in the workspace', async () => {
+    expect((await canUpdate(configureAll(devOnly, {}), 'env-other-workspace')).allowed).toBe(false);
+  });
+
+  it('should let an admin save in any environment without looking it up', async () => {
+    const admin = { ...configureAll(none, {}), isAdmin: true } as UserAllPermissions;
+    expect(await canUpdate(admin, PROD.id)).toEqual({ allowed: true, lookups: 0 });
+  });
+
+  it('should let a user with Create data source save in any environment, as Product accepted', async () => {
+    const creator = builderPermissions({ dataSourceCreate: true, dataSource: { environmentAccess: none } as any });
+    expect((await canUpdate(creator, PROD.id)).allowed).toBe(true);
+  });
+
+  it('should refuse reconnecting a shared OAuth login in an environment the user has no access to', async () => {
+    expect((await canUpdate(configureAll(devOnly, {}), PROD.id, undefined, FEATURE_KEY.AUTHORIZE)).allowed).toBe(false);
+  });
+
+  it('should allow reconnecting a shared OAuth login in an environment the user has access to', async () => {
+    expect((await canUpdate(configureAll(devOnly, {}), DEV.id, undefined, FEATURE_KEY.AUTHORIZE)).allowed).toBe(true);
+  });
+});

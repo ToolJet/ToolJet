@@ -16,7 +16,7 @@ import {
 import { App } from '@entities/app.entity';
 import { Page } from '@entities/page.entity';
 import { Component } from '@entities/component.entity';
-import { AppVersion, AppVersionType } from '@entities/app_version.entity';
+import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { GroupPermissions } from '@entities/group_permissions.entity';
 import { GranularPermissions } from '@entities/granular_permissions.entity';
@@ -125,6 +125,36 @@ describe('Module embedded-in-editable-app view access', () => {
     const consumerVersion = await createApplicationVersion(nestApp, consumerApp as any);
     await markVersionAsReleased(consumerApp.id, consumerVersion.id);
     await embedModuleInApp(consumerVersion.id, coRelationId);
+
+    const res = await fetchModuleVersion(coRelationId, builderCookie, org.id, consumerApp.id);
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('also allows it when the module is added in a draft made after the app was released', async () => {
+    const adminData = await createUser(nestApp, { email: 'meia-admin9@tooljet.io', groups: ['all_users', 'admin'] });
+    const org = adminData.organization;
+
+    const moduleApp = await createApplication(nestApp, { name: 'M-Draft', user: adminData.user, type: 'module' });
+    const coRelationId = uuidv4();
+    await updateEntity(App, moduleApp.id, { co_relation_id: coRelationId } as any);
+    await createApplicationVersion(nestApp, moduleApp as any);
+
+    const builderData = await createUser(nestApp, {
+      email: 'meia-builder9@tooljet.io',
+      groups: ['builder'],
+      organization: org,
+    });
+    const builderCookie = (await login(nestApp, 'meia-builder9@tooljet.io')).tokenCookie;
+    const consumerApp = await createApplication(nestApp, {
+      name: 'Consumer Draft',
+      user: builderData.user,
+      type: 'front-end',
+    });
+    const released = await createApplicationVersion(nestApp, consumerApp as any);
+    await markVersionAsReleased(consumerApp.id, released.id);
+    const draft = await createApplicationVersion(nestApp, consumerApp as any);
+    await updateEntity(AppVersion, draft.id, { status: AppVersionStatus.DRAFT } as any);
+    await embedModuleInApp(draft.id, coRelationId);
 
     const res = await fetchModuleVersion(coRelationId, builderCookie, org.id, consumerApp.id);
     expect(res.statusCode).toBe(200);

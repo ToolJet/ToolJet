@@ -67,8 +67,8 @@ export function defineAppVersionAbility(
   if (resourceType === MODULES.MODULES) {
     // Per-module Edit vs Build-with grants — org-wide Builder role no longer implies
     // full module version control; only per-module edit assignment (or ownership,
-    // merged into editableAppsId upstream) does. Edit implies save/promote/draft-create;
-    // Build-with is complete view-only.
+    // merged into editableAppsId upstream) does. Edit implies save/draft-create; promote also
+    // needs modulePromote. Build-with is complete view-only.
     const isEditable =
       !!userAppPermissions?.isAllEditable ||
       !!(
@@ -93,7 +93,6 @@ export function defineAppVersionAbility(
           FEATURE_KEY.GET_ONE,
           FEATURE_KEY.UPDATE,
           FEATURE_KEY.UPDATE_SETTINGS,
-          FEATURE_KEY.PROMOTE,
           FEATURE_KEY.CREATE_COMPONENTS,
           FEATURE_KEY.UPDATE_COMPONENTS,
           FEATURE_KEY.UPDATE_COMPONENT_LAYOUT,
@@ -115,6 +114,7 @@ export function defineAppVersionAbility(
         ],
         App
       );
+      if (userPermission.modulePromote) can([FEATURE_KEY.PROMOTE], App);
       return;
     }
     if (isViewable) {
@@ -134,7 +134,7 @@ export function defineAppVersionAbility(
   const isAllEditable = !!userAppPermissions?.isAllEditable;
   const isAllViewable = !!userAppPermissions?.isAllViewable;
   const canEditThisApp = isAllEditable || (!!resourceId && !!userAppPermissions?.editableAppsId?.includes(resourceId));
-  if (userPermission.appPromote) can([FEATURE_KEY.PROMOTE], App);
+  if (userPermission.appPromote && canEditThisApp) can([FEATURE_KEY.PROMOTE], App);
   // Approving needs edit access to the app. Where git branching is off, the review service also asks for the promote
   // permission; under branching any editor of the app may review it.
   if (canEditThisApp) can([FEATURE_KEY.REVIEW_APPROVE], App);

@@ -23,36 +23,36 @@ export default function EnvironmentSwitcherContent({
       <div className="environment-toggle__bar d-flex align-items-center">
         {environmentsWithMeta.map(
           ({ environment, disabled, tooltipMessage, showTooltip, showEnterpriseIcon, showLockIcon }) => {
-          const isSelected = selectedEnvironment?.id === environment.id;
+            const isSelected = selectedEnvironment?.id === environment.id;
 
-          const btnClass = cx('flex-grow-1 btn btn-sm tj-text-xsm environment-toggle__btn', {
-            selected: isSelected,
-            disabled: disabled,
-          });
+            const btnClass = cx('flex-grow-1 btn btn-sm tj-text-xsm environment-toggle__btn', {
+              selected: isSelected,
+              disabled: disabled,
+            });
 
-          const button = (
-            <button
-              className={btnClass}
-              onClick={() => handleEnvironmentClick({ environment, disabled })}
-              disabled={disabled}
-              key={environment.id}
-              data-cy={`${environment.name}-environment-name`}
-            >
-              {capitalize(environment.name)}
-              {showEnterpriseIcon && !showLockIcon && <SolidIcon name="enterprisesmall" />}
-              {showLockIcon && <EnvironmentLockIcon />}
-            </button>
-          );
+            const button = (
+              <button
+                className={btnClass}
+                onClick={() => handleEnvironmentClick({ environment, disabled })}
+                disabled={disabled}
+                key={environment.id}
+                data-cy={`${environment.name}-environment-name`}
+              >
+                {capitalize(environment.name)}
+                {showEnterpriseIcon && !showLockIcon && <SolidIcon name="enterprisesmall" />}
+                {showLockIcon && <EnvironmentLockIcon />}
+              </button>
+            );
 
-          if (!showTooltip) {
-            return <React.Fragment key={environment.id}>{button}</React.Fragment>;
-          }
+            if (!showTooltip) {
+              return <React.Fragment key={environment.id}>{button}</React.Fragment>;
+            }
 
-          return (
-            <ToolTip key={environment.id} message={tooltipMessage} placement="bottom" show={showTooltip}>
-              <div>{button}</div>
-            </ToolTip>
-          );
+            return (
+              <ToolTip key={environment.id} message={tooltipMessage} placement="bottom" show={showTooltip}>
+                <div>{button}</div>
+              </ToolTip>
+            );
           }
         )}
       </div>

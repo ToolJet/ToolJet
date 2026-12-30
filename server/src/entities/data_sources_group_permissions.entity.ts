@@ -31,6 +31,15 @@ export class DataSourcesGroupPermissions extends BaseEntity {
   @Column({ name: 'can_run_query', nullable: false, default: true })
   canRunQuery: boolean;
 
+  @Column({ name: 'can_access_development', nullable: false, default: true })
+  canAccessDevelopment: boolean;
+
+  @Column({ name: 'can_access_staging', nullable: false, default: true })
+  canAccessStaging: boolean;
+
+  @Column({ name: 'can_access_production', nullable: false, default: true })
+  canAccessProduction: boolean;
+
   @CreateDateColumn({ default: () => 'now()', name: 'created_at' })
   createdAt: Date;
 

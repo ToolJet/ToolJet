@@ -54,6 +54,11 @@ export interface CreateFolderPermissionsObject {
   // Data-source folders only: false restricts query-run on the folder's data sources. Ignored for
   // app/workflow/module folders. Defaults true.
   canRunQuery?: boolean;
+  // Default true; data source folders ignore canAccessReleased.
+  canAccessDevelopment?: boolean;
+  canAccessStaging?: boolean;
+  canAccessProduction?: boolean;
+  canAccessReleased?: boolean;
   resourcesToAdd?: GranularPermissionAddResourceItems<ResourceType.FOLDER>;
 }
 
@@ -61,6 +66,9 @@ export interface DataSourcesGroupPermissionsActions {
   canConfigure: boolean;
   canUse: boolean;
   canRunQuery?: boolean;
+  canAccessDevelopment?: boolean;
+  canAccessStaging?: boolean;
+  canAccessProduction?: boolean;
 }
 
 export interface CreateGranularPermissionObject {
@@ -123,6 +131,11 @@ export interface FoldersGroupPermissionsActions {
   // Data-source folders only: false restricts query-run on the folder's data sources. Optional so
   // app/workflow/module folder updates need not send it.
   canRunQuery?: boolean;
+  // Default true; data source folders ignore canAccessReleased.
+  canAccessDevelopment?: boolean;
+  canAccessStaging?: boolean;
+  canAccessProduction?: boolean;
+  canAccessReleased?: boolean;
 }
 
 export interface ResourcePermissionMetaData {

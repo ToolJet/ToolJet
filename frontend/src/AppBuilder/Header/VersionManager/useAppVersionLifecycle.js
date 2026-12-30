@@ -114,8 +114,8 @@ export function useAppVersionLifecycle({
 
   const allVersions = useMemo(() => {
     const rows = new Map();
-    [...developmentVersions, ...(state.lockedVersions ?? []), ...(state.promotedVersions ?? []), ...versions].forEach((v) =>
-      rows.set(v.id, normalizeVersion(v))
+    [...developmentVersions, ...(state.lockedVersions ?? []), ...(state.promotedVersions ?? []), ...versions].forEach(
+      (v) => rows.set(v.id, normalizeVersion(v))
     );
     if (state.selectedVersion) {
       const previous = rows.get(state.selectedVersion.id);
@@ -416,17 +416,18 @@ export function useAppVersionLifecycle({
   const permission = state.getCanPromoteAndRelease();
   const featureAccess = state.featureAccess;
   const licenseStatus = featureAccess?.licenseStatus || {};
+  const session = authenticationService.currentSessionValue;
   const environmentOptions =
     fetchEdition(config) === 'ce'
       ? []
       : getEnvironmentOptions({
           environments,
           environmentAccess: getEnvironmentAccessFromPermissions(
-            authenticationService.currentSessionValue?.app_group_permissions,
+            state.isWorkflowApp ? session?.workflow_group_permissions : session?.app_group_permissions,
             appId
           ),
           isModuleApp: state.app?.appType === 'module',
-          isWorkflowApp: state.isWorkflowApp,
+          isWorkflowApp: state.isWorkflowApp && !featureAccess?.multiEnvironment,
           multiEnvironmentEnabled: featureAccess?.multiEnvironment,
           licenseType: licenseStatus.licenseType,
           licenseValid: !licenseStatus.isExpired && licenseStatus.isLicenseValid,

@@ -179,16 +179,30 @@ export class GroupPermissionsUtilService implements IGroupPermissionsUtilService
       if (group.name !== USER_ROLE.END_USER) {
         if (!customGroupsEnabled) {
           Object.keys(group).forEach((key) => {
-            if (typeof group[key] === 'boolean' && !['appPromote', 'appRelease'].includes(key)) {
+            if (
+              typeof group[key] === 'boolean' &&
+              ![
+                'appPromote',
+                'appRelease',
+                'modulePromote',
+                'moduleRelease',
+                'workflowPromote',
+                'workflowRelease',
+              ].includes(key)
+            ) {
               group[key] = true;
             }
           });
         }
         if (!canPromote) {
           group.appPromote = true;
+          group.modulePromote = true;
+          group.workflowPromote = true;
         }
         if (!canRelease) {
           group.appRelease = true;
+          group.moduleRelease = true;
+          group.workflowRelease = true;
         }
       }
 

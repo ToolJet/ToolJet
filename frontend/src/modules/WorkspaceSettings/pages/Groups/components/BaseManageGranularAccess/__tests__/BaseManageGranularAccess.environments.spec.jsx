@@ -15,6 +15,7 @@ global.ResizeObserver = class {
 jest.mock('@/_services', () => ({
   groupPermissionV2Service: {
     fetchAddableApps: jest.fn(() => Promise.resolve([])),
+    createGranularPermission: jest.fn(() => Promise.resolve()),
     fetchGranularPermissions: jest.fn(() =>
       Promise.resolve([
         {
@@ -98,14 +99,20 @@ describe('BaseManageGranularAccess environments', () => {
     ['free', 'module', FREE, ['Production', 'Released module']],
     ['expired', 'workflow', EXPIRED, ['Production', 'Released workflow']],
     ['expired', 'module', EXPIRED, ['Production', 'Released module']],
-    ['licensed', 'workflow', LICENSED, ['All environments']],
-    ['licensed', 'module', LICENSED, ['All environments']],
+    ['licensed', 'workflow', LICENSED, ['Development', 'Released workflow']],
+    ['licensed', 'module', LICENSED, ['Development', 'Released module']],
     ['expired', 'data_source', EXPIRED, ['Production']],
     ['licensed', 'data_source', LICENSED, ['All environments']],
   ])('%s plan: %s row environment column', async (_, type, featureAccess, expected) => {
     serveEnvironments({});
     groupPermissionV2Service.fetchGranularPermissions.mockResolvedValueOnce([
-      { id: `permission-${type}`, name: type, type, isAll: true, appsGroupPermissions: { groupApps: [] } },
+      {
+        id: `permission-${type}`,
+        name: type,
+        type,
+        isAll: true,
+        appsGroupPermissions: { groupApps: [], canAccessDevelopment: true, canAccessReleased: true },
+      },
     ]);
     mount(featureAccess);
     await screen.findByText(expected[0]);
@@ -175,6 +182,64 @@ describe('BaseManageGranularAccess environments', () => {
       'environment-check-canAccessProduction',
       'environment-check-canAccessReleased',
     ]);
+  });
+
+  test('production-only workspace: a new data source Configure permission starts on Production and stays editable', async () => {
+    const user = userEvent.setup();
+    serveEnvironments({ development: false, staging: false });
+    render(
+      <ManageGranularAccess
+        groupPermissionId="group-1"
+        groupPermission={{ id: 'group-1', name: 'builder', type: 'default', isBuilderLevel: true }}
+        resourcesOptions={['app', 'data_source']}
+        isBasicPlan={false}
+        isFeatureEnabled={true}
+        featureAccess={LICENSED}
+      />
+    );
+    await screen.findByTestId('env-tag-prod');
+
+    await user.click(screen.getByTestId('add-permission-button'));
+    await user.click(await screen.findByTestId('add-data_source-button'));
+    await user.click(await screen.findByTestId('configure-permission-radio'));
+
+    const container = await screen.findByTestId('environment-selection-container');
+    expect(container.querySelector('[aria-disabled="true"]')).not.toBeInTheDocument();
+    expect(within(container).getByText('Production')).toBeInTheDocument();
+  });
+
+  test('a new app folder permission saves the environments picked on it', async () => {
+    const user = userEvent.setup();
+    serveEnvironments({});
+    render(
+      <ManageGranularAccess
+        groupPermissionId="group-1"
+        groupPermission={{ id: 'group-1', name: 'builder', type: 'default', isBuilderLevel: true }}
+        resourcesOptions={['app', 'folder']}
+        isBasicPlan={false}
+        isFeatureEnabled={true}
+        featureAccess={LICENSED}
+      />
+    );
+    await screen.findByTestId('env-tag-dev');
+
+    await user.click(screen.getByTestId('add-permission-button'));
+    await user.click(await screen.findByTestId('add-folder-button'));
+    const container = await screen.findByTestId('environment-selection-container');
+    expect(container.querySelector('[aria-disabled="true"]')).not.toBeInTheDocument();
+    await user.type(screen.getByTestId('permission-name-input'), 'HR folders');
+    await user.click(screen.getByTestId('confirm-button'));
+
+    await waitFor(() => expect(groupPermissionV2Service.createGranularPermission).toHaveBeenCalled());
+    expect(
+      groupPermissionV2Service.createGranularPermission.mock.calls[0][1].createResourcePermissionObject
+    ).toMatchObject({
+      canViewApps: true,
+      canAccessDevelopment: true,
+      canAccessStaging: true,
+      canAccessProduction: false,
+      canAccessReleased: true,
+    });
   });
 });
 

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { EntityManager } from 'typeorm';
 import { Ability, AbilityBuilder, InferSubjects } from '@casl/ability';
 import { AbilityFactory } from '@modules/app/ability-factory';
 import { UserAllPermissions } from '@modules/app/types';
@@ -7,9 +8,15 @@ import { DataSource } from '@entities/data_source.entity';
 import { MODULES } from '@modules/app/constants/modules';
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { TOOLJET_EDITIONS } from '@modules/app/constants';
+import { dbTransactionWrap } from '@helpers/database.helper';
+import { AppEnvironment } from '@entities/app_environments.entity';
+import { DataSourceEnvironmentAccess, UserDataSourcePermissions } from '@modules/ability/types';
 
 type Subjects = InferSubjects<typeof DataSource> | 'all';
 export type FeatureAbility = Ability<[FEATURE_KEY, Subjects]>;
+
+const environmentKey = (environment: AppEnvironment): keyof DataSourceEnvironmentAccess =>
+  environment.isDefault ? 'production' : environment.priority === 1 ? 'development' : 'staging';
 
 @Injectable()
 export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects> {
@@ -17,12 +24,12 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     return DataSource;
   }
 
-  protected defineAbilityFor(
+  protected async defineAbilityFor(
     can: AbilityBuilder<FeatureAbility>['can'],
     UserAllPermissions: UserAllPermissions,
     extractedMetadata: { moduleName: string; features: string[] },
     request?: any
-  ): void {
+  ): Promise<void> {
     // Data source permissions
     // EE - data source create/delete -> full access
     // CE - Admin - full access. builder -> use access
@@ -104,6 +111,17 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can([FEATURE_KEY.GET, FEATURE_KEY.DELETE, FEATURE_KEY.QUERIES_LINKED_TO_DATASOURCE], DataSource);
     }
 
+    const canUpdateHere =
+      !extractedMetadata?.features?.some(
+        (feature) => feature === FEATURE_KEY.UPDATE || feature === FEATURE_KEY.AUTHORIZE
+      ) ||
+      (await this.canConfigureInEnvironment(
+        resourcePermissions,
+        dataSourceId,
+        request?.query?.environment_id,
+        UserAllPermissions.user?.organizationId
+      ));
+
     // No early return: a user who also has Configure still picks up UPDATE from the branches below.
 
     if (isAllEditable) {
@@ -111,7 +129,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can(
         [
           FEATURE_KEY.GET,
-          FEATURE_KEY.UPDATE,
+          ...(canUpdateHere ? [FEATURE_KEY.UPDATE] : []),
           FEATURE_KEY.GET_BY_ENVIRONMENT,
           FEATURE_KEY.TEST_CONNECTION,
           FEATURE_KEY.TEST_CONNECTION_SAMPLE_DB,
@@ -128,7 +146,7 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       if (dataSourceId && resourcePermissions?.configurableDataSourceId?.includes(dataSourceId)) {
         can(
           [
-            FEATURE_KEY.UPDATE,
+            ...(canUpdateHere ? [FEATURE_KEY.UPDATE] : []),
             FEATURE_KEY.GET_BY_ENVIRONMENT,
             FEATURE_KEY.TEST_CONNECTION,
             FEATURE_KEY.TEST_CONNECTION_SAMPLE_DB,
@@ -173,5 +191,28 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can([FEATURE_KEY.GET, FEATURE_KEY.GET_FOR_APP], DataSource);
       return;
     }
+  }
+
+  private async canConfigureInEnvironment(
+    permissions: UserDataSourcePermissions | undefined,
+    dataSourceId: string | undefined,
+    environmentId: string | undefined,
+    organizationId: string | undefined
+  ): Promise<boolean> {
+    // No environment access set (CE, or no multi-environment license) means no environment limit.
+    if (!permissions?.environmentAccess) return true;
+    const environment = await this.findEnvironment(environmentId, organizationId);
+    if (!environment) return false;
+    const key = environmentKey(environment);
+    return !!(
+      permissions.environmentAccess[key] || permissions.dataSourceSpecificEnvironmentAccess?.[dataSourceId]?.[key]
+    );
+  }
+
+  // No id: the default environment, where the save lands.
+  protected findEnvironment(id: string | undefined, organizationId: string): Promise<AppEnvironment | null> {
+    return dbTransactionWrap((manager: EntityManager) =>
+      manager.findOne(AppEnvironment, { where: id ? { id, organizationId } : { organizationId, isDefault: true } })
+    );
   }
 }

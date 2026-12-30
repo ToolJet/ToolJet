@@ -105,7 +105,18 @@ function del(id, versionId) {
 }
 
 // refreshCache (EE response cache): drop every cached response of the query, run it, and cache this result.
-function run(queryId, resolvedOptions, options, versionId, environmentId, mode, signal, refreshCache = false) {
+// parentAppId: a module running inside an app; the server then checks the app's environment access.
+function run(
+  queryId,
+  resolvedOptions,
+  options,
+  versionId,
+  environmentId,
+  mode,
+  signal,
+  refreshCache = false,
+  parentAppId = undefined
+) {
   const body = {
     resolvedOptions: resolvedOptions,
     options: options,
@@ -117,7 +128,7 @@ function run(queryId, resolvedOptions, options, versionId, environmentId, mode, 
 
   let url = `${config.apiUrl}/data-queries/${queryId}/versions/${versionId}/run${
     environmentId && environmentId !== 'undefined' ? `/${environmentId}` : ''
-  }?mode=${mode}`;
+  }?mode=${mode}${parentAppId ? `&parentAppId=${encodeURIComponent(parentAppId)}` : ''}`;
 
   //For public/released apps
   if (!environmentId || !versionId) {
