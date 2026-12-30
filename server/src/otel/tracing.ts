@@ -29,6 +29,7 @@ import { getTooljetEdition } from '../helpers/utils.helper';
 import { TOOLJET_EDITIONS } from '../modules/app/constants';
 import { ATTR, ATTR_DEPLOYMENT_ENVIRONMENT_NAME, METRIC, deploymentEnvironmentName } from './semconv';
 import { shutdownOtelLogs } from './logs';
+import { dbPoolMetricViews, initializeDbPoolMetrics } from './db-pool-metrics';
 
 // Set this up to see debug logs
 if (process.env.OTEL_LOG_LEVEL === 'debug') {
@@ -76,6 +77,7 @@ function createSDK(): NodeSDK {
     metricReader: new PeriodicExportingMetricReader({
       exporter: metricExporter,
     }),
+    views: dbPoolMetricViews,
     textMapPropagator: new CompositePropagator({
       propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()],
     }),
@@ -520,6 +522,7 @@ export const startOpenTelemetry = async (): Promise<void> => {
     initializeAuditLogMetrics();
     const { initializeQueryCacheMetrics } = await import('./query-cache-metrics');
     initializeQueryCacheMetrics();
+    initializeDbPoolMetrics();
     // Start proactive cleanup interval
     cleanupInterval = setInterval(cleanupInactiveUsers, CLEANUP_INTERVAL_MS);
 

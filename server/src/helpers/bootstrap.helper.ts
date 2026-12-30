@@ -13,6 +13,9 @@ import { resolveCodeModeIsolation } from '@helpers/code-mode-isolation.helper';
 import * as Sentry from '@sentry/nestjs';
 import { isLlmKeyRequest } from '@otel/sanitize';
 import { DataSource } from 'typeorm';
+import type { PostgresDriver } from 'typeorm/driver/postgres/PostgresDriver';
+import { getDataSourceToken } from '@nestjs/typeorm';
+import { trackDbPool } from '@otel/db-pool-metrics';
 import { LoggerService } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import {
@@ -120,7 +123,7 @@ export async function warnIfDatabaseSuperuser(app: NestExpressApplication, logge
 /**
  * Applies OTEL middleware to Express app
  * Note: The OTEL SDK is started at import time in src/otel/tracing.ts
- * This function only applies the middleware after the app is created
+ * This function runs after the app is created, and starts reporting its database pools
  */
 export async function initializeOtel(app: NestExpressApplication, logger: any) {
   // Check if OTEL is enabled
@@ -140,6 +143,11 @@ export async function initializeOtel(app: NestExpressApplication, logger: any) {
       }
       return;
     }
+
+    // Not in AppModule: migrations and scripts load that too, and would report their pools as the server's.
+    const poolOf = (name?: string) => (app.get<DataSource>(getDataSourceToken(name)).driver as PostgresDriver).master;
+    trackDbPool('main', poolOf());
+    trackDbPool('tooljet_db', poolOf('tooljetDb'));
 
     if (process.env.OTEL_LOG_LEVEL === 'debug') {
       logger.log('✅ OpenTelemetry middleware applied successfully');
