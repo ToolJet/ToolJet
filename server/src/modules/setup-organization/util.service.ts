@@ -50,8 +50,8 @@ export class SetupOrganizationsUtilService implements ISetupOrganizationsUtilSer
       }
 
       await this.sampleDBService.createSampleDB(organization.id, manager);
-      await this.licenseOrganizationService.validateOrganization(manager, organization.id);
-      await this.licenseUserService.validateUser(manager, organization.id);
+      await this.licenseOrganizationService.validateOrganization(manager, organization.id, organization.createdAt);
+      await this.licenseUserService.validateUser(manager, organization.id, organization.createdAt);
       //create the default theme for this organization
       await this.organizationThemesUtilService.createDefaultTheme(manager, organization.id);
       await this.tooljetDbTableOperationsService.createTooljetDbTenantSchemaAndRole(organization.id, manager);

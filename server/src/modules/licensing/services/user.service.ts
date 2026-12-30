@@ -79,7 +79,7 @@ export class LicenseUserService implements ILicenseUserService {
     });
   }
 
-  async validateUser(manager: EntityManager, organizationId): Promise<void> {
+  async validateUser(manager: EntityManager, organizationId, workspaceCreatedAt?: Date): Promise<void> {
     let editor = -1,
       viewer = -1;
     const {
@@ -87,7 +87,7 @@ export class LicenseUserService implements ILicenseUserService {
       editors: editorUsers,
       viewers: viewerUsers,
       superadmins: superadminUsers,
-    } = await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.USER, organizationId);
+    } = await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.USER, organizationId, { workspaceCreatedAt });
 
     if (superadminUsers !== LICENSE_LIMIT.UNLIMITED) {
       const superadmin = await this.licenseCountsService.fetchTotalSuperadminCount(manager);

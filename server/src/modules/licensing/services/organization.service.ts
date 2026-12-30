@@ -14,8 +14,10 @@ export class LicenseOrganizationService implements ILicenseOrganizationService {
     protected readonly licenseCountsService: LicenseCountsService
   ) {}
 
-  async validateOrganization(manager: EntityManager, organizationId: string): Promise<void> {
-    const workspacesCount = await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.WORKSPACES, organizationId);
+  async validateOrganization(manager: EntityManager, organizationId: string, workspaceCreatedAt?: Date): Promise<void> {
+    const workspacesCount = await this.licenseTermsService.getLicenseTerms(LICENSE_FIELD.WORKSPACES, organizationId, {
+      workspaceCreatedAt,
+    });
 
     if (workspacesCount === LICENSE_LIMIT.UNLIMITED) {
       return;

@@ -9,7 +9,7 @@ export interface ILicenseWorkflowsService {
 
 export interface ILicenseUserService {
   getUserLimitsByType(type: LIMIT_TYPE, organizationId: string): Promise<any>;
-  validateUser(manager: EntityManager, organizationId: string): Promise<void>;
+  validateUser(manager: EntityManager, organizationId: string, workspaceCreatedAt?: Date): Promise<void>;
 }
 
 export abstract class LicenseTermsService {
@@ -18,15 +18,21 @@ export abstract class LicenseTermsService {
   /**
    * `strict`: throw instead of falling back to the basic plan when a Cloud workspace's licence
    * cannot be loaded. Use it before destructive work that a wrong "unlicensed" answer would harm.
+   * `workspaceCreatedAt`: pass it while creating the workspace. Looking it up takes another connection,
+   * which cannot see the uncommitted workspace.
    */
-  abstract getLicenseTerms(type: any, organizationId: string, options?: { strict?: boolean }): Promise<any>;
+  abstract getLicenseTerms(
+    type: any,
+    organizationId: string,
+    options?: { strict?: boolean; workspaceCreatedAt?: Date }
+  ): Promise<any>;
   abstract getOrganizationLicense(organizationId: string): Promise<any>;
   // Whether the workspace (Cloud) or instance (self-hosted) is on the Free limits introduced at the plan limits cutoff.
   abstract usesNewFreeLimits(organizationId: string): Promise<boolean>;
 }
 
 export interface ILicenseOrganizationService {
-  validateOrganization(manager: EntityManager, organizationId: string): Promise<void>;
+  validateOrganization(manager: EntityManager, organizationId: string, workspaceCreatedAt?: Date): Promise<void>;
   limit(organizationId: string, manager?: EntityManager): Promise<any>;
 }
 
