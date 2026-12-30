@@ -115,9 +115,8 @@ const MAPS = {
     view: () => ({
       flow: [
         USERS,
-        { id: 'ingress', icon: <Network size={18} />, title: 'Ingress', sub: 'Target port 3000', say: 'Container Apps ingress gives the app its address and sends requests to ToolJet on port 3000.' },
         { frame: 'Container app', items: [
-          tooljet({ sub: 'Port 3000', chips: ['Server', 'Redis'], say: 'The ToolJet container runs the server, which serves the web app and its API, and the Redis that ToolJet uses.' }),
+          tooljet({ sub: 'Ingress on port 3000', chips: ['Server', 'Redis'], say: 'Container Apps ingress sends requests to the ToolJet container on port 3000. It runs the server, which serves the web app and its API, and the Redis that ToolJet uses.' }),
           { id: 'postgrest', icon: <Table2 size={18} />, title: 'PostgREST', sub: 'Port 3002', say: 'A second container in the same app runs PostgREST, which serves ToolJet Database. ToolJet reaches it at 127.0.0.1:3002.' },
         ] },
         database('Azure Database', 'for PostgreSQL 16'),
@@ -129,10 +128,10 @@ const MAPS = {
     tabs: [['one', 'One pod'], ['many', 'More pods']],
     view: (tab) => {
       const ingress = { id: 'ingress', icon: <Network size={18} />, title: 'Ingress', sub: 'Your ingress controller', say: 'Your ingress controller, such as ingress-nginx, sends requests for your domain to the tooljet Service, and can handle HTTPS.' };
-      const db = database('Your PostgreSQL 16', 'In or outside the cluster');
+      const db = database('PostgreSQL 16', 'In or outside the cluster');
       if (tab === 'many') {
         return {
-          flow: [USERS, ingress, { frame: 'Your cluster', items: [{ stack: [WEB_PODS, WORKER_PODS] }, SHARED_REDIS_BOX] }, db],
+          flow: [USERS, { frame: 'Your cluster', items: [{ stack: [WEB_PODS, WORKER_PODS] }, SHARED_REDIS_BOX] }, db],
           facts: [['Pods', 'ToolJet pods, and worker pods if you want them'], ['Redis', 'One, shared by every pod'], ['Why', 'The pods coordinate workflow jobs through one Redis']],
         };
       }
@@ -187,7 +186,17 @@ const MAPS = {
 
 /* Every box in a flow, frames and stacks opened up. */
 const boxesOf = (items) => items.flatMap((item) => (item.frame ? boxesOf(item.items) : item.stack ? item.stack : [item]));
-const weightOf = (items) => items.reduce((n, item) => n + (item.frame ? weightOf(item.items) : 1), 0);
+/* How much width each part takes: a stack of boxes needs a little more than one box. */
+const STACK_GROW = 1.3;
+/* The frame's padding and border, and each line inside it, in px: the frame gets them on top of its share,
+   so the boxes inside it come out as wide as the boxes outside. */
+const FRAME_EDGES = 27;
+const WIRE = 40;
+/* A box's own padding and border: every box and stack starts from it, then takes its share. */
+const BOX_EDGES = 18;
+/* How many columns a flow has side by side: each part, and each part inside a frame. */
+const colsOf = (items) => items.reduce((n, item) => n + (item.frame ? item.items.length : 1), 0);
+const weightOf = (items) => items.reduce((n, item) => n + (item.frame ? weightOf(item.items) : item.stack ? STACK_GROW : 1), 0);
 
 /** What a deployment is made of. Point at a part to read what it does. */
 export function PlatformMap({ platform }) {
@@ -214,12 +223,12 @@ export function PlatformMap({ platform }) {
   const items = (list) => list.flatMap((item, i) => [
     i > 0 && <span key={`wire-${i}`} className="pm-wire" aria-hidden="true" />,
     item.frame ? (
-      <div key={item.frame} className="pm-frame" style={{ flexGrow: weightOf(item.items) }}>
+      <div key={item.frame} className="pm-frame" style={{ flexGrow: weightOf(item.items), flexBasis: FRAME_EDGES + (WIRE + BOX_EDGES) * item.items.length - WIRE }}>
         <b className="pm-frame__label">{item.frame}</b>
         <div className="pm-frame__row">{items(item.items)}</div>
       </div>
     ) : item.stack ? (
-      <div key="stack" className="pm-stack">{item.stack.map(box)}</div>
+      <div key="stack" className="pm-stack" style={{ flexGrow: STACK_GROW, flexBasis: BOX_EDGES }}>{item.stack.map(box)}</div>
     ) : box(item),
   ]).filter(Boolean);
 
@@ -232,7 +241,7 @@ export function PlatformMap({ platform }) {
           ))}
         </div>
       )}
-      <div className="pm-flow" key={tab || 'flow'}>{items(view.flow)}</div>
+      <div className="pm-flow" key={tab || 'flow'} data-cols={colsOf(view.flow)}>{items(view.flow)}</div>
       <p className="pm-say" role="status">
         {all.map((line) => <span key={line} aria-hidden={line !== say} data-on={line === say || undefined}>{line}</span>)}
       </p>

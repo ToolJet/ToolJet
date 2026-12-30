@@ -15,9 +15,10 @@
 .pm-box { position: relative; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; min-width: 0; min-height: 128px; padding: 12px 8px; border: 1px solid var(--m-node-line); border-radius: 12px; background: var(--m-node); box-shadow: var(--m-shadow); text-align: center; outline: none; cursor: default; transition: opacity 0.25s, border-color 0.25s, box-shadow 0.25s; }
 .pm-box i { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 6px; border-radius: 9px; background: var(--m-icon-bg); color: var(--m-icon); }
 .pm-box b { font-size: 13.5px; font-weight: 600; line-height: 1.3; color: var(--m-text); }
-.pm-box small { margin-top: 1px; font-size: 11.5px; line-height: 1.35; color: var(--m-soft); }
+.pm-box small { max-width: 100%; margin-top: 1px; font-size: 11.5px; line-height: 1.35; color: var(--m-soft); overflow-wrap: anywhere; }
 .pm-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 8px; }
-.pm-chips em { padding: 0 6px; border-radius: 4px; background: var(--m-fill); font: 500 10.5px/17px var(--ifm-font-family-monospace); font-style: normal; color: var(--m-soft); }
+.pm-chips { max-width: 100%; }
+.pm-chips em { max-width: 100%; padding: 0 6px; border-radius: 4px; background: var(--m-fill); font: 500 10.5px/17px var(--ifm-font-family-monospace); font-style: normal; color: var(--m-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* More than one of it: a second card peeks out behind. */
 .pm-box[data-many] { box-shadow: 6px 6px 0 -1px var(--m-node), 6px 6px 0 0 var(--m-node-line), var(--m-shadow); }
 .pm-box[data-on] { border-color: var(--m-flow); box-shadow: 0 0 0 3px var(--m-ring); }
@@ -95,15 +96,43 @@
 [data-theme='dark'] .pm-port__from { background: #1c3326; color: #6fd394; }
 [data-theme='dark'] .pm-port[data-private] .pm-port__from { background: rgba(247, 144, 9, 0.14); color: #f5a524; }
 
-/* ---------- narrow screens: the map runs top to bottom ---------- */
+/* ---------- a map too narrow for its columns runs top to bottom ----------
+   Each map checks its own width, so a page squeezed by the sidebar and the table of
+   contents gets this too, not just a phone. A column needs about 100px, plus 40px per line. */
+.pm { container: pm / inline-size; }
+@container pm (max-width: 560px) {
+  .pm .dp-ai__facts { grid-template-columns: minmax(0, 1fr); }
+}
+@container pm (max-width: 660px) {
+  .pm-flow[data-cols='5'], .pm-flow[data-cols='6'], .pm-flow[data-cols='7'], .pm-flow[data-cols='5'] .pm-frame__row, .pm-flow[data-cols='6'] .pm-frame__row, .pm-flow[data-cols='7'] .pm-frame__row { flex-direction: column; align-items: stretch; }
+  .pm-flow[data-cols='5'], .pm-flow[data-cols='6'], .pm-flow[data-cols='7'] { margin-top: 18px; }
+  .pm-flow[data-cols='5'] :is(.pm-box, .pm-frame, .pm-stack), .pm-flow[data-cols='6'] :is(.pm-box, .pm-frame, .pm-stack), .pm-flow[data-cols='7'] :is(.pm-box, .pm-frame, .pm-stack) { flex: none !important; }
+  .pm-flow[data-cols='5'] .pm-box, .pm-flow[data-cols='6'] .pm-box, .pm-flow[data-cols='7'] .pm-box { min-height: 0; padding: 12px; }
+  .pm-flow[data-cols='5'] .pm-wire, .pm-flow[data-cols='6'] .pm-wire, .pm-flow[data-cols='7'] .pm-wire { flex: 0 0 26px; align-self: center; width: 2px; height: auto; margin: 3px 0; background: repeating-linear-gradient(180deg, var(--m-flow) 0 6px, transparent 6px 10px); background-size: 2px 20px; animation-name: dp-wire-down; }
+  .pm-flow[data-cols='5'] .pm-wire::after, .pm-flow[data-cols='6'] .pm-wire::after, .pm-flow[data-cols='7'] .pm-wire::after { top: auto; right: auto; bottom: -1px; left: 50%; transform: translateX(-50%) rotate(135deg); }
+  .pm-flow[data-cols='5'] .pm-frame, .pm-flow[data-cols='6'] .pm-frame, .pm-flow[data-cols='7'] .pm-frame { padding: 22px 10px 10px; }
+}
+@container pm (max-width: 530px) {
+  .pm-flow[data-cols='4'], .pm-flow[data-cols='4'] .pm-frame__row { flex-direction: column; align-items: stretch; }
+  .pm-flow[data-cols='4'] { margin-top: 18px; }
+  .pm-flow[data-cols='4'] :is(.pm-box, .pm-frame, .pm-stack) { flex: none !important; }
+  .pm-flow[data-cols='4'] .pm-box { min-height: 0; padding: 12px; }
+  .pm-flow[data-cols='4'] .pm-wire { flex: 0 0 26px; align-self: center; width: 2px; height: auto; margin: 3px 0; background: repeating-linear-gradient(180deg, var(--m-flow) 0 6px, transparent 6px 10px); background-size: 2px 20px; animation-name: dp-wire-down; }
+  .pm-flow[data-cols='4'] .pm-wire::after { top: auto; right: auto; bottom: -1px; left: 50%; transform: translateX(-50%) rotate(135deg); }
+  .pm-flow[data-cols='4'] .pm-frame { padding: 22px 10px 10px; }
+}
+@container pm (max-width: 400px) {
+  .pm-flow[data-cols='1'], .pm-flow[data-cols='2'], .pm-flow[data-cols='3'], .pm-flow[data-cols='1'] .pm-frame__row, .pm-flow[data-cols='2'] .pm-frame__row, .pm-flow[data-cols='3'] .pm-frame__row { flex-direction: column; align-items: stretch; }
+  .pm-flow[data-cols='1'], .pm-flow[data-cols='2'], .pm-flow[data-cols='3'] { margin-top: 18px; }
+  .pm-flow[data-cols='1'] :is(.pm-box, .pm-frame, .pm-stack), .pm-flow[data-cols='2'] :is(.pm-box, .pm-frame, .pm-stack), .pm-flow[data-cols='3'] :is(.pm-box, .pm-frame, .pm-stack) { flex: none !important; }
+  .pm-flow[data-cols='1'] .pm-box, .pm-flow[data-cols='2'] .pm-box, .pm-flow[data-cols='3'] .pm-box { min-height: 0; padding: 12px; }
+  .pm-flow[data-cols='1'] .pm-wire, .pm-flow[data-cols='2'] .pm-wire, .pm-flow[data-cols='3'] .pm-wire { flex: 0 0 26px; align-self: center; width: 2px; height: auto; margin: 3px 0; background: repeating-linear-gradient(180deg, var(--m-flow) 0 6px, transparent 6px 10px); background-size: 2px 20px; animation-name: dp-wire-down; }
+  .pm-flow[data-cols='1'] .pm-wire::after, .pm-flow[data-cols='2'] .pm-wire::after, .pm-flow[data-cols='3'] .pm-wire::after { top: auto; right: auto; bottom: -1px; left: 50%; transform: translateX(-50%) rotate(135deg); }
+  .pm-flow[data-cols='1'] .pm-frame, .pm-flow[data-cols='2'] .pm-frame, .pm-flow[data-cols='3'] .pm-frame { padding: 22px 10px 10px; }
+}
+
+/* ---------- narrow screens ---------- */
 @media (max-width: 760px) {
-  .pm-flow, .pm-frame__row { flex-direction: column; align-items: stretch; }
-  .pm-flow { margin-top: 18px; }
-  .pm-box, .pm-frame, .pm-stack { flex: none; }
-  .pm-box { min-height: 0; padding: 12px; }
-  .pm-wire { flex: 0 0 26px; align-self: center; width: 2px; height: auto; margin: 3px 0; background: repeating-linear-gradient(180deg, var(--m-flow) 0 6px, transparent 6px 10px); background-size: 2px 20px; animation-name: dp-wire-down; }
-  .pm-wire::after { top: auto; right: auto; bottom: -1px; left: 50%; transform: translateX(-50%) rotate(135deg); }
-  .pm-frame { padding: 22px 10px 10px; }
   .pm-form { grid-template-columns: minmax(0, 1fr); }
   .pm-form > .dp-field-row { grid-column: 1 / -1 !important; }
   .pm-two, .pm-ports { grid-template-columns: minmax(0, 1fr); }
