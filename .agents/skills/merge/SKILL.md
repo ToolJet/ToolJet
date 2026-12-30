@@ -174,7 +174,7 @@ Source: `<source>`
 List conflicted files per repo, then offer to resolve them one at a time:
 1. Read each conflicted file
 2. Suggest and apply resolution via Edit tool
-3. After all conflicts in a repo: `git -C <path> add -A && git -C <path> commit --no-edit`
+3. After all conflicts in a repo: `git -C <path> add -u && git -C <path> commit --no-edit`. Not `-A`: untracked local files (env backups, dumps) would end up in the merge commit.
 4. Pop stash if one was created: `git -C <path> stash pop`
 5. If stash pop conflicts, report separately — do NOT abort the merge
 

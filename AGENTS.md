@@ -63,6 +63,9 @@ server/          # NestJS backend
 frontend/        # React + Webpack
 plugins/         # Built-in data source connectors (Lerna monorepo, 40+ packages)
 marketplace/     # Third-party marketplace plugins
+packages/        # Code shared by server and frontend (widget definitions)
+packs/           # Component library packs (antd, mui, shadcn)
+cli/             # `tooljet` CLI: apps, component libraries, plugins (commands in cli/README.md)
 cypress-tests/   # E2E tests (Cypress)
 docker/          # Dockerfiles per edition
 deploy/          # K8s, Helm, Docker deploy configs

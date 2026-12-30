@@ -32,6 +32,12 @@ export function reachable(host: string, port: number, timeoutMs = 1500): Promise
   });
 }
 
+// `localhost:3001`, `http://localhost:3001`, or a host alone (port 80, 443 for https)
+export function hostPort(address: string) {
+  const url = new URL(/^https?:\/\//.test(address) ? address : `http://${address}`);
+  return { host: url.hostname, port: Number(url.port || (url.protocol === 'https:' ? 443 : 80)) };
+}
+
 export async function waitHttp(url: string, timeoutMs: number, stillAlive: () => boolean) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
