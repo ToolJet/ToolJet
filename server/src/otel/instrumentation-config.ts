@@ -1,11 +1,14 @@
 import { IncomingMessage, ServerResponse } from 'http';
-import type { Span } from '@opentelemetry/api';
-import type { ExpressInstrumentationConfig } from '@opentelemetry/instrumentation-express';
+import { SpanStatusCode, type Span, type TextMapPropagator } from '@opentelemetry/api';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
+import { type ExpressInstrumentationConfig } from '@opentelemetry/instrumentation-express';
 import type { HttpInstrumentationConfig } from '@opentelemetry/instrumentation-http';
 import type { PgInstrumentationConfig } from '@opentelemetry/instrumentation-pg';
-import type { SpanProcessor } from '@opentelemetry/sdk-trace-node';
+import { BatchSpanProcessor, type ReadableSpan, type SpanProcessor } from '@opentelemetry/sdk-trace-node';
 import { requestBodyAttributes } from './request-body';
 import { REDACTED, sanitizeSpanUrl, sanitizeTraceObject } from './sanitize';
+import { getTooljetEdition } from '../helpers/utils.helper';
+import { TOOLJET_EDITIONS } from '../modules/app/constants';
 
 // Old and stable semconv names, incoming and outgoing.
 const URL_ATTRIBUTES = ['http.url', 'http.target', 'url.full', 'url.path'];
@@ -24,6 +27,35 @@ export class UrlRedactionSpanProcessor implements SpanProcessor {
   async shutdown(): Promise<void> {}
 }
 
+const TRANSACTION_CONTROL = /^\s*(BEGIN|START TRANSACTION|COMMIT)\b/i;
+const SLOW_TRANSACTION_CONTROL_MS = 100;
+
+/** Drops quick BEGIN/COMMIT spans, about a third of a request. Slow or failed ones still matter. */
+export class QuietBatchSpanProcessor extends BatchSpanProcessor {
+  onEnd(span: ReadableSpan): void {
+    const statement = span.attributes['db.statement'];
+    const [seconds, nanos] = span.duration;
+    const quick = seconds * 1e3 + nanos / 1e6 < SLOW_TRANSACTION_CONTROL_MS;
+    const failed = span.status.code === SpanStatusCode.ERROR;
+    if (quick && !failed && typeof statement === 'string' && TRANSACTION_CONTROL.test(statement)) return;
+    super.onEnd(span);
+  }
+}
+
+/**
+ * Cloud calls customers' APIs and AI providers, so trace IDs are only sent where code adds them.
+ * Self-hosted keeps sending them: its own services may join the trace.
+ */
+export const tracePropagator = (): TextMapPropagator => {
+  const w3c = new W3CTraceContextPropagator();
+  if (getTooljetEdition() !== TOOLJET_EDITIONS.Cloud) return w3c;
+  return {
+    inject: () => undefined,
+    extract: (context, carrier, getter) => w3c.extract(context, carrier, getter),
+    fields: () => [],
+  };
+};
+
 export const HTTP_INSTRUMENTATION_CONFIG: HttpInstrumentationConfig = {
   ignoreIncomingRequestHook: (request) => {
     const url = request.url || '';
@@ -38,8 +70,9 @@ export const HTTP_INSTRUMENTATION_CONFIG: HttpInstrumentationConfig = {
 };
 
 export const EXPRESS_INSTRUMENTATION_CONFIG: ExpressInstrumentationConfig = {
-  // Parser spans add nothing: the request span already shows the 400.
-  ignoreLayers: [/Parser$/],
+  // Global middleware adds nothing: the request span already shows its time and errors. A mounted app (`handler`,
+  // like the queue dashboard) must stay, or the instrumentation drops its path from http.route.
+  ignoreLayers: [/^middleware - (?!handler$)/],
   requestHook: (span: Span, { request }) => {
     // Route template only, to keep span names low-cardinality.
     const route = request.route?.path;

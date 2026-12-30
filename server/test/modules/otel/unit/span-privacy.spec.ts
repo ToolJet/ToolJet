@@ -64,6 +64,11 @@ describe('What server spans may carry', () => {
       }
     });
 
+    it('keeps mounted apps, whose path is part of http.route', () => {
+      const ignored = EXPRESS_INSTRUMENTATION_CONFIG.ignoreLayers as RegExp[];
+      expect(ignored.some((pattern) => pattern.test('middleware - handler'))).toBe(false);
+    });
+
     it('leaves spans without a matched route alone instead of using the raw path', () => {
       const span = expressSpan({ method: 'GET', path: '/api/workflow-approvals/synthetic-token' });
       expect(span.name).toBe('original name');
