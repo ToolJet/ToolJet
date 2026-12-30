@@ -8,7 +8,7 @@ type FailedRequest = { originalUrl?: string; url?: string; headers?: Record<stri
 
 const MAX_FIELDS = 50;
 const MAX_DEPTH = 2;
-const MAX_NAME_LENGTH = 64;
+const FIELD_NAME = /^[\w.-]{1,64}$/;
 const MAX_FULL_LENGTH = 4096;
 // Larger bodies cost too much to redact on the request path.
 const MAX_FULL_CONTENT_LENGTH = 64 * 1024;
@@ -45,6 +45,10 @@ function mayRecordInFull({ originalUrl, url, headers }: FailedRequest): boolean 
 function shapeOf(body: object): unknown {
   let fieldsLeft = MAX_FIELDS;
 
+  // A mislabelled body can parse into one field whose name is the whole body.
+  let unnamed = 0;
+  const label = (name: string) => (FIELD_NAME.test(name) ? name : `[field ${++unnamed}]`);
+
   const describe = (value: unknown, depth: number): unknown => {
     if (value === null) return 'null';
     if (typeof value === 'string') return `string(${value.length})`;
@@ -60,7 +64,7 @@ function shapeOf(body: object): unknown {
     const shape = kept.map((name) => {
       const field = (value as Record<string, unknown>)[name];
       // No size for secrets: a password's length is a hint.
-      return [name.slice(0, MAX_NAME_LENGTH), isCredentialKey(name) ? typeof field : describe(field, depth + 1)];
+      return [label(name), isCredentialKey(name) ? typeof field : describe(field, depth + 1)];
     });
     if (kept.length < names.length) shape.push(['…', `${names.length - kept.length} more`]);
     return Object.fromEntries(shape);

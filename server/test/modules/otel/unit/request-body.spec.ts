@@ -53,6 +53,15 @@ describe('Request body on failed request spans', () => {
       });
     });
 
+    it('does not record a name that is not a plain field name', () => {
+      const body = { '{"email":"a@example.com","value":"synthetic"}': '', ['x'.repeat(65)]: 1, 'user.first-name': 'a' };
+      expect(shapeOf(body)).toEqual({
+        '[field 1]': 'string(0)',
+        '[field 2]': 'number',
+        'user.first-name': 'string(1)',
+      });
+    });
+
     it('does not reveal the length of a secret', () => {
       expect(shapeOf({ password: 'synthetic', smtpPassword: 'synthetic' })).toEqual({
         password: 'string',

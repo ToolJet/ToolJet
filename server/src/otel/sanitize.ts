@@ -4,7 +4,7 @@ export const REDACTED = '[REDACTED]';
 const CREDENTIAL_KEYS =
   /^(?:code|codechallenge|state|ticket|bootstrap|nonce|xtooljetllmconfig|tjoauthviewer|jwt|cert)$/;
 const CREDENTIAL_KEY_PART =
-  /password|passphrase|pass$|pwd|secret|token|credential|authorization|cookie|otp$|delegation|codeverifier|signature|certificate|connectionstring|sessionid|(?:api|private|access|ssh)key/;
+  /password|passphrase|pass$|pwd|secret|token|credential|authorization|cookie|otp$|delegation|codeverifier|signature|certificate|connectionstring|sessionid|csrf|(?:api|private|access|ssh)key/;
 
 export function isCredentialKey(key: string): boolean {
   const name = key.toLowerCase().replace(/[_-]/g, '');
@@ -46,7 +46,7 @@ const hideTokenInPath = (url: string): string =>
     workspaces ? `${prefix}${REDACTED}${workspaces}${REDACTED}` : `${prefix}${REDACTED}`
   );
 
-/** URL safe to put on a span: no query string, no token in the path. */
+/** URL without its query string or our own link tokens. Other services' path tokens stay. */
 export const sanitizeSpanUrl = (url: string): string => hideTokenInPath(url.replace(/[?#].*$/s, ''));
 
 /** Remove authorization parameters, link tokens and browser interaction handles from HTTP telemetry. */
