@@ -2052,7 +2052,14 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       );
     }
 
-    const authUrl = service.authUrl(resolvedSourceOptions);
+    let authUrl: string;
+    try {
+      authUrl = service.authUrl(resolvedSourceOptions);
+    } catch (error) {
+      // Plugins reject a bad source option with QueryError or Error; neither is an HttpException, so it would surface as a 500.
+      const { description, message } = (error ?? {}) as { description?: string; message?: string };
+      throw new BadRequestException(description || message || 'Invalid data source options');
+    }
 
     // ToolJet-managed OAuth apps (e.g. Google Sheets, Slack) are registered centrally
     // against TOOLJET_HOST and must never be redirected to a custom domain.

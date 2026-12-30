@@ -6,6 +6,16 @@ interface ISanitizeObject {
   [key: string]: string;
 }
 
+const DNS_LABEL = /^[A-Za-z0-9-]+$/;
+
+// Subdomain is interpolated into the request host, so anything but a plain DNS label can redirect the request.
+function assertSubdomain(subdomain: string): string {
+  if (!DNS_LABEL.test(subdomain ?? '')) {
+    throw new QueryError('Query could not be completed', 'Invalid Zendesk subdomain', {});
+  }
+  return subdomain;
+}
+
 export default class Zendesk implements QueryService {
   private sanitizeOptions(options: any): ISanitizeObject {
     if (Array.isArray(options)) {
@@ -14,7 +24,7 @@ export default class Zendesk implements QueryService {
       return {
         clientId: findOption(options, 'client_id')['value'],
         clientSecret: findOption(options, 'client_secret')['value'],
-        subdomain: findOption(options, 'subdomain')['value'],
+        subdomain: assertSubdomain(findOption(options, 'subdomain')['value']),
         scope: findOption(options, 'access_type')['value'],
         redirectHost: findOption(options, 'tj_redirect_host')?.['value'],
       };
@@ -22,7 +32,7 @@ export default class Zendesk implements QueryService {
       return {
         clientId: options['client_id'],
         clientSecret: options['client_secret'],
-        subdomain: options['subdomain'],
+        subdomain: assertSubdomain(options['subdomain']),
         scope: options['access_type'],
         redirectHost: options['tj_redirect_host'],
       };
@@ -38,7 +48,8 @@ export default class Zendesk implements QueryService {
 
   authUrl(options: any): string {
     const tooljetHost = options?.tj_redirect_host || process.env.TOOLJET_HOST;
-    return `https://${options?.subdomain}.zendesk.com/oauth/authorizations/new?response_type=code&client_id=${options?.client_id}&redirect_uri=${tooljetHost}/oauth2/authorize`;
+    const subdomain = assertSubdomain(options?.subdomain);
+    return `https://${subdomain}.zendesk.com/oauth/authorizations/new?response_type=code&client_id=${options?.client_id}&redirect_uri=${tooljetHost}/oauth2/authorize`;
   }
 
   async accessDetailsFrom(authCode: string, options: Array<object>, resetSecureData = false): Promise<object> {
@@ -101,7 +112,7 @@ export default class Zendesk implements QueryService {
     let result = {};
     let response = null;
     const operation = queryOptions.operation;
-    const subdomain = sourceOptions['subdomain'];
+    const subdomain = assertSubdomain(sourceOptions['subdomain']);
     const accessToken = sourceOptions['access_token'];
     const url = `https://${subdomain}.zendesk.com/api/v2`;
 
@@ -183,7 +194,7 @@ export default class Zendesk implements QueryService {
       console.log(error.response);
 
       if (error?.response?.statusCode === 401) {
-        throw new OAuthUnauthorizedClientError('Query could not be completed', error.message, { ...error });
+        throw new OAuthUnauthorizedClientError('Query could not be completed', error.message, {});
       }
       throw new QueryError('Query could not be completed', error.message, {});
     }

@@ -324,7 +324,7 @@
   {
     "name": "FedEx",
     "description": "Plugin to integrate shipping data from FedEx - pickups, tracking, rates, freight, etc.",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "id": "fedex",
     "author": "Tooljet",
     "timestamp": "Fri, 05 Sep 2025 05:46:39 GMT"
