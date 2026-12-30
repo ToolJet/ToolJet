@@ -1,8 +1,13 @@
-import { isLlmKeyRequest, sanitizeTraceObject as sanitizeObject } from './sanitize';
-import { CompositePropagator, W3CTraceContextPropagator, W3CBaggagePropagator } from '@opentelemetry/core';
+import {
+  EXPRESS_INSTRUMENTATION_CONFIG,
+  HTTP_INSTRUMENTATION_CONFIG,
+  PG_INSTRUMENTATION_CONFIG,
+  UrlRedactionSpanProcessor,
+} from './instrumentation-config';
+import { requestBodyMode } from './request-body';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { getWorkspaceLabel, getWorkspaceNameLabel } from './org-plan-cache';
 import {
-  Span,
   DiagConsoleLogger,
   DiagLogLevel,
   diag,
@@ -69,75 +74,24 @@ function createSDK(): NodeSDK {
     [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]: deploymentEnvironmentName(),
   });
 
+  if (requestBodyMode() === 'full') {
+    console.warn('[OTEL] OTEL_REQUEST_BODY=full: failed requests are traced with user data. Unset it after debugging.');
+  }
+
   return new NodeSDK({
     resource: resource,
-    traceExporter: traceExporter,
-    spanProcessor: new BatchSpanProcessor(traceExporter),
+    spanProcessors: [new UrlRedactionSpanProcessor(), new BatchSpanProcessor(traceExporter)],
     metricReader: new PeriodicExportingMetricReader({
       exporter: metricExporter,
     }),
-    textMapPropagator: new CompositePropagator({
-      propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()],
-    }),
+    // Trace context only; nothing here reads baggage.
+    textMapPropagator: new W3CTraceContextPropagator(),
     instrumentations: [
       new RuntimeNodeInstrumentation({ monitoringPrecision: 5000 }),
-      new HttpInstrumentation({
-        ignoreIncomingRequestHook: (request: any) => {
-          const url = request.url || '';
-          return url.includes('/api/health') || url.includes('/api/mcp-oauth/');
-        },
-      }),
-      new ExpressInstrumentation({
-        requestHook: (span: Span, { request }) => {
-          const path = request.route?.path || request.path || '';
-          if (path.includes('/mcp-oauth/')) return;
-          if (path.startsWith('/api/') && path !== '/api/health') {
-            span.updateName(`${request.method} ${path}`);
-            span.setAttribute('http.route', path);
-            span.setAttribute('http.method', request.method);
-
-            if (request.params && Object.keys(request.params).length > 0) {
-              span.setAttribute('http.params', JSON.stringify(sanitizeObject(request.params)));
-            }
-
-            if (request.query && Object.keys(request.query).length > 0) {
-              span.setAttribute('http.query', JSON.stringify(sanitizeObject(request.query)));
-            }
-
-            if (
-              !isLlmKeyRequest(request.originalUrl || request.url) &&
-              request.body &&
-              Object.keys(request.body).length > 0
-            ) {
-              span.setAttribute('http.body', JSON.stringify(sanitizeObject(request.body)));
-            }
-          }
-        },
-      }),
+      new HttpInstrumentation(HTTP_INSTRUMENTATION_CONFIG),
+      new ExpressInstrumentation(EXPRESS_INSTRUMENTATION_CONFIG),
       new NestInstrumentation(),
-      new PgInstrumentation({
-        enhancedDatabaseReporting: true,
-        responseHook: (span: Span, responseInfo: any) => {
-          // Add more detailed DB query information
-          if (responseInfo?.data) {
-            span.setAttribute('db.rows_affected', responseInfo.data.rowCount || 0);
-          }
-        },
-        requestHook: (span: Span, requestInfo: any) => {
-          // Add query execution context
-          if (requestInfo?.query) {
-            // Truncate very long queries for better readability
-            const query = requestInfo.query.text || requestInfo.query;
-            const truncatedQuery = query.length > 500 ? query.substring(0, 500) + '...' : query;
-            span.setAttribute('db.statement', truncatedQuery);
-
-            // Add query parameter count if available
-            if (requestInfo.query.values) {
-              span.setAttribute('db.query_parameters_count', requestInfo.query.values.length);
-            }
-          }
-        },
-      }),
+      new PgInstrumentation(PG_INSTRUMENTATION_CONFIG),
       new PinoInstrumentation(),
     ],
   });

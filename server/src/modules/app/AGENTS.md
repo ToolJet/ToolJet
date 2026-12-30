@@ -54,7 +54,7 @@ Controller wiring (`src/modules/folders/controller.ts`):
 - License gating is declarative: `FeatureConfig.license` in `MODULE_INFO` → guard returns HTTP 451 when the plan lacks the feature.
 - Param decorators (`@User`, `App`, ability, permissions) return `cloneDeep` copies — mutating them never touches the request.
 - `IS_GET_CONTEXT: true` is for migrations only (switches `src`/`dist` resolution); normal server startup always passes it false.
-- `AppModule.configure()` applies `MigrationGateMiddleware` before `OtelMiddleware`, both on `'*'`. Health and probe endpoints must be GETs: reads always pass the gate (`MIGRATION_FLOW.md`, Upgrade gate).
+- `AppModule.configure()` applies `MigrationGateMiddleware` on `'*'`. Health and probe endpoints must be GETs: reads always pass the gate (`MIGRATION_FLOW.md`, Upgrade gate).
 - Root features check abilities against `InstanceSettings` (`FeatureAbilityFactory` is an `AppModule` provider). Non-public root routes need both.
 - In production, `bootstrap()` (`main.ts`) exits when `SECRET_KEY_BASE` is empty or a published example value, and warns for `LOCKBOX_MASTER_KEY` (`@helpers/sample-secrets.helper`). The all-in-one preview/try images generate both via `server/scripts/ensure-secret-keys.sh` and keep them in `tooljet-keys.env` in the Postgres data dir; an install with existing data keeps the legacy example lockbox key until `rotate:keys` (which accepts it as the old key).
 - The `/jobs` queue dashboard (non-Cloud) accepts `admin` only when `TOOLJET_QUEUE_DASH_PASSWORD` is set; with it empty, every login is refused.

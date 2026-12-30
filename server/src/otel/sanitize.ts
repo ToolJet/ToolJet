@@ -1,5 +1,13 @@
+export const REDACTED = '[REDACTED]';
+
 const CREDENTIAL_KEYS =
-  /^(?:password|current_password|new_password|token|access_token|refresh_token|subject_token|actor_token|id_token|client_secret|code|code_verifier|code_challenge|state|ticket|bootstrap|nonce|clientSecret|csrfToken|secret|api[_-]?key|x-tooljet-llm-config|x-tooljet-attachment-token|authorization|cookie|tj_oauth_viewer|x-tooljet-delegation|x-tooljet-oauth-csrf)$/i;
+  /^(?:password|current_password|new_password|token|organizationToken|access_token|refresh_token|subject_token|actor_token|id_token|client_secret|code|code_verifier|code_challenge|state|ticket|bootstrap|nonce|clientSecret|csrfToken|secret|api[_-]?key|x-tooljet-llm-config|x-tooljet-attachment-token|authorization|cookie|tj_oauth_viewer|x-tooljet-delegation|x-tooljet-oauth-csrf)$/i;
+
+// Looser than CREDENTIAL_KEYS: also catches names like smtpPassword or githubAppPrivateKey.
+const CREDENTIAL_KEY_PART =
+  /pass|secret|token|credential|authorization|cookie|otp|cert|(?:api|private|access|ssh)[_-]?key/i;
+
+export const isCredentialKey = (key: string): boolean => CREDENTIAL_KEYS.test(key) || CREDENTIAL_KEY_PART.test(key);
 
 /** LLM settings requests can contain manually entered provider credentials, including in invalid inputs. */
 export function isLlmKeyRequest(url: unknown): boolean {
@@ -20,6 +28,19 @@ export function sanitizeTraceObject(value: any): any {
         CREDENTIAL_KEYS.test(key) || (key === 'value' && valueIsSecret) ? '[REDACTED]' : sanitizeTraceObject(item),
       ])
   );
+}
+
+// Path segments to hide. The last group covers /invitations/:token/workspaces/:organizationToken.
+const TOKEN_PATH =
+  /(\/(?:reset-password|invitations|organization-invitations|workflow-approvals)\/)[^/]+(?:(\/workspaces\/)[^/]+)?/;
+
+/** URL safe to put on a span: no query string, no token in the path. */
+export function sanitizeSpanUrl(url: string): string {
+  return url
+    .replace(/[?#].*$/s, '')
+    .replace(TOKEN_PATH, (_match, prefix, workspaces) =>
+      workspaces ? `${prefix}${REDACTED}${workspaces}${REDACTED}` : `${prefix}${REDACTED}`
+    );
 }
 
 /** Remove authorization parameters and browser interaction handles from HTTP telemetry. */
