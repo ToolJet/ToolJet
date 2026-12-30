@@ -40,8 +40,8 @@ export interface IOrganizationUsersUtilService {
     isNewUser: boolean
   ): Promise<void>;
   activateOrganization(organizationUser: OrganizationUser, manager?: EntityManager): Promise<void>;
-  personalWorkspaceCount(userId: string): Promise<number>;
-  personalWorkspaces(userId: string): Promise<OrganizationUser[]>;
+  personalWorkspaceCount(userId: string, manager?: EntityManager): Promise<number>;
+  personalWorkspaces(userId: string, manager?: EntityManager): Promise<OrganizationUser[]>;
   getUser(token: string): Promise<OrganizationUser>;
   prepareUserParams(inviteNewUserDto: InviteNewUserDto): Partial<User>;
   checkPersonalWorkspaceAllowed(): Promise<boolean>;

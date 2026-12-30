@@ -350,20 +350,21 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
     }, manager);
   }
 
-  async personalWorkspaceCount(userId: string): Promise<number> {
-    const personalWorkspacesCount = await this.personalWorkspaces(userId);
+  async personalWorkspaceCount(userId: string, manager?: EntityManager): Promise<number> {
+    const personalWorkspacesCount = await this.personalWorkspaces(userId, manager);
     return personalWorkspacesCount?.length;
   }
 
-  async personalWorkspaces(userId: string): Promise<OrganizationUser[]> {
-    const personalWorkspaces: Partial<OrganizationUser[]> = await this.organizationUsersRepository.find({
+  async personalWorkspaces(userId: string, manager?: EntityManager): Promise<OrganizationUser[]> {
+    const reader = manager || this.organizationUsersRepository.manager;
+    const personalWorkspaces: Partial<OrganizationUser[]> = await reader.find(OrganizationUser, {
       select: ['organizationId', 'invitationToken', 'id'],
       where: { userId },
     });
     const personalWorkspaceArray: OrganizationUser[] = [];
     for (const workspace of personalWorkspaces) {
       const { organizationId } = workspace;
-      const workspaceOwner = await this.organizationUsersRepository.find({
+      const workspaceOwner = await reader.find(OrganizationUser, {
         where: { organizationId },
         order: { createdAt: 'ASC' },
         take: 1,

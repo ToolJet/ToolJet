@@ -166,8 +166,8 @@ export class OrganizationUsersRepository extends Repository<OrganizationUser> {
       .getManyAndCount();
   }
 
-  async getActiveWorkspacesCount(userId: string): Promise<number> {
-    return await this.count({
+  async getActiveWorkspacesCount(userId: string, manager?: EntityManager): Promise<number> {
+    return await (manager || this.manager).count(OrganizationUser, {
       where: {
         userId,
         status: WORKSPACE_USER_STATUS.ACTIVE,
