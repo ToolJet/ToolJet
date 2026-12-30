@@ -21,5 +21,6 @@ export const FEATURES: FeaturesConfig = {
     [FEATURE_KEY.PULL_APP]: { license: LICENSE_FIELD.GIT_SYNC, skipAuditLogs: true },
     [FEATURE_KEY.PULL_MODULE]: { license: LICENSE_FIELD.GIT_SYNC, skipAuditLogs: true },
     [FEATURE_KEY.GET_ENTITY_TAGS]: { license: LICENSE_FIELD.GIT_SYNC },
+    [FEATURE_KEY.GET_UNCOMMITTED_STATUS]: { license: LICENSE_FIELD.GIT_SYNC },
   },
 };

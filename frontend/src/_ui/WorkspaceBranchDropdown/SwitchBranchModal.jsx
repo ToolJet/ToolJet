@@ -12,6 +12,8 @@ import { PullConflictModal } from './WorkspacePullConflictModal';
 import { Tooltip } from 'react-tooltip';
 import { authenticationService } from '@/_services';
 import TablerIcon from '@/_ui/Icon/TablerIcon';
+import { onJobSwitch } from '@/_helpers/backgroundJobs';
+import { toWebBase } from '@/_helpers/gitPrUrl';
 
 export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -19,14 +21,16 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [branchToDelete, setBranchToDelete] = useState(null);
   const [pullConflictGroups, setPullConflictGroups] = useState(null);
+  // Branch named in the Copy error report.
+  const [conflictBranchName, setConflictBranchName] = useState(null);
 
-  const { branches, activeBranchId, orgGitConfig, currentBranch, remoteBranches, visibleCount } =
+  const { activeBranchId, orgGitConfig, currentBranch, remoteBranches, remoteBranchFetchFailed, visibleCount } =
     useWorkspaceBranchesStore((state) => ({
-      branches: state.branches,
       activeBranchId: state.activeBranchId,
       orgGitConfig: state.orgGitConfig,
       currentBranch: state.currentBranch,
       remoteBranches: state.remoteBranches,
+      remoteBranchFetchFailed: state.remoteBranchFetchFailed,
       visibleCount: state.visibleCount,
     }));
   const actions = useWorkspaceBranchesStore((state) => state.actions);
@@ -36,16 +40,22 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
   const isOnDefaultBranch =
     currentBranch?.is_default || currentBranch?.isDefault || currentBranch?.name === defaultGitBranch;
 
-  useEffect(() => {
-    if (show) {
-      actions.resetRemoteBranches();
-      setIsLoading(true);
-      Promise.all([actions.fetchBranches(), actions.fetchRemoteBranches().catch(() => {})]).finally(() =>
-        setIsLoading(false)
-      );
+  // the "Switch branch" toast switched for the user — this picker is stale
+  useEffect(() => (show ? onJobSwitch(onClose) : undefined), [show, onClose]);
+
+  const loadBranches = useCallback(async () => {
+    setIsLoading(true);
+    actions.resetRemoteBranches();
+    try {
+      await Promise.all([actions.fetchBranches(), actions.fetchRemoteBranches()]);
+    } finally {
+      setIsLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [show]);
+  }, [actions]);
+
+  useEffect(() => {
+    if (show) loadBranches();
+  }, [show, loadBranches]);
 
   const branchSorter = useCallback(
     (a, b) => {
@@ -70,38 +80,25 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
     },
     [activeBranchId]
   );
-  // Combined idle list: all ToolJet DB branches, enriched with git-remote metadata (commit
-  // dates, author) where the branch also exists on the remote. Ensures branches still show when
-  // the remote list is empty/unavailable (e.g. a git simulator); search already reads the DB
-  // list. DB fields win the merge (authoritative id / isDefault / createdAt), remote-only fields
-  // like lastCommitAt survive. Clicking a branch not on the remote is handled by
-  // handleBranchClick's checkBranchExistsOnRemote guard.
-  const combinedBranches = useMemo(() => {
-    const byName = new Map();
-    (remoteBranches || []).forEach((b) => byName.set(b.name, b));
-    (branches || []).forEach((b) => byName.set(b.name, { ...byName.get(b.name), ...b }));
-    return Array.from(byName.values());
-  }, [remoteBranches, branches]);
-
   const sortedIdleBranches = useMemo(() => {
-    const all = combinedBranches.filter((branch) => !(onBranchSwitch && (branch.is_default || branch.isDefault)));
-    return [...all].sort(branchSorter);
-  }, [combinedBranches, onBranchSwitch, branchSorter]);
+    const all = remoteBranches.filter((branch) => !(onBranchSwitch && (branch.is_default || branch.isDefault)));
+    return all.sort(branchSorter);
+  }, [remoteBranches, onBranchSwitch, branchSorter]);
 
-  // Sort/slice to visibleCount; "Load more" is driven by the combined count.
+  // Apply pagination after sorting the verified remote branches.
   const filteredBranches = useMemo(() => sortedIdleBranches.slice(0, visibleCount), [sortedIdleBranches, visibleCount]);
   const hasMoreIdle = sortedIdleBranches.length > visibleCount;
 
-  // Fuse instance over all branches (DB-loaded, no commit dates) — rebuilt only when branches list changes
+  // Search the full remote list, including branches beyond the visible page.
   const fuse = useMemo(
     () =>
-      new Fuse(branches || [], {
+      new Fuse(sortedIdleBranches, {
         keys: ['name'],
         threshold: 0.4,
         includeScore: true,
         ignoreLocation: true,
       }),
-    [branches]
+    [sortedIdleBranches]
   );
 
   // Fuzzy search results across ALL branches (not just loaded page)
@@ -125,7 +122,7 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
 
     try {
       // Verify branch exists on remote before switching
-      const existsOnRemote = await actions.checkBranchExistsOnRemote(branch.name);
+      const existsOnRemote = remoteBranches.some((remote) => remote.name === branch.name);
       if (!existsOnRemote) {
         toast.error(
           'Branch does not exist in git. Delete this branch and create a new one to continue to make changes.'
@@ -148,6 +145,7 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
               const parsed = JSON.parse(pullError?.data?.message || pullError?.error || '{}');
               if (parsed?.conflictGroups?.length) {
                 setPullConflictGroups(parsed.conflictGroups);
+                setConflictBranchName(branch.name);
                 return;
               }
             } catch {
@@ -213,10 +211,8 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
       const [, owner, repo] = bitbucketMatch;
       webUrl = `https://bitbucket.org/${owner}/${repo}`;
     } else {
-      webUrl = repoUrl
-        .replace(/\.git$/, '')
-        .replace(/^git@/, 'https://')
-        .replace(/:([^/])/, '/$1');
+      // Self-hosted URLs keep their port.
+      webUrl = toWebBase(repoUrl);
     }
 
     if (webUrl) {
@@ -265,6 +261,13 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
               <div className="loading-state">
                 <div className="spinner"></div>
                 <span>Loading branches...</span>
+              </div>
+            ) : remoteBranchFetchFailed ? (
+              <div className="empty-state" role="alert">
+                <p>Could not load branches from the Git repository.</p>
+                <button type="button" className="load-more-btn" onClick={loadBranches}>
+                  Retry
+                </button>
               </div>
             ) : displayBranches.length === 0 ? (
               <div className="empty-state">
@@ -390,6 +393,7 @@ export function WorkspaceSwitchBranchModal({ show, onClose, onBranchSwitch }) {
         show={!!pullConflictGroups}
         conflictGroups={pullConflictGroups || []}
         onClose={() => setPullConflictGroups(null)}
+        branchName={conflictBranchName}
         context="branch-switch"
       />
     </>

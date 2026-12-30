@@ -9,10 +9,12 @@ import { LicenseInitService } from '@modules/licensing/interfaces/IService';
 import { TOOLJET_EDITIONS, getImportPath } from '@modules/app/constants';
 import { ILicenseUtilService } from '@modules/licensing/interfaces/IUtilService';
 import { getTooljetEdition } from '@helpers/utils.helper';
+import { WsAdapter } from '@nestjs/platform-ws';
 import * as Sentry from '@sentry/nestjs';
 import { DataSource } from 'typeorm';
 import { LoggerService } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
+import { getEmbeddedAppSlug, parseAppEmbedOrigins, setFrameAncestors } from '@helpers/frame-protection';
 
 /**
  * Creates a logger instance with a specific context
@@ -319,6 +321,72 @@ async function fetchCustomDomainOrigins(
   }
 }
 
+export interface WsOriginPolicy {
+  /** TOOLJET_HOST with no trailing slash, when configured */
+  tooljetHost?: string;
+  getCustomDomainOrigins: () => Promise<Set<string>>;
+}
+
+/**
+ * Websockets are not covered by CORS, so a foreign page can open one and ride the visitor's cookie (a SameSite
+ * cookie still travels to sibling subdomains). A missing Origin is a non-browser client and is allowed.
+ * Browsers cannot forge Origin, so it is trusted when it is this server's own host, TOOLJET_HOST, or an
+ * active custom domain. ENABLE_CORS does not widen this.
+ */
+export async function isTrustedWsOrigin(
+  origin: string | undefined,
+  requestHost: string | undefined,
+  policy: WsOriginPolicy
+): Promise<boolean> {
+  if (!origin) return true;
+  if (origin === 'null') return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (requestHost && parsed.host === requestHost) return true;
+  if (policy.tooljetHost && origin === new URL(policy.tooljetHost).origin) return true;
+  return (await policy.getCustomDomainOrigins()).has(origin);
+}
+
+/** WsAdapter that refuses websocket upgrades from origins ToolJet does not trust. */
+export function createWsAdapter(app: NestExpressApplication): WsAdapter {
+  const configService = app.get(ConfigService);
+  const logger = createLogger('WsOriginCheck');
+  let cacheService: CorsOriginsCache | null = null;
+  const policy: WsOriginPolicy = {
+    tooljetHost: configService.get<string>('TOOLJET_HOST')?.replace(/\/+$/, ''),
+    getCustomDomainOrigins: () => {
+      if (!cacheService) cacheService = tryGetCacheService(app);
+      return fetchCustomDomainOrigins(app.get<DataSource>(DataSource), logger, cacheService ?? undefined);
+    },
+  };
+
+  const verifyClient = (
+    info: { origin: string; req: { headers: { host?: string } } },
+    done: (verified: boolean, code?: number, message?: string) => void
+  ) => {
+    isTrustedWsOrigin(info.origin, info.req?.headers?.host, policy)
+      .catch((error) => {
+        logger.error('Websocket origin check failed, denying:', error);
+        return false;
+      })
+      .then((trusted) => {
+        if (!trusted) logger.warn(`Websocket: rejected origin ${info.origin}`);
+        done(trusted, 403, 'Origin not allowed');
+      });
+  };
+
+  class OriginCheckedWsAdapter extends WsAdapter {
+    create(port: number, options: Record<string, unknown>) {
+      return super.create(port, { ...options, verifyClient });
+    }
+  }
+  return new OriginCheckedWsAdapter(app);
+}
+
 /**
  * Middleware that validates the Origin header on mutation requests when custom domains are enabled.
  *
@@ -413,6 +481,7 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
   try {
     const tooljetHost = configService.get<string>('TOOLJET_HOST')?.replace(/\/+$/, '');
     const host = new URL(tooljetHost);
+    const hostOrigin = host.origin;
     const domain = host.hostname;
     const corsWildcard = configService.get<string>('ENABLE_CORS') === 'true';
 
@@ -447,44 +516,34 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
       next();
     });
 
-    // Enable CORS with a dynamic origin function
-    app.enableCors({
-      origin: (requestOrigin: string | undefined, callback: (err: Error | null, allow?: boolean | string) => void) => {
-        // Allow requests with no origin (same-origin, server-to-server, curl, etc.)
-        if (!requestOrigin) {
-          return callback(null, true);
-        }
+    // Enable CORS per request. Cookies (credentials) are only ever allowed for trusted origins: with
+    // ENABLE_CORS=true any other origin may call the API, but never with the visitor's cookies.
+    app.enableCors((req: Request, callback: (err: Error | null, options?: Record<string, unknown>) => void) => {
+      const requestOrigin = req.headers.origin as string | undefined;
+      const options = (origin: boolean, credentials: boolean) =>
+        callback(null, { origin, credentials, maxAge: 86400, exposedHeaders: ['X-SSO-Info-Updated'] });
 
-        // If ENABLE_CORS is true, allow all origins
-        if (corsWildcard) {
-          return callback(null, true);
-        }
+      // Allow requests with no origin (same-origin, server-to-server, curl, etc.)
+      if (!requestOrigin) return options(true, true);
 
-        // Always allow the default TOOLJET_HOST origin
-        if (requestOrigin === tooljetHost) {
-          return callback(null, true);
-        }
+      // Always allow the default TOOLJET_HOST origin
+      if (requestOrigin === hostOrigin) return options(true, true);
 
-        // Check custom domains (Redis/DB)
-        if (!cacheService) cacheService = tryGetCacheService(app);
+      // Check custom domains (Redis/DB)
+      if (!cacheService) cacheService = tryGetCacheService(app);
 
-        fetchCustomDomainOrigins(getDataSource(), logger, cacheService ?? undefined)
-          .then((allowedOrigins) => {
-            if (allowedOrigins.has(requestOrigin)) {
-              return callback(null, true);
-            }
+      fetchCustomDomainOrigins(getDataSource(), logger, cacheService ?? undefined)
+        .then((allowedOrigins) => {
+          if (allowedOrigins.has(requestOrigin)) return options(true, true);
+          if (corsWildcard) return options(true, false);
 
-            logger.warn(`CORS: Rejected origin ${requestOrigin}`);
-            return callback(null, false);
-          })
-          .catch((error) => {
-            logger.error('CORS origin check failed, falling back to deny:', error);
-            return callback(null, false);
-          });
-      },
-      credentials: true,
-      maxAge: 86400,
-      exposedHeaders: ['X-SSO-Info-Updated'],
+          logger.warn(`CORS: Rejected origin ${requestOrigin}`);
+          return options(false, false);
+        })
+        .catch((error) => {
+          logger.error('CORS origin check failed, falling back to deny:', error);
+          return options(corsWildcard, false);
+        });
     });
 
     // Get CSP whitelisted domains
@@ -529,11 +588,11 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
               'www.googletagmanager.com',
             ].concat(cspWhitelistedDomains),
             'connect-src': ['ws://' + domain, "'self'", '*', 'data:'],
-            'frame-ancestors': ['*'],
+            'frame-ancestors': ["'none'"],
             'frame-src': ['*'],
           },
         },
-        frameguard: configService.get<string>('DISABLE_APP_EMBED') !== 'true' ? false : { action: 'deny' },
+        frameguard: { action: 'deny' },
         hidePoweredBy: true,
         referrerPolicy: {
           policy: 'no-referrer',
@@ -541,9 +600,23 @@ export function setSecurityHeaders(app: NestExpressApplication, configService: C
       })
     );
 
-    logger.log(`Frame embedding ${configService.get('DISABLE_APP_EMBED') !== 'true' ? 'enabled' : 'disabled'}`);
-
     const subPath = configService.get<string>('SUB_PATH');
+    const embedOrigins = configService.get<string>('APP_EMBED_ALLOWED_ORIGINS');
+    if (configService.get<string>('DISABLE_APP_EMBED') !== 'true' && embedOrigins) {
+      const originsByApp = parseAppEmbedOrigins(embedOrigins);
+      if (originsByApp.size === 0) logger.warn('APP_EMBED_ALLOWED_ORIGINS contains no valid app origins');
+      const prefix = (subPath || '').replace(/\/$/, '');
+
+      app.use((req: Request, res: Response, next: NextFunction) => {
+        if (req.path.startsWith(`${prefix}/`)) {
+          const slug = getEmbeddedAppSlug(req.path.slice(prefix.length), req.query);
+          const origins = originsByApp.get(slug);
+          // Modern browsers enforce CSP. X-Frame-Options keeps older browsers closed to cross-origin framing.
+          if (origins) setFrameAncestors(res, origins);
+        }
+        next();
+      });
+    }
 
     // Custom headers middleware
     app.use((req, res, next) => {
@@ -643,7 +716,6 @@ export function logStartupInfo(configService: ConfigService, logger: any) {
   logger.log(`CSP Whitelisted Domains: ${configService.get('CSP_WHITELISTED_DOMAINS') || 'None'}`);
   logger.log(`CORS Enabled: ${corsEnabled}`);
   logger.log(`global HTTP proxy: ${configService.get<string>('TOOLJET_HTTP_PROXY') || 'Not configured'}`);
-  logger.log(`Frame embedding: ${configService.get<string>('DISABLE_APP_EMBED') !== 'true' ? 'enabled' : 'disabled'}`);
   logger.log(`Metrics Enabled: ${configService.get('ENABLE_METRICS') === 'true'}`);
 
   const otelEnabled = configService.get('ENABLE_OTEL') === 'true';

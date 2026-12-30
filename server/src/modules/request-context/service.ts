@@ -20,6 +20,17 @@ export class RequestContext {
     context.res.locals[key] = data;
   }
 
+  /** Appends to a locals array; returns false outside a request so the caller can fall back. */
+  static appendLocals(key: string, data: unknown): boolean {
+    const context = this.currentContext;
+    if (!context) return false;
+    if (!context.res.locals) {
+      context.res.locals = {};
+    }
+    context.res.locals[key] = [...(context.res.locals[key] ?? []), data];
+    return true;
+  }
+
   static getTransactionId(): string | undefined {
     const context = this.currentContext;
     return context?.res?.locals?.tj_transactionId || '';

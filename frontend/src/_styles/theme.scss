@@ -6755,6 +6755,14 @@ a.step-item-disabled {
   }
 }
 
+// outlined brand action, e.g. "Switch branch"
+.notification-toast-view--accent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: var(--border-accent-weak);
+}
+
 // cap the bell list to ~4 rows; scroll the rest (bell sits low, panel grows upward)
 .notification-center .notifications-card .list-group {
   max-height: 320px;
@@ -8973,10 +8981,6 @@ tbody {
     border-radius: 6px;
     color: var(--slate12) !important;
     transition: none;
-    padding-left: 0.4375rem;
-    padding-right: 0.4375rem;
-    padding-top: 0.75rem;
-    padding-bottom: 0.75rem;
     overflow-x: auto;
     white-space: nowrap;
 
@@ -15453,6 +15457,12 @@ textarea.tj-text-input-widget {
 }
 
 .wrapper-div-code-editor:hover .fx-button-container {
+  opacity: 1;
+}
+
+// keeps the field actions (e.g. a cog) visible while their popover or keyboard focus is inside
+.fx-button-container.show-on-focus-within:focus-within,
+.fx-button-container.show-on-focus-within:has([data-state='open']) {
   opacity: 1;
 }
 

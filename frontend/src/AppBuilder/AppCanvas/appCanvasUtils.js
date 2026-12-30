@@ -16,6 +16,7 @@ import {
   MODAL_CANVAS_PADDING,
   LISTVIEW_CANVAS_PADDING,
   HOVER_CLICK_OUTLINE_BORDER,
+  NEW_WIDGET_PROPERTY_DEFAULTS,
 } from './appCanvasConstants';
 import { createDefaultFlexChildLayout } from '@/AppBuilder/Widgets/FlexContainer/flexContainer.utils';
 
@@ -67,6 +68,7 @@ export const addNewWidgetToTheEditor = (
   );
   const parentCanvasType = realCanvasRef?.getAttribute('component-type');
   const componentData = deepClone(componentMeta);
+  Object.assign(componentData.definition.properties, deepClone(NEW_WIDGET_PROPERTY_DEFAULTS[componentType] ?? {}));
 
   // Custom tab (LibraryComponent host widget): stamp WHICH library component this
   // instance renders — mirrors the moduleInfo pattern below. Must run before the

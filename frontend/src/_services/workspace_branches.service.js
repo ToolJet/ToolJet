@@ -16,6 +16,7 @@ export const workspaceBranchesService = {
   listRemoteBranches,
   fetchPullRequests,
   getEntityTags,
+  getUncommittedStatus,
 };
 
 function list() {
@@ -25,7 +26,7 @@ function list() {
   );
 }
 
-function create(name, sourceBranchId, commitSha, appId, versionId, confirmImport) {
+function create(name, sourceBranchId, commitSha, appId, versionId, confirmImport, idempotencyKey) {
   const body = {
     name,
     ...(sourceBranchId && { sourceBranchId }),
@@ -36,7 +37,7 @@ function create(name, sourceBranchId, commitSha, appId, versionId, confirmImport
   };
   const requestOptions = {
     method: 'POST',
-    headers: authHeader(),
+    headers: { ...authHeader(), ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }) },
     credentials: 'include',
     body: JSON.stringify(body),
   };
@@ -174,6 +175,15 @@ function getEntityTags(coRelationId) {
   const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
   return fetch(
     `${config.apiUrl}/workspace-branches/entity-tags?coRelationId=${encodeURIComponent(coRelationId)}`,
+    requestOptions
+  ).then(handleResponse);
+}
+
+// Whether anything on the branch (apps, modules, workflows, data sources) is not yet in git.
+function getUncommittedStatus(branchId) {
+  const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+  return fetch(
+    `${config.apiUrl}/workspace-branches/${encodeURIComponent(branchId)}/uncommitted-status`,
     requestOptions
   ).then(handleResponse);
 }

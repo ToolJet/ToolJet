@@ -23,6 +23,11 @@ import { useVersionManagerStore } from '@/_stores/versionManagerStore';
 import useStore from '@/AppBuilder/_stores/store';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { EnvironmentSwitcher } from '@/modules/Appbuilder/components';
+import { onJobSwitch } from '@/_helpers/backgroundJobs';
+import {
+  UncommittedChangesPullModal,
+  parseUncommittedChangesConflict,
+} from '@/_ui/WorkspaceGitSyncModal/UncommittedChangesPullModal';
 import './style.scss';
 
 const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
@@ -103,6 +108,9 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
   const [gitVersionStatus, setGitVersionStatus] = useState(new Map());
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isPullingVersion, setIsPullingVersion] = useState(null);
+  // Resources a version pull was blocked on (uncommitted changes), listed in the same modal as
+  // a workspace pull or a pull inside the app.
+  const [pullBlockedResources, setPullBlockedResources] = useState(null);
 
   // Sync selectedEnvironmentFilter with global currentEnvironment whenever it changes.
   // Also refresh the version list immediately so VersionActionButtons reflect the new
@@ -198,6 +206,11 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
     // selectedEnvironmentFilter is just a UI state for browsing, not the actual global environment
     setSelectedEnvironmentFilter(currentEnvironment);
   };
+
+  // the "Switch to version" toast switched for the user — close the now-stale version list
+  const closeDropdownRef = useRef(closeDropdown);
+  closeDropdownRef.current = closeDropdown;
+  useEffect(() => onJobSwitch(() => closeDropdownRef.current()), []);
 
   const handleToggleDropdown = () => {
     if (isPullingVersion) return;
@@ -319,6 +332,11 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
         return updated;
       });
     } catch (error) {
+      const uncommittedResources = parseUncommittedChangesConflict(error);
+      if (uncommittedResources?.length) {
+        setPullBlockedResources(uncommittedResources);
+        return;
+      }
       toast.error(error?.message || `Failed to pull ${version.name}`);
     } finally {
       setIsPullingVersion(null);
@@ -357,7 +375,8 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
             (error) => {
               toast.error(error.message || 'Failed to switch version');
             },
-            moduleId
+            moduleId,
+            { keepSelectedEnvironment: true }
           );
         },
         undefined,
@@ -471,28 +490,26 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
 
   const confirmDeleteVersion = () => {
     if (!deleteVersion.versionId) return;
-    const deletingToast = toast.loading('Deleting version...');
+    const { versionId, versionName } = deleteVersion;
+    // Non-blocking: the delete runs in the store, so closing the modal doesn't drop it
+    toast(`Version ${versionName} will be deleted shortly`);
+    resetDeleteModal();
+    closeDropdown();
     deleteVersionAction(
       appId,
-      deleteVersion.versionId,
-      (_newVersionDef) => {
-        toast.dismiss(deletingToast);
-        toast.success(`Version - ${deleteVersion.versionName} Deleted`);
-        resetDeleteModal();
-        closeDropdown();
+      versionId,
+      () => {
+        toast.success(`Version ${versionName} deleted`);
         // Refresh versions for the currently filtered environment, not the global currentEnvironment
         const environmentToRefresh = selectedEnvironmentFilter || currentEnvironment;
         refreshVersions(appId, environmentToRefresh?.id);
       },
       (error) => {
-        toast.dismiss(deletingToast);
         if (error?.error?.startsWith('Cannot delete this version.')) {
-          setInUseWarning({ show: true, versionName: deleteVersion.versionName });
-          resetDeleteModal();
+          setInUseWarning({ show: true, versionName });
           return;
         }
         toast.error(error?.error || error?.message || 'Failed to delete version');
-        resetDeleteModal();
       }
     );
   };
@@ -834,6 +851,12 @@ const VersionManagerDropdown = ({ darkMode = false, ...props }) => {
           document.body
         )}
       <NestedWorkflowPinsBlockedDialog blocked={pinsBlocked} onClose={() => setPinsBlocked(null)} />
+      <UncommittedChangesPullModal
+        show={!!pullBlockedResources?.length}
+        resources={pullBlockedResources || []}
+        branchName={currentBranch?.name}
+        onClose={() => setPullBlockedResources(null)}
+      />
     </>
   );
 };

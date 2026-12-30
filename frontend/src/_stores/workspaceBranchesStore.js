@@ -2,6 +2,7 @@ import { create, zustandDevTools } from './utils';
 import { workspaceBranchesService } from '@/_services/workspace_branches.service';
 import { gitSyncService } from '@/_services/git_sync.service';
 import { getBranchNameFromUrl, getTabBranch, setActiveBranch } from '@/_helpers/active-branch';
+import { getActiveRepoUrl } from '@/_helpers/gitPrUrl';
 
 const initialState = {
   branches: [],
@@ -13,13 +14,23 @@ const initialState = {
   isPushing: false,
   isPulling: false,
   lastPullAt: null,
+  lastDatasourcePushAt: null,
   pullingModuleComponentId: null,
   remoteBranches: [],
+  remoteBranchFetchFailed: false,
   visibleCount: 10,
   hasMoreRemote: false,
   isDeletingBranch: false,
   deleteBranchError: null,
   hasUnsyncedDatasources: false,
+  // True when anything on the active branch (an app, module, workflow or data source) is not yet in
+  // git. One value for the whole branch, from the server, so every dashboard page shows the same
+  // git status tag. Refreshed by refreshUncommittedStatus.
+  branchHasUncommittedChanges: false,
+  // Set when the builder opened an app that is behind the workspace pull commit but was not
+  // updated because it has uncommitted changes: { appId, commitSha, commitMessage }. Drives the
+  // AppBehindWorkspacePullModal; cleared when the user closes it.
+  appOpenPullSkipped: null,
   // When false (single-branch mode) only the default branch is available; the UI hides feature
   // branches and disables branch create / switch. Defaults to true (multi-branch).
   isMultiBranchingEnabled: true,
@@ -63,8 +74,13 @@ function resolveGitConfigState(gitStatus, gitConfigResp) {
     effectiveGitConfig = {
       id: og.id,
       git_type: og.git_type,
-      repo_url: og.git_https?.https_url || og.git_lab?.gitlab_url || '',
-      default_git_branch: og.git_https?.github_branch || og.git_lab?.gitlab_branch || 'main',
+      // Enabled GitLab wins over a stale (disabled) GitHub config.
+      repo_url: getActiveRepoUrl(og),
+      default_git_branch:
+        (og.git_lab?.is_enabled && og.git_lab.gitlab_branch) ||
+        og.git_https?.github_branch ||
+        og.git_lab?.gitlab_branch ||
+        'main',
       is_branching_enabled: og.is_branching_enabled,
       is_git_sync_configured: providerConnected,
     };
@@ -106,6 +122,30 @@ function resolveActiveBranch(branches, serverActiveBranchId) {
   const byTab = tabBranchId && branches.find((b) => b.id === tabBranchId);
   if (byTab) return byTab;
   return resolveCurrentBranch(branches, serverActiveBranchId);
+}
+
+// The status response also carries the branch's workspace pull commit (X), which a push or pull
+// moves; copy it onto the branch so the dashboard git tag names the current commit without a
+// branch refetch. Undefined (an older server) leaves the branch as it is. Both casings are set:
+// commitFromBranch reads whichever the branch row carries.
+function withWorkspacePullCommit(state, branchId, pulled) {
+  if (pulled === undefined) return {};
+  const sha = pulled?.sha ?? null;
+  const message = pulled?.message ?? null;
+  const at = pulled?.at ?? null;
+  const apply = (branch) =>
+    branch?.id === branchId
+      ? {
+          ...branch,
+          workspace_pull_commit_sha: sha,
+          workspace_pull_commit_message: message,
+          workspace_pull_at: at,
+          workspacePullCommitSha: sha,
+          workspacePullCommitMessage: message,
+          workspacePullAt: at,
+        }
+      : branch;
+  return { currentBranch: apply(state.currentBranch), branches: (state.branches || []).map(apply) };
 }
 
 export const useWorkspaceBranchesStore = create(
@@ -157,8 +197,10 @@ export const useWorkspaceBranchesStore = create(
         },
 
         async fetchBranches() {
+          const config = get().orgGitConfig;
           try {
             const data = await workspaceBranchesService.list();
+            if (config !== get().orgGitConfig) return;
             const branches = data?.branches || [];
             const serverActiveBranchId = data?.active_branch_id || data?.activeBranchId || null;
             // Mirror initialize: only resolve/stamp a branch when git sync is actually configured.
@@ -179,14 +221,15 @@ export const useWorkspaceBranchesStore = create(
           }
         },
 
-        async createBranch(name, sourceBranchId, commitSha, appId, versionId, confirmImport) {
+        async createBranch(name, sourceBranchId, commitSha, appId, versionId, confirmImport, idempotencyKey) {
           const newBranch = await workspaceBranchesService.create(
             name,
             sourceBranchId,
             commitSha,
             appId,
             versionId,
-            confirmImport
+            confirmImport,
+            idempotencyKey
           );
           await get().actions.fetchBranches();
           return newBranch;
@@ -201,7 +244,8 @@ export const useWorkspaceBranchesStore = create(
           if (currentBranch) {
             setActiveBranch(currentBranch);
           }
-          set({ activeBranchId: branchId, currentBranch });
+          // Clear the old branch's status; the header re-reads it for the new branch.
+          set({ activeBranchId: branchId, currentBranch, branchHasUncommittedChanges: false });
           workspaceBranchesService.switchBranch(branchId).catch(() => {
             /* best-effort last-branch persistence */
           });
@@ -233,7 +277,14 @@ export const useWorkspaceBranchesStore = create(
               ...options,
               ...(scope && { scope }),
             });
-            set({ isPushing: false });
+            set({
+              isPushing: false,
+              ...(scope === 'datasource' && {
+                ...(options.onlyUnsyncedDatasources && { hasUnsyncedDatasources: false }),
+                lastDatasourcePushAt: Date.now(),
+              }),
+            });
+            get().actions.refreshUncommittedStatus();
             return result;
           } catch (error) {
             set({ isPushing: false });
@@ -247,6 +298,7 @@ export const useWorkspaceBranchesStore = create(
             const branchId = targetBranchId || get().activeBranchId;
             const result = await workspaceBranchesService.pullWorkspace(sourceBranch, branchId);
             set({ isPulling: false, lastPullAt: Date.now() });
+            get().actions.refreshUncommittedStatus();
             return result;
           } catch (error) {
             set({ isPulling: false });
@@ -299,18 +351,48 @@ export const useWorkspaceBranchesStore = create(
           set({ hasUnsyncedDatasources: value });
         },
 
+        setAppOpenPullSkipped(value) {
+          set({ appOpenPullSkipped: value ?? null });
+        },
+
+        // Re-reads the active branch's uncommitted status. A response for a branch the user has
+        // since switched away from is dropped; a failure leaves the last known value in place.
+        async refreshUncommittedStatus() {
+          const branchId = get().activeBranchId;
+          if (!branchId) {
+            set({ branchHasUncommittedChanges: false });
+            return;
+          }
+          try {
+            const data = await workspaceBranchesService.getUncommittedStatus(branchId);
+            if (get().activeBranchId !== branchId) return;
+            set({
+              branchHasUncommittedChanges: !!(data?.has_uncommitted_changes ?? data?.hasUncommittedChanges),
+              ...withWorkspacePullCommit(get(), branchId, data?.workspacePullCommit ?? data?.workspace_pull_commit),
+            });
+          } catch (error) {
+            console.error('Failed to fetch branch uncommitted status:', error);
+          }
+        },
+
         async fetchRemoteBranches() {
+          const config = get().orgGitConfig;
           try {
             const result = await workspaceBranchesService.listRemoteBranches();
+            if (config !== get().orgGitConfig) return [];
             const branches = result?.branches || [];
             set({
               remoteBranches: branches,
+              remoteBranchFetchFailed: false,
               visibleCount: 10,
               hasMoreRemote: branches.length > 10,
             });
             return branches;
           } catch (error) {
-            console.error('Failed to fetch remote branches:', error);
+            if (config === get().orgGitConfig) {
+              set({ remoteBranches: [], remoteBranchFetchFailed: true, visibleCount: 10, hasMoreRemote: false });
+              console.error('Failed to fetch remote branches:', error);
+            }
             return [];
           }
         },
@@ -332,7 +414,7 @@ export const useWorkspaceBranchesStore = create(
         },
 
         resetRemoteBranches() {
-          set({ remoteBranches: [], visibleCount: 10, hasMoreRemote: false });
+          set({ remoteBranches: [], remoteBranchFetchFailed: false, visibleCount: 10, hasMoreRemote: false });
         },
 
         resetDeleteState() {
