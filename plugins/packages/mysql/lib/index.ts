@@ -757,28 +757,6 @@ export default class MysqlQueryService implements QueryService {
     return await this.buildConnection(sourceOptions);
   }
 
-  buildBulkUpdateQuery(queryOptions: QueryOptions): string {
-    let queryText = '';
-
-    const { table: tableName, primary_key_column: primaryKey, records } = queryOptions;
-
-    for (const record of records) {
-      const primaryKeyValue = typeof record[primaryKey] === 'string' ? `'${record[primaryKey]}'` : record[primaryKey];
-
-      queryText = `${queryText} UPDATE ${tableName} SET`;
-
-      for (const key of Object.keys(record)) {
-        if (key !== primaryKey) {
-          queryText = ` ${queryText} ${key} = '${record[key]}',`;
-        }
-      }
-
-      queryText = queryText.slice(0, -1);
-      queryText = `${queryText} WHERE ${primaryKey} = ${primaryKeyValue};`;
-    }
-
-    return queryText.trim();
-  }
   async listTables(
     sourceOptions: SourceOptions,
     queryOptions?: { search?: string; page?: number; limit?: number }
