@@ -1,7 +1,7 @@
 import { TOOLJET_EDITIONS } from '../modules/app/constants';
 import { getTooljetEdition } from '../helpers/utils.helper';
 import { ATTR } from './semconv';
-import { REDACTED, isCredentialKey, sanitizeTraceObject } from './sanitize';
+import { isCredentialKey, sanitizeTraceObject } from './sanitize';
 
 type RequestBodyMode = 'shape' | 'full' | 'off';
 type FailedRequest = { originalUrl?: string; url?: string; headers?: Record<string, unknown>; body?: unknown };
@@ -15,7 +15,7 @@ const MAX_FULL_CONTENT_LENGTH = 64 * 1024;
 
 // Routes that exist to receive credentials, some under plain names like `value`. Never recorded in full.
 const CREDENTIAL_ROUTES =
-  /\/api\/(?:authenticate|session|sso|oauth|mcp-oauth|otp|reset-password|forgot-password|password-expired-reset|onboarding|organization-users|users|profile|personal-access-tokens|login-configs|instance-settings|scim|ext|license|smtp|organization-constants|data-sources|git-sync|app-git|custom-domains|ai\/(?:test-key|update-key))(?=[/?]|$)/i;
+  /\/api\/(?:v\d+\/)?(?:authenticate|session|sso|oauth|mcp-oauth|otp|reset-password|forgot-password|password-expired-reset|onboarding|organization-users|users|profile|personal-access-tokens|login-configs|instance-settings|scim|ext|license|smtp|organization-constants|data-sources|data-queries|query-library|git-sync|app-git|custom-domains|ai\/(?:test-key|update-key))(?=[/?]|$)/i;
 
 /** OTEL_REQUEST_BODY: what a failed request's span says about its body. Full is refused on Cloud: customers' data. */
 export function requestBodyMode(): RequestBodyMode {
@@ -30,16 +30,15 @@ export function requestBodyAttributes(request: FailedRequest): Record<string, st
   if (mode === 'off' || !body || typeof body !== 'object' || Object.keys(body).length === 0) return {};
 
   if (mode === 'full' && mayRecordInFull(request)) {
-    const redacted = JSON.stringify(sanitizeTraceObject(body), (key, value) =>
-      isCredentialKey(key) ? REDACTED : value
-    );
+    const redacted = JSON.stringify(sanitizeTraceObject(body));
     return { [ATTR.REQUEST_BODY]: redacted.slice(0, MAX_FULL_LENGTH) };
   }
   return { [ATTR.REQUEST_BODY_SHAPE]: JSON.stringify(shapeOf(body)) };
 }
 
 function mayRecordInFull({ originalUrl, url, headers }: FailedRequest): boolean {
-  const isSmall = Number(headers?.['content-length']) <= MAX_FULL_CONTENT_LENGTH;
+  // Content-Length of a compressed body says nothing about its real size.
+  const isSmall = !headers?.['content-encoding'] && Number(headers?.['content-length']) <= MAX_FULL_CONTENT_LENGTH;
   return isSmall && !CREDENTIAL_ROUTES.test(originalUrl || url || '');
 }
 

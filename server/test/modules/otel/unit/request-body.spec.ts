@@ -6,11 +6,12 @@ import { HTTP_INSTRUMENTATION_CONFIG } from '@otel/instrumentation-config';
 const exporter = new InMemorySpanExporter();
 const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
 
-type Failed = { status?: number; url?: string; body?: unknown; contentLength?: string };
+type Failed = { status?: number; url?: string; body?: unknown; contentLength?: string; encoding?: string };
 
-function attributesFor({ status = 400, url = '/api/apps', body, contentLength }: Failed) {
+function attributesFor({ status = 400, url = '/api/apps', body, contentLength, encoding }: Failed) {
   const request = Object.assign(new IncomingMessage(new Socket()), { url, body });
   request.headers['content-length'] = contentLength ?? String(JSON.stringify(body)?.length ?? 0);
+  if (encoding) request.headers['content-encoding'] = encoding;
   const response = Object.assign(new ServerResponse(request), { statusCode: status });
   const span = provider.getTracer('test').startSpan('request');
   HTTP_INSTRUMENTATION_CONFIG.applyCustomAttributesOnSpan?.(span, request, response);
@@ -103,6 +104,8 @@ describe('Request body on failed request spans', () => {
       '/api/organization-constants',
       '/api/data-sources/ds-1',
       '/api/profile/password',
+      '/api/v2/ext/users',
+      '/api/data-queries/query-1',
     ])('falls back to shape on %s, which exists to receive secrets', (url) => {
       expect(attributesFor({ url, body: { value: 'synthetic' } })).toEqual({
         'tooljet.request.body_shape': '{"value":"string(9)"}',
@@ -114,6 +117,12 @@ describe('Request body on failed request spans', () => {
       ['of unknown size', 'chunked'],
     ])('falls back to shape when the body is %s', (_label, contentLength) => {
       expect(attributesFor({ body: { a: 1 }, contentLength })).toEqual({
+        'tooljet.request.body_shape': '{"a":"number"}',
+      });
+    });
+
+    it('falls back to shape when the body is compressed, since its real size is unknown', () => {
+      expect(attributesFor({ body: { a: 1 }, encoding: 'gzip' })).toEqual({
         'tooljet.request.body_shape': '{"a":"number"}',
       });
     });

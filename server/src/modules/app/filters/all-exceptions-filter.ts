@@ -4,6 +4,7 @@ import { SentryExceptionCaptured } from '@sentry/nestjs';
 import { Logger } from 'nestjs-pino';
 import { QueryFailedError } from 'typeorm';
 import { scrubSecretsIn } from '@helpers/secret-scrub.helper';
+import { sanitizeOAuthUrl } from '@otel/sanitize';
 
 interface ErrorResponse {
   message: string;
@@ -46,7 +47,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.error(
         {
           method: request.method,
-          url: request.url,
+          url: sanitizeOAuthUrl(request.url),
           headers: pickLoggableHeaders(request.headers),
           exception,
         },

@@ -38,16 +38,16 @@ export const HTTP_INSTRUMENTATION_CONFIG: HttpInstrumentationConfig = {
 };
 
 export const EXPRESS_INSTRUMENTATION_CONFIG: ExpressInstrumentationConfig = {
+  // Parser spans add nothing: the request span already shows the 400.
+  ignoreLayers: [/Parser$/],
   requestHook: (span: Span, { request }) => {
     // Route template only, to keep span names low-cardinality.
     const route = request.route?.path;
-    if (typeof route !== 'string' || !route.startsWith('/api/') || route === '/api/health') return;
+    if (typeof route !== 'string' || !route.includes('/api/') || route.endsWith('/api/health')) return;
     // Wildcard layers are global middleware, not a route.
     if (route.includes('*') || route.includes('/mcp-oauth/')) return;
 
     span.updateName(`${request.method} ${route}`);
-    span.setAttribute('http.route', route);
-    span.setAttribute('http.method', request.method);
 
     if (request.params && Object.keys(request.params).length > 0) {
       span.setAttribute('http.params', JSON.stringify(sanitizeTraceObject(request.params)));

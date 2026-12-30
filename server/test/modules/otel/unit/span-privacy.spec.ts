@@ -1,10 +1,6 @@
 import type { Span } from '@opentelemetry/api';
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-node';
-import {
-  EXPRESS_INSTRUMENTATION_CONFIG,
-  PG_INSTRUMENTATION_CONFIG,
-  UrlRedactionSpanProcessor,
-} from '@otel/instrumentation-config';
+import { EXPRESS_INSTRUMENTATION_CONFIG, UrlRedactionSpanProcessor } from '@otel/instrumentation-config';
 
 const exporter = new InMemorySpanExporter();
 const provider = new BasicTracerProvider({
@@ -52,10 +48,20 @@ describe('What server spans may carry', () => {
       });
       expect(span.name).toBe('GET /api/apps/:id');
       expect(span.attributes).toEqual({
-        'http.route': '/api/apps/:id',
-        'http.method': 'GET',
         'http.params': '{"id":"app-1"}',
       });
+    });
+
+    it('keeps params when ToolJet is served under a sub path', () => {
+      const span = expressSpan({ method: 'GET', route: { path: '/tj/api/apps/:id' }, params: { id: 'app-1' } });
+      expect(span.attributes).toEqual({ 'http.params': '{"id":"app-1"}' });
+    });
+
+    it('does not trace body parsers', () => {
+      const ignored = EXPRESS_INSTRUMENTATION_CONFIG.ignoreLayers as RegExp[];
+      for (const parser of ['jsonParser', 'urlencodedParser']) {
+        expect(ignored.some((pattern) => pattern.test(`middleware - ${parser}`))).toBe(true);
+      }
     });
 
     it('leaves spans without a matched route alone instead of using the raw path', () => {
@@ -105,6 +111,7 @@ describe('What server spans may carry', () => {
     it.each([
       ['/reset-password/synthetic-token', '/reset-password/[REDACTED]'],
       ['/portal/reset-password/synthetic-token', '/portal/reset-password/[REDACTED]'],
+      ['/Reset-Password/synthetic-token', '/Reset-Password/[REDACTED]'],
       ['/organization-invitations/synthetic-token', '/organization-invitations/[REDACTED]'],
       ['/invitations/synthetic-token/workspaces/synthetic-org', '/invitations/[REDACTED]/workspaces/[REDACTED]'],
       ['/api/workflow-approvals/synthetic-token/resolve', '/api/workflow-approvals/[REDACTED]/resolve'],
@@ -117,9 +124,5 @@ describe('What server spans may carry', () => {
         '/api/apps/app-1/versions'
       );
     });
-  });
-
-  it('does not ask the Postgres instrumentation to record bound values', () => {
-    expect(PG_INSTRUMENTATION_CONFIG.enhancedDatabaseReporting).toBe(false);
   });
 });

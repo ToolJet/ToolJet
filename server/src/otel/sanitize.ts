@@ -1,13 +1,15 @@
 export const REDACTED = '[REDACTED]';
 
+// Compared without case, _ or -, so client_secret, clientSecret and x-client-secret are one entry.
 const CREDENTIAL_KEYS =
-  /^(?:password|current_password|new_password|token|organizationToken|access_token|refresh_token|subject_token|actor_token|id_token|client_secret|code|code_verifier|code_challenge|state|ticket|bootstrap|nonce|clientSecret|csrfToken|secret|api[_-]?key|x-tooljet-llm-config|x-tooljet-attachment-token|authorization|cookie|tj_oauth_viewer|x-tooljet-delegation|x-tooljet-oauth-csrf)$/i;
-
-// Looser than CREDENTIAL_KEYS: also catches names like smtpPassword or githubAppPrivateKey.
+  /^(?:code|codechallenge|state|ticket|bootstrap|nonce|xtooljetllmconfig|tjoauthviewer|jwt|cert)$/;
 const CREDENTIAL_KEY_PART =
-  /pass|secret|token|credential|authorization|cookie|otp|cert|(?:api|private|access|ssh)[_-]?key/i;
+  /password|passphrase|pass$|pwd|secret|token|credential|authorization|cookie|otp$|delegation|codeverifier|signature|certificate|connectionstring|sessionid|(?:api|private|access|ssh)key/;
 
-export const isCredentialKey = (key: string): boolean => CREDENTIAL_KEYS.test(key) || CREDENTIAL_KEY_PART.test(key);
+export function isCredentialKey(key: string): boolean {
+  const name = key.toLowerCase().replace(/[_-]/g, '');
+  return CREDENTIAL_KEYS.test(name) || CREDENTIAL_KEY_PART.test(name);
+}
 
 /** LLM settings requests can contain manually entered provider credentials, including in invalid inputs. */
 export function isLlmKeyRequest(url: unknown): boolean {
@@ -16,43 +18,47 @@ export function isLlmKeyRequest(url: unknown): boolean {
 
 /** Keep credentials out of trace attributes. */
 export function sanitizeTraceObject(value: any): any {
-  if (Array.isArray(value)) return value.map(sanitizeTraceObject);
+  if (Array.isArray(value)) {
+    // REST query headers and params are [name, value] pairs.
+    const [name] = value;
+    if (value.length === 2 && typeof name === 'string' && isCredentialKey(name)) return [name, REDACTED];
+    return value.map(sanitizeTraceObject);
+  }
   if (!value || typeof value !== 'object') return value;
   // Data source options are { key, value, encrypted } items: the secret sits under the key "value".
-  const valueIsSecret = value.encrypted === true || (typeof value.key === 'string' && CREDENTIAL_KEYS.test(value.key));
+  const valueIsSecret = value.encrypted === true || (typeof value.key === 'string' && isCredentialKey(value.key));
   return Object.fromEntries(
     Object.entries(value)
       .filter(([, item]) => typeof item !== 'function')
       .map(([key, item]) => [
         key,
-        CREDENTIAL_KEYS.test(key) || (key === 'value' && valueIsSecret) ? '[REDACTED]' : sanitizeTraceObject(item),
+        isCredentialKey(key) || (key === 'value' && valueIsSecret) ? '[REDACTED]' : sanitizeTraceObject(item),
       ])
   );
 }
 
 // Path segments to hide. The last group covers /invitations/:token/workspaces/:organizationToken.
 const TOKEN_PATH =
-  /(\/(?:reset-password|invitations|organization-invitations|workflow-approvals)\/)[^/]+(?:(\/workspaces\/)[^/]+)?/;
+  /(\/(?:reset-password|invitations|organization-invitations|workflow-approvals)\/)[^/?#]+(?:(\/workspaces\/)[^/?#]+)?/i;
+
+const hideTokenInPath = (url: string): string =>
+  url.replace(TOKEN_PATH, (_match, prefix, workspaces) =>
+    workspaces ? `${prefix}${REDACTED}${workspaces}${REDACTED}` : `${prefix}${REDACTED}`
+  );
 
 /** URL safe to put on a span: no query string, no token in the path. */
-export function sanitizeSpanUrl(url: string): string {
-  return url
-    .replace(/[?#].*$/s, '')
-    .replace(TOKEN_PATH, (_match, prefix, workspaces) =>
-      workspaces ? `${prefix}${REDACTED}${workspaces}${REDACTED}` : `${prefix}${REDACTED}`
-    );
-}
+export const sanitizeSpanUrl = (url: string): string => hideTokenInPath(url.replace(/[?#].*$/s, ''));
 
-/** Remove authorization parameters and browser interaction handles from HTTP telemetry. */
+/** Remove authorization parameters, link tokens and browser interaction handles from HTTP telemetry. */
 export function sanitizeOAuthUrl(value: unknown): unknown {
   if (typeof value !== 'string' || !value) return value;
   try {
     const url = new URL(value, 'http://telemetry.invalid');
     const oauthPath = /\/(?:mcp-oauth|mcp\/consent)(?:\/|$)/.test(url.pathname);
     const oauthReturn = /(?:mcp(?:%2f|\/)consent)/i.test(url.search);
-    const secretQuery = [...url.searchParams.keys()].some((key) => CREDENTIAL_KEYS.test(key));
-    if (!oauthPath && !oauthReturn && !secretQuery) return value;
-    const path = url.pathname.replace(/(\/mcp-oauth\/interactions\/)[^/]+/, '$1[REDACTED]');
+    const secretQuery = [...url.searchParams.keys()].some(isCredentialKey);
+    if (!oauthPath && !oauthReturn && !secretQuery) return hideTokenInPath(value);
+    const path = hideTokenInPath(url.pathname).replace(/(\/mcp-oauth\/interactions\/)[^/]+/, '$1[REDACTED]');
     return value.startsWith('/') ? path : `${url.origin}${path}`;
   } catch {
     return '[REDACTED URL]';
