@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Ability, AbilityBuilder, InferSubjects } from '@casl/ability';
-import { AbilityFactory } from '@modules/app/ability-factory';
+import { AbilityFactory, requestedAppIds } from '@modules/app/ability-factory';
 import { UserAllPermissions } from '@modules/app/types';
 import { FEATURE_KEY } from '../constants';
 import { App } from '@entities/app.entity';
@@ -62,11 +62,9 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     // EXPORT matches /v2/resources/export: module-create + edit on each requested module, and
     // ToolJet Database tables need tjdbCRUD. Ids the guard didn't resolve to a module are denied.
     const exportModuleIds = new Set<string>(request?.tj_export_module_ids ?? []);
-    const rawApp = request?.body?.app;
-    const exportIds: string[] = Array.isArray(rawApp) ? rawApp.map((app) => app?.id).filter(Boolean) : [];
+    const exportIds = requestedAppIds(request?.body?.app);
     const canExportModules =
-      (rawApp === undefined || rawApp === null || Array.isArray(rawApp)) &&
-      exportIds.every((id) => exportModuleIds.has(id) && (isAllEditable || editableAppsId.includes(id)));
+      !!exportIds && exportIds.every((id) => exportModuleIds.has(id) && (isAllEditable || editableAppsId.includes(id)));
     const canExportTables = !request?.body?.tooljet_database?.length || !!userPermission?.tjdbCRUD;
     if (superAdmin || isAdmin || (userPermission?.moduleCreate && canExportModules && canExportTables)) {
       can(FEATURE_KEY.EXPORT_MODULE, App);

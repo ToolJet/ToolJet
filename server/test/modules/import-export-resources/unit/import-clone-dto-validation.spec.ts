@@ -2,8 +2,17 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { v4 as uuidv4 } from 'uuid';
+import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { ImportAppDto, ImportResourcesDto } from '@dto/import-resources.dto';
-import { CloneAppDto } from '@dto/clone-resources.dto';
+import { CloneAppDto, CloneResourcesDto } from '@dto/clone-resources.dto';
+import { ExportResourcesDto } from '@dto/export-resources.dto';
+import { FeatureAbilityFactory, FeatureAbility } from '@modules/import-export-resources/ability/app';
+import { FEATURE_KEY } from '@modules/import-export-resources/constants';
+import { MODULES } from '@modules/app/constants/modules';
+import { APP_TYPES } from '@modules/apps/constants';
+import { App } from '@entities/app.entity';
+import { AbilityService } from '@modules/ability/interfaces/IService';
+import { buildAbilityViaFactory, expectFeatures } from 'test-helper';
 
 // Import and clone create an app from a user-supplied name that becomes the app name
 // directly (app-import-export.service.ts: schemaUnifiedAppParams.name = appName). Like the
@@ -112,6 +121,144 @@ describe('Import/Clone app name path-separator restriction (DTO)', () => {
 
     it('accepts a column with a supported data_type', async () => {
       expect(await tjdbError(buildDto('character varying'))).toBeUndefined();
+    });
+  });
+});
+
+/**
+ * Export/clone entry id gate.
+ *
+ * `app` declared a nested array but carried neither `@ValidateNested({ each: true })` nor the
+ * `@Type()` class-transformer needs, so each entry's `@IsUUID` never ran. The app ability then
+ * dropped id-less entries before `.every()`, and `[].every()` is true — so a body of `[{}]`
+ * cleared the export permission check with nothing verified.
+ *
+ * @group platform
+ */
+describe('Export/clone app entry id gate', () => {
+  // Mirrors main.ts / test/helpers/setup.ts.
+  const pipe = new ValidationPipe({ whitelist: true, transform: true });
+  const organizationId = uuidv4();
+  const appId = uuidv4();
+
+  const through = (metatype: new () => object, body: object) => pipe.transform(body, { type: 'body', metatype });
+
+  describe('ExportResourcesDto', () => {
+    it('should reject an app entry with no id', async () => {
+      await expect(through(ExportResourcesDto, { organization_id: organizationId, app: [{}] })).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+    });
+
+    it('should reject a partial list where only one app entry carries an id', async () => {
+      await expect(
+        through(ExportResourcesDto, { organization_id: organizationId, app: [{ id: appId }, {}] })
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('should reject an app entry whose id is not a uuid', async () => {
+      await expect(
+        through(ExportResourcesDto, { organization_id: organizationId, app: [{ id: 'not-a-uuid' }] })
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('should accept an app entry with a uuid id', async () => {
+      await expect(
+        through(ExportResourcesDto, { organization_id: organizationId, app: [{ id: appId }] })
+      ).resolves.toMatchObject({ app: [{ id: appId }] });
+    });
+
+    // A ToolJet Database only export (TooljetDatabase/TableListItem/index.jsx) sends no app key.
+    it('should accept a body with no app key at all', async () => {
+      await expect(
+        through(ExportResourcesDto, { organization_id: organizationId, tooljet_database: [{ table_id: appId }] })
+      ).resolves.toMatchObject({ tooljet_database: [{ table_id: appId }] });
+    });
+  });
+
+  describe('CloneResourcesDto', () => {
+    it('should reject an app entry with no id', async () => {
+      await expect(
+        through(CloneResourcesDto, { organization_id: organizationId, app: [{ name: 'copy' }] })
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    // service.clone() destructures app: [{ id, name }] — a missing list was "undefined is not
+    // iterable" (500) for anyone the clone ability let through.
+    it('should reject a body with no app list', async () => {
+      await expect(through(CloneResourcesDto, { organization_id: organizationId })).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+    });
+
+    it('should reject an empty app list', async () => {
+      await expect(through(CloneResourcesDto, { organization_id: organizationId, app: [] })).rejects.toBeInstanceOf(
+        BadRequestException
+      );
+    });
+
+    it('should accept an app entry with a uuid id and a name', async () => {
+      await expect(
+        through(CloneResourcesDto, { organization_id: organizationId, app: [{ id: appId, name: 'copy' }] })
+      ).resolves.toMatchObject({ app: [{ id: appId, name: 'copy' }] });
+    });
+  });
+
+  // Guards run before ValidationPipe, so the ability sees the raw body and has to refuse on its own.
+  describe('FeatureAbilityFactory (runs before the DTO is validated)', () => {
+    const builderWhoOwnsTheApp = {
+      userPermission: {
+        appCreate: true,
+        [MODULES.APP]: { editableAppsId: [appId], isAllEditable: false },
+      },
+    };
+    const buildFor = (body: object, appTypes: Record<string, string> = { [appId]: APP_TYPES.FRONT_END }) =>
+      buildAbilityViaFactory<FeatureAbility>(
+        new FeatureAbilityFactory({} as AbilityService),
+        builderWhoOwnsTheApp,
+        undefined,
+        {
+          body,
+          tj_export_app_types: appTypes,
+        }
+      );
+
+    it('should deny export when an app entry carries no id', async () => {
+      const ability = await buildFor({ app: [{}] }, {});
+      expectFeatures(ability, new App(), { denied: [FEATURE_KEY.APP_RESOURCE_EXPORT] });
+    });
+
+    it('should deny export when only one of two app entries carries an id', async () => {
+      const ability = await buildFor({ app: [{ id: appId }, {}] });
+      expectFeatures(ability, new App(), { denied: [FEATURE_KEY.APP_RESOURCE_EXPORT] });
+    });
+
+    it('should allow export of an app the builder can edit', async () => {
+      const ability = await buildFor({ app: [{ id: appId }] });
+      expectFeatures(ability, new App(), { allowed: [FEATURE_KEY.APP_RESOURCE_EXPORT] });
+    });
+
+    // No app key is not a partial app list — it falls through to the tables check below.
+    it('should deny a ToolJet Database only export without tjdbCRUD', async () => {
+      const ability = await buildFor({ tooljet_database: [{ table_id: appId }] }, {});
+      expectFeatures(ability, new App(), { denied: [FEATURE_KEY.APP_RESOURCE_EXPORT] });
+    });
+
+    // The ToolJet Database only export must keep working after the id gate.
+    it('should allow a ToolJet Database only export when the builder has tjdbCRUD', async () => {
+      const ability = await buildAbilityViaFactory<FeatureAbility>(
+        new FeatureAbilityFactory({} as AbilityService),
+        {
+          userPermission: {
+            appCreate: true,
+            tjdbCRUD: true,
+            [MODULES.APP]: { editableAppsId: [], isAllEditable: false },
+          },
+        },
+        undefined,
+        { body: { tooljet_database: [{ table_id: appId }] }, tj_export_app_types: {} }
+      );
+      expectFeatures(ability, new App(), { allowed: [FEATURE_KEY.APP_RESOURCE_EXPORT] });
     });
   });
 });
