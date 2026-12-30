@@ -1,4 +1,4 @@
-import { sanitizeTraceObject } from '@otel/sanitize';
+import { sanitizeOAuthUrl, sanitizeTraceObject } from '@otel/sanitize';
 
 // Data source credentials arrive as a list of { key, value, encrypted } items.
 const dataSourceBody = {
@@ -39,4 +39,70 @@ describe('sanitizeTraceObject with data source options', () => {
     sanitizeTraceObject(dataSourceBody);
     expect(dataSourceBody).toEqual(copy);
   });
+});
+
+describe('sanitizeTraceObject key names', () => {
+  it.each([
+    'x-client-secret',
+    'x-api-key',
+    'privateKey',
+    'accessToken',
+    'refresh-token',
+    'codeVerifier',
+    'currentPassword',
+    'smtpPass',
+    'pwd',
+    'xTooljetDelegation',
+    'invitationToken',
+    'mfa_otp',
+    'secretAccessKey',
+    'x-amz-signature',
+    'connection_string',
+  ])('hides %s however it is spelled', (key) => {
+    expect(sanitizeTraceObject({ [key]: 'synthetic' })).toEqual({ [key]: '[REDACTED]' });
+  });
+
+  it.each([
+    'statusCode',
+    'errorCode',
+    'countryCode',
+    'primary_key',
+    'helperTextKey',
+    'passenger',
+    'certain',
+    'stateId',
+  ])('keeps %s', (key) => {
+    expect(sanitizeTraceObject({ [key]: 'plain' })).toEqual({ [key]: 'plain' });
+  });
+
+  it('hides header values sent as name and value pairs', () => {
+    expect(
+      sanitizeTraceObject({
+        headers: [
+          ['Authorization', 'Bearer synthetic'],
+          ['Accept', 'text/html'],
+        ],
+      })
+    ).toEqual({
+      headers: [
+        ['Authorization', '[REDACTED]'],
+        ['Accept', 'text/html'],
+      ],
+    });
+  });
+
+  it('hides { key, value } items whose key is a longer secret name', () => {
+    expect(sanitizeTraceObject([{ key: 'smtpPassword', value: 'synthetic' }])).toEqual([
+      { key: 'smtpPassword', value: '[REDACTED]' },
+    ]);
+  });
+});
+
+describe('URLs written to request logs', () => {
+  it.each([
+    ['/reset-password/synthetic', '/reset-password/[REDACTED]'],
+    ['/api/workflow-approvals/synthetic/resolve?x=1', '/api/workflow-approvals/[REDACTED]/resolve?x=1'],
+    ['/api/join?invitationToken=synthetic', '/api/join'],
+    ['/api/apps?page=2', '/api/apps?page=2'],
+  ])('%s', (url, expected) => expect(sanitizeOAuthUrl(url)).toBe(expected));
 });

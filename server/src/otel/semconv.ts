@@ -50,6 +50,10 @@ export const ATTR = {
   ORGANIZATION_ID: 'tooljet.organization.id',
   ORGANIZATION_NAME: 'tooljet.organization.name',
 
+  // Failed requests only; OTEL_REQUEST_BODY picks which one is set.
+  REQUEST_BODY: 'tooljet.request.body',
+  REQUEST_BODY_SHAPE: 'tooljet.request.body_shape',
+
   QUERY_ID: 'tooljet.query.id',
   QUERY_NAME: 'tooljet.query.name',
   QUERY_TYPE: 'tooljet.query.type',
