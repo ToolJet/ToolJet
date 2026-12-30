@@ -8,6 +8,7 @@ import AppModeToggle from './AppModeToggle';
 import ThemeSelect from '@/modules/Appbuilder/components/ThemeSelect';
 import QueryCacheClear from '@/modules/Appbuilder/components/QueryCacheClear';
 import MaintenanceMode from './MaintenanceMode';
+import BuildWithTestsSetting from './BuildWithTestsSetting';
 import GlobalSettingsHeader from './GlobalSettingsHeader';
 import { ModuleProvider } from '@/AppBuilder/_contexts/ModuleContext';
 import Accordion from '@/_ui/Accordion';
@@ -49,6 +50,7 @@ const GlobalSettings = ({ darkMode, onClose, onBackToSearch, isModuleEditor = fa
               <>
                 <SlugInput />
                 <MaintenanceMode darkMode={darkMode} />
+                <BuildWithTestsSetting />
               </>
             )}
             <AppExport darkMode={darkMode} isModuleEditor={isModuleEditor} />
