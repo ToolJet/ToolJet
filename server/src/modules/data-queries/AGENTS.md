@@ -150,9 +150,12 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - Raw SQL: for plugins in `SQL_PARAMETERIZED_PLUGINS` (sql-param-binding.ts), user `{{}}` values are
   written into the SQL text as they were before values were bound, so queries built then keep running.
   Inside quotes the value's quotes (and backslashes, per database) are escaped, so it cannot leave the
-  string. Outside quotes it is written as is, because existing apps put table names, conditions and whole
+  string. A quoted list (`a','b` in `'{{x}}'`) is written as a list only as an item of `IN (…)` or `[…]`.
+  Outside quotes it is written as is, because existing apps put table names, conditions and whole
   queries there: that position is open to injection by design, and text that is a value belongs in
-  quotes. A value is bound (`tj_param_N`) only where it cannot be written safely. A new SQL plugin needs
+  quotes. A value outside quotes is bound
+  (`tj_param_N`) only where it cannot be written safely. A marker is never written inside
+  quotes: a quoted value that cannot be escaped refuses the query with a `QueryError`. A new SQL plugin needs
   an entry there with its string rules, and must pass `query_params` to its driver as real bindings.
 - `runQuery` request details: `metadata` and error `data` are scrubbed of resolved secrets, and of data source
   header/parameter values inside the request parts only (`redactRequestCredentials`). Not on the viewer route

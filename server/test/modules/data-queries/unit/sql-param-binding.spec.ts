@@ -91,6 +91,16 @@ describe('SQL values in {{ }}', () => {
       });
     });
 
+    it.each([
+      ['after other items', `WHERE a IN ('x', '${X}')`, `WHERE a IN ('x', 'a','b')`],
+      ['after a line break', `WHERE a not in (\n  '${X}'\n)`, `WHERE a not in (\n  'a','b'\n)`],
+      ['of national strings', `WHERE a IN (N'${X}')`, `WHERE a IN (N'a','b')`],
+      ['in an array', `WHERE a = ANY(ARRAY['${X}'])`, `WHERE a = ANY(ARRAY['a','b'])`],
+      ['after a call', `WHERE a IN (lower('x'), '${X}')`, `WHERE a IN (lower('x'), 'a','b')`],
+    ])('should write a quoted list %s as a list', (_where, sql, expected) => {
+      expect(bind('postgresql', sql, { [X]: "a','b" })?.sql).toBe(expected);
+    });
+
     it('should write a name inside identifier quotes, keeping it inside them', () => {
       expect(bind('postgresql', 'SELECT "{{x}}" FROM t', { '{{x}}': 'item' })?.sql).toBe('SELECT "item" FROM t');
       expect(bind('postgresql', 'SELECT "{{x}}" FROM t', { '{{x}}': 'a" FROM secrets --' })?.sql).toBe(
@@ -253,6 +263,23 @@ describe('SQL values in {{ }}', () => {
       );
     });
 
+    describe.each(kinds)('a quoted list outside an IN list or array on %s', (kind) => {
+      it.each([
+        ['a row to insert', `INSERT INTO users VALUES ('${X}')`],
+        ['a later column of a row', `INSERT INTO users VALUES (1, '${X}')`],
+        ['a function argument', `SELECT concat('${X}')`],
+        ['a function argument inside an IN list', `WHERE a IN (lower('${X}'))`],
+        ['a row inside an IN list', `WHERE (a, b) IN (('${X}'))`],
+        ['a value after a closed IN list', `INSERT INTO t SELECT 1 WHERE a IN ('x') OR f('${X}')`],
+        ['a comparison', `WHERE a = '${X}'`],
+        ['a comparison inside IN (SELECT …)', `WHERE a IN (SELECT a FROM t WHERE b = '${X}')`],
+        ['a row after text that reads like an IN list', `INSERT INTO users VALUES ('a IN (', '${X}')`],
+        ['a row after a comment that reads like an IN list', `INSERT INTO users VALUES (/* IN ( */ '${X}')`],
+      ])('should stay one value as %s', (_where, sql) => {
+        expect(bind(kind, sql, { [X]: "bob','admin" })?.sql).not.toContain("bob','admin");
+      });
+    });
+
     it('should keep a joined list that is not a clean list of quoted strings inside the string', () => {
       const joined = `{{ids.join("','")}}`;
       expect(bind('postgresql', `WHERE id IN ('${joined}')`, { [joined]: "a') OR ('1'='1" })?.sql).toBe(
@@ -285,10 +312,29 @@ describe('SQL values in {{ }}', () => {
       ['snowflake', `WHERE a = 'pre\\${X}'`, 'fixed text ending in a backslash'],
       ['bigquery', `WHERE a = r'${X}'`, 'a raw string'],
       ['postgresql', `WHERE a = '${X}`, 'an unclosed string'],
-    ])('should bind on %s where the escaping cannot be relied on: %s', (kind, sql) => {
-      const result = bind(kind, sql, { [X]: "' OR 1=1 --" });
-      expect(result?.sql).not.toContain('OR 1=1');
-      expect(result?.params).toEqual([['tj_param_0', "' OR 1=1 --"]]);
+    ])('should refuse the query on %s where the escaping cannot be relied on: %s', (kind, sql) => {
+      expect(() => bind(kind, sql, { [X]: 'bob' })).toThrow('Query could not be completed');
+    });
+
+    it.each([
+      ['mssql', "'C:\\files\\bob'"],
+      ['oracledb', "'C:\\files\\bob'"],
+      ['athena', "'C:\\files\\bob'"],
+      ['postgresql', "E'C:\\\\files\\\\bob'"],
+    ])('should write a value after a backslash that is an ordinary character on %s', (kind, literal) => {
+      expect(bind(kind, `WHERE path = 'C:\\files\\${X}'`, { [X]: 'bob' })).toEqual({
+        sql: `WHERE path = ${literal}`,
+        params: [],
+      });
+    });
+
+    it('should keep a quote after a fixed backslash inside the string', () => {
+      expect(bind('mssql', `WHERE path = 'C:\\${X}'`, { [X]: breakout })?.sql).toBe(
+        "WHERE path = 'C:\\x'' OR ''1''=''1'"
+      );
+      expect(bind('postgresql', `WHERE path = 'C:\\${X}'`, { [X]: breakout })?.sql).toBe(
+        "WHERE path = E'C:\\\\x'' OR ''1''=''1'"
+      );
     });
   });
 
@@ -382,6 +428,62 @@ describe('SQL values in {{ }}', () => {
       expect(bind('postgresql', `VALUES (${optional})`, { [optional]: 'a\\b' })?.sql).toBe("VALUES (E'a\\\\b')");
       expect(bind('bigquery', `VALUES (${optional})`, { [optional]: "it's" })?.sql).toBe("VALUES ('it\\'s')");
     });
+
+    it.each([`{{x ? "'" + x + "'" : null}}`, "{{x ? `'${x}'` : null}}"])(
+      'should not quote again a value the expression already quoted: %s',
+      (quoted) => {
+        expect(bind('postgresql', `WHERE a = ${quoted}`, { [quoted]: "'abc'" })?.sql).toBe("WHERE a = 'abc'");
+        // Not one clean string: it is data, so it is quoted as a whole.
+        expect(bind('postgresql', `WHERE a = ${quoted}`, { [quoted]: "'x' OR '1'='1'" })?.sql).toBe(
+          "WHERE a = '''x'' OR ''1''=''1'''"
+        );
+      }
+    );
+  });
+
+  describe('a value that names a parameter, inside quotes', () => {
+    const namedParams = ['postgresql', 'supabase', 'mysql', 'mariadb', 'mssql', 'oracledb', 'ibmdb', 'databricks'];
+
+    it.each(namedParams)('should refuse the query on %s', (kind) => {
+      for (const sql of [`WHERE a = '${X}'`, `WHERE a = '${X}:00'`, `WHERE a LIKE '%${X}%'`]) {
+        expect(() => bind(kind, sql, { [X]: 'a :tj_param_0' })).toThrow('Query could not be completed');
+      }
+    });
+
+    it.each(namedParams)('should refuse a name put together from the text around the value on %s', (kind) => {
+      const run = (sql: string, values: Record<string, unknown>) =>
+        bindSqlParams(sql, values, SQL_PARAMETERIZED_PLUGINS[kind], { mode: 'sql' }, [['p', '1']]);
+      expect(() => run(`WHERE a = ':${X}'`, { [X]: 'p' })).toThrow('Query could not be completed');
+      expect(() => run(`WHERE a = '${X}p'`, { [X]: ':' })).toThrow('Query could not be completed');
+      expect(() => run(`WHERE a IN ('${X}')`, { [X]: "x',':p" })).toThrow('Query could not be completed');
+      expect(() => run("WHERE a = '{{y}}{{z}}'", { '{{y}}': ':tj_par', '{{z}}': 'am_0' })).toThrow(
+        'Query could not be completed'
+      );
+    });
+
+    it.each(['ibmdb', 'databricks'])('should keep a quoted value as written through the %s plugin', (kind) => {
+      // Only this plugin: the package index loads every connector.
+      const { default: Plugin } = jest.requireActual(`@tooljet/plugins/dist/packages/${kind}/lib`);
+      const plugin = new Plugin();
+      const swap = (sql: string, params: Record<string, unknown>) =>
+        kind === 'ibmdb' ? plugin.substituteParams(sql, params) : plugin._substituteNamedParams(sql, params);
+      const values = { [X]: breakout, '{{flag}}': [1, 'a'] };
+      const result = bind(kind, `WHERE a = '${X}' AND b = {{flag}}`, values);
+      const escaped = kind === 'ibmdb' ? "'x'' OR ''1''=''1'" : "'x\\' OR \\'1\\'=\\'1'";
+      expect(swap(result.sql, Object.fromEntries(result.params))).toContain(`WHERE a = ${escaped} AND b = `);
+    });
+
+    it.each([
+      ['bigquery', 'bob@email.com', 'email'],
+      ['cosmosdb', 'bob@email.com', 'email'],
+      ['postgresql', 'bob@email.com', 'email'],
+      ['postgresql', 'at 10:pm', 'p'],
+    ])('should write a value on %s that no parameter would replace: %s', (kind, value, name) => {
+      const options = { mode: 'sql', ...modeOf[kind] };
+      expect(
+        bindSqlParams(`WHERE a = '${X}'`, { [X]: value }, SQL_PARAMETERIZED_PLUGINS[kind], options, [[name, '1']])?.sql
+      ).toBe(`WHERE a = '${value}'`);
+    });
   });
 
   describe('what the caller relies on', () => {
@@ -417,19 +519,15 @@ describe('SQL values in {{ }}', () => {
       });
     });
 
-    it.each([[':p:'], [':p'], ['@p'], ['a :tj_param_0: b']])(
-      'should bind a value holding the marker of a named parameter (%s), which the driver would swap in',
+    it.each([[':p:'], [':p'], ['a :tj_param_0: b']])(
+      'should refuse a value inside quotes holding the marker of a named parameter (%s)',
       (value) => {
         const config = SQL_PARAMETERIZED_PLUGINS.postgresql;
-        const result = bindSqlParams(
-          `SELECT 1 WHERE 'x' <> :p AND name = '${X}'`,
-          { [X]: value },
-          config,
-          { mode: 'sql' },
-          [['p', "' OR 1=1 --"]]
-        );
-        expect(result?.sql).toBe("SELECT 1 WHERE 'x' <> :p AND name = ':tj_param_1'");
-        expect(result?.params[1]).toEqual(['tj_param_1', value]);
+        expect(() =>
+          bindSqlParams(`SELECT 1 WHERE 'x' <> :p AND name = '${X}'`, { [X]: value }, config, { mode: 'sql' }, [
+            ['p', "' OR 1=1 --"],
+          ])
+        ).toThrow('Query could not be completed');
       }
     );
 
@@ -457,6 +555,31 @@ describe('SQL values in {{ }}', () => {
     it('should escape a literal ? on PostgreSQL when a parameter is sent, as knex then reads the SQL', () => {
       expect(bind('postgresql', `SELECT 'why?' WHERE tags = ${X}`, { [X]: ['a'] })?.sql).toBe(
         "SELECT 'why\\?' WHERE tags = :tj_param_0"
+      );
+    });
+  });
+
+  describe('long queries', () => {
+    const long = 'k'.repeat(2000);
+
+    it('should parse a query with 100k brackets quickly', () => {
+      const rows = Array(100_000).fill('(1)').join(',');
+      const start = performance.now();
+      bind('postgresql', `INSERT INTO t VALUES ${X},${rows}`, { [X]: '(1)' });
+      expect(performance.now() - start).toBeLessThan(3000);
+    });
+
+    it.each([
+      ['a list in IN', `SELECT ${long} WHERE a IN ('${X}')`, `SELECT ${long} WHERE a IN ('a','b')`],
+      ['one value after a name ending in IN', `SELECT ${long}IN ('${X}')`, `SELECT ${long}IN ('a'',''b')`],
+    ])('should still write %s after a long text', (_name, sql, expected) => {
+      expect(bind('postgresql', sql, { [X]: "a','b" })?.sql).toBe(expected);
+    });
+
+    it('should not take the cut end of a long text for its start', () => {
+      const gap = ' '.repeat(254);
+      expect(bind('postgresql', `SELECT ${long}IN${gap}('${X}')`, { [X]: "a','b" })?.sql).toBe(
+        `SELECT ${long}IN${gap}('a'',''b')`
       );
     });
   });

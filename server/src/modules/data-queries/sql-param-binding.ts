@@ -1,3 +1,5 @@
+import { QueryError } from '@tooljet/plugins';
+
 // Writes user-supplied {{ }} values into raw SQL the way they were written before values were
 // bound, so queries built then keep running, while a value inside quotes can no longer leave them.
 // Pure: no I/O, so every rule here is covered by unit tests.
@@ -14,7 +16,8 @@
 //   quotes; {{x || null}} is the one bare form treated as a value.
 // - inside a comment: left as written.
 // Nothing is bound unless the text cannot be written safely (a boolean where the database has no
-// boolean literal, an object, a literal the scanner cannot escape).
+// boolean literal, an object). A bind marker is never written inside quotes: it is not a parameter
+// there. A string that cannot be escaped, or that holds a parameter name, refuses the query instead.
 
 type Options = Record<string, unknown>;
 type Flag = (options: Options) => boolean;
@@ -87,6 +90,7 @@ const backslashStrings = { doubleQuotedStrings: always, backslashEscapes: always
 
 export const SQL_PARAMETERIZED_PLUGINS: Record<string, SqlParamConfig> = {
   postgresql: postgresSqlMode,
+  fujitsupostgres: postgresSqlMode,
   oracledb: { ...knexSqlMode, noBooleanLiteral: true },
   mysql: mysqlSqlMode,
   mariadb: mysqlSqlMode,
@@ -233,6 +237,9 @@ const QUOTED = String.raw`\s*'(?:[^'\\]|'')*'\s*`;
 const QUOTED_LIST = new RegExp(`^${QUOTED}(?:,${QUOTED})+$`);
 // The expression falls back to null: x || null, x ?? null, cond ? null : x, cond ? x : null.
 const NULL_FALLBACK = /(\|\||\?\?|\?|:)\s*null\b/;
+// The expression puts the quotes around the value itself: "'" + x + "'" or `'${x}'`.
+const ADDS_QUOTES = /["`]'|'["`]/;
+const QUOTED_VALUE = new RegExp(`^${QUOTED}$`);
 // Oracle q'[…]': the closing delimiter of each opening one; any other character closes itself.
 const CLOSING_DELIMITER: Record<string, string> = { '[': ']', '{': '}', '(': ')', '<': '>' };
 
@@ -279,12 +286,20 @@ export function bindSqlParams(
     return config.placeholder(index, options, value);
   };
 
-  // A driver that takes named parameters swaps :name, @name or $name for the parameter's text
-  // wherever it finds one, even inside a string. A value holding such a marker is bound instead.
-  const paramNames = existingParams.map(([name]) => name).filter(Boolean);
+  // Only connectors that name parameters :name read them from the SQL text.
+  const swapsNames = config.placeholder === namedColon;
+  const paramNames = new Set(existingParams.map(([name]) => name).filter(Boolean));
   const holdsParamMarker = (text: string) =>
-    /[:@$]tj_param_\d/.test(text) ||
-    paramNames.some((name) => [':', '@', '$'].some((mark) => text.includes(mark + name)));
+    swapsNames &&
+    [...text.matchAll(/:(?=(\w+))/g)].some(([, name]) => paramNames.has(name) || /^tj_param_\d/.test(name));
+
+  const refuse = (): never => {
+    throw new QueryError(
+      'Query could not be completed',
+      'A value inside quotes in this query cannot be written safely. Use a SQL parameter for it instead.',
+      {}
+    );
+  };
 
   const paste = (text: string) => {
     changed = true;
@@ -313,6 +328,7 @@ export function bindSqlParams(
     // never a piece of SQL.
     if (typeof value === 'string') {
       if (!NULL_FALLBACK.test(template)) return paste(value);
+      if (ADDS_QUOTES.test(template) && QUOTED_VALUE.test(value) && !holdsParamMarker(value)) return paste(value);
       return holdsParamMarker(value) ? bind(template) : paste(valueLiteral(value));
     }
     if (typeof value === 'boolean' && !config.noBooleanLiteral) return paste(String(value));
@@ -323,17 +339,21 @@ export function bindSqlParams(
 
   // A {{ }} inside a quoted name: the name is written in, with the closing quote doubled so it
   // stays inside.
-  const asName = (closer: string) => (template: string) =>
-    known(template)
-      ? paste(
-          asPastedText(valueOf(template))
-            .split(closer)
-            .join(closer + closer)
-        )
-      : template;
+  const writeName = (text: string, closer: string) => {
+    const name = text.replace(TEMPLATE, (template) =>
+      known(template)
+        ? paste(
+            asPastedText(valueOf(template))
+              .split(closer)
+              .join(closer + closer)
+          )
+        : template
+    );
+    return name !== text && holdsParamMarker(name) ? refuse() : name;
+  };
 
-  // Text whose quoting the scanner cannot follow: a {{ }} in it is bound, never written in.
-  const bound = (text: string) => text.replace(TEMPLATE, (template) => (known(template) ? bind(template) : template));
+  // Text whose quoting the scanner cannot follow: a {{ }} with a value in it refuses the query.
+  const withoutValues = (text: string) => ((text.match(TEMPLATE) || []).some(known) ? refuse() : text);
 
   // Text written as before binding ($$…$$ bodies, q'[…]'): the scanner does not look inside.
   const pasted = (text: string) =>
@@ -349,54 +369,70 @@ export function bindSqlParams(
     return BACKSLASHES_QUOTES.test(template) ? text.replace(/\\'/g, "'") : text;
   };
 
-  // A string literal holding {{ }}; `out` is the SQL written so far, which tells its prefix.
-  const writeLiteral = (out: string, quote: string, body: string): string => {
+  // The brackets open where the scan is: true for IN ( and [, whose items may be a list.
+  const openBrackets: boolean[] = [];
+  // Whether a literal written after `tail` is an item of an IN list or array of its own, not part of an expression.
+  const isListItem = (tail: string) => !!openBrackets[openBrackets.length - 1] && /[([,]\s*\w?$/.test(tail);
+
+  // A string literal holding {{ }}; `tail` is the end of the SQL written so far, which tells its prefix.
+  const writeLiteral = (tail: string, quote: string, body: string): string => {
     const pieces = body.split(/(\{\{.*?\}\})/s);
     const isValue = (piece: string, i: number) => i % 2 === 1 && known(piece);
-    if (!pieces.some(isValue)) return out + quote + body + quote;
+    if (!pieces.some(isValue)) return quote + body + quote;
 
     if (pieces.length === 3 && pieces[0] === '' && pieces[2] === '') {
       // '{{list}}' holding a','b: the value closes and reopens the quotes to make a list, as apps
       // built before values were escaped do (ids.join("','")). Only a clean list of quoted strings
-      // is written that way, so it can add items but never other SQL. Not when the expression
-      // escapes quotes itself: its value is one string.
+      // is written that way, and only in an IN list or array: anywhere else the extra strings would be
+      // extra columns or arguments. Not when the expression escapes quotes itself: its value is one string.
       const value = valueOf(pieces[1]);
       const escapesItself = DOUBLES_QUOTES.test(pieces[1]) || BACKSLASHES_QUOTES.test(pieces[1]);
-      const list = quote === "'" && !escapesItself && typeof value === 'string' && `'${value}'`;
-      if (list && QUOTED_LIST.test(list)) return out + paste(list);
-      if (quotedText(pieces[1]) === undefined) return out + paste('NULL');
+      const list = quote === "'" && isListItem(tail) && !escapesItself && typeof value === 'string' && `'${value}'`;
+      if (list && QUOTED_LIST.test(list)) return holdsParamMarker(list) ? refuse() : paste(list);
+      if (quotedText(pieces[1]) === undefined) return paste('NULL');
     }
 
-    // Cases the escaping cannot cover: a fixed part ending in a backslash would escape the value's
-    // first character, and r'…' or b'…' strings have rules of their own.
-    const endsInBackslash = pieces.some((piece, i) => i % 2 === 0 && /(^|[^\\])(\\\\)*\\$/.test(piece));
-    const rawString = backslashQuote && /(^|[^\w$])(r|b|rb|br)$/i.test(out);
+    const mark = quote[0];
+    const eString = quote === "'" && /(^|[^\w$])E$/i.test(tail);
+    const escapesBackslash = backslashEscapes || eString;
     const texts = pieces.map((piece, i) => (isValue(piece, i) ? (quotedText(piece) ?? 'null') : undefined));
-    const holdsMarker = texts.some((text) => text !== undefined && holdsParamMarker(text));
-    if (endsInBackslash || rawString || holdsMarker) return out + quote + bound(body) + quote;
+
+    // Cases the escaping cannot cover: a fixed part ending in a backslash would escape the value's
+    // first character, and r'…' or b'…' strings have rules of their own. The marker is looked for in
+    // the whole string: the text around a value can complete a name.
+    const endsInBackslash = pieces.some((piece, i) => i % 2 === 0 && /(^|[^\\])(\\\\)*\\$/.test(piece));
+    const rawString = backslashQuote && /(^|[^\w$])(r|b|rb|br)$/i.test(tail);
+    const holdsMarker = holdsParamMarker(pieces.map((piece, i) => texts[i] ?? piece).join(''));
+    if ((endsInBackslash && escapesBackslash) || rawString || holdsMarker) return refuse();
 
     const write = (value: (text: string) => string, fixed: (text: string) => string = (text) => text) =>
       paste(
         quote + pieces.map((piece, i) => (texts[i] === undefined ? fixed(piece) : value(texts[i]))).join('') + quote
       );
-    const mark = quote[0];
-    const eString = quote === "'" && /(^|[^\w$])E$/i.test(out);
-    if (backslashEscapes || eString) return out + write((text) => escapeQuotes(doubleBackslashes(text), mark));
-    if (!config.eStrings || !texts.some((text) => text?.includes('\\')))
-      return out + write((text) => escapeQuotes(text, mark));
-    // PostgreSQL, a value with a backslash: only an E'…' string reads it the same under either
-    // standard_conforming_strings setting. With another prefix in the way (N'…') it is bound.
-    if (/[\w$&]$/.test(out)) return out + quote + bound(body) + quote;
-    return out + 'E' + write((text) => escapeQuotes(doubleBackslashes(text), mark), doubleBackslashes);
+    if (escapesBackslash) return write((text) => escapeQuotes(doubleBackslashes(text), mark));
+    if (!config.eStrings || !(endsInBackslash || texts.some((text) => text?.includes('\\'))))
+      return write((text) => escapeQuotes(text, mark));
+    // PostgreSQL, a value with or after a backslash: only an E'…' string reads it the same under either
+    // standard_conforming_strings setting. Another prefix (N'…') leaves no room for it.
+    if (/[\w$&]$/.test(tail)) return refuse();
+    return 'E' + write((text) => escapeQuotes(doubleBackslashes(text), mark), doubleBackslashes);
   };
 
   let out = '';
+  // The end of `out`, for the checks on what comes before a quote or bracket: reading `out` itself each
+  // time makes a long query take seconds. The 'x' stands for the text cut off, so ^ matches only the real start.
+  let tail = '';
+  const append = (text: string) => {
+    out += text;
+    tail += text;
+    if (tail.length > 512) tail = `x${tail.slice(-256)}`;
+  };
   let i = 0;
   while (i < sql.length) {
     if (sql.startsWith('{{', i)) {
       const close = sql.indexOf('}}', i + 2);
       if (close >= 0) {
-        out += writeBare(sql.slice(i, close + 2));
+        append(writeBare(sql.slice(i, close + 2)));
         i = close + 2;
         continue;
       }
@@ -406,7 +442,7 @@ export function bindSqlParams(
     if (lineComment || sql.startsWith('/*', i)) {
       let end = lineComment ? sql.indexOf('\n', i) : blockCommentEnd(sql, i, !!config.nestedComments);
       if (end < 0) end = sql.length;
-      out += sql.slice(i, end);
+      append(sql.slice(i, end));
       i = end;
       continue;
     }
@@ -418,17 +454,17 @@ export function bindSqlParams(
         close = template >= 0 ? template + 2 : sql[close] === '\\' ? close + 2 : close + 1;
       }
       const body = sql.slice(i + 3, close);
-      out = close < sql.length ? writeLiteral(out, triple, body) : out + triple + bound(body);
+      append(close < sql.length ? writeLiteral(tail, triple, body) : triple + withoutValues(body));
       i = Math.min(close + 3, sql.length);
       continue;
     }
-    const dollarTag = sql[i] === '$' && !/[\w$]$/.test(out) && /^\$([A-Za-z_]\w*)?\$/.exec(sql.slice(i, i + 64))?.[0];
-    const oracleQuote = sql[i] === "'" && /(^|[^\w$])N?Q$/i.test(out) && sql[i + 1];
+    const dollarTag = sql[i] === '$' && !/[\w$]$/.test(tail) && /^\$([A-Za-z_]\w*)?\$/.exec(sql.slice(i, i + 64))?.[0];
+    const oracleQuote = sql[i] === "'" && /(^|[^\w$])N?Q$/i.test(tail) && sql[i + 1];
     if (dollarTag || oracleQuote) {
       const closing = dollarTag || `${CLOSING_DELIMITER[oracleQuote] ?? oracleQuote}'`;
       const close = sql.indexOf(closing, i + (dollarTag ? dollarTag.length : 2));
       const end = close < 0 ? sql.length : close + closing.length;
-      out += pasted(sql.slice(i, end));
+      append(pasted(sql.slice(i, end)));
       i = end;
       continue;
     }
@@ -436,24 +472,26 @@ export function bindSqlParams(
     const nameCloser = sql[i] === '`' ? '`' : config.bracketNames && sql[i] === '[' ? ']' : '';
     if (nameCloser) {
       const end = literalEnd(sql, i, nameCloser, false);
-      out += sql.slice(i, end).replace(TEMPLATE, asName(nameCloser));
+      append(writeName(sql.slice(i, end), nameCloser));
       i = end;
       continue;
     }
     const quote = sql[i];
     if (quote === "'" || quote === '"') {
-      const escapes = backslashEscapes || (quote === "'" && /(^|[^\w$])E$/i.test(out));
+      const escapes = backslashEscapes || (quote === "'" && /(^|[^\w$])E$/i.test(tail));
       const end = literalEnd(sql, i, quote, escapes);
       const closed = sql[end - 1] === quote && end - 1 > i;
       const body = sql.slice(i + 1, closed ? end - 1 : end);
-      if (!closed) out += quote + bound(body);
-      else if (quote === "'" || doubleQuotedStrings) out = writeLiteral(out, quote, body);
+      if (!closed) append(quote + withoutValues(body));
+      else if (quote === "'" || doubleQuotedStrings) append(writeLiteral(tail, quote, body));
       // "{{col}}" where double quotes name an identifier.
-      else out += quote + body.replace(TEMPLATE, asName(quote)) + quote;
+      else append(quote + writeName(body, quote) + quote);
       i = end;
       continue;
     }
-    out += sql[i];
+    if (sql[i] === '(' || sql[i] === '[') openBrackets.push(sql[i] === '[' || /(^|[^\w$])IN\s*$/i.test(tail));
+    else if (sql[i] === ')' || sql[i] === ']') openBrackets.pop();
+    append(sql[i]);
     i++;
   }
 

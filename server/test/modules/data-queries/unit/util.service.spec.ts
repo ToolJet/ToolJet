@@ -525,6 +525,7 @@ describe('DataQueriesUtilService', () => {
     // Each plugin keeps its SQL under its own option key and mode; sql-param-binding.spec covers the rules.
     it.each([
       ['postgresql', { mode: 'sql', query: select }, 'query', doubled],
+      ['fujitsupostgres', { mode: 'sql', query: select }, 'query', doubled],
       ['mysql', { mode: 'sql', query: select }, 'query', doubled],
       ['mssql', { mode: 'sql', query: select }, 'query', doubled],
       ['oracledb', { mode: 'sql', query: select }, 'query', doubled],
@@ -546,6 +547,17 @@ describe('DataQueriesUtilService', () => {
       const result = await parse(query, kind);
 
       expect(result).toMatchObject({ [field]: expected, query_params: [] });
+    });
+
+    it('should escape by the rules of the data source the query runs on', async () => {
+      const { parsedQueryOptions } = await service.fetchServiceAndParsedParams(
+        { kind: 'postgresql', options: {} },
+        { options: { mode: 'sql', query: select } },
+        { '{{name}}': injection },
+        'org-id'
+      );
+
+      expect(parsedQueryOptions).toMatchObject({ query: doubled });
     });
 
     it('should bind what cannot be written as text, after the parameters the query already has', async () => {
