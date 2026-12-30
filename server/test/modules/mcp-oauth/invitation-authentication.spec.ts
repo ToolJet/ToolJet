@@ -7,6 +7,7 @@ jest.mock('@modules/auth/util.service', () => ({ AuthUtilService: class {} }));
 jest.mock('@modules/setup-organization/util.service', () => ({ SetupOrganizationsUtilService: class {} }));
 jest.mock('@helpers/database.helper', () => ({
   dbTransactionWrap: (operation, manager) => operation(manager || { update: async () => ({ affected: 1 }) }),
+  getConnectionInstance: () => ({ manager: {} }),
 }));
 jest.mock('@helpers/utils.helper', () => ({
   isHttpsEnabled: () => false,
@@ -138,7 +139,7 @@ describe('Invitation login cannot mint OAuth authentication evidence', () => {
     if (viewer) expect(auth.userRepository.updateOne).not.toHaveBeenCalled();
     else
       expect(auth.userRepository.updateOne).toHaveBeenCalledWith(
-        owner.id,
+        { id: owner.id, defaultOrganizationId: 'different-default' },
         { defaultOrganizationId: workspace.id },
         expect.anything()
       );
