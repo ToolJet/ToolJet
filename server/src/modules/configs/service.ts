@@ -14,6 +14,10 @@ import { isServerManagedMigrationMode } from '../../migration-helpers/migration-
 const PUBLIC_CONFIG_CACHE_TTL_MS = 30_000;
 const PUBLIC_CONFIG_CACHE_KEY = 'public_config';
 
+// Deny by shape, not by memory: a secret added to ALLOWED_CLIENT_CONFIG_VARS stays out of the browser
+// unless someone deliberately renames it.
+const SECRET_CONFIG_VAR_PATTERN = /secret|password|token|private[_-]?key|credential|passphrase/i;
+
 @Injectable()
 export class ConfigService implements IConfigService {
   constructor(
@@ -114,6 +118,6 @@ export class ConfigService implements IConfigService {
   private fetchAllowedConfigFromEnv() {
     const whitelistedConfigVars = process.env.ALLOWED_CLIENT_CONFIG_VARS.split(',').map((envVar) => envVar.trim());
 
-    return whitelistedConfigVars.filter((name) => name !== 'MCP_OAUTH_EXCHANGE_SECRET');
+    return whitelistedConfigVars.filter((name) => !SECRET_CONFIG_VAR_PATTERN.test(name));
   }
 }

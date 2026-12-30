@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { DataSourcesUtilService } from '../../../../src/modules/data-sources/util.service';
 
 // These specs cover option and credential binding, not SSRF: their made-up hosts never resolve, which the SSRF check
@@ -38,6 +39,33 @@ describe('DataSourcesUtilService.testConnection', () => {
 
     expect(result).toMatchObject({ status: 'failed', message: expect.stringContaining('connection refused') });
     expect(result).not.toHaveProperty('category');
+  });
+
+  it('keeps the driver response payload out of the message sent to the browser', async () => {
+    const error = Object.assign(new Error('Authentication failed'), {
+      data: { request: { user: 'tooljet', password: 'hunter2' }, host: 'db.internal' },
+    });
+    const testConnection = jest.fn().mockRejectedValue(error);
+
+    const result = await serviceWith({ testConnection }).testConnection(input, 'organization');
+
+    expect(result).toMatchObject({ status: 'failed', message: 'Authentication failed' });
+    expect(JSON.stringify(result)).not.toContain('hunter2');
+  });
+
+  it('redacts the driver response payload before it reaches the log', async () => {
+    const error = Object.assign(new Error('Authentication failed'), {
+      data: { request: { user: 'tooljet', password: 'hunter2' }, host: 'db.internal' },
+    });
+    const testConnection = jest.fn().mockRejectedValue(error);
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+    await serviceWith({ testConnection }).testConnection(input, 'organization');
+
+    expect(logged).toHaveBeenCalled();
+    const line = String(logged.mock.calls[0][0]);
+    expect(line).not.toContain('hunter2');
+    expect(line).toContain('db.internal');
   });
 });
 

@@ -27,19 +27,36 @@ const SENSITIVE_KEYS = [
   'x-tooljet-oauth-csrf',
   'secret',
   'api_key',
+  'private_key',
   'authorization',
   'cookie',
 ];
 
+// As a substring 'code' would swallow statusCode, errorCode, encoded… — matched whole-key only.
+const EXACT_MATCH_ONLY_KEYS = ['code'];
+
+// Collapses client_secret / clientSecret / x-client-secret onto one list entry.
+const normalizeKey = (key: string): string => key.toLowerCase().replace(/[_-]/g, '');
+
+const SENSITIVE_KEY_FRAGMENTS = SENSITIVE_KEYS.filter((key) => !EXACT_MATCH_ONLY_KEYS.includes(key)).map(normalizeKey);
+const SENSITIVE_KEYS_EXACT = new Set(EXACT_MATCH_ONLY_KEYS.map(normalizeKey));
+
+function isSensitiveKey(key: string): boolean {
+  const normalized = normalizeKey(key);
+  return (
+    SENSITIVE_KEYS_EXACT.has(normalized) || SENSITIVE_KEY_FRAGMENTS.some((fragment) => normalized.includes(fragment))
+  );
+}
+
 // Redact known-sensitive keys before an object gets flattened into the log message string —
 // has to happen here, not downstream, since there's no object shape left to redact after.
-function redact(value: unknown, seen = new WeakSet<object>()): unknown {
+export function redact(value: unknown, seen = new WeakSet<object>()): unknown {
   if (typeof value !== 'object' || value === null) return value;
   if (seen.has(value)) return '[CIRCULAR]';
   seen.add(value);
   const result: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(value)) {
-    result[key] = SENSITIVE_KEYS.includes(key.toLowerCase()) ? '[REDACTED]' : redact(val, seen);
+    result[key] = isSensitiveKey(key) ? '[REDACTED]' : redact(val, seen);
   }
   return result;
 }
