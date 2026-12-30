@@ -905,7 +905,6 @@ export const createQueryPanelSlice = (set, get) => ({
           options,
           mode,
           moduleId,
-          queryEvents,
           shouldSetPreviewData,
           preview: runOptions?.streamPreview === true,
           resumed: runOptions?.resumeStream === true,
@@ -1223,7 +1222,6 @@ export const createQueryPanelSlice = (set, get) => ({
       options,
       mode,
       moduleId = 'canvas',
-      queryEvents = [],
       shouldSetPreviewData = false,
       preview = false,
       resumed = false, // reopened after a page switch: the app's load events don't fire again
@@ -1234,6 +1232,11 @@ export const createQueryPanelSlice = (set, get) => ({
       const { setResolvedQuery } = state;
       const { setPreviewLoading, setPreviewData, runTransformation } = state.queryPanel;
       const { onEvent } = state.eventsSlice;
+      // Read when each event fires, so event edits reach an open stream without a re-run.
+      const queryEvents = () =>
+        (get().eventsSlice.module?.[moduleId]?.events || []).filter(
+          (event) => event.target === 'data_query' && event.sourceId === queryId
+        );
 
       // A restart (run-query on an open stream) closes the old one first, so its onClosed runs before we
       // mark the new one as connecting.
@@ -1348,7 +1351,7 @@ export const createQueryPanelSlice = (set, get) => ({
           }
           if (!opened) {
             opened = true;
-            if (!resumed) onEvent('onDataQuerySuccess', queryEvents, {}, mode, moduleId);
+            if (!resumed) onEvent('onDataQuerySuccess', queryEvents(), {}, mode, moduleId);
             callbackFns?.onSuccess?.({ status: 'ok', data: [...saved.buffer] });
           }
         },
@@ -1362,7 +1365,7 @@ export const createQueryPanelSlice = (set, get) => ({
             saved.buffer = lastItems([...saved.buffer, ...(Array.isArray(batch) ? batch : [batch])], maxBufferSize);
             publish({ rawData: messages });
             if (shouldSetPreviewData) setPreviewData([...saved.buffer]);
-            onEvent('onMessage', queryEvents, {}, mode, moduleId);
+            onEvent('onMessage', queryEvents(), {}, mode, moduleId);
           })),
         onError: (error) => {
           // onStatus('error') runs first and already marked this stream inactive and unregistered it.
@@ -1381,7 +1384,7 @@ export const createQueryPanelSlice = (set, get) => ({
             error,
             isQuerySuccessLog: false,
           });
-          if (!resumed) onEvent('onDataQueryFailure', queryEvents);
+          if (!resumed) onEvent('onDataQueryFailure', queryEvents());
           callbackFns?.onFailure?.(error);
         },
       });

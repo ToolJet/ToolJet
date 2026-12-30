@@ -5,7 +5,7 @@ import _, { isEmpty, throttle } from 'lodash';
 import { toast } from 'react-hot-toast';
 import { isQueryRunnable } from '@/_helpers/utils';
 import { isStreamingQuery } from '@/AppBuilder/_utils/queryPanel';
-import { takeQueryStreamsToResume } from '@/AppBuilder/_utils/queryStreams';
+import { closeQueryStream, takeQueryStreamsToResume } from '@/AppBuilder/_utils/queryStreams';
 import { replaceQueryOptionsEntityReferencesWithIds } from '@/AppBuilder/_stores/utils';
 import { normalizeQueryTransformationOptions } from '@/AppBuilder/_stores/utils/appDataCaseConversion';
 import {
@@ -283,6 +283,7 @@ export const createDataQuerySlice = (set, get) => ({
 
       clearQueryRerunTimer(queryId);
       clearPeriodicTimer(queryId, { forgetPaused: true });
+      closeQueryStream(moduleId, queryId, { forgetState: true });
       get().removeNode(`queries.${queryId}`, moduleId);
       get().updateDependencyValues(`queries.${queryId}`, moduleId);
     },

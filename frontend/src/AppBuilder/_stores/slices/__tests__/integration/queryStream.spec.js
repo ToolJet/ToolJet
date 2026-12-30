@@ -61,7 +61,6 @@ function start(extra = {}) {
     options: { topic: 'orders' },
     mode: 'view',
     moduleId: 'canvas',
-    queryEvents: [{ eventId: 'onMessage' }],
     shouldSetPreviewData: false,
     ...extra,
   });
@@ -303,5 +302,26 @@ describe('streaming queries in the store', () => {
     await callbacks.onMessages([{ v: 1 }, { v: 2 }], 0);
     expect(queryState()).toMatchObject({ data: [], rawData: [{ v: 1 }, { v: 2 }] });
     expect(eventCount(onEvent, 'onMessage')).toBe(1);
+  });
+
+  it("fires each batch's onMessage with the query's events as they are now, not as they were at start", async () => {
+    const setEvents = (events) =>
+      useStore.setState((s) => {
+        s.eventsSlice.module.canvas = { ...s.eventsSlice.module.canvas, events };
+      });
+    const edited = { id: 'e1', target: 'data_query', sourceId: 'q1', event: { eventId: 'onMessage', enabled: false } };
+    const { onEvent } = start();
+    setEvents([{ id: 'e1', target: 'data_query', sourceId: 'q1', event: { eventId: 'onMessage' } }]);
+    callbacks.onOpen({ maxBufferSize: 10 });
+    setEvents([edited, { id: 'e2', target: 'data_query', sourceId: 'other', event: { eventId: 'onMessage' } }]);
+    await callbacks.onMessages([{ v: 1 }], 0);
+    expect(onEvent.mock.calls.find((c) => c[0] === 'onMessage')[1]).toEqual([edited]);
+  });
+
+  it('deleting a query closes its open stream', async () => {
+    jest.spyOn(dataqueryService, 'del').mockResolvedValue({});
+    start();
+    state().dataQuery.deleteDataQueries('q1', 'canvas');
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });
