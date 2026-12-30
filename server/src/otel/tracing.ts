@@ -2,10 +2,11 @@ import {
   EXPRESS_INSTRUMENTATION_CONFIG,
   HTTP_INSTRUMENTATION_CONFIG,
   PG_INSTRUMENTATION_CONFIG,
+  QuietBatchSpanProcessor,
+  tracePropagator,
   UrlRedactionSpanProcessor,
 } from './instrumentation-config';
 import { requestBodyMode } from './request-body';
-import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { getWorkspaceLabel, getWorkspaceNameLabel } from './org-plan-cache';
 import {
   DiagConsoleLogger,
@@ -16,7 +17,6 @@ import {
   ObservableGauge,
   ObservableResult,
 } from '@opentelemetry/api';
-import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-node';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import * as process from 'process';
 import { resourceFromAttributes } from '@opentelemetry/resources';
@@ -80,12 +80,12 @@ function createSDK(): NodeSDK {
 
   return new NodeSDK({
     resource: resource,
-    spanProcessors: [new UrlRedactionSpanProcessor(), new BatchSpanProcessor(traceExporter)],
+    spanProcessors: [new UrlRedactionSpanProcessor(), new QuietBatchSpanProcessor(traceExporter)],
     metricReader: new PeriodicExportingMetricReader({
       exporter: metricExporter,
     }),
     // Trace context only; nothing here reads baggage.
-    textMapPropagator: new W3CTraceContextPropagator(),
+    textMapPropagator: tracePropagator(),
     instrumentations: [
       new RuntimeNodeInstrumentation({ monitoringPrecision: 5000 }),
       new HttpInstrumentation(HTTP_INSTRUMENTATION_CONFIG),
