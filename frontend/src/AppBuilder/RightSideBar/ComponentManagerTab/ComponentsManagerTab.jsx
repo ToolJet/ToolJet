@@ -18,9 +18,8 @@ import sectionConfig from './sectionConfig';
 import PanelHeader from '@/AppBuilder/Shared/Panel/PanelHeader';
 import { NoMatchesEmptyState } from '@/AppBuilder/Shared/Panel/PanelEmptyState';
 import { ModuleManager } from '@/modules/Modules/components';
-import { fetchEdition } from '@/modules/common/helpers/utils';
-import { useLicenseStore } from '@/_stores/licenseStore';
-import { shallow } from 'zustand/shallow';
+import { fetchEdition, canAccessModules } from '@/modules/common/helpers/utils';
+import { authenticationService } from '@/_services/authentication.service';
 import Tabs from '@/ToolJetUI/Tabs/Tabs';
 import Tab from '@/ToolJetUI/Tabs/Tab';
 import './styles.scss';
@@ -61,12 +60,7 @@ export const ComponentsManagerTab = ({ darkMode, isModuleEditor, onClose, surfac
   const shouldFreeze = _shouldFreeze || isAutoMobileLayout;
   const edition = fetchEdition();
 
-  const { hasModuleAccess } = useLicenseStore(
-    (state) => ({
-      hasModuleAccess: state.hasModuleAccess,
-    }),
-    shallow
-  );
+  const hasModuleAccess = canAccessModules(authenticationService.currentSessionValue);
 
   const hasCustomComponentLibrariesAccess = useStore(
     (state) => state.license?.featureAccess?.customComponentLibraries === true
@@ -115,11 +109,6 @@ export const ComponentsManagerTab = ({ darkMode, isModuleEditor, onClose, surfac
   const [searchQuery, setSearchQuery] = useState('');
   const [moduleError, setModuleError] = useState(false);
   const [activeTab, setActiveTab] = useState('components');
-
-  // Force re-render when hasModuleAccess changes
-  useEffect(() => {
-    // If modules access is denied, nothing to do here now
-  }, [hasModuleAccess]);
 
   useEffect(() => {
     setSearchQuery('');

@@ -123,7 +123,7 @@ describe("Workflows - Human step notification webhook", SLOW_API, () => {
       });
 
       visitApprovals();
-      cy.get(approvalSelector.row(request.id)).should("contain.text", "pending");
+      cy.get(approvalSelector.row(request.id)).should("contain.text", "Pending");
       visitExecutions();
       cy.get(executionsSelector.row(request.executionId)).should(
         "contain.text",

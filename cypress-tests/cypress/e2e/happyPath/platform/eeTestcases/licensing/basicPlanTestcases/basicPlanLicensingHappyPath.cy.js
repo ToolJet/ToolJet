@@ -14,9 +14,11 @@ import * as common from "Support/utils/common";
 import {
   switchTabs,
   verifyAccessTab,
+  verifyConstantsEnvironmentLocked,
   verifyDomainTab,
   verifyLicenseTab,
   verifyResourceLimit,
+  verifyResourceLimitDialog,
   verifySubTabsAndStoreCurrentLimits,
   verifyTooltip,
   verifyTotalLimitsWithPlan,
@@ -24,8 +26,9 @@ import {
 import { navigateToEditUser } from "Support/utils/manageUsers";
 import { commonText, settingsText, workspaceSettingsText } from "Texts/common";
 import { licenseText } from "Texts/platform/license";
-import { dashboardSelector } from "Selectors/platform/dashboard";
 import { workflowSelector } from "Selectors/platform/workflows";
+import { visitItemsDashboard } from "Support/utils/platform/itemsDashboard";
+import { visitWorkflowsList } from "Support/utils/workflows/workflowDashboard";
 
 
 describe("License Page", () => {
@@ -93,24 +96,21 @@ describe("License Page", () => {
 
   it("Should verify banners and tooltips with the basic plan", () => {
     const planName = "basic";
-    cy.get(commonSelectors.workspaceName).click();
+    verifyResourceLimitDialog("workspaces", planName, () => {
+      cy.get(commonSelectors.workspaceName).click();
+      cy.get(commonSelectors.addWorkspaceButton).click();
+    });
 
-    cy.get(commonSelectors.workspaceCount).should("be.visible");
-    verifyResourceLimit("workspace", planName);
+    visitItemsDashboard("front-end");
+    verifyResourceLimitDialog("apps", planName, () => {
+      cy.get(commonSelectors.appCreateButton).click();
+    });
 
-    cy.get(dashboardSelector.homePageContent).click();
-
-    cy.get(commonSelectors.dashboardIcon).click();
-
-    verifyResourceLimit("apps", planName);
-
-    cy.get(workflowSelector.globalWorkFlowsIcon).click();
-    cy.get(commonSelectors.breadcrumbPageTitle).should(
-      "have.text",
-      "All workflows"
-    );
-    cy.get(workflowSelector.allWorkflowsLink).should("be.visible");
-    verifyResourceLimit("workflow", planName);
+    visitWorkflowsList();
+    cy.get(commonSelectors.pageSectionHeader).should("have.text", "Workflows");
+    verifyResourceLimitDialog("workflows", planName, () => {
+      cy.get(workflowSelector.workflowsCreateButton).click();
+    });
 
     common.navigateToManageUsers();
     cy.get(usersSelector.buttonAddUsers).click();
@@ -187,16 +187,7 @@ describe("License Page", () => {
     cy.get(whiteLabellingSelectors.appLogoInput).should("be.disabled");
 
     cy.get(commonSelectors.workspaceConstantsIcon).click();
-    verifyTooltip(
-      licenseSelectors.listOfItems("staging"),
-      "Multi-environments are available only in paid plans",
-      true
-    );
-    verifyTooltip(
-      licenseSelectors.listOfItems("production"),
-      "Multi-environments are available only in paid plans",
-      true
-    );
+    verifyConstantsEnvironmentLocked(["staging", "production"], "Multi-environments are available only in paid plans");
 
     cy.get(commonSelectors.dashboardIcon).click();
     cy.get(commonSelectors.settingsIcon).click();

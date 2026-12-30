@@ -1,8 +1,10 @@
+import { useRemoteBranch } from '@/_hooks/use-remote-branch';
 import React, { useState, useRef, useEffect } from 'react';
 import cx from 'classnames';
 import moment from 'moment';
 import { Overlay, Popover } from 'react-bootstrap';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
+import { cn } from '@/lib/utils';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { workspaceBranchesService } from '@/_services/workspace_branches.service';
 import { WorkspaceCreateBranchModal } from './CreateBranchModal';
@@ -10,6 +12,7 @@ import { WorkspaceSwitchBranchModal } from './SwitchBranchModal';
 import { toast } from 'react-hot-toast';
 import { AlertTriangle, Info, ExternalLink } from 'lucide-react';
 import OverflowTooltip from '@/_components/OverflowTooltip';
+import { Button } from '@/components/ui/Button/Button';
 import { authenticationService } from '@/_services';
 import { getSubpath } from '@/_helpers/routes';
 import { buildGitPrUrl } from '@/_helpers/gitPrUrl';
@@ -44,6 +47,7 @@ export function WorkspaceBranchDropdown() {
   const defaultGitBranch = orgGitConfig?.default_git_branch || orgGitConfig?.defaultGitBranch || 'main';
   const isOnDefaultBranch =
     currentBranch?.is_default || currentBranch?.isDefault || currentBranch?.name === defaultGitBranch;
+  const canCreatePR = useRemoteBranch(showDropdown && !isOnDefaultBranch, currentBranch?.name);
   const displayBranchName = currentBranch?.name || defaultGitBranch;
 
   // Helper function to get relative time
@@ -110,6 +114,7 @@ export function WorkspaceBranchDropdown() {
 
   // Handle Create PR action
   const handleCreatePR = () => {
+    if (!canCreatePR) return;
     const prUrl = buildPRCreationURL();
     if (prUrl) {
       window.open(prUrl, '_blank', 'noopener,noreferrer');
@@ -548,10 +553,12 @@ export function WorkspaceBranchDropdown() {
                 ) : (
                   <>
                     {/* Feature branch footer: Create PR + Switch branch */}
-                    <button className="create-pr-btn" onClick={handleCreatePR} data-cy="workspace-create-pr-btn">
-                      <SolidIcon name="gitmerge" width="14" fill="var(--indigo9)" />
-                      <span>Create pull request</span>
-                    </button>
+                    {canCreatePR && (
+                      <button className="create-pr-btn" onClick={handleCreatePR} data-cy="workspace-create-pr-btn">
+                        <SolidIcon name="gitmerge" width="14" fill="var(--indigo9)" />
+                        <span>Create pull request</span>
+                      </button>
+                    )}
                     <button
                       className="switch-branch-btn"
                       onClick={() => {
@@ -576,8 +583,8 @@ export function WorkspaceBranchDropdown() {
   return (
     <>
       <div
-        className={cx('branch-dropdown-container', {
-          selected: showDropdown,
+        className={cn(`branch-dropdown-container !tw-mx-0`, {
+          'tw-bg-button-outline-pressed': showDropdown,
           'dark-theme': darkMode,
           // Single-branch: flat/label-like at rest, normal bordered button on hover/open.
           'single-branch': !isMultiBranchingEnabled,
@@ -585,16 +592,15 @@ export function WorkspaceBranchDropdown() {
         ref={buttonRef}
         data-cy="workspace-branch-dropdown-container"
       >
-        <button
-          className="branch-dropdown-button"
-          onClick={() => setShowDropdown(!showDropdown)}
+        <Button
+          size="medium"
+          variant="ghost"
+          leadingIcon="gitbranch"
           data-cy="workspace-branch-dropdown-header"
+          onClick={() => setShowDropdown(!showDropdown)}
         >
-          <SolidIcon name="gitbranch" width="16" fill="var(--slate12)" />
-          <span className="branch-name" data-cy="workspace-current-branch-name">
-            {displayBranchName}
-          </span>
-        </button>
+          {displayBranchName}
+        </Button>
       </div>
 
       <Overlay

@@ -33,7 +33,7 @@ AlertDialogOverlay.displayName = 'AlertDialogOverlay';
 const alertDialogContentVariants = cva(
   [
     'tw-bg-background-surface-layer-01',
-    'tw-shadow-elevation-400',
+    'tw-shadow-[shadow:var(--elevation-400-box-shadow)]',
     'tw-rounded-lg',
     'tw-border-solid tw-border tw-border-border-weak',
     'tw-flex tw-flex-col tw-gap-6',
@@ -77,6 +77,7 @@ const AlertDialogContent = forwardRef(function AlertDialogContent(
           'tw-group/alert-dialog-content tw-fixed tw-inset-0 tw-z-50 tw-m-auto tw-h-fit tw-w-full tw-max-w-[calc(100%-2rem)] tw-outline-none',
           'data-[state=open]:tw-animate-in data-[state=closed]:tw-animate-out data-[state=closed]:tw-fade-out-0 data-[state=open]:tw-fade-in-0 data-[state=closed]:tw-zoom-out-95 data-[state=open]:tw-zoom-in-95',
           alertDialogContentVariants({ size }),
+          localStorage.getItem('darkMode') === 'true' && 'dark-theme theme-dark',
           className
         )}
         {...props}

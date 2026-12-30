@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { dsCommonSelector } from "Selectors/marketplace/common";
+import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { mssqlUIConfig, mssqlFormConfig } from "Constants/constants/marketplace/datasources/mssql";
@@ -43,8 +43,7 @@ describe("MSSQL", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(mssqlDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(mssqlDataSourceName)).click();
+        uiOpenDataSource(mssqlDataSourceName);
         cy.get(sqlServerSelector.authenticationTypeDropdown).click();
         cy.contains(sqlServerSelector.authenticationTypeOption, sqlServerText.authenticationTypeOption).click();
         verifyConnectionFormUI(mssqlUIConfig.defaultFields);
@@ -71,8 +70,7 @@ describe("MSSQL", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(mssqlDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(mssqlDataSourceName)).click();
+        uiOpenDataSource(mssqlDataSourceName);
         cy.get(sqlServerSelector.authenticationTypeDropdown).click();
         cy.contains(sqlServerSelector.authenticationTypeOption, sqlServerText.authenticationTypeOption).click();
         fillDSConnectionForm(mssqlFormConfig, []);
@@ -101,8 +99,7 @@ describe("MSSQL", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(mssqlDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(mssqlDataSourceName)).click();
+        uiOpenDataSource(mssqlDataSourceName);
 
         cy.get(sqlServerSelector.authenticationTypeDropdown).click();
         cy.contains(sqlServerSelector.authenticationTypeOption, sqlServerText.authenticationTypeOption).click();

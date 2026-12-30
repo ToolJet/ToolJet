@@ -1,3 +1,4 @@
+import { isUUID } from 'class-validator';
 import { User } from '@entities/user.entity';
 import { OrganizationUser } from '@entities/organization_user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
@@ -392,11 +393,15 @@ export class AppsService implements IAppsService {
       throw new BadRequestException('Invalid app slug');
     }
 
-    // Only plain app columns are returned, so skip AppsSubscriber.afterLoad: the slug path loads
-    // one App per matching version row, and each afterLoad holds extra pooled connections —
-    // enough to starve the pool for apps with many versions. Scoped to this caller so other
-    // findByIdOrSlug callers keep their hydrated fields.
-    const app = await skipAppEditingVersionHydration.run(true, () => this.appRepository.findByIdOrSlug(slug));
+    // Public, unauthenticated endpoint hit on every logged-out app link: it must resolve one row.
+    // Not findByIdOrSlug — its slug path joins every version for every matching version row
+    // (N×M rows with full definitions), which hangs apps with many versions.
+    const app = await skipAppEditingVersionHydration.run(
+      true,
+      async () =>
+        (isUUID(slug) ? await this.appRepository.findOneById(slug) : null) ??
+        (await this.appRepository.findAppBySlug(slug))
+    );
 
     if (!app) {
       throw new NotFoundException('App not found');
@@ -549,10 +554,8 @@ export class AppsService implements IAppsService {
     return response;
   }
 
-  async delete(app: App, user: User) {
-    const { organizationId } = user;
-    const { id } = app;
-
+  // Refusals single delete applies before touching data; the dashboard bulk delete dry run reuses them.
+  async assertDeletable(app: App, user: User, _branchId?: string): Promise<void> {
     // Git checks: block deleting a synced app on the default branch (multi-branch) or any
     // feature-branch delete (single-branch), and the whole workspace when license-locked.
     // Uses the resolved version's branch/synced state.
@@ -580,6 +583,17 @@ export class AppsService implements IAppsService {
         }
       });
     }
+  }
+
+  async delete(app: App, user: User, branchId?: string) {
+    await this.assertDeletable(app, user, branchId);
+    return this.performDelete(app, user);
+  }
+
+  // Deletion without the checks; EE's branch-aware delete falls back to it after its own checks.
+  protected async performDelete(app: App, user: User) {
+    const { organizationId } = user;
+    const { id } = app;
 
     await dbTransactionWrap(async (manager: EntityManager) => {
       const schedules = await manager

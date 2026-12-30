@@ -16,6 +16,8 @@ const getDefaultIconFillColor = (variant, customFill = '', iconOnly = false) => 
     case 'outline':
     case 'ghost':
       return iconOnly ? 'var(--icon-strong)' : 'var(--icon-default)';
+    case 'warningSecondary':
+      return 'var(--icon-warning)';
     case 'dangerSecondary':
       return 'var(--icon-danger)';
     default:
@@ -35,6 +37,8 @@ const getLucideIconClassName = (variant, iconOnly = false) => {
     case 'outline':
     case 'ghost':
       return iconOnly ? 'tw-text-icon-strong' : 'tw-text-icon-default';
+    case 'warningSecondary':
+      return 'tw-text-icon-warning';
     case 'dangerSecondary':
       return 'tw-text-icon-danger';
     default:
@@ -55,7 +59,17 @@ export default {
     variant: {
       control: {
         type: 'select',
-        options: ['primary', 'secondary', 'outline', 'ghost', 'ghostBrand', 'dangerPrimary', 'dangerSecondary'],
+        options: [
+          'primary',
+          'secondary',
+          'outline',
+          'ghost',
+          'ghostBrand',
+          'dangerPrimary',
+          'warningPrimary',
+          'warningSecondary',
+          'dangerSecondary',
+        ],
       },
     },
     fill: { control: 'color' },

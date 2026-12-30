@@ -36,13 +36,13 @@ describe('Modules — Coarse Permissions: Default Role Access', () => {
   it('admin can create a module by default', () => {
     cy.apiLogin();
     openModulesList();
-    cy.get(commonSelectors.buttonSelector('create new modules')).first().should('be.visible').and('be.enabled');
+    cy.get(commonSelectors.appCreateButton).first().should('be.visible').and('be.enabled');
   });
 
   it('builder can create a module by default', () => {
     cy.apiLogin(builderEmail, 'password');
     openModulesList();
-    cy.get(commonSelectors.buttonSelector('create new modules')).first().should('be.visible').and('be.enabled');
+    cy.get(commonSelectors.appCreateButton).first().should('be.visible').and('be.enabled');
   });
 
   it('end-user has no access to the Modules section', () => {

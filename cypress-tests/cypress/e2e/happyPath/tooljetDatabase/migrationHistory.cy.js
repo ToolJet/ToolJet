@@ -96,9 +96,9 @@ describe('ToolJet Database - migration history and environment views', () => {
       openTable(name);
       cy.get(tooljetDatabaseSelectors.switcherButton).click();
 
-      cy.get(tooljetDatabaseSelectors.environmentOption('development')).should('not.be.disabled');
-      cy.get(tooljetDatabaseSelectors.environmentOption('staging')).should('be.disabled');
-      cy.get(tooljetDatabaseSelectors.environmentOption('production')).should('be.disabled');
+      cy.get(tooljetDatabaseSelectors.environmentOption('development')).should('not.have.attr', 'aria-disabled', 'true');
+      cy.get(tooljetDatabaseSelectors.environmentOption('staging')).should('have.attr', 'aria-disabled', 'true');
+      cy.get(tooljetDatabaseSelectors.environmentOption('production')).should('have.attr', 'aria-disabled', 'true');
     });
   });
 
@@ -112,12 +112,12 @@ describe('ToolJet Database - migration history and environment views', () => {
 
       cy.get(tooljetDatabaseSelectors.columnHeader('age'))
         .closest('[role="columnheader"]')
-        .find('.tjdb-menu-icon')
+        .find(tooljetDatabaseSelectors.columnMenuIcon)
         .click({ force: true });
       cy.get(tooljetDatabaseSelectors.deleteColumnOption).click();
 
       cy.get(tooljetDatabaseSelectors.migrationModal).should('be.visible');
-      cy.get(tooljetDatabaseSelectors.migrationModal).should('contain.text', '1 resource depend on this table');
+      cy.get(tooljetDatabaseSelectors.migrationModal).should('contain.text', '1 resource depends on this table');
     });
   });
 

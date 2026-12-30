@@ -1,5 +1,6 @@
 import OAuth from '@/_ui/OAuth';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { getHostURL } from '@/_helpers/routes';
 import { datasourceService, authenticationService } from '@/_services';
@@ -11,6 +12,8 @@ import Input from '@/_ui/Input';
 import cx from 'classnames';
 import { Modal } from 'react-bootstrap';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
+import { Button as RocketButton } from '@/components/ui/Button/Button';
+import { DataSourcePageActionsContext } from '@/modules/dataSources/components/DataSourceManager/DataSourcePageActionsContext';
 
 const OAuthWrapper = ({
   optionchanged,
@@ -31,6 +34,7 @@ const OAuthWrapper = ({
   // branch + branching enabled). The save button uses `isDisabled` alone so an
   // edit to an encrypted field on the default branch can still be saved.
   const isFieldsDisabled = isDisabled || isWorkspaceBranchLocked;
+  const pageActionsSlot = useContext(DataSourcePageActionsContext);
   const [authStatus, setAuthStatus] = useState(null);
   const { t } = useTranslation();
   const [initialOptions, setInitialOptions] = useState(null);
@@ -224,7 +228,60 @@ const OAuthWrapper = ({
           </label>
         </div>
       )}
-      {needConnectionButton && (
+      {needConnectionButton &&
+        pageActionsSlot &&
+        createPortal(
+          selectedDataSource?.kind === 'googlesheetsv2' ? (
+            <>
+              <RocketButton
+                variant="secondary"
+                isLoading={isSaving}
+                disabled={isSaving || isDisabled || !hasFieldsChanged()}
+                onClick={() => saveDataSource()}
+              >
+                {t('globals.save', 'Save')}
+              </RocketButton>
+              {(!authStatus || authStatus === 'waiting_for_url') && (
+                <RocketButton
+                  variant="primary"
+                  isLoading={authStatus === 'waiting_for_url'}
+                  disabled={isSaving || isDisabled || !hasFieldsChanged()}
+                  onClick={() => authorizeWithProvider()}
+                >
+                  {t(`${selectedDataSource.kind}.saveAndConnect${dataSourceNameCapitalize}`, 'Save and Connect')}
+                </RocketButton>
+              )}
+            </>
+          ) : (
+            <>
+              {authStatus === 'waiting_for_token' && (
+                <RocketButton
+                  variant="primary"
+                  isLoading={isSaving}
+                  disabled={isSaving}
+                  onClick={() => saveDataSource()}
+                >
+                  {isSaving ? t('globals.saving', 'Saving...') : t('globals.saveDatasource', 'Save data source')}
+                </RocketButton>
+              )}
+              {(!authStatus || authStatus === 'waiting_for_url') && (
+                <RocketButton
+                  variant="primary"
+                  isLoading={authStatus === 'waiting_for_url'}
+                  disabled={isSaving}
+                  onClick={() => authorizeWithProvider()}
+                >
+                  {t(
+                    `${selectedDataSource.kind}.connect${dataSourceNameCapitalize}`,
+                    `Connect to ${dataSourceNameCapitalize}`
+                  )}
+                </RocketButton>
+              )}
+            </>
+          ),
+          pageActionsSlot
+        )}
+      {needConnectionButton && !pageActionsSlot && (
         <Modal.Footer
           style={{
             marginTop: '32px',

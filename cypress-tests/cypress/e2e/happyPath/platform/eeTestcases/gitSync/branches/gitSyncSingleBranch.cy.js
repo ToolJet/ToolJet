@@ -10,7 +10,11 @@ import {
   setupGitSyncSpec,
   teardownGitSyncSpec,
 } from "Support/utils/platform/gitSync/gitSyncSeed";
-import { openBranchPopover, visitGitSyncPage } from "Support/utils/platform/gitSync/gitSyncUI";
+import {
+  openBranchPopover,
+  visitGitSyncPage,
+  workspaceLockBanner,
+} from "Support/utils/platform/gitSync/gitSyncUI";
 import {
   listBranchesViaAPI,
   pullWorkspaceViaAPI,
@@ -40,7 +44,7 @@ describe("Git Sync — Single Branch Mode", () => {
       expect(activeBranchId, "active branch is the default").to.equal(ctx.defaultBranch.id);
     });
     visitGitSyncPage(ctx, { branch: ctx.baseBranch, page: "data-sources" });
-    cy.get(GS.lockedBanner).should("not.exist");
+    workspaceLockBanner().should("not.exist");
     cy.get(GS.wsPullButton).should("be.visible");
     cy.get(GS.wsCommitButton).should("be.visible");
     openBranchPopover();

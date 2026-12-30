@@ -95,8 +95,12 @@ const TimelineEntry = ({ tone, connected = false, title, action, children, dataC
  * is nothing to open: a dirty resource keeps a plain, non-interactive tag, and a clean one renders
  * nothing at all.
  *
- * @param commit {{ sha, message, at }} from `@/_helpers/gitCommitInfo`, or null when unknown.
- * @param localChangesLabel optional line under "Local changes", e.g. a count of dirty resources.
+ * @param {object} props
+ * @param {boolean} [props.hasUncommittedChanges] true for the dirty (orange) state.
+ * @param {{ sha?: string, message?: string, at?: string } | null} [props.commit] from `@/_helpers/gitCommitInfo`, or null when unknown.
+ * @param {string | null} [props.localChangesLabel] optional line under "Local changes", e.g. a count of dirty resources.
+ * @param {boolean} [props.darkMode]
+ * @param {string} [props.dataCy]
  */
 export function GitCommitStatusTag({
   hasUncommittedChanges = false,

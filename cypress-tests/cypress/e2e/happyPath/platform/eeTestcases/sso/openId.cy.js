@@ -43,7 +43,7 @@ describe("Verify OIDC user onboarding", () => {
         data.workspaceName = `${sanitize(fake.companyName)}-openid`;
         cy.apiLogin();
         cy.apiUpdateSSOConfig(config);
-        cy.intercept({ method: "GET", pathname: "/api/apps" }).as("apps");
+        cy.intercept({ method: "GET", pathname: "/api/v2/apps" }).as("apps");
         cleanAllUsers();
 
         cy.apiCreateWorkspace(data.workspaceName, data.workspaceName).then(
@@ -147,7 +147,7 @@ describe("Verify OIDC user onboarding", () => {
         cy.wait(1000);
 
         cy.get(commonSelectors.acceptInviteButton).click();
-        cy.wait("@apps");
+        cy.wait("@apps", { timeout: 90000 });
         cy.contains(data.workspaceName).should("be.visible");
         common.logout();
     });

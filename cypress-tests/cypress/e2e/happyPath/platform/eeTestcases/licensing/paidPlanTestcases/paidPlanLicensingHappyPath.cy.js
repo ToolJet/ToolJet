@@ -9,22 +9,24 @@ import {
 import { licenseSelectors } from "Selectors/platform/license";
 import { groupsSelector } from "Selectors/platform/manageGroups";
 import { usersSelector } from "Selectors/platform/manageUsers";
-import { workspaceConstantsSelectors } from "Selectors/platform/workspaceConstants";
 import * as common from "Support/utils/common";
 import {
   getLicenseExpiryDate,
   switchTabs,
   verifyAccessTab,
+  verifyConstantsEnvironmentOpens,
   verifyDomainTab,
   verifyLicenseTab,
   verifyResourceLimit,
+  verifyResourceLimitDialog,
   verifySubTabsAndStoreCurrentLimits,
   verifyTotalLimitsWithPlan,
 } from "Support/utils/license";
 import { settingsText, workspaceSettingsText } from "Texts/common";
 import { licenseText } from "Texts/platform/license";
-import { dashboardSelector } from "Selectors/platform/dashboard";
 import { workflowSelector } from "Selectors/platform/workflows";
+import { visitItemsDashboard } from "Support/utils/platform/itemsDashboard";
+import { visitWorkflowsList } from "Support/utils/workflows/workflowDashboard";
 
 describe("License Page", () => {
   const data = {
@@ -92,17 +94,20 @@ describe("License Page", () => {
 
   it("Should verify banners and tooltips with the paid plan", () => {
     const planName = "Enterprise";
-    cy.get(commonSelectors.workspaceName).click();
+    verifyResourceLimitDialog("workspaces", planName, () => {
+      cy.get(commonSelectors.workspaceName).click();
+      cy.get(commonSelectors.addWorkspaceButton).should("be.visible").click();
+    });
 
-    cy.get(licenseSelectors.workspaceCount).should("be.visible");
-    cy.get(commonSelectors.addWorkspaceButton).should("be.visible");
-    verifyResourceLimit("workspace", planName);
+    visitItemsDashboard("front-end");
+    verifyResourceLimitDialog("apps", planName, () => {
+      cy.get(commonSelectors.appCreateButton).click();
+    });
 
-    cy.get(dashboardSelector.homePageContent).click();
-    verifyResourceLimit("app", planName);
-
-    cy.get(workflowSelector.globalWorkFlowsIcon).click();
-    verifyResourceLimit("workflow", planName);
+    visitWorkflowsList();
+    verifyResourceLimitDialog("workflows", planName, () => {
+      cy.get(workflowSelector.workflowsCreateButton).click();
+    });
 
     common.navigateToManageUsers();
     cy.get(usersSelector.buttonAddUsers).click();
@@ -154,21 +159,8 @@ describe("License Page", () => {
 
     cy.get(commonSelectors.workspaceConstantsIcon).click();
 
-    cy.get(licenseSelectors.listOfItems("staging"))
-      .should("be.visible")
-      .and("not.be.disabled");
-    cy.get(licenseSelectors.listOfItems("staging")).click();
-    cy.get(workspaceConstantsSelectors.addNewConstantButton).should(
-      "be.enabled"
-    );
-
-    cy.get(licenseSelectors.listOfItems("production"))
-      .should("be.visible")
-      .and("not.be.disabled");
-    cy.get(licenseSelectors.listOfItems("production")).click();
-    cy.get(workspaceConstantsSelectors.addNewConstantButton).should(
-      "be.enabled"
-    );
+    verifyConstantsEnvironmentOpens("staging");
+    verifyConstantsEnvironmentOpens("production");
 
     cy.get(commonSelectors.dashboardIcon).click();
     cy.get(commonSelectors.settingsIcon).click();

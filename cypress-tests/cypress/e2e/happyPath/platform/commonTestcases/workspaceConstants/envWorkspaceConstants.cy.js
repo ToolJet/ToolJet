@@ -4,6 +4,7 @@ import { workspaceConstantsSelectors } from "Selectors/platform/workspaceConstan
 import {
     assertTooltipText,
     importConstantsApp,
+    openConstantRowMenu,
     previewAppAndVerify,
     switchToConstantTab,
     verifyConstantValueVisibility,
@@ -11,6 +12,8 @@ import {
     verifySecretConstantNotResolved,
 } from "Support/utils/workspaceConstants";
 import { workspaceConstantsText } from "Texts/platform/workspaceConstants";
+import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
+import { openQueriesPanel } from "Support/utils/appBuilder/querymanager/queries";
 
 import { dataSourceSelector } from "Selectors/marketplace/dataSource";
 import { setUpSlug } from "Support/utils/apps";
@@ -43,45 +46,37 @@ describe("Workspace constants", () => {
         });
         cy.visit(data.workspaceSlug);
 
-        cy.get('[data-cy="home-page-icon"]', { timeout: 20000 }).click();
+        cy.get(commonSelectors.homePageIcon, { timeout: 20000 }).click();
         cy.wait(500);
         cy.get(commonSelectors.workspaceConstantsIcon).click();
 
        // Show envconstant details
-        cy.get('[data-cy="envconstant-constant-visibility"]').click();
+        switchToConstantTab("Global");
+        cy.get(workspaceConstantsSelectors.constantRevealButton("envConstant")).click();
+        cy.get(workspaceConstantsSelectors.constantValue("envConstant")).verifyVisibleElement("have.text", "globalUI");
 
-        // Validate the value for the envConstant entry
-        cy.get(workspaceConstantsSelectors.constantValue("envConstant"))
-            .should("be.visible")
-            .and("have.text", "globalUI");
-
-        // Check if the edit button is disabled
-        cy.get('[data-cy="envconstant-edit-button"]').should("be.disabled");
-        cy.get('[data-cy="envconstant-delete-button"]').should("be.disabled");
-
-        // Check tooltip text on hover (strip HTML for Cypress match)
+        cy.get(workspaceConstantsSelectors.constantEditButton("envConstant")).should("be.disabled");
+        openConstantRowMenu("envConstant");
+        cy.get(workspaceConstantsSelectors.constDeleteButton("envConstant")).should("have.attr", "aria-disabled", "true");
+        cy.get("body").type("{esc}");
         assertTooltipText(
-            '[data-cy="envconstant-edit-button"]',
-            "Constants created from environment variables cannot be edited or deleted"
+            workspaceConstantsSelectors.constantEditButton("envConstant"),
+            workspaceConstantsText.envConstantTooltip
         );
 
         switchToConstantTab("Secrets");
-        // Secret values are never revealed inline in the table (no visibility
-        // toggle is rendered for Secret-type constants, env-sourced or not) - the
-        // value always renders masked.
-        cy.get('[data-cy="headervalue-constant-visibility"]').should("not.exist");
-        cy.get('[data-cy="headervalue-workspace-constant-value"]')
-            .should("be.visible")
-            .invoke("text")
-            .should("match", /^\*+$/);
-
-        cy.get('[data-cy="headervalue-edit-button"]').should("be.disabled");
-        cy.get('[data-cy="headervalue-delete-button"]').should("be.disabled");
-
-        // Check tooltip text on hover (strip HTML for Cypress match)
+        cy.get(workspaceConstantsSelectors.constantRevealButton("headerValue")).should("not.exist");
+        cy.get(workspaceConstantsSelectors.constantValue("headerValue")).verifyVisibleElement(
+            "have.text",
+            workspaceConstantsText.notStoredInToolJet
+        );
+        cy.get(workspaceConstantsSelectors.constantEditButton("headerValue")).should("be.disabled");
+        openConstantRowMenu("headerValue");
+        cy.get(workspaceConstantsSelectors.constDeleteButton("headerValue")).should("have.attr", "aria-disabled", "true");
+        cy.get("body").type("{esc}");
         assertTooltipText(
-            '[data-cy="headervalue-edit-button"]',
-            "Constants created from environment variables cannot be edited or deleted"
+            workspaceConstantsSelectors.constantEditButton("headerValue"),
+            workspaceConstantsText.envConstantTooltip
         );
 
         cy.get(commonSelectors.dashboardIcon).click();
@@ -89,7 +84,7 @@ describe("Workspace constants", () => {
         importConstantsApp("cypress/fixtures/templates/env_constants-export.json");
         cy.wait(2000);
         
-        cy.get('[data-cy="query-manager-toggle-button"]').click();
+        openQueriesPanel();
 
         //******Workflow bug*************************//
 
@@ -135,8 +130,9 @@ describe("Workspace constants", () => {
         //     "Development environment testing"
         // );
         cy.go("back");
-        cy.wait(1000);
-
+        // Going back lands on the home page and reloads the editor; release only once that has happened
+        cy.url({ timeout: 30000 }).should("match", /\/home\?version=/);
+        cy.get('[data-cy="draggable-widget-textinput1"]', { timeout: 30000 }).should("be.visible");
         releaseApp();
         setUpSlug(data.slug);
         cy.forceClickOnCanvas();
@@ -144,7 +140,7 @@ describe("Workspace constants", () => {
 
         // Verify constants/secrets visibility in datasource form
         cy.get(commonSelectors.globalDataSourceIcon).click();
-        cy.get('[data-cy="env_constants-button"]').click();
+        uiOpenDataSource("env_constants");
         verifyConstantValueVisibility(
             dataSourceSelector.baseUrlTextField,
             "http://130.131.160.149:4000/development"
@@ -157,7 +153,8 @@ describe("Workspace constants", () => {
             '[value="{{constants.headerValue}}"]',
             "key=value"
         );
-        cy.get('[data-cy="env_secret-button"]').click();
+        cy.get(commonSelectors.globalDataSourceIcon).click();
+        uiOpenDataSource("env_secret");
         verifyConstantValueVisibility(
             dataSourceSelector.baseUrlTextField,
             workspaceConstantsText.secretsHiddenText

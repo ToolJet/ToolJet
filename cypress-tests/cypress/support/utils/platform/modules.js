@@ -1,6 +1,8 @@
 import { commonSelectors, commonWidgetSelector, cyParamName } from 'Selectors/common';
 import { moduleSelectors } from 'Selectors/platform/modules';
+import { chooseRowAction } from 'Support/utils/platform/itemsDashboard';
 import { versionModalSelector } from 'Selectors/platform/eeCommon';
+import { importText } from 'Texts/platform/exportImport';
 
 /**
  * @tjType   modulesList.open
@@ -8,9 +10,10 @@ import { versionModalSelector } from 'Selectors/platform/eeCommon';
  * @tjUsage  openModulesList()
  */
 export const openModulesList = () => {
-  cy.intercept({ method: 'GET', pathname: '/api/apps', query: { type: 'module' } }).as('moduleApps');
+  cy.intercept({ method: 'GET', pathname: '/api/v2/apps', query: { type: 'module' } }).as('moduleApps');
   cy.visit(`/${Cypress.env('workspaceSlug')}/modules`);
-  cy.wait('@moduleApps');
+  // A fresh workspace builds the modules list slowly on CI; the same wait as visitItemsDashboard.
+  cy.wait('@moduleApps', { timeout: 90000 });
   cy.get(commonSelectors.pageSectionHeader, { timeout: 50000 }).should('contain.text', 'Modules');
 };
 
@@ -34,11 +37,12 @@ export const createModuleViaAPI = (moduleName) => {
 export const createModuleViaUI = (moduleName) => {
   openModulesList();
 
-  cy.get(commonSelectors.buttonSelector('create new modules')).first().click();
+  cy.get(commonSelectors.appCreateButton).click();
   cy.get(moduleSelectors.moduleNameInput).type(moduleName);
   cy.get(moduleSelectors.createModuleSubmitButton).click();
-  cy.verifyToastMessage(commonSelectors.toastMessage, 'Module created successfully!');
-  cy.url({ timeout: 15000 }).should('include', '/apps/');
+  cy.contains(commonSelectors.toastMessage, importText.moduleCreatedToastPattern, { timeout: 30000 }).should('be.visible');
+  cy.url({ timeout: 30000 }).should('match', /\/apps\/[0-9a-f-]{36}/);
+  cy.get(moduleSelectors.blankModuleContent, { timeout: 30000 }).should('be.visible');
 };
 
 /**
@@ -143,12 +147,7 @@ export const switchModuleEditorVersion = (versionName) => {
  * @tjUsage  renameModuleFromList(lifecycleModuleName, lifecycleRenamedModuleName)
  */
 export const renameModuleFromList = (currentModuleName, newModuleName) => {
-  cy.get(commonSelectors.appCard(currentModuleName))
-    .trigger('mousehover')
-    .trigger('mouseenter')
-    .find(moduleSelectors.appCardMenuIcon)
-    .click({ force: true });
-  cy.get(commonSelectors.appCardOptions('rename module')).click();
+  chooseRowAction(currentModuleName, 'Rename module');
   cy.get(moduleSelectors.moduleNameInput).clear().type(newModuleName);
   cy.get(moduleSelectors.renameModuleSubmitButton).click();
 };
@@ -159,13 +158,8 @@ export const renameModuleFromList = (currentModuleName, newModuleName) => {
  * @tjUsage  attemptDeleteModuleFromList(lifecycleClonedModuleName)
  */
 export const attemptDeleteModuleFromList = (moduleName) => {
-  cy.get(commonSelectors.appCard(moduleName))
-    .trigger('mousehover')
-    .trigger('mouseenter')
-    .find(moduleSelectors.appCardMenuIcon)
-    .click({ force: true });
-  cy.get(commonSelectors.appCardOptions('delete module')).click();
-  cy.get(commonSelectors.yesButton).should('be.visible').click();
+  chooseRowAction(moduleName, 'Delete module');
+  cy.get(moduleSelectors.deleteModuleSubmitButton).should('be.visible').click();
 };
 
 export const attemptDeleteModuleVersion = (versionName) => {

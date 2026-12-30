@@ -4,7 +4,13 @@ import { folderGrantSelectors } from 'Selectors/platform/folderPermissions';
 import { groupsSelector } from 'Selectors/platform/manageGroups';
 import { apiCreateGroup } from 'Support/utils/manageGroups';
 import { openGroupGranularAccess, uiAddUserToGroup } from 'Support/utils/platform/dataSourceFolders';
-import { RESOURCES, TIERS, apiCreateFolder, apiGrantFolderTier, loginAsAdmin } from 'Support/utils/platform/folderPermissions';
+import {
+  RESOURCES,
+  TIERS,
+  apiCreateFolder,
+  apiGrantFolderTier,
+  loginAsAdmin,
+} from 'Support/utils/platform/folderPermissions';
 
 describe('Workflows — Folder Permissions: End User Role', { retries: 0 }, () => {
   const R = RESOURCES.workflow;

@@ -126,7 +126,7 @@ describe("Git Sync — Pull Name Conflict", () => {
                 expect(state.isAppSynced, "relinked app is synced").to.equal(true);
               });
               cy.get(GS.appCard(appName), { timeout: 30000 }).should("have.length", 1);
-              cy.get(GS.appCard(appName)).find(GS.unsyncedBadgeIdle).should("not.exist");
+              cy.get(GS.appCard(appName)).find(GS.unsyncedBadge).should("not.exist");
             });
           });
         });

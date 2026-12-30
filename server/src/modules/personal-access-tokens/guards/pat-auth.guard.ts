@@ -4,7 +4,8 @@ import { EntityManager } from 'typeorm';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { UserPersonalAccessToken } from '@entities/user_personal_access_tokens.entity';
 import { OrganizationUser } from '@entities/organization_user.entity';
-import { USER_STATUS, WORKSPACE_USER_STATUS } from '@modules/users/constants/lifecycle';
+import { Organization } from '@entities/organization.entity';
+import { USER_STATUS, WORKSPACE_STATUS, WORKSPACE_USER_STATUS } from '@modules/users/constants/lifecycle';
 import { PersonalAccessTokenScope } from '@modules/external-apis/constants';
 import { PAT_TOKEN_PREFIX } from '../constants';
 
@@ -38,10 +39,14 @@ export class PatAuthGuard implements CanActivate {
 
     if (!pat.organizationId) throw new UnauthorizedException('Invalid personal access token');
     const ownerMembership = await dbTransactionWrap((manager: EntityManager) =>
-      manager.findOne(OrganizationUser, {
+      manager.exists(OrganizationUser, {
         where: { userId: pat.userId, organizationId: pat.organizationId, status: WORKSPACE_USER_STATUS.ACTIVE },
       })
     );
+    const activeWorkspace = await dbTransactionWrap((manager: EntityManager) =>
+      manager.exists(Organization, { where: { id: pat.organizationId, status: WORKSPACE_STATUS.ACTIVE } })
+    );
+    if (!activeWorkspace) throw new UnauthorizedException('Invalid personal access token');
     if (pat.user?.status !== USER_STATUS.ACTIVE || !ownerMembership) {
       throw new UnauthorizedException('Personal access token owner is no longer active in this workspace');
     }

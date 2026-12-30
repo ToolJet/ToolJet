@@ -2,6 +2,7 @@ import { commonSelectors } from 'Selectors/common';
 import { moduleSelectors } from 'Selectors/platform/modules';
 import { apiAddUserToGroup, apiCreateGroup } from 'Support/utils/manageGroups';
 import { createModuleViaAPI, openModulesList } from 'Support/utils/platform/modules';
+import { chooseRowAction, rowMenuLabels } from 'Support/utils/platform/itemsDashboard';
 
 describe('Modules — Coarse Permissions: Custom Group Delete Override & Ownership', () => {
   let testId, wsName, wsSlug;
@@ -27,12 +28,10 @@ describe('Modules — Coarse Permissions: Custom Group Delete Override & Ownersh
     cy.then(() => cy.apiArchiveWorkspace(workspaceId));
   });
 
-  const openDeleteMenu = (moduleName) => {
-    cy.get(commonSelectors.appCard(moduleName))
-      .trigger('mousehover')
-      .trigger('mouseenter')
-      .find(moduleSelectors.appCardMenuIcon)
-      .click({ force: true });
+  const deleteFromList = (moduleName) => {
+    chooseRowAction(moduleName, 'Delete module');
+    cy.get(moduleSelectors.deleteModuleSubmitButton).click();
+    cy.get(commonSelectors.appCard(moduleName)).should('not.exist');
   };
 
   it("non-owner is blocked, ownership overrides it, and a custom group grant then unlocks deleting another user's module", () => {
@@ -48,16 +47,12 @@ describe('Modules — Coarse Permissions: Custom Group Delete Override & Ownersh
     cy.apiLogin(userEmail, 'password');
 
     openModulesList();
-    openDeleteMenu(adminModuleName);
-    cy.get(commonSelectors.appCardOptions('delete module')).should('not.exist');
+    rowMenuLabels(adminModuleName).should('not.include', 'Delete module');
 
     // Owner can always delete their own module regardless of moduleDelete.
     createModuleViaAPI(ownModuleName);
     openModulesList();
-    openDeleteMenu(ownModuleName);
-    cy.get(commonSelectors.appCardOptions('delete module')).click();
-    cy.get(commonSelectors.yesButton).click();
-    cy.get(commonSelectors.appCard(ownModuleName)).should('not.exist');
+    deleteFromList(ownModuleName);
 
     cy.apiLogout();
     cy.apiLogin();
@@ -74,9 +69,6 @@ describe('Modules — Coarse Permissions: Custom Group Delete Override & Ownersh
 
     // Custom group with moduleDelete ON allows deleting another user's module.
     openModulesList();
-    openDeleteMenu(adminModuleName);
-    cy.get(commonSelectors.appCardOptions('delete module')).click();
-    cy.get(commonSelectors.yesButton).click();
-    cy.get(commonSelectors.appCard(adminModuleName)).should('not.exist');
+    deleteFromList(adminModuleName);
   });
 });

@@ -1,3 +1,4 @@
+import { gitSyncSelectors as GS } from "Selectors/platform/gitSyncSelectors";
 import {
   openAppPage,
   todoTitles,
@@ -31,6 +32,7 @@ import {
   verifyWorkflowQueryVersion,
   visitGitSyncPage,
 } from "Support/utils/platform/gitSync/gitSyncUI";
+import { expandDashboardFolder } from "Support/utils/platform/itemsDashboard";
 import { waitForPullToFinish } from "Support/utils/platform/gitSync/workspaceBranch";
 
 describe("Git Sync — Complete Flow (Single Branch)", () => {
@@ -81,8 +83,9 @@ describe("Git Sync — Complete Flow (Single Branch)", () => {
     editDraftsOnGitHubAndPull();
 
     visitGitSyncPage(ctx, { branch: ctx.baseBranch });
-    cy.get(`[data-cy="${flow.names.folder}-list-card"]`, { timeout: 30000 }).click();
-    cy.contains('[data-cy$="-card"]', flow.names.app, { timeout: 30000 }).should("be.visible");
+    cy.get(GS.appCard(flow.names.folder), { timeout: 30000 }).should("be.visible");
+    expandDashboardFolder(flow.names.folder);
+    cy.get(GS.appCard(flow.names.app), { timeout: 30000 }).should("be.visible").and("have.attr", "aria-level", "2");
     visitGitSyncPage(ctx, { branch: ctx.baseBranch, page: "modules" });
     cy.contains(flow.names.module, { timeout: 30000 }).should("be.visible");
     visitGitSyncPage(ctx, { branch: ctx.baseBranch, page: "workflows" });

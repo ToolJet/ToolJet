@@ -1,5 +1,4 @@
 import { commonSelectors } from 'Selectors/common';
-import { dashboardSelector } from 'Selectors/platform/dashboard';
 import { groupsSelector } from 'Selectors/platform/manageGroups';
 import { apiAddUserToGroup, apiCreateGroup } from 'Support/utils/manageGroups';
 import {
@@ -77,7 +76,7 @@ describe('Modules — Folder Permissions: Default Role Access', { retries: 0 }, 
     cy.apiFullUserOnboarding('QA', endUserEmail, 'end-user', 'password', wsName);
     loginAs(endUserEmail);
     openList(R);
-    cy.get(dashboardSelector.folderLabel).should('be.visible');
+    cy.get(commonSelectors.pageSectionHeader).should('be.visible');
     cy.get(commonSelectors.createNewFolderButton).should('not.exist');
 
     phase('removing a module from a folder, or deleting the folder, keeps the module');
@@ -120,10 +119,10 @@ describe('Modules — Folder Permissions: Default Role Access', { retries: 0 }, 
     loginAsAdmin();
     cy.apiGetGroupId(groupName).then((groupId) => apiAddUserToGroup(groupId, userEmail));
 
-    phase('builder role without create and delete: no create button, no delete on a folder they do not own');
+    phase('builder role without create and delete: create button disabled, no delete on a folder they do not own');
     loginAs(userEmail);
     openList(R);
-    cy.get(commonSelectors.createNewFolderButton).should('not.exist');
+    cy.get(commonSelectors.createNewFolderButton).should('be.disabled');
     expectFolderMenuOptions(adminFolderName, { rename: true, remove: false });
 
     phase('custom group grants module folder create from the Permissions tab');
@@ -136,7 +135,7 @@ describe('Modules — Folder Permissions: Default Role Access', { retries: 0 }, 
 
     loginAs(userEmail);
     openList(R);
-    cy.get(commonSelectors.createNewFolderButton).should('be.visible');
+    cy.get(commonSelectors.createNewFolderButton).should('be.visible').and('be.enabled');
 
     phase('ownership overrides the missing delete flag');
     uiCreateFolder(builderFolderName);

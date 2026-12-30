@@ -1,87 +1,59 @@
 import { fake } from "Fixtures/fake";
 import { commonSelectors } from "Selectors/common";
+import {
+  closeUsageDialog,
+  dismissLimitDialog,
+  verifyLimitIndicator,
+  verifyLimitReachedDialog,
+} from "Support/utils/license";
 
 describe("License - Workspace Limits", () => {
-  const workspace1Name = `${fake.companyName}-Workspace-1`;
-  const workspace1Slug = workspace1Name.toLowerCase().replace(/\s+/g, "-");
-  const workspace2Name = `${fake.companyName}-Workspace-2`;
-  const workspace2Slug = workspace2Name.toLowerCase().replace(/\s+/g, "-");
   let workspace1Id;
   let workspace2Id;
 
-  const openWorkspaceModal = () => {
+  const toSlug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+  const openCreateWorkspaceDialog = () => {
     cy.visit("/my-workspace");
-    cy.wait("@getLicenseAccess");
-    cy.wait(2000);
     cy.get(commonSelectors.workspaceName).click();
-  };
-
-  const verifyWorkspaceLimitModal = (
-    heading,
-    infoText,
-    shouldUpgradeButtonExist = true
-  ) => {
-    cy.get('[data-cy="workspaces-limit-heading"]')
-      .should("be.visible")
-      .and("have.text", heading);
-
-    cy.get('[data-cy="workspaces-limit-info"]')
-      .should("be.visible")
-      .and("have.text", infoText);
-
-    if (shouldUpgradeButtonExist) {
-      cy.get('[data-cy="workspaces-limit-banner"]').within(() => {
-        cy.get('[data-cy="upgrade-button"]').should("be.visible");
-      });
-    }
+    cy.get(commonSelectors.addWorkspaceButton).click();
   };
 
   beforeEach(() => {
+    workspace1Id = undefined;
+    workspace2Id = undefined;
     cy.apiLogin();
-    cy.intercept("GET", "/api/license/access").as("getLicenseAccess");
     cy.apiUpdateLicense("workspace");
     cy.apiDeleteAllWorkspaces();
-    cy.visit("/my-workspace");
-    cy.wait("@getLicenseAccess");
-    cy.wait(2000);
   });
 
   afterEach(() => {
-    cy.apiArchiveWorkspace(workspace1Id);
-    cy.apiArchiveWorkspace(workspace2Id);
+    [workspace1Id, workspace2Id]
+      .filter(Boolean)
+      .forEach((id) => cy.apiArchiveWorkspace(id));
     cy.apiUpdateLicense("valid");
   });
 
-  it("should verify workspace limit progression with nearing and reached states", () => {
-    cy.apiCreateWorkspace(workspace1Name, workspace1Slug).then((res) => {
-      console.log(res);
+  it("should show the usage indicator near the workspace limit and open the limit dialog at the limit", () => {
+    const workspace1Name = `${fake.companyName}-Workspace-1`;
+    const workspace2Name = `${fake.companyName}-Workspace-2`;
+
+    cy.apiCreateWorkspace(workspace1Name, toSlug(workspace1Name)).then((res) => {
       workspace1Id = res.body.organization_id;
     });
 
-    openWorkspaceModal();
-
-    verifyWorkspaceLimitModal(
-      "Workspace  limit nearing - 2/3",
-      "You're nearing your limit for number of workspaces. Upgrade for more"
-    );
-
-    cy.get(commonSelectors.addWorkspaceButton).click();
+    openCreateWorkspaceDialog();
     cy.get('[data-cy="create-workspace-title"]').should("be.visible");
+    verifyLimitIndicator("2/3");
+    closeUsageDialog();
 
-    cy.get("body").click();
-
-    cy.apiCreateWorkspace(workspace2Name, workspace2Slug).then((res) => {
+    cy.apiCreateWorkspace(workspace2Name, toSlug(workspace2Name)).then((res) => {
       workspace2Id = res.body.organization_id;
     });
 
-    openWorkspaceModal();
-
-    verifyWorkspaceLimitModal(
-      "Workspace limit reached",
-      "You've reached your limit for number of workspaces. Upgrade for more"
-    );
-
-    cy.get(commonSelectors.addWorkspaceButton).click();
+    openCreateWorkspaceDialog();
+    verifyLimitReachedDialog("workspace", "3/3");
     cy.get('[data-cy="create-workspace-title"]').should("not.exist");
+    dismissLimitDialog();
   });
 });

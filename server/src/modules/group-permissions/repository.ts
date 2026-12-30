@@ -1,4 +1,5 @@
 import { GroupPermissions } from '@entities/group_permissions.entity';
+import { OrganizationUser } from '@entities/organization_user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { catchDbException } from '@helpers/utils.helper';
 import { Injectable } from '@nestjs/common';
@@ -436,9 +437,26 @@ export class GroupPermissionsRepository extends Repository<GroupPermissions> {
       .createQueryBuilder(User, 'user')
       .innerJoin('user.userGroups', 'groupUser')
       .innerJoin('groupUser.group', 'group')
+      // Archived memberships rank last rather than being excluded: group writes and SSO sync need an admin.
+      .leftJoin(
+        OrganizationUser,
+        'organizationUser',
+        'organizationUser.userId = user.id AND organizationUser.organizationId = :organizationId',
+        { organizationId }
+      )
       .where('group.name = :name', { name: 'admin' })
       .andWhere('group.organizationId = :organizationId', { organizationId })
       .andWhere('user.status != :archived', { archived: USER_STATUS.ARCHIVED })
+      .orderBy(
+        'CASE "organizationUser"."status" WHEN :activeMembership THEN 0 WHEN :invitedMembership THEN 1 ELSE 2 END',
+        'ASC'
+      )
+      .setParameters({
+        activeMembership: WORKSPACE_USER_STATUS.ACTIVE,
+        invitedMembership: WORKSPACE_USER_STATUS.INVITED,
+      })
+      .addOrderBy('user.createdAt', 'ASC')
+      .addOrderBy('user.id', 'ASC')
       .limit(1)
       .getOne();
     return result ?? null;

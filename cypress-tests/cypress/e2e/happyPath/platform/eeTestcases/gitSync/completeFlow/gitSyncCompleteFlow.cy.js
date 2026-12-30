@@ -35,6 +35,7 @@ import {
   verifyWorkflowQueryVersion,
   visitGitSyncPage,
 } from "Support/utils/platform/gitSync/gitSyncUI";
+import { expandDashboardFolder } from "Support/utils/platform/itemsDashboard";
 import {
   createBranchViaAPI,
   pullWorkspaceViaAPI,
@@ -77,8 +78,9 @@ describe("Git Sync — Complete Flow (Multi Branch)", () => {
     });
     cy.reload();
 
-    cy.get(`[data-cy="${flow.names.folder}-list-card"]`, { timeout: 30000 }).click();
-    cy.contains('[data-cy$="-card"]', flow.names.app, { timeout: 30000 }).should("be.visible");
+    cy.get(GS.appCard(flow.names.folder), { timeout: 30000 }).should("be.visible");
+    expandDashboardFolder(flow.names.folder);
+    cy.get(GS.appCard(flow.names.app), { timeout: 30000 }).should("be.visible").and("have.attr", "aria-level", "2");
 
     visitGitSyncPage(ctx, { branch: ctx.baseBranch, page: "modules" });
     cy.contains(flow.names.module, { timeout: 30000 }).should("be.visible");

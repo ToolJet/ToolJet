@@ -1,5 +1,5 @@
-import { commonSelectors, commonWidgetSelector } from "Selectors/common";
 import { fake } from "Fixtures/fake";
+import { commonSelectors } from "Selectors/common";
 import { viewAppCardOptions } from "Support/utils/common";
 import { commonText } from "Texts/common";
 
@@ -16,25 +16,24 @@ describe("App creation", () => {
         cy.viewport(2000, 1900);
     });
 
+    const pickTemplate = () => {
+        cy.clearAndType('[data-cy="search-input-field"]', "Major incident");
+        cy.get('[data-cy="major-incident-management-list-item"]').click();
+        cy.get('[data-cy="create-application-from-template-button"]').click();
+    };
+
     it("Should verify create, rename and clone app flow", () => {
         data.appName = `${fake.companyName}-App`;
         data.rename = `New-${data.appName}`;
         data.cloneAppName = `cloned-${data.appName}`;
 
         cy.get(commonSelectors.appCreateButton).click();
-        cy.get(commonSelectors.createAppTitle).verifyVisibleElement(
+        // The dialog title renders "{icon} {title}", so its text starts with a space.
+        cy.get(commonSelectors.createAppTitle).should("be.visible").invoke("text").invoke("trim").should("eq", commonText.createApp);
+        cy.get(commonSelectors.appNameLabel).verifyVisibleElement(
             "have.text",
-            commonText.createApp
+            commonText.appName
         );
-        // With the build mode choice (EE, Code mode on), the name field is relabelled.
-        cy.get(commonSelectors.appNameLabel)
-            .should("be.visible")
-            .and(($label) => {
-                const hasBuildMode = Cypress.$(commonSelectors.createAppBuildMode).length > 0;
-                expect($label.text()).to.eq(
-                    hasBuildMode ? commonText.createAppBuildModeNameLabel : commonText.appName
-                );
-            });
         cy.get(commonSelectors.appNameInput).verifyVisibleElement(
             "have.attr",
             "placeholder",
@@ -50,15 +49,10 @@ describe("App creation", () => {
         );
         cy.get(commonSelectors.createAppButton).verifyVisibleElement(
             "have.text",
-            "+ Create app"
+            commonText.createApp
         );
         cy.get(commonSelectors.createAppButton).should("be.disabled");
-        cy.get(commonWidgetSelector.modalCloseButton).should("be.visible");
 
-        cy.clearAndType(commonSelectors.appNameInput, data.appName);
-        cy.get(commonWidgetSelector.modalCloseButton).click();
-
-        cy.get(commonSelectors.appCreateButton).click();
         cy.clearAndType(commonSelectors.appNameInput, data.appName);
         cy.get(commonSelectors.cancelButton).click();
 
@@ -77,7 +71,7 @@ describe("App creation", () => {
         cy.get(commonSelectors.appCardOptions("Rename app")).click();
         cy.get(commonSelectors.renameApptitle).verifyVisibleElement(
             "have.text",
-            commonText.renameApp
+            ' Rename app'
         );
         cy.get(commonSelectors.appNameLabel).verifyVisibleElement(
             "have.text",
@@ -95,22 +89,12 @@ describe("App creation", () => {
             "have.text",
             commonText.cancelButton
         );
-        cy.get(commonSelectors.renameAppButton).verifyVisibleElement(
+        cy.get(commonSelectors.dashboardRenameAppButton).verifyVisibleElement(
             "have.text",
             commonText.renameApp
         );
-        cy.get(commonSelectors.renameAppButton).should("be.disabled");
-        cy.get(commonWidgetSelector.modalCloseButton).should("be.visible");
+        cy.get(commonSelectors.dashboardRenameAppButton).should("be.disabled");
 
-        cy.clearAndType(commonSelectors.appNameInput, data.rename);
-        cy.get(commonWidgetSelector.modalCloseButton).click();
-
-        viewAppCardOptions(data.appName);
-        cy.get(commonSelectors.appCardOptions("Rename app")).click();
-        cy.get(commonSelectors.appNameInput).verifyVisibleElement(
-            "have.value",
-            data.appName
-        );
         cy.clearAndType(commonSelectors.appNameInput, data.rename);
         cy.get(commonSelectors.cancelButton).click();
 
@@ -121,17 +105,15 @@ describe("App creation", () => {
             data.appName
         );
         cy.clearAndType(commonSelectors.appNameInput, data.rename);
-        cy.get(commonSelectors.renameAppButton).should("be.enabled").click();
-        cy.verifyToastMessage(
-            commonSelectors.toastMessage,
-            "App name has been updated!"
-        );
+        cy.get(commonSelectors.dashboardRenameAppButton).should("be.enabled").click();
+        // the dashboard builds this toast from the lowercase item type
+        cy.contains(commonSelectors.toastMessage, /^app name has been updated!$/).should("be.visible");
 
         viewAppCardOptions(data.rename);
         cy.get(commonSelectors.appCardOptions(commonText.cloneAppOption)).click();
         cy.get(commonSelectors.cloneAppTitle).verifyVisibleElement(
             "have.text",
-            commonText.cloneAppOption
+            ' Duplicate app'
         );
         cy.get(commonSelectors.appNameLabel).verifyVisibleElement(
             "have.text",
@@ -154,18 +136,8 @@ describe("App creation", () => {
             commonText.cloneAppOption
         );
         cy.get(commonSelectors.cloneAppButton).should("be.enabled");
-        cy.get(commonWidgetSelector.modalCloseButton).should("be.visible");
 
         cy.clearAndType(commonSelectors.appNameInput, data.rename);
-        cy.get(commonWidgetSelector.modalCloseButton).click();
-
-        viewAppCardOptions(data.rename);
-        cy.get(commonSelectors.appCardOptions(commonText.cloneAppOption)).click();
-        cy.get(commonSelectors.appNameInput).verifyVisibleElement(
-            "have.value",
-            `${data.rename}_Copy`
-        );
-        cy.clearAndType(commonSelectors.appNameInput, data.cloneAppName);
         cy.get(commonSelectors.cancelButton).click();
 
         viewAppCardOptions(data.rename);
@@ -192,18 +164,17 @@ describe("App creation", () => {
         cy.get(commonSelectors.createAppButton).should("be.disabled");
         cy.get(commonSelectors.cancelButton).click();
     });
+
     it("Should verify the import app flow", () => {
         data.appName = `${fake.companyName}-App`;
 
         cy.get(importSelectors.dropDownMenu).click();
+        cy.get(importSelectors.importOptionLabel).click();
         cy.get(importSelectors.importOptionInput).eq(0).selectFile(appFile, {
             force: true,
         });
 
-        cy.get(importSelectors.importAppTitle).verifyVisibleElement(
-            "have.text",
-            "Import app"
-        );
+        cy.get(importSelectors.importAppTitle).should("be.visible").invoke("text").invoke("trim").should("eq", "Import app");
         cy.get(commonSelectors.appNameLabel).verifyVisibleElement(
             "have.text",
             commonText.appName
@@ -225,23 +196,12 @@ describe("App creation", () => {
             "Import app"
         );
         cy.get(commonSelectors.importAppButton).should("be.enabled");
-        cy.get(commonWidgetSelector.modalCloseButton).should("be.visible");
 
-        cy.clearAndType(commonSelectors.appNameInput, data.appName);
-        cy.get(commonWidgetSelector.modalCloseButton).click();
-
-        cy.get(importSelectors.dropDownMenu).click();
-        cy.get(importSelectors.importOptionInput).eq(0).selectFile(appFile, {
-            force: true,
-        });
-        cy.get(commonSelectors.appNameInput).verifyVisibleElement(
-            "have.value",
-            "one_version"
-        );
         cy.clearAndType(commonSelectors.appNameInput, data.appName);
         cy.get(commonSelectors.cancelButton).click();
 
         cy.get(importSelectors.dropDownMenu).click();
+        cy.get(importSelectors.importOptionLabel).click();
         cy.get(importSelectors.importOptionInput).eq(0).selectFile(appFile, {
             force: true,
         });
@@ -251,25 +211,19 @@ describe("App creation", () => {
         );
         cy.clearAndType(commonSelectors.appNameInput, data.appName);
         cy.get(commonSelectors.importAppButton).should("be.enabled").click();
-        cy.get(commonSelectors.toastMessage)
-            .should("be.visible")
-            .and("have.text", importText.appImportedToastMessage);
+        cy.contains(commonSelectors.toastMessage, importText.appImportedToastPattern).should("be.visible");
         cy.backToApps();
     });
+
     it("should verify the templates app creation", () => {
         data.appName = `${fake.companyName}-App`;
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
-        cy.clearAndType(commonSelectors.templateSearchInput, "Major incident");
-        cy.get(commonSelectors.templateCard("major-incident-management")).click();
-        cy.get(commonSelectors.createApplicationFromTemplateButton).click()
+        pickTemplate();
 
         cy.wait(1000);
-        cy.get(commonSelectors.CreateAppFromTemplateButton).verifyVisibleElement(
-            "have.text",
-            "Create new app from template"
-        );
+        cy.get(commonSelectors.CreateAppFromTemplateButton).should("be.visible").invoke("text").invoke("trim").should("eq", "Create from template");
         cy.get(commonSelectors.appNameLabel).verifyVisibleElement(
             "have.text",
             commonText.appName
@@ -286,41 +240,25 @@ describe("App creation", () => {
             "have.text",
             commonText.cancelButton
         );
-        cy.get(commonSelectors.createAppButton).verifyVisibleElement(
+        cy.get(commonSelectors.createFromTemplateSubmit).verifyVisibleElement(
             "have.text",
-            "+ Create app"
+            commonText.createApp
         );
-        cy.get(commonSelectors.createAppButton).should("be.enabled");
-        cy.get(commonWidgetSelector.modalCloseButton).should("be.visible");
+        cy.get(commonSelectors.createFromTemplateSubmit).should("be.enabled");
 
-        cy.clearAndType(commonSelectors.appNameInput, data.appName);
-        cy.get(commonWidgetSelector.modalCloseButton).click();
-
-        cy.get(importSelectors.dropDownMenu).click();
-        cy.get(commonSelectors.chooseFromTemplateButton).click();
-        cy.clearAndType(commonSelectors.templateSearchInput, "Major incident");
-        cy.get(commonSelectors.templateCard("major-incident-management")).click();
-        cy.get(commonSelectors.createApplicationFromTemplateButton).click();
-        cy.get(commonSelectors.appNameInput).verifyVisibleElement(
-            "have.attr",
-            "placeholder",
-            commonText.enterAppName
-        );
         cy.clearAndType(commonSelectors.appNameInput, data.appName);
         cy.get(commonSelectors.cancelButton).click();
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
-        cy.clearAndType(commonSelectors.templateSearchInput, "Major incident");
-        cy.get(commonSelectors.templateCard("major-incident-management")).click();
-        cy.get(commonSelectors.createApplicationFromTemplateButton).click();
+        pickTemplate();
         cy.get(commonSelectors.appNameInput).verifyVisibleElement(
             "have.attr",
             "placeholder",
             commonText.enterAppName
         );
         cy.clearAndType(commonSelectors.appNameInput, data.appName);
-        cy.get(commonSelectors.createAppButton).should("be.enabled").click();
+        cy.get(commonSelectors.createFromTemplateSubmit).should("be.enabled").click();
     });
 });
 

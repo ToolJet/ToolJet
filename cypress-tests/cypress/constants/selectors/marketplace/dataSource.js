@@ -12,6 +12,9 @@ export const dataSourceSelector = {
   cloudStorageLabelAndCount: '[data-cy="cloudstorage-datasource-button"]',
   pluginsLabelAndCount: '[data-cy="plugins-datasource-button"]',
   dataSourceSearchInputField: '[data-cy="home-page-search-bar"]',
+  addNewDataSourceButton: '[data-cy="add-new-blank-app"]',
+  dataSourceDialogSearch: '[data-cy="add-data-source-search"]',
+  connectButton: (name) => `[data-cy="${cyParamName(name)}-connect-button"]`,
 
   postgresDataSource: "[data-cy='data-source-postgresql']",
   dataSourceNameInputField: '[data-cy="added-ds-search-bar"]',
@@ -27,7 +30,7 @@ export const dataSourceSelector = {
   linkReadDocumentation: '[data-cy="link-read-documentation"]',
   buttonTestConnection: '[data-cy="test-connection-button"]',
   connectionFailedText: '[data-cy="test-connection-failed-text"]',
-  buttonSave: '[data-cy="db-connection-save-button"] > .tj-base-btn',
+  buttonSave: '[data-cy="db-connection-save-button"]',
   dangerAlertNotSupportSSL: ".go3958317564",
 
   passwordTextField: '[data-cy="password-text-field"]',

@@ -2,6 +2,7 @@ import { commonSelectors } from "Selectors/common";
 import { toggleSsoViaUI, updateSsoId, cleanupTestUser } from "Support/utils/manageSSO";
 import { fillInputField } from "Support/utils/common";
 import { fetchAndVisitInviteLink } from "Support/utils/manageUsers";
+import { commonText } from "Texts/common";
 
 describe('Google SSO Tests', () => {
     const TEST_USER_EMAIL = 'qatooljet@gmail.com';
@@ -83,7 +84,7 @@ describe('Google SSO Tests', () => {
 
             cy.apiLoginByGoogle('');
 
-            cy.get(commonSelectors.breadcrumbPageTitle).should('have.text', 'All apps');
+            cy.get(commonSelectors.pageSectionHeader).should('have.text', commonText.breadcrumbApplications);
 
         });
     });
@@ -111,7 +112,7 @@ describe('Google SSO Tests', () => {
 
             cy.visit(WORKSPACE_URL);
             cy.apiLoginByGoogle();
-            cy.get(commonSelectors.breadcrumbPageTitle).should('have.text', 'All apps');
+            cy.get(commonSelectors.pageSectionHeader).should('have.text', commonText.breadcrumbApplications);
 
         });
     });
@@ -125,7 +126,7 @@ describe('Google SSO Tests', () => {
 
         cy.apiLoginByGoogle()
         cy.get(commonSelectors.acceptInviteButton).click()
-        cy.get(commonSelectors.breadcrumbPageTitle).should('have.text', 'All apps');
+        cy.get(commonSelectors.pageSectionHeader).should('have.text', commonText.breadcrumbApplications);
 
     });
 });

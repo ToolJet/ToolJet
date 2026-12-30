@@ -6,6 +6,8 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import { Tooltip as RocketTooltip, TooltipContent, TooltipTrigger } from '@/components/ui/Rocket/Tooltip/Tooltip';
 import { useAppBuilderTooltip } from '@/AppBuilder/_contexts/AppBuilderTooltipContext';
 
+export const HOVER_TOOLTIP_DELAY = { show: 450, hide: 0 };
+
 export function ToolTip({
   message,
   children,

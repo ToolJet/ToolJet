@@ -1,3 +1,4 @@
+import { gitSyncSelectors as GS } from "Selectors/platform/gitSyncSelectors";
 import { mergeBranchViaAPI } from "Support/utils/platform/gitSync/gitHubRepo";
 import {
   getAppOnBranchViaAPI,
@@ -40,8 +41,8 @@ describe("Git Sync — Import App From Git", () => {
     setupGitSyncSpec({ specKey: "import-ws2", baseBranch: ctx.baseBranch, mode: "single" }).then((ws) => {
       loginToGitSyncSpec(ws);
       visitGitSyncPage(ws, { branch: ctx.baseBranch });
-      cy.get('[data-cy="import-dropdown-menu"]').click();
-      cy.get('[data-cy="import-from-git-button"]').should("be.visible").click();
+      cy.get(GS.importDropdownToggle).click();
+      cy.get(GS.importFromGitOption).should("be.visible").click();
 
       cy.contains("Import app from git repository").should("be.visible");
       cy.get('[data-cy="import-from-helper"]').should(

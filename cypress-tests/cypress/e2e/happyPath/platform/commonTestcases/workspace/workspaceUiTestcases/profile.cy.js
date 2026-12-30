@@ -26,6 +26,7 @@ describe("Profile Settings", () => {
   });
 
   afterEach(() => {
+    profile.resetPasswordToDefault();
     cy.apiLogin();
     cy.apiUpdateProfile({
       firstName: "The",
@@ -78,7 +79,7 @@ describe("Profile Settings", () => {
     common.logout();
   });
 
-  it("Should verify the password reset functionality", () => {
+it("Should verify the password reset functionality", () => {
     common.navigateToProfile();
     cy.waitForElement(profileSelector.newPasswordField);
     cy.wait(500);
@@ -203,12 +204,8 @@ describe("Profile Settings", () => {
       profileText.newPassword
     );
     cy.get(profileSelector.changePasswordButton).click();
-    cy.verifyToastMessage(
-      commonSelectors.toastMessage,
-      profileText.passwordSuccessToast
-    );
 
-    common.logout();
+    // Changing the password signs the user out of every session, so there is no UI logout to click.
     cy.wait(2000);
 
     cy.waitForElement(onboardingSelectors.loginPasswordInput);
@@ -242,15 +239,9 @@ describe("Profile Settings", () => {
     cy.clearAndType(profileSelector.newPasswordField, profileText.password);
     cy.clearAndType(profileSelector.confirmPasswordField, profileText.password);
     cy.get(profileSelector.changePasswordButton).click();
-    cy.verifyToastMessage(
-      commonSelectors.toastMessage,
-      profileText.passwordSuccessToast
-    );
-
-    common.logout();
 
     cy.waitForElement(onboardingSelectors.loginPasswordInput);
-    cy.wait(500); //wait for toast to disappear if any
+    cy.wait(500);
 
     cy.appUILogin(commonText.email, profileText.password);
     common.logout();

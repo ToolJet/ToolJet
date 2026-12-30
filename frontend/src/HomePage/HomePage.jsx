@@ -56,9 +56,9 @@ import {
   AppActionModal,
   OrganizationList,
   ConsultationBanner,
-  SsrfNoticeBanner,
   AppTypeTab,
 } from '@/modules/dashboard/components';
+import SsrfNoticeBanner from '@/pages/shared/components/SsrfNoticeBanner';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { isWorkflowsFeatureEnabled } from '@/modules/common/helpers/utils';
 import EmptyModuleSvg from '../../assets/images/icons/empty-modules.svg';
@@ -2817,7 +2817,7 @@ export class HomePageComponent extends React.Component {
               <div className="footer-container">
                 {!contentOverride && this.pageCount() > MAX_APPS_PER_PAGE && (
                   <Footer
-                    currentPage={meta.current_page}
+                    currentPage={this.state.currentPage}
                     count={this.pageCount()}
                     itemsPerPage={MAX_APPS_PER_PAGE}
                     pageChanged={this.pageChanged}

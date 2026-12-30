@@ -1,4 +1,4 @@
-import { DataSource, Repository, Brackets, EntityManager, DeepPartial } from 'typeorm';
+import { DataSource, Repository, Brackets, EntityManager, DeepPartial, Not } from 'typeorm';
 import { OrganizationUser } from '@entities/organization_user.entity';
 import {
   USER_STATUS,
@@ -140,6 +140,7 @@ export class OrganizationUsersRepository extends Repository<OrganizationUser> {
     return this.findOne({
       where: {
         invitationToken,
+        status: Not(WORKSPACE_USER_STATUS.ARCHIVED),
       },
       relations: ['organization', 'user'],
     });

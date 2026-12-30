@@ -20,6 +20,9 @@ For every changed path:
   when the EE service overrides the CE one is a CE bug.
 - Failure path: rollback, partial write, retry, stale cache?
 - Concurrency: two builders, two requests, a queue worker and a request at once.
+- A new guard or validation on a state change: list every writer of that state (UI routes, the external
+  API, background jobs, boot and environment paths) and confirm each calls it. A writer that skips it is a
+  finding, usually blocker or high.
 - Migrations: see the Migrations lens.
 
 Phrase as the consequence for a user or operator, then the trace that gets there.

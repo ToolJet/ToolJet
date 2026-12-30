@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { dsCommonSelector } from "Selectors/marketplace/common";
+import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { airtableUIConfig, airtableFormConfig } from "Constants/constants/marketplace/datasources/airtable";
@@ -31,8 +31,7 @@ describe("Airtable", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(airtableDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(airtableDataSourceName)).click();
+        uiOpenDataSource(airtableDataSourceName);
         verifyConnectionFormUI(airtableUIConfig.defaultFields);
     });
 
@@ -46,8 +45,7 @@ describe("Airtable", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(airtableDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(airtableDataSourceName)).click();
+        uiOpenDataSource(airtableDataSourceName);
 
         fillDSConnectionForm(airtableFormConfig, []);
 
@@ -64,8 +62,7 @@ describe("Airtable", () => {
             ]
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(airtableDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(airtableDataSourceName)).click();
+        uiOpenDataSource(airtableDataSourceName);
 
         verifyConnectionFormUI(airtableUIConfig.defaultFields);
 

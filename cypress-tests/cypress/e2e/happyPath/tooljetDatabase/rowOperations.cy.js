@@ -22,11 +22,9 @@ describe('ToolJet Database - row operations', () => {
   };
 
   const selectRow = (rowId) => {
-    cy.get(tooljetDatabaseSelectors.rowOf(rowId))
-      .closest('tr')
-      .find('input[type="checkbox"]')
-      .first()
-      .check({ force: true });
+    cy.get(tooljetDatabaseSelectors.rowCheckboxOf(rowId))
+      .click({ force: true })
+      .should('have.attr', 'aria-checked', 'true');
   };
 
   const seedRows = () =>
@@ -58,7 +56,7 @@ describe('ToolJet Database - row operations', () => {
     apiDropTables(tableNames);
   });
 
-  it('adds a row from the Add new data menu', () => {
+  it('adds a row from the Add data menu', () => {
     openTable(table.name);
 
     cy.get(tooljetDatabaseSelectors.addNewDataButton).first().click();
@@ -96,8 +94,7 @@ describe('ToolJet Database - row operations', () => {
 
     selectRow(2);
     cy.get(tooljetDatabaseSelectors.deleteRowsButton).click();
-    // scoped to the modal so the toolbar's "Delete row" button is not matched
-    cy.get('.modal-content').contains('button', 'Delete').click();
+    cy.get(tooljetDatabaseSelectors.deleteRowsConfirm).click();
 
     cy.get(tooljetDatabaseSelectors.totalRecords).should('contain.text', '2 records');
     apiSelectRows(table.id, envs.development).then((rows) => {
@@ -112,7 +109,7 @@ describe('ToolJet Database - row operations', () => {
     selectRow(1);
     selectRow(3);
     cy.get(tooljetDatabaseSelectors.deleteRowsButton).click();
-    cy.get('.modal-content').contains('button', 'Delete').click();
+    cy.get(tooljetDatabaseSelectors.deleteRowsConfirm).click();
 
     cy.get(tooljetDatabaseSelectors.totalRecords).should('contain.text', '1 records');
     apiSelectRows(table.id, envs.development).then((rows) => {

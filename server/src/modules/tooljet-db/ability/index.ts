@@ -138,6 +138,11 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can([FEATURE_KEY.PROXY_POSTGREST], InternalTable);
     }
 
+    // Same people who edit a row through the proxy from the dashboard; never a data query.
+    if (isUserLoggedin && (superAdmin || isAdmin || isBuilder || userPermission.tjdbCRUD)) {
+      can([FEATURE_KEY.SET_ROW_DEFAULT], InternalTable);
+    }
+
     // The same opt-in lets signed-in members list tables and read a table's schema, which RunJS
     // code needs to discover table ids and columns for the proxy. Migrations and dependents stay
     // builder/admin only.

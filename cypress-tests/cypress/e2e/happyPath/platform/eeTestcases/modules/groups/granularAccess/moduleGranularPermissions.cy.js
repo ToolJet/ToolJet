@@ -1,3 +1,4 @@
+import { itemsDashboardSelector } from "Support/utils/platform/itemsDashboard";
 import { commonSelectors, commonWidgetSelector } from "Selectors/common";
 import { versionModalSelector } from "Selectors/platform/eeCommon";
 import { moduleSelectors } from "Selectors/platform/modules";
@@ -91,8 +92,8 @@ describe("Modules — Granular Permissions", () => {
           .trigger("mousehover")
           .trigger("mouseenter")
           .within(() => {
-            cy.get('[data-cy="view-button"]').should("exist");
-            cy.get('[data-cy="edit-button"]').should("not.exist");
+            cy.get(itemsDashboardSelector.rowModuleViewButton).should("exist");
+            cy.get(itemsDashboardSelector.rowEditButton).should("not.exist");
           });
       }
     );
@@ -111,7 +112,7 @@ describe("Modules — Granular Permissions", () => {
         cy.get(commonSelectors.appCard(consumerAppName))
           .trigger("mousehover")
           .trigger("mouseenter")
-          .find(commonSelectors.editButton)
+          .find(itemsDashboardSelector.rowEditButton)
           .click({ force: true });
         cy.wait(2000);
 

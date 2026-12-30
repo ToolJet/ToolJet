@@ -3,8 +3,9 @@ import { apiAddUserToGroup, apiCreateGroup } from 'Support/utils/manageGroups';
 import {
   TIERS,
   apiPublishV1,
+  expectFolderEmpty,
   expectFolderListed,
-  expectFolderMenuAbsent,
+  expectFolderNotManageable,
   loginAs,
   loginAsAdmin,
   openAllApps,
@@ -120,7 +121,7 @@ describe('Apps — Folder Permission Tiers', { retries: 0 }, () => {
 
         phase('View apps: listed, not editable, folder not manageable');
         expectListedInFolder(ctx.folderName, ctx.insideName);
-        expectFolderMenuAbsent(ctx.folderName);
+        expectFolderNotManageable(ctx.folderName);
         expectRestricted(ctx.insideId);
         expectNotListed(ctx.outsideName);
 
@@ -128,7 +129,7 @@ describe('Apps — Folder Permission Tiers', { retries: 0 }, () => {
         adminChangesTierTo(ctx, TIERS.editItems);
         expectEditable(ctx.insideId);
         openAppsDashboard();
-        expectFolderMenuAbsent(ctx.folderName);
+        expectFolderNotManageable(ctx.folderName);
         expectRestricted(ctx.outsideId);
 
         phase('Edit folder: cascades Edit apps');
@@ -157,7 +158,7 @@ describe('Apps — Folder Permission Tiers', { retries: 0 }, () => {
       expectFolderListed(unauthorizedFolderName, false);
 
       openFolder(authorizedFolderName);
-      cy.get(commonSelectors.empytyFolderImage).should('be.visible');
+      expectFolderEmpty(authorizedFolderName);
     });
   });
 

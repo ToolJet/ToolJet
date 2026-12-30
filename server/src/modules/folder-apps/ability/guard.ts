@@ -93,17 +93,10 @@ export class FeatureAbilityGuard extends AbilityGuard {
       });
       if (apps.length !== new Set(appIds).size) return false;
 
-      if (request.body?.app_id) {
-        // Single-app path: creating also requires the caller to own the app; deleting only
-        // requires folder ownership (app workspace membership is already enforced above).
-        const app = apps[0];
-        request.tj_allow_owner_folder_app_create = folderOwnedByUser && app.userId === request.user.id;
-        request.tj_allow_owner_folder_app_delete = folderOwnedByUser;
-        request.tj_folder_app_type_mismatch = !!(folder.type && app.type && folder.type !== app.type);
-      } else {
-        // Bulk path (app_ids): folder ownership alone is not enough.
-        request.tj_allow_owner_folder_app_create = folderOwnedByUser;
-      }
+      request.tj_allow_owner_folder_app_create =
+        folderOwnedByUser && apps.every((app) => app.userId === request.user.id);
+      request.tj_allow_owner_folder_app_delete = folderOwnedByUser;
+      request.tj_folder_app_type_mismatch = !!folder?.type && apps.some((app) => app.type && app.type !== folder.type);
       // Adding an app to a folder makes it editable for the folder's owner/editors, so every add path
       // (owner or folder-granular) needs edit access on the apps before the add. The factory checks these.
       request.tj_folder_add_app_ids = appIds;

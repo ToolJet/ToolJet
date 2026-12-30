@@ -18,6 +18,8 @@ interface Features {
   [FEATURE_KEY.QUERIES_LINKED_TO_DATASOURCE]: FeatureConfig;
   [FEATURE_KEY.QUERIES_DATASOURCE_LINKED_TO_MARKETPLACE_PLUGIN]: FeatureConfig;
   [FEATURE_KEY.VALIDATE_OPTIONS]: FeatureConfig;
+  [FEATURE_KEY.SUGGEST]: FeatureConfig;
+  [FEATURE_KEY.RECEIVE_SUGGESTION]: FeatureConfig;
 }
 
 export interface FeaturesConfig {

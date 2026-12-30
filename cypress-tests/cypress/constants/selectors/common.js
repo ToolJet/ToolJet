@@ -2,6 +2,13 @@ export const cyParamName = (paramName = "") => {
   return String(paramName).toLowerCase().replace(/\s+/g, "-");
 };
 
+// Mirrors the frontend generateCypressDataCy: the hooks on dashboard rows, pins and menus are built from item names with it.
+export const dashboardCyName = (name = "") =>
+  String(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
 export const commonSelectors = {
   deleteWorkFlowOption: "[data-cy=delete-workflow-card-option]",
   globalWorkFlowsIcon: '[data-cy="icon-workflows"]',
@@ -43,7 +50,8 @@ export const commonSelectors = {
   loginButton: '[data-cy="login-button"]',
   dropdown: "[data-cy=workspace-dropdown]",
   backButton: "[data-cy=left-sidebar-back-button]",
-  appCreateButton: "[data-cy=create-new-apps-button]",
+  // "Add new app": in the page header once the list has items, in the empty state before that
+  appCreateButton: '[data-cy="add-new-blank-app"]',
   createButton: "[data-cy=create-button]",
   appNameInput: "[data-cy=app-name-input]",
   launchButton: "[data-cy=launch-button]",
@@ -52,7 +60,7 @@ export const commonSelectors = {
   cancelButton: "[data-cy=cancel-button]",
   modalComponent: "[data-cy=modal-component]",
   modalMessage: "[data-cy=modal-message]",
-  createNewFolderButton: "[data-cy=create-new-folder-button]",
+  createNewFolderButton: '[data-cy="add-new-folder"]',
   folderNameInput: "[data-cy=folder-name-input]",
   createFolderButton: "[data-cy=create-folder-button]",
   folderList: ".react-select__menu-list",
@@ -72,7 +80,7 @@ export const commonSelectors = {
   inputUserSearch: '[data-cy="input-field-user-filter-search"]',
   filterButton: '[data-cy="filter-button"]',
   copyIcon: '[data-cy="copy-icon"]',
-  addWorkspaceButton: '[data-cy="add-new-workspace-link"]',
+  addWorkspaceButton: '[data-cy="add-new-workspace-button"]',
   createWorkspaceButton: '[data-cy="create-workspace-button"]',
   workspaceLoginUrl: "[data-cy=workspace-login-url]",
   workspaceName: '[data-cy="workspace-name"]:eq(0)',
@@ -96,6 +104,7 @@ export const commonSelectors = {
   homePageIcon: '[data-cy="icon-home"]',
   databaseIcon: '[data-cy="icon-database"]',
   profileSettings: '[data-cy="profile-settings"]',
+  profileMenuTrigger: '[data-cy="profile-menu-trigger"]',
   workspaceSettings: '[data-cy="workspace-settings"]',
   manageUsersOption: '[data-cy="users-list-item"]',
   manageGroupsOption: '[data-cy="groups-list-item"]',
@@ -217,11 +226,11 @@ export const commonSelectors = {
   appHeaderLable: '[data-cy="app-header-label"]',
 
   folderListcard: (folderName) => {
-    return `[data-cy="${cyParamName(folderName)}-list-card"]`;
+    return `[data-cy="${dashboardCyName(folderName)}-row"]`;
   },
 
   appCard: (appName) => {
-    return `[data-cy="${cyParamName(appName)}-card"]`;
+    return `[data-cy="${dashboardCyName(appName)}-row"]`;
   },
 
   appTitle: (appName) => {
@@ -229,7 +238,7 @@ export const commonSelectors = {
   },
 
   appCardOptions: (options) => {
-    return `[data-cy="${cyParamName(options)}-card-option"]`;
+    return `[role="menuitem"]:contains("${options}")`;
   },
 
   modalTitle: (title) => {
@@ -250,7 +259,8 @@ export const commonSelectors = {
   },
   inspectorPinIcon: '.d-flex > [data-cy="left-sidebar-inspector"]',
   groupInputFieldLabel: '[data-cy="select-group-label"]',
-  pageSectionHeader: '[data-cy="dashboard-section-header"]',
+  // Redesigned list pages title themselves with an h1 in main; older pages keep the header label.
+  pageSectionHeader: '[data-cy="dashboard-section-header"], main h1',
   yesButton: '[data-cy="yes-button"]',
 
   documentationLink: '[data-cy="read-documentation-option-button"]',
@@ -272,24 +282,25 @@ export const commonSelectors = {
   createAppTitle: '[data-cy="create-app-title"]',
   appNameLabel: '[data-cy="app-name-label"]',
   appNameInput: '[data-cy="app-name-input"]',
-  appNameInfoLabel: '[data-cy="app-name-info-label"]',
-  createAppButton: '[data-cy="create-app"]',
+  appNameInfoLabel: '[data-cy="app-name-description-label"]',
+  createAppButton: '[data-cy="create-front-end-button"]',
   renameApptitle: '[data-cy="rename-app-title"]',
   // Opens the Rename app modal in the editor header
   // (frontend/src/AppBuilder/Header/EditAppName.jsx:55).
   editAppNameButton: '[data-cy="edit-app-name-button"]',
-  renameAppButton: '[data-cy="rename-app"]',
-  cloneAppTitle: '[data-cy="clone-app-title"]',
-  cloneAppButton: '[data-cy="clone-app"]',
+  renameAppButton: '[data-cy="rename-app-button"]',
+  // The dashboard's rename dialog; the editor header renames inline.
+  dashboardRenameAppButton: '[data-cy="rename-front-end-button"]',
+  deleteAppButton: '[data-cy="delete-front-end-button"]',
+  cloneAppTitle: '[data-cy="duplicate-app-title"]',
+  cloneAppButton: '[data-cy="duplicate-front-end-button"]',
   appNameErrorLabel: '[data-cy="app-name-error-label"]',
   createAppBuildMode: '[data-cy="create-app-build-mode"]',
   importAppTitle: '[data-cy="import-an-app"]',
-  importAppButton: '[data-cy="import-app"]',
-  chooseFromTemplateButton: '[data-cy="choose-from-template-button"]',
-  CreateAppFromTemplateButton: '[data-cy="create-new-app-from-template-title"]',
-  createApplicationFromTemplateButton: '[data-cy="create-application-from-template-button"]',
-  templateSearchInput: '[data-cy="search-input-field"]',
-  templateCard: (templateName) => `[data-cy="${templateName}-list-item"]`,
+  importAppButton: '[data-cy="import-front-end-button"]',
+  chooseFromTemplateButton: '[data-cy="more-actions-create-from-template"]',
+  CreateAppFromTemplateButton: '[data-cy="create-from-template-title"]',
+  createFromTemplateSubmit: '[data-cy="create-from-template-front-end-button"]',
   settingsIcon: '[data-cy="settings-icon"]',
   previewSettings: '[data-cy="preview-settings"]',
   previewText: '[data-cy="preview-chip"]',
@@ -319,7 +330,6 @@ export const commonSelectors = {
     return `[data-cy="${cyParamName(fieldName)}-is-required-field-alert-text"]`;
   },
   pageLogo: 'svg[viewBox="0 0 375 63"], [data-cy="page-logo"]',
-  homePageIcon: '[data-cy="home-page-icon"]',
 };
 
 export const commonWidgetSelector = {

@@ -15,10 +15,10 @@ export const commonText = {
   password: "password",
   loginErrorToast: "Invalid email or password",
   welcomeTooljetWorkspace: "Welcome to your new ToolJet workspace",
-  changeIconOption: "Change Icon",
-  addToFolderOption: "Add to folder",
+  changeIconOption: "Customize icon",
+  addToFolderOption: "Move to folder",
   removeFromFolderOption: "Remove from folder",
-  cloneAppOption: "Clone app",
+  cloneAppOption: "Duplicate app",
   exportAppOption: "Export app",
   deleteAppOption: "Delete app",
   cancelButton: "Cancel",
@@ -175,7 +175,7 @@ export const commonText = {
   groupInputFieldLabel: "Select groups",
   documentationLink: "Read Documentation",
   constantsNameError:
-    "Constant name should start with a letter or underscore and can only contain letters, numbers and underscores",
+    "Name can only contain letters, numbers and underscores, and cannot start with a number",
   constantsValueError:
     "Value should be less than 10000 characters and cannot be empty",
 

@@ -2,6 +2,7 @@ import { commonSelectors } from "Selectors/common";
 import { moduleSelectors } from "Selectors/platform/modules";
 import { deleteDownloadsFolder } from "Support/utils/common";
 import { createModuleViaAPI, openModulesList } from "Support/utils/platform/modules";
+import { chooseRowAction } from "Support/utils/platform/itemsDashboard";
 
 
 describe("Module Export", () => {
@@ -39,15 +40,7 @@ describe("Module Export", () => {
 
     openModulesList();
 
-    // Same card-menu convention already used for "rename module"/"delete module"
-    // in Support/utils/platform/modules.js (renameModuleFromList /
-    // attemptDeleteModuleFromList) — hover the card, open its menu, pick the option.
-    cy.get(commonSelectors.appCard(moduleName))
-      .trigger("mousehover")
-      .trigger("mouseenter")
-      .find(moduleSelectors.appCardMenuIcon)
-      .click({ force: true });
-    cy.get(commonSelectors.appCardOptions("export module")).click();
+    chooseRowAction(moduleName, "Export module");
 
     cy.verifyToastMessage(
       commonSelectors.toastMessage,

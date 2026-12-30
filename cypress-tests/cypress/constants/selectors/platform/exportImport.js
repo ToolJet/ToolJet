@@ -25,23 +25,24 @@ export const exportAppModalSelectors = {
   exportAllButton: '[data-cy="export-all-button"]',
   exportSelectedVersionButton: '[data-cy="export-selected-version-button"]',
   modalCloseButton: '[data-cy="modal-close-button"]',
+  exportTableSchemaCheckbox: '[data-cy="export-tooljet-table-schema-checkbox"]',
   otherVersionSection: '[data-cy="other-version-section"]',
   versionText: (versionText) => {
-    return `[data-cy="${cyParamName(versionText)}-text"]`;
+    return `[data-cy$="version-section"] label:contains("${versionText}")`;
   },
   versionRadioButton: (versionText) => {
     return `[data-cy="${cyParamName(versionText)}-radio-button"]`;
   },
   versionCreatedTime: (versionText) => {
-    return `[data-cy="${versionText}-version-wrapper"] > .d-flex > [data-cy="created-date-label"]`;
+    return `[data-cy="${cyParamName(versionText)}-radio-button-helper-text"]`;
   }
 };
 
 export const importSelectors = {
-  dropDownMenu: '[data-cy="import-dropdown-menu"]',
+  dropDownMenu: '[data-cy="page-header-more-actions"]',
   importAnApplication: '[data-cy="import-an-application"]',
-  importOptionLabel: '[data-cy="import-option-label"]',
+  importOptionLabel: '[data-cy="more-actions-import-from-device"]',
   importOptionInput: '[data-cy="import-option-input"]',
   importAppTitle: '[data-cy="import-app-title"]',
-  importAppButton: '[data-cy="import-app"]',
+  importAppButton: '[data-cy="import-front-end-button"]',
 };

@@ -464,9 +464,11 @@ describe('Table-ADDROWFORM-021 the form settles instead of re-rendering forever'
 describe('Table-ADDROWFORM-022 typography follows the table', () => {
   // The table renders IBM Plex Sans from the page body. The Inter-based `tw-font-title-*` / `tw-font-body-*`
   // utilities set their own family, and native inputs do not inherit one, so both are checked here.
+  // `[font-family:inherit]` is emitted after those utilities, so a node carrying it is not drawn in Inter.
   const interClasses = (root) =>
     [...root.querySelectorAll('[class]')]
       .filter((node) => /(^|\s)tw-font-(title|body|code)/.test(node.getAttribute('class')))
+      .filter((node) => !node.classList.contains('[font-family:inherit]'))
       .map((node) => node.getAttribute('class'));
 
   test('Table-ADDROWFORM-022 the form sets no Inter font family, and inputs inherit the page font', () => {

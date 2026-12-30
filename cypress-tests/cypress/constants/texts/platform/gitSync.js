@@ -2,6 +2,7 @@
 export const gitSyncText = {
   lockBanner: (branchName, pageContext) =>
     `${branchName} is locked. Create a branch to add or edit ${pageContext}.`,
+  lockBannerHint: "is locked. Create a branch to add or edit",
   releasedBranchBanner: "This branch has been released and is now read-only",
 
   switchBranchTitle: "Switch branch",

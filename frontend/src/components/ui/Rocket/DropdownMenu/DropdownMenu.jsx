@@ -26,7 +26,7 @@ import {
 const contentClasses = [
   'tw-bg-background-surface-layer-01',
   'tw-border-solid tw-border-border-default',
-  'tw-shadow-elevation-300',
+  'tw-shadow-[shadow:var(--elevation-300-box-shadow)]',
   'tw-rounded-lg',
   'tw-text-text-default',
 ].join(' ');
@@ -45,10 +45,16 @@ DropdownMenuContent.propTypes = {
 // ── Item ─────────────────────────────────────────────────────────────────────
 
 const itemClasses = [
-  'tw-text-text-default',
+  'tw-cursor-pointer tw-text-text-default',
   'tw-rounded-md',
-  'focus:tw-bg-interactive-hover focus:tw-text-text-default',
-  'data-[disabled]:tw-opacity-50 data-[disabled]:tw-pointer-events-none',
+  // Radix focuses items on pointer hover, so focus: is hover and focus-visible: is keyboard focus
+  'focus:tw-bg-interactive-default focus:tw-text-text-default',
+  'focus-visible:tw-bg-transparent focus-visible:tw-shadow-interactive-focus-outline',
+  // After any keyboard input Chrome also treats pointer-driven focus as focus-visible, which would show the keyboard ring
+  // on hover. While the pointer is over the item, hover wins (important, because focus-visible is generated later).
+  'hover:!tw-bg-interactive-default hover:!tw-shadow-none',
+  'active:!tw-bg-interactive-hover',
+  'data-[disabled]:tw-text-text-placeholder data-[disabled]:tw-opacity-100 data-[disabled]:tw-pointer-events-none',
 ].join(' ');
 
 const DropdownMenuItem = forwardRef(function DropdownMenuItem({ className, inset, destructive, ...props }, ref) {
@@ -71,7 +77,7 @@ DropdownMenuItem.propTypes = {
 // ── CheckboxItem ─────────────────────────────────────────────────────────────
 
 const checkRadioClasses = [
-  'tw-text-text-default',
+  'tw-cursor-pointer tw-text-text-default',
   'tw-rounded-md',
   'focus:tw-bg-interactive-hover focus:tw-text-text-default',
   'data-[disabled]:tw-opacity-50 data-[disabled]:tw-pointer-events-none',
@@ -148,7 +154,7 @@ const DropdownMenuSubTrigger = forwardRef(function DropdownMenuSubTrigger({ clas
       ref={ref}
       inset={inset}
       className={cn(
-        'tw-text-text-default tw-rounded-md',
+        'tw-cursor-pointer tw-text-text-default tw-rounded-md',
         'focus:tw-bg-interactive-hover data-[state=open]:tw-bg-interactive-hover',
         className
       )}

@@ -3,7 +3,9 @@ import { immer } from 'zustand/middleware/immer';
 // Imported from the module file, not the '@/_services' barrel: the barrel re-exports
 // tooljetDatabase.service.js, which imports this store back - going through the barrel would
 // close an ESM import cycle and leave `currentEnvironmentId` in the TDZ at module-eval time.
-import { appEnvironmentService } from '@/_services/app_environment.service';
+import { queryClient } from '@/_helpers/queryClient';
+import { workspaceEnvironmentsQuery } from '@/_hooks/useWorkspaceEnvironments';
+import { getWorkspaceId } from '@/_helpers/utils';
 import { toast } from 'react-hot-toast';
 import { tooljetDatabaseService } from '@/_services/tooljetDatabase.service';
 import { getColumnDataType, isEnvironmentLocked } from '@/TooljetDatabase/constants';
@@ -11,15 +13,23 @@ import { getColumnDataType, isEnvironmentLocked } from '@/TooljetDatabase/consta
 const initialState = {
   environments: [],
   selectedEnvironment: null,
-  queryFilters: {},
-  sortFilters: {},
-  pageCount: 1,
-  pageSize: 50,
-  // Set by Table/index.jsx, which is the only component holding every derived cache an environment
-  // switch has to clear. Never select this into a component - it is a callback slot, not state.
-  onEnvironmentSwitch: null,
+  // What each open table was last showing, by table id. A table with no entry shows DEFAULT_VIEW.
+  views: {},
+  // The table whose view the grid is showing. Rows are read only once it matches the open table, so the first
+  // read of a newly opened table never carries the previous table's filters (a 400 if the column is absent).
+  viewTableId: null,
+  // `<environment id>|<table id>` of the last table whose saved filters and sort were checked against its columns. Rows
+  // with such rules wait for it (see useTableRows): a rule naming a missing column is a 400.
+  viewCheckedFor: null,
   migrationsVersion: 0,
+  // The history drawer is opened from more than one place (the header's environment menu, the table toolbar).
+  isMigrationHistoryOpen: false,
 };
+
+export const DEFAULT_VIEW = { queryFilters: {}, sortFilters: {}, pageCount: 1, pageSize: 50, scrollTop: 0 };
+
+// The view of the table the grid is on. Components select a field of it, never the whole object.
+export const selectView = (state) => state.views[state.viewTableId] ?? DEFAULT_VIEW;
 
 // Per tab, so a reload or a trip out of the dashboard returns to the same environment. Only the
 // in-memory selection is reset on unmount (resetStore), never this key - App Builder reads the
@@ -43,25 +53,42 @@ const writeSelectedEnvironmentId = (environmentId) => {
 // Mirrors the useState setter contract these actions replace: a value or an updater function.
 const applyUpdate = (previous, next) => (typeof next === 'function' ? next(previous) : next);
 
+// Edits the open table's view, creating it on first write. Nothing to edit with no table open.
+const editView = (set, change) =>
+  set((state) => {
+    if (state.viewTableId == null) return;
+    change((state.views[state.viewTableId] ??= { ...DEFAULT_VIEW }));
+  });
+
 export const useTjdbStore = create(
   zustandDevTools(
-    immer((set, get) => ({
+    immer((set) => ({
       ...initialState,
       actions: {
         // Org-scoped (no app_id) - CE gets back a single-entry list (its one licensed environment),
-        // EE/licensed orgs get dev/staging/production ordered by priority. Default selection is
-        // the tab's last selection when it is still licensed (after a lapse the list keeps the locked
-        // environments, flagged `enabled: false`), else the lowest-priority entry (development).
-        loadEnvironments: async () => {
-          const { environments: fetchedEnvironments = [] } = await appEnvironmentService.getAllEnvironments();
-          const sorted = [...fetchedEnvironments].sort((a, b) => a.priority - b.priority);
-          const restoredId = readSelectedEnvironmentId();
-          set((state) => {
-            state.environments = sorted;
-            state.selectedEnvironment =
-              sorted.find((env) => env.id === restoredId && !isEnvironmentLocked(env)) ?? sorted[0] ?? null;
-          });
-          return sorted;
+        // EE/licensed orgs get dev/staging/production ordered by priority. Default selection is the
+        // environment in the URL (`preferredEnvironmentId`), else the tab's last selection, each only while
+        // it is still licensed (after a lapse the list keeps the locked environments, flagged
+        // `enabled: false`), else the lowest-priority entry (development).
+        loadEnvironments: async (preferredEnvironmentId) => {
+          const environmentsQuery = workspaceEnvironmentsQuery(getWorkspaceId());
+          const select = (fetched, { keepSelection }) => {
+            const sorted = [...fetched].sort((a, b) => a.priority - b.priority);
+            const usable = (id) => id && sorted.find((env) => env.id === id && !isEnvironmentLocked(env));
+            set((state) => {
+              state.environments = sorted;
+              const current = keepSelection ? usable(state.selectedEnvironment?.id) : null;
+              state.selectedEnvironment =
+                current || usable(preferredEnvironmentId) || usable(readSelectedEnvironmentId()) || sorted[0] || null;
+            });
+            return sorted;
+          };
+          // Shared with the Constants page: a list read within the last visit paints the page at once (rows and
+          // metadata are keyed by environment id, so nothing can load before this), and the read behind it refreshes.
+          const cached = queryClient.getQueryData(environmentsQuery.queryKey);
+          if (cached) select(cached, { keepSelection: false });
+          const fetched = await queryClient.fetchQuery(environmentsQuery);
+          return select(fetched, { keepSelection: !!cached });
         },
 
         // The single metadata read. Six copies of this body used to exist, and exactly one of them
@@ -71,8 +98,8 @@ export const useTjdbStore = create(
         //
         // Returns rather than sets: setColumns/setForeignKeys/setConfigurations live in
         // TooljetDatabaseContext and stay there (design doc 3.4), so a store action cannot call them.
-        fetchTableMetadata: async (organizationId, tableName) => {
-          const { data = [], error } = await tooljetDatabaseService.viewTable(organizationId, tableName);
+        fetchTableMetadata: async (organizationId, tableName, environmentId) => {
+          const { data = [], error } = await tooljetDatabaseService.viewTable(organizationId, tableName, environmentId);
           if (error) {
             toast.error(error?.message ?? `Error fetching metadata for table "${tableName}"`);
             return null;
@@ -91,57 +118,114 @@ export const useTjdbStore = create(
           };
         },
 
+        // A new filter, sort or page size makes the current page number meaningless, so these return to
+        // page 1 here rather than trusting every caller to remember. They write the open table's view.
         setQueryFilters: (next) =>
-          set((state) => {
-            state.queryFilters = applyUpdate(state.queryFilters, next);
+          editView(set, (view) => {
+            view.queryFilters = applyUpdate(view.queryFilters, next);
+            view.pageCount = 1;
           }),
         setSortFilters: (next) =>
-          set((state) => {
-            state.sortFilters = applyUpdate(state.sortFilters, next);
+          editView(set, (view) => {
+            view.sortFilters = applyUpdate(view.sortFilters, next);
+            view.pageCount = 1;
           }),
         setPageCount: (next) =>
-          set((state) => {
-            state.pageCount = applyUpdate(state.pageCount, next);
+          editView(set, (view) => {
+            view.pageCount = applyUpdate(view.pageCount, next);
           }),
         setPageSize: (next) =>
-          set((state) => {
-            state.pageSize = applyUpdate(state.pageSize, next);
+          editView(set, (view) => {
+            view.pageSize = applyUpdate(view.pageSize, next);
+            view.pageCount = 1;
           }),
 
-        registerEnvironmentSwitchHandler: (handler) =>
+        // By table id, not the open table: the grid reports after a delay while it is mounted, and it belongs to the
+        // table it was mounted for. A report that is still pending when the grid unmounts is dropped, never delivered.
+        // A table with no view yet and a position of 0 stays without one.
+        setScrollTop: (tableId, scrollTop) =>
           set((state) => {
-            state.onEnvironmentSwitch = handler;
+            if (!state.views[tableId] && scrollTop === 0) return;
+            (state.views[tableId] ??= { ...DEFAULT_VIEW }).scrollTop = scrollTop;
           }),
 
-        // Bumped whenever a migration is recorded. EnvironmentSwitcher owns the migration-chain fetch
+        // Switching tables only moves the pointer: each table keeps its own view, so a table that was open
+        // before comes back as it was and no render sees the new table with the old filters.
+        openTableView: (tableId) =>
+          set((state) => {
+            state.viewTableId = tableId;
+          }),
+
+        // After a schema edit: a saved filter or sort may name a column that is gone. By table id, since "Edit table"
+        // works on any table in the panel. The open table falls back to DEFAULT_VIEW.
+        resetView: (tableId) =>
+          set((state) => {
+            delete state.views[tableId];
+          }),
+
+        // Views live as long as their tab: closing a tab (or deleting its table) forgets its view.
+        pruneViews: (openTableIds) =>
+          set((state) => {
+            Object.keys(state.views).forEach((tableId) => {
+              if (!openTableIds.includes(tableId)) delete state.views[tableId];
+            });
+          }),
+
+        // Filters and sort saved in this browser, put back for the tables that have no view yet. Pagination and scroll
+        // are never saved.
+        hydrateViews: (saved) =>
+          set((state) => {
+            Object.entries(saved).forEach(([tableId, { queryFilters, sortFilters }]) => {
+              if (!state.views[tableId]) state.views[tableId] = { ...DEFAULT_VIEW, queryFilters, sortFilters };
+            });
+          }),
+
+        // A filter or sort naming a column the table does not have there (not promoted to this environment yet, or
+        // dropped by a schema edit) is a PostgREST 400, so it is removed once the table's columns are known.
+        dropViewRulesForMissingColumns: (tableId, columnNames) =>
+          set((state) => {
+            state.viewCheckedFor = `${state.selectedEnvironment?.id ?? ''}|${tableId}`;
+            const view = state.views[tableId];
+            if (!view) return;
+            const known = new Set(columnNames);
+            const keepKnown = (rules) =>
+              Object.fromEntries(Object.entries(rules).filter(([, { column }]) => !column || known.has(column)));
+            view.queryFilters = keepKnown(view.queryFilters);
+            view.sortFilters = keepKnown(view.sortFilters);
+          }),
+
+        // Bumped whenever a migration is recorded. useTableMigrations owns the migration-chain fetch
         // in local state; this is the one signal that tells it to re-read. Called from useMigrationModal
-        // and TableListItem (which calls deleteTable directly).
+        // and the Tables panel (which calls deleteTable directly).
         bumpMigrations: () =>
           set((state) => {
             state.migrationsVersion += 1;
           }),
 
-        // The one ordered environment switch. Two independent useEffects used to do this - one for
-        // rows (index.jsx), one for metadata (Table/index.jsx) - with no ordering guarantee between
-        // them, so the grid could briefly render the new environment's rows against the old
-        // environment's columns.
+        openMigrationHistory: () =>
+          set((state) => {
+            state.isMigrationHistoryOpen = true;
+          }),
+        closeMigrationHistory: () =>
+          set((state) => {
+            state.isMigrationHistoryOpen = false;
+          }),
+
+        // The one ordered environment switch. Rows and column metadata follow on their own (the environment is in
+        // their query keys).
         //
-        // Filters and sort are reset rather than carried over: a filter on a column that has not
-        // been promoted yet is a PostgREST 400 in the target environment, and "page 7" means
-        // nothing when dev has 12 rows and prod has 400k.
-        // ponytail: reset-all. If side-by-side env comparison ("show status=failed in dev, then in
-        // prod") becomes a real workflow, keep queryFilters/sortFilters across the switch and reset
-        // only pagination, gated on the filtered columns existing in the target env's freshly
-        // fetched metadata. Do not build the envId x tableId cache until someone asks for it.
-        switchEnvironment: async (environment) => {
+        // Filters and sort stay across the switch (the same filter is applied in the next environment); the page and
+        // scroll do not, since "page 7" means nothing when dev has 12 rows and prod has 400k. Rules naming a column the
+        // target environment lacks are dropped when its columns arrive (dropViewRulesForMissingColumns).
+        switchEnvironment: (environment) => {
           writeSelectedEnvironmentId(environment.id);
           set((state) => {
             state.selectedEnvironment = environment;
-            state.queryFilters = {};
-            state.sortFilters = {};
-            state.pageCount = 1;
+            Object.values(state.views).forEach((view) => {
+              view.pageCount = 1;
+              view.scrollTop = 0;
+            });
           });
-          await get().onEnvironmentSwitch?.();
         },
 
         // Called on TooljetDatabase unmount (leaving the admin panel). This store is a module-level

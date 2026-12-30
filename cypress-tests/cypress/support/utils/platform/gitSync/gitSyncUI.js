@@ -21,6 +21,16 @@ export const visitGitSyncPage = (ctx, { branch, page = "" } = {}) => {
 };
 
 /**
+ * The lock banner of the dashboard and data source list pages. It has no data-cy; its text is the hook.
+ *
+ * @tjType gitSyncUI.workspaceLockBanner
+ * @tjBlock gitSync
+ * @tjUsage workspaceLockBanner().should("have.text", gitSyncText.lockBanner(ctx.baseBranch, "apps"))
+ * @tjDom p "<branch> is locked. Create a branch to add or edit <page>."
+ */
+export const workspaceLockBanner = () => cy.contains("p", gitSyncText.lockBannerHint);
+
+/**
  * @tjType gitSyncUI.openBranchPopover
  * @tjBlock gitSync
  * @tjUsage openBranchPopover()
@@ -170,21 +180,21 @@ export const githubFieldError = (key) =>
 
 /**
  * Open an app in the builder the way a user does: dashboard on `branch`,
- * hover the app card, click Edit. Deep-linking `/<ws>/apps/<uuid>` without the
- * dashboard first loops on GET /api/session, so always enter through the card.
+ * search the app, hover its row, click Edit. Deep-linking `/<ws>/apps/<uuid>` without the
+ * dashboard first loops on GET /api/session, so always enter through the row.
  *
  * @tjType gitSyncUI.openApp
  * @tjBlock gitSync
  * @tjUsage openAppFromDashboardViaUI(ctx, branch.name, appName) / (ctx, branch.name, moduleName, { page: "modules" })
- * @tjDom [data-cy$="-card"] → a "Edit"
+ * @tjDom [data-cy="search-input"] → [data-cy="<name>-row"] → [data-cy$="-edit-button"]
  */
 export const openAppFromDashboardViaUI = (ctx, branch, appName, { page = "" } = {}) => {
   visitGitSyncPage(ctx, { branch, page });
-  cy.contains('[data-cy$="-card"]', appName, { timeout: 30000 })
-    .should("be.visible")
-    .realHover();
-  // The unsynced icon can keep the card from showing its hover buttons; the Edit link is what matters here.
-  cy.contains('[data-cy$="-card"]', appName).contains("a", "Edit").click({ force: true });
+  // An app inside a folder is not a root row; search lists it either way.
+  cy.get(GS.dashboardSearchInput).should("be.visible").clear().type(appName);
+  cy.get(GS.appCard(appName), { timeout: 30000 }).should("be.visible").realHover();
+  // The row's quick actions stay hidden until it is hovered; the Edit button is what matters here.
+  cy.get(GS.appCard(appName)).find(GS.rowEditButton).click({ force: true });
   cy.url({ timeout: 30000 }).should("include", "/apps/");
   // Editors differ by type and mode (no branch menu in single-branch, no git CTA once a version is saved).
   const editorReady = page

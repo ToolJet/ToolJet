@@ -1,5 +1,5 @@
 import { fake } from "Fixtures/fake";
-import { dsCommonSelector } from "Selectors/marketplace/common";
+import { uiOpenDataSource } from "Support/utils/platform/dataSourceFolders";
 import { commonSelectors } from "Selectors/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
 import { fillDSConnectionForm } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
@@ -30,8 +30,7 @@ describe("SendGrid", () => {
             sendgridApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(sendgridDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(sendgridDataSourceName)).click();
+        uiOpenDataSource(sendgridDataSourceName);
         verifyConnectionFormUI(sendgridUIConfig.defaultFields);
     });
 
@@ -43,8 +42,7 @@ describe("SendGrid", () => {
             sendgridApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(sendgridDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(sendgridDataSourceName)).click();
+        uiOpenDataSource(sendgridDataSourceName);
 
         fillDSConnectionForm(sendgridFormConfig, []);
 
@@ -63,8 +61,7 @@ describe("SendGrid", () => {
             sendgridApiOptions
         );
         cy.visit('/my-workspace/data-sources');
-        cy.waitForElement(dsCommonSelector.dataSourceNameButton(sendgridDataSourceName));
-        cy.get(dsCommonSelector.dataSourceNameButton(sendgridDataSourceName)).click();
+        uiOpenDataSource(sendgridDataSourceName);
 
         verifyConnectionFormUI(sendgridUIConfig.defaultFields);
 

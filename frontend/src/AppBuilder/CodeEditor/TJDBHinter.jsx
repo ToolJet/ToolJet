@@ -2,6 +2,7 @@
 import React, { useEffect, useLayoutEffect } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { javascript } from '@codemirror/lang-javascript';
+import { EditorView } from '@codemirror/view';
 import { getCodeTheme } from './codeTheme';
 
 import ErrorBoundary from '@/_ui/ErrorBoundary';
@@ -181,7 +182,7 @@ const TJDBCodeEditor = (props) => {
                 maxHeight={'350px'}
                 width="100%"
                 theme={theme}
-                extensions={[langExtention]}
+                extensions={[langExtention, EditorView.lineWrapping]}
                 onChange={handleOnChange}
                 basicSetup={setupConfig}
                 style={{

@@ -1,5 +1,4 @@
 import { commonSelectors } from 'Selectors/common';
-import { dashboardSelector } from 'Selectors/platform/dashboard';
 import { apiCreateGroup } from 'Support/utils/manageGroups';
 import {
   RESOURCES,
@@ -9,16 +8,19 @@ import {
   apiCreateItem,
   apiGetItemIdsInFolder,
   apiGrantFolderTier,
+  expectFolderEmpty,
   loginAs,
   openAll,
   openFolder,
   openList,
-  pickItem,
-  toggleItemsPicker,
   uiAddItemToFolder,
+  uiExpectFolderOptions,
   uiOpenAddToFolder,
+  uiOpenBulkMove,
   uiPickFolder,
+  uiSelectItems,
   uiSubmitAddToFolder,
+  uiSubmitBulkMove,
 } from 'Support/utils/platform/folderPermissions';
 
 describe('Modules — Moving Modules Between Folders', { retries: 0 }, () => {
@@ -68,11 +70,9 @@ describe('Modules — Moving Modules Between Folders', { retries: 0 }, () => {
 
         openList(R);
         uiOpenAddToFolder(moduleName);
-        cy.get(dashboardSelector.selectFolder).click();
-        cy.get(commonSelectors.folderList).should('contain.text', editableName);
-        cy.get(commonSelectors.folderList).should('not.contain.text', inaccessibleName);
-        cy.get(commonSelectors.folderList).contains(editableName).click();
-        uiSubmitAddToFolder(editableName);
+        uiExpectFolderOptions({ offered: editableName, hidden: inaccessibleName });
+        uiPickFolder(editableName);
+        uiSubmitAddToFolder();
 
         openFolder(editableName);
         cy.get(commonSelectors.appCard(moduleName)).should('be.visible');
@@ -89,16 +89,14 @@ describe('Modules — Moving Modules Between Folders', { retries: 0 }, () => {
       setupEditor('Bulk', [folder.id]).then((userEmail) => {
         loginAs(userEmail);
         names.forEach((name) => apiCreateItem(R, name));
+        // left unselected: with every row selected the bar has no Folder menu
+        apiCreateItem(R, `Bulk Unselected Module ${attemptId}`);
 
         openList(R);
-        uiOpenAddToFolder(names[0]);
-        toggleItemsPicker();
-        pickItem(names[1]);
-        pickItem(names[2]);
-        toggleItemsPicker();
-        cy.get(dashboardSelector.bulkMoveSelectedValue).should('contain.text', '3 apps selected');
+        uiSelectItems(names, '3 modules selected');
+        uiOpenBulkMove();
         uiPickFolder(folderName);
-        uiSubmitAddToFolder(folderName);
+        uiSubmitBulkMove(3, folderName);
 
         apiGetItemIdsInFolder(folder.id, R.folderType).then((ids) => expect(ids).to.have.length(3));
         openFolder(folderName);
@@ -143,7 +141,7 @@ describe('Modules — Moving Modules Between Folders', { retries: 0 }, () => {
           openList(R);
           openAll(R);
           openFolder(sourceName);
-          cy.get(commonSelectors.empytyFolderImage).should('be.visible');
+          expectFolderEmpty(sourceName);
         });
       });
     });

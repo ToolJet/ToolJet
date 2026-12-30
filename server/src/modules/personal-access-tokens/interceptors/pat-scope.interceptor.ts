@@ -160,6 +160,22 @@ export function embedSessionDenial(
   return `This session is scoped to a single app and cannot access ${requestedAppId}.`;
 }
 
+/* Pin to the app. Guards resolved it already (slug routes and query runs never carry the uuid
+   in the path); the regex is the fallback for routes with no app guard. */
+function appPinDenial(
+  appId: string,
+  request: { originalUrl?: string; url?: string; tj_app?: { id: string; type?: string } }
+): string | undefined {
+  // Guards set tj_app to the module's own app when a hosted app loads or runs a module; the module belongs to the pinned app's workspace.
+  if (request?.tj_app?.type === 'module') return undefined;
+  const requestedAppId: string | undefined =
+    request?.tj_app?.id ?? extractAppIdFromPath(request?.originalUrl || request?.url);
+  if (requestedAppId && requestedAppId !== appId) {
+    return `This session is scoped to a single app and cannot access ${requestedAppId}.`;
+  }
+  return undefined;
+}
+
 /** Shared app-pinned render ceiling for workspace PAT and OAuth viewer credentials. */
 export function appViewerDenial(
   appId: string,
@@ -171,13 +187,8 @@ export function appViewerDenial(
     return `This session is read-only. App-scoped render sessions may only issue GET requests.`;
   }
 
-  /* Pin to the app. Guards resolved it already (slug routes and query runs never carry the uuid
-       in the path); the regex is the fallback for routes with no app guard. */
-  const requestedAppId: string | undefined =
-    request?.tj_app?.id ?? extractAppIdFromPath(request?.originalUrl || request?.url);
-  if (requestedAppId && requestedAppId !== appId) {
-    return `This session is scoped to a single app and cannot access ${requestedAppId}.`;
-  }
+  const pinDenial = appPinDenial(appId, request);
+  if (pinDenial) return pinDenial;
 
   if (!patAppViewerCanAccess(module, feature)) {
     return (

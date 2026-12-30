@@ -1,5 +1,6 @@
 import { fake } from "Fixtures/fake";
 import { commonSelectors, commonWidgetSelector } from "Selectors/common";
+import { dataSourceFolderSelectors } from "Selectors/platform/dataSourceFolders";
 import { importSelectors } from "Selectors/platform/exportImport";
 import { versionSwitcherSelectors } from "Selectors/platform/version";
 import { renameApp } from "Support/utils/appBuilder/editorHeader";
@@ -101,6 +102,8 @@ describe("App Import", () => {
     cy.intercept("POST", "/api/v2/resources/import").as("importApp");
 
     cy.get(importSelectors.dropDownMenu).should("be.visible").click();
+    // the More actions item closes the menu before the file is picked
+    cy.get(importSelectors.importOptionLabel).click();
     cy.get(importSelectors.importOptionInput)
       .eq(0)
       .selectFile(TEST_DATA.appFiles.multiVersion, { force: true });
@@ -108,9 +111,7 @@ describe("App Import", () => {
     verifyImportModalElements("three-versions");
 
     cy.get(importSelectors.importAppButton).click();
-    cy.get(commonSelectors.toastMessage)
-      .should("be.visible")
-      .and("have.text", importText.appImportedToastMessage);
+    cy.contains(commonSelectors.toastMessage, importText.appImportedToastPattern).should("be.visible");
 
     cy.get(commonSelectors.toastCloseButton).click();
     verifyAppNameInEditor("three-versions");
@@ -131,9 +132,7 @@ describe("App Import", () => {
     }).verifyVisibleElement("have.text", "student");
 
     cy.visit(`${data.workspaceSlug}/data-sources`);
-    cy.get('[data-cy="postgresql-button"]', { timeout: 20000 }).should(
-      "be.visible"
-    );
+    cy.get(dataSourceFolderSelectors.dataSourceRow("postgresql"), { timeout: 20000 }).should("be.visible");
     setupCommunityOrEnterpriseDataSource();
 
     cy.wait("@importApp").then((interception) => {

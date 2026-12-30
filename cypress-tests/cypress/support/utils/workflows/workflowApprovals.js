@@ -4,6 +4,7 @@ import {
   approvalSelector,
   executionsSelector,
   executionsFilterSelector,
+  dashboardFilterSelector,
 } from "Selectors/platform/workflows";
 import { humanWorkflowDefinition } from "Support/utils/workflows/workFlows";
 import { humanText } from "Texts/platform/workflows";
@@ -25,15 +26,17 @@ export const asUser = (email, password = "password") => {
   cy.apiLogin(email, password);
 };
 
-export const visitApprovals = () => {
+export const visitApprovals = (search = "") => {
   cy.intercept("GET", "/api/workflow-approvals*").as("approvalsList");
-  cy.visit(`/${Cypress.env("workspaceId")}/workflows/approvals`);
+  cy.visit(`/${Cypress.env("workspaceId")}/workflows/approvals${search}`);
   cy.wait("@approvalsList", { timeout: 90000 });
   cy.get(approvalSelector.page, { timeout: 30000 }).should("be.visible");
 };
 
-export const visitExecutions = () => {
-  cy.visit(`/${Cypress.env("workspaceId")}/workflows/executions`);
+export const visitExecutions = (search = "") => {
+  cy.intercept("GET", "**/api/workflow_executions/workspace?*").as("executionsList");
+  cy.visit(`/${Cypress.env("workspaceId")}/workflows/executions${search}`);
+  cy.wait("@executionsList", { timeout: 90000 });
   cy.get(executionsSelector.page, { timeout: 30000 }).should("be.visible");
 };
 
@@ -253,12 +256,99 @@ export const deleteApproverUsers = (emails) =>
       }
     });
 
-export const filterExecutionsByWorkflow = (workflowName) => {
-  pickSelectOption(
-    `${executionsFilterSelector.workflow} .react-select__control`,
-    workflowName
-  );
+/**
+ * @tjType   dashboardFilter.open
+ * @tjBlock  workflows
+ * @tjUsage  openDashboardFilter("approvals", "status")
+ */
+export const openDashboardFilter = (tab, categoryId) => {
+  const trigger =
+    tab === "approvals" ? approvalSelector.filterTrigger : executionsFilterSelector.trigger;
+  cy.get(trigger).should("be.visible");
+  cy.get("body").then(($body) => {
+    if (!$body.find(dashboardFilterSelector.anyCategory).length) cy.get(trigger).click();
+  });
+  cy.get(dashboardFilterSelector.category(categoryId)).should("be.visible").click();
+  return cy.get(dashboardFilterSelector.category(categoryId)).should("have.attr", "aria-pressed", "true");
 };
+
+// Escape as a key event: typing into body would go to a focused date input instead.
+/**
+ * @tjType   dashboardFilter.close
+ * @tjBlock  workflows
+ * @tjUsage  closeDashboardFilter()
+ */
+export const closeDashboardFilter = () => {
+  cy.get("body").trigger("keydown", { key: "Escape", code: "Escape", keyCode: 27 });
+  cy.get(dashboardFilterSelector.anyCategory).should("not.exist");
+};
+
+/**
+ * @tjType   dashboardFilterOption.toggle
+ * @tjBlock  workflows
+ * @tjUsage  toggleDashboardFilterOption("approvals", "status", "Status", "Pending")
+ */
+export const toggleDashboardFilterOption = (tab, categoryId, categoryLabel, optionLabel) => {
+  openDashboardFilter(tab, categoryId);
+  cy.get(dashboardFilterSelector.option(categoryId, optionLabel), { timeout: 20000 }).click();
+  closeDashboardFilter();
+};
+
+/**
+ * @tjType   dashboardFilterAll.toggle
+ * @tjBlock  workflows
+ * @tjUsage  toggleDashboardFilterAll("approvals", "statuses", "All statuses")
+ */
+export const toggleDashboardFilterAll = (tab, categoryId, allLabel) => {
+  openDashboardFilter(tab, categoryId);
+  cy.get(dashboardFilterSelector.optionGroup(categoryId)).should("contain.text", allLabel);
+  cy.get(dashboardFilterSelector.allOption(categoryId), { timeout: 20000 }).click();
+  closeDashboardFilter();
+};
+
+/**
+ * @tjType   dashboardFilterOption.setOnly
+ * @tjBlock  workflows
+ * @tjUsage  setOnlyDashboardFilterOption("approvals", "status", "Status", "All", "Pending")
+ */
+export const setOnlyDashboardFilterOption = (tab, categoryId, categoryLabel, allLabel, optionLabel) => {
+  openDashboardFilter(tab, categoryId);
+  // The "All" row selects every value unless all are picked, then clears them; end on cleared.
+  const allCheckbox = () => cy.get(dashboardFilterSelector.allOption(categoryId));
+  allCheckbox().then(($box) => {
+    if ($box.attr("aria-checked") !== "true") allCheckbox().click();
+  });
+  allCheckbox().should("have.attr", "aria-checked", "true");
+  allCheckbox().click();
+  allCheckbox().should("have.attr", "aria-checked", "false");
+  cy.get(dashboardFilterSelector.option(categoryId, optionLabel)).click();
+  closeDashboardFilter();
+};
+
+/**
+ * @tjType   dashboardFilterDates.set
+ * @tjBlock  workflows
+ * @tjUsage  setDashboardFilterDates("approvals", "raised", { from: "2026-01-01" })
+ */
+export const setDashboardFilterDates = (tab, categoryId, { from, to } = {}) => {
+  openDashboardFilter(tab, categoryId);
+  if (from !== undefined)
+    cy.get(dashboardFilterSelector.dateFrom).clear().type(from);
+  if (to !== undefined)
+    cy.get(dashboardFilterSelector.dateTo).clear().type(to);
+  closeDashboardFilter();
+};
+
+/**
+ * @tjType   approvals.filter
+ * @tjBlock  workflows
+ * @tjUsage  filterApprovalsByStatus("Approved")
+ */
+export const filterApprovalsByStatus = (statusLabel) =>
+  setOnlyDashboardFilterOption("approvals", "statuses", "Status", "All statuses", statusLabel);
+
+export const filterExecutionsByWorkflow = (workflowName) =>
+  toggleDashboardFilterOption("executions", "workflowIds", "Workflow", workflowName);
 
 export const visitExecutionsOf = (workflowName) => {
   visitExecutions();

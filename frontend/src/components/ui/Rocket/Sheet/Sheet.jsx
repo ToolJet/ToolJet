@@ -40,7 +40,7 @@ const sheetContentVariants = cva(
   [
     'tw-fixed tw-inset-y-0 tw-right-0 tw-z-50 tw-h-full',
     'tw-bg-background-surface-layer-01',
-    'tw-shadow-elevation-400',
+    'tw-shadow-[shadow:var(--elevation-400-box-shadow)]',
     'tw-border-solid tw-border-l tw-border-border-weak',
     'tw-flex tw-flex-col',
     'tw-outline-none',
@@ -89,7 +89,11 @@ const SheetContent = forwardRef(function SheetContent(
         data-slot="sheet-content"
         onInteractOutside={handleInteractOutside}
         onEscapeKeyDown={handleEscapeKeyDown}
-        className={cn(sheetContentVariants({ size }), className)}
+        className={cn(
+          sheetContentVariants({ size }),
+          localStorage.getItem('darkMode') === 'true' && 'dark-theme theme-dark',
+          className
+        )}
         {...props}
       >
         <SheetOverflowContext.Provider value={overflowCtx}>{children}</SheetOverflowContext.Provider>
