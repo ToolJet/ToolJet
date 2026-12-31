@@ -63,13 +63,15 @@
         display: block;
         font-size: 10px;
         margin-top: 2px;
+        margin-bottom: 4px;
         height: 14px;
 
+        // Same box as the empty slot, so an error never changes the form's height
         &__error-enabled {
-            margin-bottom: 4px;
             display: block;
             font-size: 10px;
             margin-top: 2px;
+            margin-bottom: 4px;
             height: 14px;
         }
     }

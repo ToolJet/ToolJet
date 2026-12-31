@@ -168,14 +168,19 @@ test('empty and missing workspace errors stay inline and requests preserve the U
   );
   mount();
   fireEvent.click(await screen.findByRole('button', { name: /Select a workspace to sign in/ }));
+  // The alert is always rendered, so showing an error never changes the centred form's height
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement();
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Enter your workspace URL');
   const value = 'https://tooljet.synthetic.example/login/river';
   fireEvent.change(screen.getByRole('textbox', { name: /Workspace URL/ }), {
     target: { value },
   });
+  expect(screen.getByRole('alert')).toBeEmptyDOMElement();
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('workspace or connection link is unavailable');
+  await waitFor(() =>
+    expect(screen.getByRole('alert')).toHaveTextContent('workspace or connection link is unavailable')
+  );
   expect(submitted).toEqual({
     body: { workspace: value },
     csrf: 'synthetic-entry-csrf',
