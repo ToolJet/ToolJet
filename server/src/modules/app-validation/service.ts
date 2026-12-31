@@ -9,6 +9,7 @@ import { AppValidationException } from './core/exception';
 import { getMode, resolveSource } from './core/mode';
 import { rulesFor } from './rules';
 import { runRules } from './core/runner';
+import { countValidationIssues } from './core/telemetry';
 import { Issue, Rule, RuleContext, ValidationArea, ValidationMode, ValidationResult, WriteSource } from './types';
 import { IndexedComponent, VersionIndex } from './version-index';
 
@@ -47,6 +48,8 @@ export class AppValidationService {
         `App validation rule "${ruleId}" crashed; the write was allowed`
       )
     );
+
+    countValidationIssues(area, source, mode, result);
 
     if (result.errors.length && mode === 'enforce') {
       throw new AppValidationException(result.errors, result.warnings, area);

@@ -2,7 +2,8 @@
 
 Validates app-definition writes (pages, components, layouts, queries, events, version
 settings) inside the save transactions. Modes per write source (`core/constants.ts`):
-`report` logs and returns warnings, `enforce` rejects with a structured 400.
+`report` logs and returns warnings, `enforce` rejects with a structured 400. Every problem adds to the
+`tooljet.app_validation.issues` metric (`core/telemetry.ts`).
 
 ## Layout
 

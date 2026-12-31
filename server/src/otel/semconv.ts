@@ -11,6 +11,8 @@ export const METRIC = {
   QUERY_EXECUTIONS: 'tooljet.query.executions',
   QUERY_DURATION: 'tooljet.query.duration',
 
+  APP_VALIDATION_ISSUES: 'tooljet.app_validation.issues',
+
   ORGANIZATION_SEATS: 'tooljet.organization.seats',
   APP_ACTIVE_USERS: 'tooljet.app.active_users',
 
