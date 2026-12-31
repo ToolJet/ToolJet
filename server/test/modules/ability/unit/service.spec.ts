@@ -1,4 +1,6 @@
 import { AbilityService } from '@modules/ability/service';
+import { DEFAULT_USER_PERMISSIONS } from '@modules/ability/constants';
+import { MODULES } from '@modules/app/constants/modules';
 import { ResourceType } from '@modules/group-permissions/constants';
 import { GranularPermissions } from '@entities/granular_permissions.entity';
 
@@ -149,6 +151,32 @@ describe('AbilityService (CE)', () => {
       const result = await svc.resourceActionsPermission({ id: 'u1' } as any, { organizationId: 'org1' }, {} as any);
 
       expect(result).toMatchObject({ patCreate: true, patRevoke: false });
+    });
+  });
+
+  describe('resourceActionsPermission without groups', () => {
+    const isBuilder = jest.fn();
+    const resolve = (builder: boolean) => {
+      const ability = new AbilityService({ isBuilder } as any);
+      jest.spyOn(ability, 'getResourcePermission').mockResolvedValue([]);
+      isBuilder.mockResolvedValueOnce(builder);
+      return ability.resourceActionsPermission({ id: 'u1' } as any, { organizationId: 'org1' }, {} as any);
+    };
+
+    it('should resolve the role of each user', async () => {
+      const builder = await resolve(true);
+      const endUser = await resolve(false);
+
+      expect(builder).toMatchObject({ isBuilder: true, isEndUser: false });
+      expect(endUser).toMatchObject({ isBuilder: false, isEndUser: true });
+    });
+
+    it('should return its own copy of the defaults', async () => {
+      const before = JSON.stringify(DEFAULT_USER_PERMISSIONS);
+      const permissions = await resolve(true);
+      permissions[MODULES.APP].editableAppsId.push('app1');
+
+      expect(JSON.stringify(DEFAULT_USER_PERMISSIONS)).toBe(before);
     });
   });
 });
