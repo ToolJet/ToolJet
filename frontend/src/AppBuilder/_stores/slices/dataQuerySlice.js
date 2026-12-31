@@ -15,6 +15,8 @@ import { queriesBelongToVersion, waitForVersionQueries } from '@/AppBuilder/_hel
 import { codeAppReadsResultFrom } from '@/AppBuilder/_helpers/codeAppReaders';
 import { getQueryUsage } from '@/AppBuilder/_utils/entityUsage/queryUsage';
 import { canRefreshQueryCache } from '@/AppBuilder/_utils/queryResponseCache';
+import { querySource } from '@/AppBuilder/_stores/utils/logSource';
+import { planOnLoadQueries } from '@/AppBuilder/_stores/utils/tracePlan';
 
 const initialState = {
   sortBy: 'custom',
@@ -573,7 +575,8 @@ export const createDataQuerySlice = (set, get) => ({
           });
         });
     }, 500),
-    runOnLoadQueries: async (moduleId = 'canvas', queryList = null) => {
+    // `trace`: the page load's trace (utils/trace.ts); each query it runs is a step of it.
+    runOnLoadQueries: async (moduleId = 'canvas', queryList = null, trace = null) => {
       let queries = Array.isArray(queryList) ? queryList : get().dataQuery.queries.modules[moduleId];
       if (
         !Array.isArray(queryList) &&
@@ -601,13 +604,22 @@ export const createDataQuerySlice = (set, get) => ({
       const runsHere = (query) =>
         !codeApp || codeAppReadsResultFrom(moduleId, query.id, startedAt) || readByComponents(query);
 
+      const runsOnLoad = (query) =>
+        (query.options?.runOnPageLoad || query.options?.run_on_page_load) &&
+        (query.restricted || isQueryRunnable(query)) &&
+        runsHere(query);
+
       try {
+        if (trace) get().debugger.planTraceSteps(trace, planOnLoadQueries(get(), queries.filter(runsOnLoad), moduleId));
         for (const query of queries) {
-          if (
-            (query.options?.runOnPageLoad || query.options?.run_on_page_load) &&
-            (query.restricted || isQueryRunnable(query)) &&
-            runsHere(query)
-          ) {
+          if (runsOnLoad(query)) {
+            const step = trace
+              ? get().debugger.beginTraceStep(trace, {
+                  kind: 'query',
+                  label: `Run query ${query.name}`,
+                  query: querySource(query.id),
+                })
+              : null;
             await get().queryPanel.runQuery(
               query.id,
               query.name,
@@ -618,7 +630,9 @@ export const createDataQuerySlice = (set, get) => ({
               undefined,
               false,
               true,
-              moduleId
+              moduleId,
+              undefined,
+              step ? { trace: step } : undefined
             );
           }
         }

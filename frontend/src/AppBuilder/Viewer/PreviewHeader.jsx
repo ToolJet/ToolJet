@@ -5,7 +5,7 @@ import PreviewSettings from './PreviewSettings';
 import useStore from '@/AppBuilder/_stores/store';
 import { useIsAppPreview } from '@/AppBuilder/_hooks/useIsAppPreview';
 
-const PreviewHeader = ({ showHeader, currentLayout, darkMode, setAppDefinitionFromVersion }) => {
+const PreviewHeader = ({ showHeader, currentLayout, darkMode, setAppDefinitionFromVersion, onOpenProfiler }) => {
   const isAppPreview = useIsAppPreview();
 
   const editingVersion = useStore((state) => state.editingVersion);
@@ -21,6 +21,7 @@ const PreviewHeader = ({ showHeader, currentLayout, darkMode, setAppDefinitionFr
       isMobileLayout={isMobileDevice}
       showHeader={showHeader}
       setAppDefinitionFromVersion={setAppDefinitionFromVersion}
+      onOpenProfiler={onOpenProfiler}
       darkMode={darkMode}
     />
   );

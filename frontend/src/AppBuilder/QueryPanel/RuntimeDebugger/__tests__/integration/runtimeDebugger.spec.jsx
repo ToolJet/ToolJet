@@ -6,6 +6,7 @@ import React from 'react';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import useStore from '@/AppBuilder/_stores/store';
 import RuntimeDebugger from '@/AppBuilder/QueryPanel/RuntimeDebugger/RuntimeDebugger';
+import { registerCodeOpener } from '@/AppBuilder/QueryPanel/RuntimeDebugger/navigateToLog';
 import { seedApp, componentDefinition } from '@/test/app-builder';
 import { createAppBuilderControls } from '@/test/app-builder/controls';
 import { render } from '@/test/test-utils';
@@ -107,4 +108,105 @@ test('a log row shows its full source line on hover', () => {
 // UC-23/UC-24: the search box says what it searches, and its placeholder is its name.
 test('the search box is named "Search logs", like its placeholder', () => {
   expect(screen.getByRole('textbox', { name: 'Search logs' })).toHaveAttribute('placeholder', 'Search logs');
+});
+
+// The link opens the place the log names, wherever it is: here, a field of a component on another page.
+test("a log's link goes to the field it names, on another page", async () => {
+  act(() => {
+    state().setPages(
+      state().modules.canvas.pages.map((page) =>
+        page.id === 'page-2' ? { ...page, components: { c9: componentDefinition('c9', 'text9', 'Text') } } : page
+      ),
+      'canvas'
+    );
+    state().debugger.log({
+      logLevel: 'error',
+      type: 'component',
+      key: 'text9 - Text',
+      message: 'Expected a string',
+      source: { kind: 'component', componentId: 'c9', fieldPath: ['properties', 'text'] },
+    });
+  });
+
+  // Navigation waits on page switches and on editors that aren't mounted here; let it all settle.
+  jest.useFakeTimers();
+  try {
+    fireEvent.click(within(detail()).getByRole('button', { name: /Go to property/ }));
+    await act(() => jest.advanceTimersByTimeAsync(5000));
+  } finally {
+    jest.useRealTimers();
+  }
+
+  expect(state().getCurrentPageId('canvas')).toBe('page-2');
+  expect(state().selectedComponents).toEqual(['c9']);
+});
+
+test('a log whose query was deleted offers no link', () => {
+  act(() => {
+    state().debugger.log({ ...query('error', 'deletedQuery', 'boom'), source: { kind: 'query', queryId: 'gone' } });
+  });
+
+  expect(within(detail()).queryByRole('button', { name: /Open query/ })).not.toBeInTheDocument();
+});
+
+// The store keeps (and freezes) the object it is given: a fresh one per test.
+const crash = () => ({
+  logLevel: 'error',
+  type: 'Custom Log',
+  key: '[React builder] Crashed in <OrdersTable>',
+  description: 'rows is undefined',
+  source: { kind: 'code', path: 'frontend/src/App/OrdersTable.tsx', line: 42, column: 7 },
+});
+
+test("a Code mode log's link opens its file and line while Code mode can open code", () => {
+  const opener = jest.fn();
+  const unregister = registerCodeOpener(opener);
+  try {
+    act(() => state().debugger.log(crash()));
+    fireEvent.click(within(detail()).getByRole('button', { name: /Open OrdersTable\.tsx:42/ }));
+  } finally {
+    unregister();
+  }
+
+  expect(opener).toHaveBeenCalledWith({ path: 'frontend/src/App/OrdersTable.tsx', line: 42, column: 7 });
+});
+
+test('a Code mode log offers no link where code cannot be opened', () => {
+  act(() => state().debugger.log(crash()));
+
+  expect(within(detail()).queryByRole('button', { name: /Open OrdersTable/ })).not.toBeInTheDocument();
+});
+
+describe('repeats', () => {
+  const tick = () => ({ logLevel: 'error', type: 'query', key: 'pollOrders', message: 'rate limited' });
+
+  test('the same log logged again is one row with a count, and its details say how often and since when', () => {
+    act(() => {
+      state().debugger.log(tick());
+      state().debugger.log(tick());
+      state().debugger.log(tick());
+    });
+
+    const repeated = within(list()).getAllByRole('button', { name: /rate limited/ });
+    expect(repeated).toHaveLength(1);
+    expect(repeated[0]).toHaveTextContent('×3');
+    expect(rows()).toHaveLength(3);
+
+    fireEvent.click(repeated[0]);
+    expect(detail()).toHaveTextContent('Happened3 times');
+    expect(detail()).toHaveTextContent('First');
+  });
+
+  test('a row logged once shows no count', () => {
+    expect(list()).not.toHaveTextContent('×');
+  });
+
+  test('the selected row stays selected when a repeat of another log arrives', () => {
+    act(() => state().debugger.log(tick()));
+    fireEvent.click(within(list()).getByRole('button', { name: /Completed/ }));
+    act(() => state().debugger.log(tick()));
+
+    expect(detail()).toHaveTextContent('fetchUsers');
+    expect(within(list()).getByRole('button', { name: /rate limited/ })).toHaveTextContent('×2');
+  });
 });

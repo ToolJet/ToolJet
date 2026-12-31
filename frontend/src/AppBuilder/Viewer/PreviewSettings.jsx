@@ -1,4 +1,5 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
+import { Activity } from 'lucide-react';
 import Icon from '@/_ui/Icon/solidIcons/index';
 import { OverlayTrigger, Navbar, Offcanvas } from 'react-bootstrap';
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -19,7 +20,7 @@ const AppEnvironments = lazy(() =>
   import('@/modules/Appbuilder/components').then((m) => ({ default: m.AppEnvironments }))
 );
 
-const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
+const PreviewSettings = ({ isMobileLayout, showHeader, darkMode, onOpenProfiler }) => {
   const appType = useAppType();
   const { setShowUndoRedoBtn, editingVersion, selectedVersion } = useStore(
     (state) => ({
@@ -58,9 +59,29 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
     return () => setShowUndoRedoBtn(true);
   }, [setShowUndoRedoBtn]);
 
+  const profilerButton = onOpenProfiler && (
+    <button
+      type="button"
+      className="preview-profiler-button"
+      data-cy="preview-profiler-open"
+      onClick={() => {
+        setSettingsOpen(false);
+        togglePreviewNavbar(false);
+        onOpenProfiler();
+      }}
+    >
+      <Activity size={15} aria-hidden="true" />
+      Profiler
+    </button>
+  );
+
   const renderOverlay = () => (
     <div className={classNames({ 'dark-theme theme-dark': darkMode })} style={{ borderRadius: '6px' }}>
-      <div className="preview-settings-overlay" style={{ borderColor: darkMode ? '#2B3036' : '#E4E7EB' }}>
+      <div
+        data-preview-control=""
+        className="preview-settings-overlay"
+        style={{ borderColor: darkMode ? '#2B3036' : '#E4E7EB' }}
+      >
         <span className="preview-settings-text" data-cy="preview-settings-text">
           Preview settings
         </span>
@@ -82,6 +103,7 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
         <span style={{ marginLeft: appType === 'module' && '10px' }}>
           <HeaderActions showToggleLayoutBtn darkMode={darkMode} showPreviewBtn={false} />
         </span>
+        {profilerButton}
       </div>
     </div>
   );
@@ -99,6 +121,7 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
           as={(props) => (
             <div
               className="released-version-no-header-mbl-preview"
+              data-preview-control=""
               style={{ backgroundColor: 'var(--slate5)', top: '7px', left: showHeader ? '61%' : '41%' }}
             >
               <span className="preview-chip" style={{ color: 'var(--slate11)' }} data-cy="preview-chip">
@@ -114,10 +137,15 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
             </div>
           )}
         />
-        <Navbar.Offcanvas placement="top" className={classNames({ 'dark-theme theme-dark': darkMode })}>
+        <Navbar.Offcanvas
+          placement="top"
+          data-preview-control=""
+          className={classNames({ 'dark-theme theme-dark': darkMode })}
+        >
           <Offcanvas.Header>
             <div className="w-100 d-flex align-self-start justify-content-between">
               <Offcanvas.Title>Preview settings</Offcanvas.Title>
+              {previewNavbar && profilerButton}
               <div onClick={() => togglePreviewNavbar(false)} className="cursor-pointer">
                 <Cross fill="var(--slate12)" />
               </div>
@@ -154,6 +182,7 @@ const PreviewSettings = ({ isMobileLayout, showHeader, darkMode }) => {
   return (
     <div
       className="released-version-no-header-mbl-preview"
+      data-preview-control=""
       style={{ backgroundColor: 'var(--slate5)', top: showHeader ? '' : '14px' }}
     >
       <span className="preview-chip" style={{ color: 'var(--slate12)' }} data-cy="preview-chip">

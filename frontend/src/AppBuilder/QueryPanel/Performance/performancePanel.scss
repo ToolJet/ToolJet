@@ -1,0 +1,86 @@
+@use './performanceTabs' as tabs;
+
+.perf-preview {
+  position: fixed;
+  left: 54px;
+  width: calc(100% - 54px);
+  z-index: 51;
+  border: none;
+  background: var(--surfaces-surface-01);
+}
+
+.perf-panel {
+  .perf-panel__toolbar {
+    @include tabs.bar;
+    justify-content: flex-end;
+
+    button.perf-action,
+    button.perf-stop {
+      border: 1px solid var(--border-default);
+    }
+    button.perf-stop {
+      color: var(--editor-text-danger, var(--red11));
+    }
+  }
+  .perf-dot {
+    height: 8px;
+    width: 8px;
+    border-radius: 50%;
+    background: var(--red9);
+  }
+  .perf-notice {
+    padding: 5px 12px;
+    background: var(--background-warning-weak);
+    font-size: 12px;
+  }
+  .perf-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    span {
+      flex: 1 1 260px;
+    }
+    button {
+      font-weight: 500;
+    }
+    .perf-confirm__go {
+      color: var(--editor-text-accent, var(--indigo11));
+    }
+  }
+  .perf-panel__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: auto;
+    gap: 5px;
+    padding: 10px;
+    text-align: center;
+    overflow: auto;
+    color: var(--text-placeholder);
+    font-size: 12px;
+    strong {
+      color: var(--text-default);
+      font-weight: 500;
+      font-size: 13px;
+    }
+    button.perf-load {
+      @include tabs.control;
+      margin-top: 7px;
+    }
+  }
+  .perf-panel__warning {
+    max-width: 460px;
+    text-wrap: balance;
+  }
+  .perf-panel__toolbar,
+  .perf-panel__empty {
+    button.perf-load {
+      color: var(--text-on-solid);
+      background: var(--background-accent-strong);
+      &:enabled:hover {
+        background: var(--indigo10);
+      }
+    }
+  }
+}

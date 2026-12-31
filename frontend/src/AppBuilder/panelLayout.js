@@ -78,7 +78,7 @@ const RUNTIME_PANEL_THEME = {
 // Kept as a function of darkMode for callers; the tokens already resolve per theme.
 export const getRuntimePanelTheme = () => RUNTIME_PANEL_THEME;
 
-// Content sits on top of the tab bar (never over it) so Inspector/Debugger stay switchable while open.
+// Content sits on top of the tab bar (never over it) so the tabs stay switchable while open.
 // panelTop is the content's top edge as a percent of the viewport.
 export const getRuntimePanelContentStyle = (isExpanded, panelTop) =>
   isExpanded
@@ -134,9 +134,10 @@ export const getRuntimeTabClickAction = (tab, activeTab, isExpanded) => {
 export const RUNTIME_PANEL_ITEMS = [
   { id: 'inspect', label: 'Inspector', search: 'Search inspector' },
   { id: 'debugger', label: 'Debugger', search: 'Search logs' },
+  { id: 'performance', label: 'Performance' },
 ];
 
-// A Code mode app's tests, as a third tab after the Debugger.
+// A Code mode app's tests, as the last tab.
 export const RUNTIME_TESTS_ITEM = { id: 'tests', label: 'Tests', search: 'Search tests' };
 
 export const getRuntimePanelItems = (isCodeApp) =>
