@@ -30,6 +30,12 @@ describe('toGalleryTemplate', () => {
     });
   });
 
+  it('names built-in data sources as the built-in templates do', () => {
+    const template = toGalleryTemplate(row({ metadata: { dataSources: ['runjs', 'tooljetdb'] } }));
+
+    expect(template.sources.map((source) => source.name)).toEqual(['Run JavaScript', 'ToolJet Database']);
+  });
+
   it('keeps who last updated the template', () => {
     expect(toGalleryTemplate(row({ updated_by_name: 'Sam Roy' })).updatedByName).toBe('Sam Roy');
   });

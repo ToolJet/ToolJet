@@ -13,6 +13,8 @@ import { EntityManager } from 'typeorm';
 import { User } from '@entities/user.entity';
 import { AppVersion } from '@entities/app_version.entity';
 import { App } from '@entities/app.entity';
+import { Component } from '@entities/component.entity';
+import { Page } from '@entities/page.entity';
 import {
   buildTestSession,
   closeTestApp,
@@ -570,6 +572,7 @@ describe('CustomTemplatesController', () => {
           status: 'DRAFT',
           isSynced: true,
           gitTreeSha: null,
+          hasUncommittedChanges: true,
         });
         expect(after[0].id).not.toBe(old.id);
       });
@@ -662,6 +665,170 @@ describe('CustomTemplatesController', () => {
       await expect(
         app.get(CustomTemplatesService).applyToApp(admin.user, id, 'workspace', otherOrg.appId, otherOrg.versionId)
       ).rejects.toMatchObject({ status: 404 });
+    });
+  });
+
+  describe('versions added or replaced by a template', () => {
+    let owner: typeof admin;
+    let seeded = 0;
+    beforeEach(async () => {
+      owner = await seedUser(`ct-versions-${seeded++}@tooljet.io`);
+    });
+
+    const saveTemplate = async (name: string) =>
+      (await as(owner, http().post('/api/custom_templates')).send(body(owner, { name }))).body.id as string;
+    const apply = (id: string) =>
+      app.get(CustomTemplatesService).applyToApp(owner.user, id, 'workspace', owner.appId, owner.versionId);
+
+    it('should name the new version so that it can still be edited', async () => {
+      const result = await apply(await saveTemplate('Quarterly sales: EMEA dashboard'));
+
+      const version = await dbTransactionWrap((manager: EntityManager) =>
+        manager.findOneByOrFail(AppVersion, { id: result.versionId })
+      );
+      expect(version.name).toMatch(/^Quarterly-sales-[0-9a-f]{8}$/);
+    });
+
+    it('should keep visual components of other versions when a Code mode template is applied', async () => {
+      await dbTransactionWrap(async (manager: EntityManager) => {
+        await manager.update(App, owner.appId, { buildMode: 'code' as App['buildMode'] });
+      });
+      const id = await saveTemplate('Code template');
+      const component = await dbTransactionWrap(async (manager: EntityManager) => {
+        const page = await manager.save(
+          manager.create(Page, { name: 'Home', handle: 'legacy', index: 9, appVersionId: owner.versionId })
+        );
+        return manager.save(
+          manager.create(Component, {
+            name: 'button1',
+            type: 'Button',
+            pageId: page.id,
+            properties: {},
+            styles: {},
+            validation: {},
+          })
+        );
+      });
+
+      await apply(id);
+
+      await expect(
+        dbTransactionWrap((manager: EntityManager) => manager.countBy(Component, { id: component.id }))
+      ).resolves.toBe(1);
+    });
+
+    it('should not replace the released version', async () => {
+      const id = await saveTemplate('Released');
+      await dbTransactionWrap(async (manager: EntityManager) => {
+        await manager.update(AppVersion, { id: owner.versionId }, { status: 'DRAFT' as AppVersion['status'] });
+        await manager.update(App, owner.appId, { currentVersionId: owner.versionId });
+      });
+      jest.spyOn(app.get(TemplatesService), 'isGitSyncEnabled').mockResolvedValue(true);
+
+      await expect(
+        app.get(CustomTemplatesService).applyToApp(owner.user, id, 'workspace', owner.appId, owner.versionId, true)
+      ).rejects.toMatchObject({ status: 400 });
+      jest.restoreAllMocks();
+    });
+
+    it('should show "updated by" only after an update, with both names in the response', async () => {
+      const id = await saveTemplate('People');
+      const list = await as(owner, http().get('/api/custom_templates'));
+      expect(list.body.custom_templates.find((t: { id: string }) => t.id === id).updated_by_name).toBeNull();
+
+      const updated = await as(owner, http().put(`/api/custom_templates/${id}`)).send({
+        app_id: owner.appId,
+        version_id: owner.versionId,
+        include_tjdb_schema: false,
+      });
+
+      expect(updated.body).toMatchObject({
+        created_by_name: expect.any(String),
+        updated_by_name: expect.any(String),
+      });
+    });
+  });
+
+  describe('input and target checks', () => {
+    let owner: typeof admin;
+    let seeded = 0;
+    // Earlier tests reset the database, so these cannot reuse the session made in beforeAll
+    beforeEach(async () => {
+      owner = await seedUser(`ct-checks-${seeded++}@tooljet.io`);
+    });
+    const save = (extra: Record<string, unknown> = {}) =>
+      as(owner, http().post('/api/custom_templates')).send(body(owner, extra));
+    const seedOfType = async (type: string) => {
+      const appEntity = await createApplication(app, { name: `${type} target`, user: owner.user });
+      const version = await createApplicationVersion(app, appEntity);
+      await dbTransactionWrap((manager: EntityManager) =>
+        manager.update(App, appEntity.id, { type: type as App['type'] })
+      );
+      return { appId: appEntity.id, versionId: version.id };
+    };
+
+    it.each(['workflow', 'module'])('should not save a %s as a template, nor apply one to it', async (type) => {
+      const target = await seedOfType(type);
+      const saved = await as(owner, http().post('/api/custom_templates')).send(body({ ...owner, ...target }));
+      const template = await save();
+
+      const applied = await as(owner, http().post('/api/custom_templates/apply')).send({
+        template_id: template.body.id,
+        source: 'workspace',
+        app_id: target.appId,
+        version_id: target.versionId,
+      });
+
+      expect([saved.statusCode, applied.statusCode]).toEqual([400, 400]);
+    });
+
+    it('should trim names and refuse blank ones', async () => {
+      const blank = await save({ name: '    ' });
+      const padded = await save({ name: '  Padded  ' });
+
+      expect(blank.statusCode).toBe(400);
+      expect(padded.body.name).toBe('Padded');
+    });
+
+    it('should count a name in code points, like the column', async () => {
+      const res = await save({ name: '❤️'.repeat(90) });
+
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('should limit the description length', async () => {
+      const res = await save({ description: 'd'.repeat(1001) });
+
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('should keep finding handles past 51 templates of one name', async () => {
+      const handles = new Set<string>();
+      for (let i = 0; i < 53; i++) handles.add((await save({ name: 'Repeated' })).body.handle);
+
+      expect(handles.size).toBe(53);
+      expect(handles).toContain('repeated-53');
+    }, 120_000);
+
+    it('should refuse an app name with a path separator', async () => {
+      const template = await save();
+
+      const res = await as(owner, http().post(`/api/custom_templates/${template.body.id}/apps`)).send({
+        appName: 'Sales/Q4',
+      });
+
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('should answer 404 for a non-uuid workspace template id', async () => {
+      const res = await as(owner, http().post('/api/custom_templates/apply')).send({
+        template_id: 'customer-support',
+        source: 'workspace',
+        app_id: owner.appId,
+        version_id: owner.versionId,
+      });
+
+      expect(res.statusCode).toBe(404);
     });
   });
 });
