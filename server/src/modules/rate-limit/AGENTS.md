@@ -15,6 +15,8 @@ Cluster-wide rate limiting on the shared Redis connection (`RedisService`). It b
 | `redis-throttler-storage.ts` | `RedisThrottlerStorage`: `ThrottlerStorage` adapter; falls back to the library's in-memory storage when Redis is unreachable |
 | `webhook-throttler.options.ts` | Shared `ThrottlerModule` options for webhook routes (workflows, git sync): `WEBHOOK_THROTTLE_LIMIT` per `WEBHOOK_THROTTLE_TTL` |
 | `module.ts` | `RateLimitModule`: provides and exports both classes; `RedisService` comes from the global `RedisModule` |
+| `identity.guard.ts` | `IdentityLimit` connects the authentication, onboarding and workspace membership controllers to the shared store. |
+| `identity-limits.ts` | `getIdentityLimits` reads the optional `AUTH_RATE_LIMIT_<GROUP>_<SETTING>` values when the guard is created. See `.env.example` for the defaults. |
 
 ## Edition split
 
@@ -27,7 +29,9 @@ Cluster-wide rate limiting on the shared Redis connection (`RedisService`). It b
 - `ThrottlerModule` only uses a custom `storage` in the **object** options form (`{ throttlers, storage }`). The array form silently ignores `storage` (`throttler.providers.js`).
 - Redis down means counting per pod (warning logged at most once a minute), never "allow everything".
 - Webhook throttles and workflow run limits (`RunRateLimitGuard`) use Redis storage; data-query run and frontend-metrics throttles are still per pod, until their limits are tuned for cluster-wide counting.
-- Don't key a new limit on `req.ip`: Express's `trust proxy` is not set, so behind a proxy `req.ip` is the proxy's address for every client. Key on a user, workflow, workspace or run; per-client limits belong at the operator's proxy.
+- Use the configured proxy chain for client addresses. See `AUTH_TRUSTED_PROXIES` in `identity.guard.ts`.
+- Keep `Retry-After` in seconds for clients that display the wait time.
+- Keep the request window and cooldown independent. The storage API takes both in milliseconds. Link use has a separate IP counter from email requests.
 
 ## Related modules
 

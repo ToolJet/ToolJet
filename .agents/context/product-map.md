@@ -72,6 +72,8 @@ App-definition imports reject malformed declared-variable maps, reserved names, 
 3. `SessionUtilService.generateLoginResultPayload` signs the session and sets the `tj_auth_token` cookie (`server/src/modules/session/util.service.ts`).
 4. The frontend calls workspace authorization and loads role/permission context (`frontend/src/_helpers/authorizeWorkspace.js`; `frontend/src/App/App.jsx`).
 
+Users can select **Forgot Password** during a temporary password lock. Account setup and workspace membership are separate steps, even when they share one email. See `server/src/modules/auth/service.ts` and `server/src/modules/onboarding/service.ts`.
+
 ### 2. Build a data-backed app
 
 1. A Builder creates an app from the dashboard (`frontend/src/HomePage/HomePage.jsx::createApp`; `AppsController.create`).

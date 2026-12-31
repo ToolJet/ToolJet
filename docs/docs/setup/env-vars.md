@@ -231,14 +231,42 @@ ToolJet needs to be configured for custom CA certificate to be able to trust and
 
 Pings our server to update the total user count every 24 hours. You can disable this by setting the value of `DISABLE_TOOLJET_TELEMETRY` environment variable to `true`. This feature is enabled by default.
 
-### Password Retry Limit (Optional)
+### Password login and account recovery
 
-The maximum retry limit of login password for a user is by default set to 5, account will be locked after 5 unsuccessful login attempts. Use the variables mentioned below to control this behavior:
+| Variable | Default | Behavior |
+| --- | --- | --- |
+| `PASSWORD_RETRY_LIMIT` | 5 | Consecutive incorrect passwords before password login is temporarily locked. |
+| `PASSWORD_LOCKOUT_MINUTES` | 15 | Time before another password attempt is allowed. A completed password reset clears the lock immediately. |
+| `DISABLE_PASSWORD_RETRY_LIMIT` | `false` | Set to `true` to disable the failed-password lock. Request limits still apply. |
+| `LINK_EXPIRY_MINUTES` | Unset | Reset links last 30 minutes. Account setup and workspace invitations last 24 hours. A positive whole number overrides both defaults. Missing, invalid or nonpositive values use the defaults. |
+| `AUTH_TRUSTED_PROXIES` | Unset | Comma-separated IPs or CIDRs of trusted forwarding proxies. Without this setting ToolJet counts requests by the direct peer address. |
 
-| variable                     | description                                                                                            |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------ |
-| DISABLE_PASSWORD_RETRY_LIMIT | (true/false) To disable the password retry check, if value is `true` then no limits for password retry |
-| PASSWORD_RETRY_LIMIT         | To change the default password retry limit (5)                                                         |
+Behind a reverse proxy, configure only the addresses of the proxies that set or sanitize the forwarded client address. Otherwise users behind the same proxy share an IP limit.
+
+If ToolJet returns HTTP 429, wait for the number of seconds in the `Retry-After` header before you try again.
+
+#### Authentication request limits
+
+Use `AUTH_RATE_LIMIT_<GROUP>_<SETTING>` to override a default. Set the same values on every server and restart the servers. All settings are optional. Use positive whole numbers. A missing or invalid value keeps the default for that setting. Zero does not disable a limit.
+
+| Group | Action | `PER_ACCOUNT` | `PER_IP` | `WINDOW_MINUTES` | `COOLDOWN_MINUTES` |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `LOGIN` | Password sign-in | 10 | 100 | 5 | 5 |
+| `RESET_EMAIL` | Forgot Password and expired-password emails combined | 3 | 30 | 15 | 15 |
+| `INVITE_EMAIL` | Signup and invitation resends combined | 3 | 30 | 15 | 15 |
+| `RESET_LINK` | Check or use a password reset link | — | 60 | 5 | 5 |
+| `INVITE_LINK` | Check or use an account setup or workspace invitation link | — | 120 | 5 | 5 |
+| `ADMIN_INVITE` | Send invitations, upload a CSV or unarchive a workspace member | 60 per sender | 120 | 5 | 5 |
+
+ToolJet counts requests over a sliding window. The first request above a limit starts a cooldown for that account or IP. The window and cooldown are independent. Each can be up to 35,791 minutes. For IPv6, the IP limit applies to a /64 network.
+
+For example, these settings allow three reset email requests per account in 15 minutes. A fourth request starts a five-minute wait. The user can still use the latest valid link. The password lockout uses `PASSWORD_LOCKOUT_MINUTES` separately.
+
+```env
+AUTH_RATE_LIMIT_RESET_EMAIL_PER_ACCOUNT=3
+AUTH_RATE_LIMIT_RESET_EMAIL_WINDOW_MINUTES=15
+AUTH_RATE_LIMIT_RESET_EMAIL_COOLDOWN_MINUTES=5
+```
 
 ### SSO Configurations (Optional)
 

@@ -1,3 +1,4 @@
+import { recoverySlug } from '../../recoveryRedirect';
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +11,7 @@ import { ForgotPasswordForm, ForgotPasswordInfoScreen } from './components';
 const ForgotPasswordPage = () => {
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
-  const orgSlug = searchParams.get('oid');
+  const orgSlug = recoverySlug(searchParams.get('oid'));
   const [showInfoScreen, setShowInfoScreen] = useState(false);
   const [email, setEmail] = useState('');
 

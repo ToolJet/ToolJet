@@ -1,3 +1,4 @@
+import { IdentityLimit } from '@modules/rate-limit/identity.guard';
 import { Controller, Get, Post, Body, Query, Res, UseGuards } from '@nestjs/common';
 import { MODULES } from '@modules/app/constants/modules';
 import { FEATURE_KEY } from './constants';
@@ -30,6 +31,7 @@ export class OnboardingController implements IOnboardingController {
   @InitFeature(FEATURE_KEY.ACTIVATE_ACCOUNT)
   @UseGuards(FirstUserSignupDisableGuard, FeatureAbilityGuard)
   @Post('activate-account-with-token')
+  @IdentityLimit('inviteLink')
   async activateAccountWithToken(
     @Body() activateAccountDto: ActivateAccountWithTokenDto,
     @Res({ passthrough: true }) response: Response
@@ -47,6 +49,7 @@ export class OnboardingController implements IOnboardingController {
   @InitFeature(FEATURE_KEY.SIGNUP)
   @UseGuards(SignupDisableGuard, UserCountGuard, FirstUserSignupDisableGuard, FeatureAbilityGuard)
   @Post('signup')
+  @IdentityLimit('inviteMail')
   async signup(@Body() appSignupDto: AppSignupDto, @Res({ passthrough: true }) response: Response) {
     return this.onboardingService.signup(appSignupDto, response);
   }
@@ -54,6 +57,7 @@ export class OnboardingController implements IOnboardingController {
   @InitFeature(FEATURE_KEY.ACCEPT_INVITE)
   @UseGuards(FirstUserSignupDisableGuard, OrganizationInviteAuthGuard, FeatureAbilityGuard)
   @Post('accept-invite')
+  @IdentityLimit('inviteLink')
   async acceptInvite(
     @User() user: UserEntity,
     @Body() acceptInviteDto: AcceptInviteDto,
@@ -65,6 +69,7 @@ export class OnboardingController implements IOnboardingController {
   @InitFeature(FEATURE_KEY.RESEND_INVITE)
   @UseGuards(SignupDisableGuard, FirstUserSignupDisableGuard, FeatureAbilityGuard)
   @Post('resend-invite')
+  @IdentityLimit('inviteMail')
   async resendInvite(@Body() body: ResendInviteDto) {
     return this.onboardingService.resendEmail(body);
   }
@@ -72,6 +77,7 @@ export class OnboardingController implements IOnboardingController {
   @InitFeature(FEATURE_KEY.VERIFY_INVITE_TOKEN)
   @UseGuards(FirstUserSignupDisableGuard, FeatureAbilityGuard)
   @Get('verify-invite-token')
+  @IdentityLimit('inviteLink')
   async verifyInviteToken(@Query('token') token: string, @Query('organizationToken') organizationToken: string) {
     return this.onboardingService.verifyInviteToken(token, organizationToken);
   }
@@ -79,6 +85,7 @@ export class OnboardingController implements IOnboardingController {
   @InitFeature(FEATURE_KEY.SETUP_ACCOUNT_FROM_TOKEN)
   @UseGuards(FirstUserSignupDisableGuard, FeatureAbilityGuard)
   @Post('setup-account-from-token')
+  @IdentityLimit('inviteLink')
   async setupAccountFromToken(@Body() onboardUserDto: OnboardUserDto, @Res({ passthrough: true }) response: Response) {
     return this.onboardingService.setupAccountFromInvitationToken(response, onboardUserDto);
   }
@@ -107,6 +114,7 @@ export class OnboardingController implements IOnboardingController {
   @InitFeature(FEATURE_KEY.GET_INVITEE_DETAILS)
   @UseGuards(FeatureAbilityGuard)
   @Get('invitee-details')
+  @IdentityLimit('inviteLink')
   async getInviteeDetails(@Query('token') token) {
     return await this.onboardingService.getInviteeDetails(token);
   }
@@ -114,6 +122,7 @@ export class OnboardingController implements IOnboardingController {
   @InitFeature(FEATURE_KEY.VERIFY_ORGANIZATION_TOKEN)
   @UseGuards(FirstUserSignupDisableGuard, FeatureAbilityGuard)
   @Get('verify-organization-token')
+  @IdentityLimit('inviteLink')
   async verifyOrganizationToken(@Query('token') token) {
     return await this.onboardingService.verifyOrganizationToken(token);
   }

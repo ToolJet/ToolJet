@@ -56,7 +56,7 @@ describe('OnboardingUtilService.whatIfTheSignUpIsAtTheWorkspaceLevel — GHSA-7f
     const organizationUserRepository = {
       createOne: jest.fn().mockResolvedValue({
         invitationToken: 'org-invite-token',
-        invitationTokenExpiry: null,
+        invitationTokenExpiry: new Date(Date.now() + 60000),
         organizationId: 'org-2',
         status: 'invited',
       }),
@@ -113,7 +113,7 @@ describe('OnboardingUtilService.whatIfTheSignUpIsAtTheWorkspaceLevel — GHSA-7f
         organizationId: 'org-2',
         status: 'invited',
         invitationToken: 'org-invite-token',
-        invitationTokenExpiry: null,
+        invitationTokenExpiry: new Date(Date.now() + 60000),
       }),
     };
     const rolesUtilService = { addUserRole: jest.fn().mockResolvedValue(undefined) };

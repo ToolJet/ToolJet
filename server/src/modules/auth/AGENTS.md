@@ -50,6 +50,9 @@ recorded in `User.source` (`SOURCE` enum, `@modules/users/constants/lifecycle.ts
 - Global login auto-creates "My workspace" only when super admin or `ALLOW_PERSONAL_WORKSPACE` instance setting is `'true'`; archived workspaces are excluded from login resolution.
 - Password-domain allow/restrict lists validated on every form login (workspace overrides instance); skipped for super admins.
 - `forgotPassword` silently succeeds for unknown emails (username-enumeration protection).
+- Coordinate `AppForgotPasswordDto` and the recovery pages in `frontend/src/modules/auth/`. The email module builds the links.
+- `AuthService.sendReset` and `findReset` serve both recovery flows. `UserRepository.updateIf` and the session module participate in the password update transaction.
+- Keep the sign-in retry policy in `AuthUtilService.checkPassword` separate from HTTP request limits in `IdentityLimit`.
 - OIDC PKCE: code verifier rides the `oidc_code_verifier` cookie; token-exchange `redirect_uri` host must match the authorization request (custom-domain aware).
 - Workspace SSO through a provider the workspace admin chooses (OIDC, SAML, LDAP, GitHub with a custom host) signs in an existing account only when it is an active member of that workspace and not a super admin (`AuthUtilService.checkSsoWorkspaceMembership`). Such sessions carry `ssoOrganizationId` (a later password sign-in starts a fresh session without it) and stay in that workspace (`checkSsoSessionWorkspace`). `SSO_WORKSPACE_ISOLATION=report|enforce` (default: `enforce` on Cloud, `report` elsewhere) — `report` logs `would have refused` and lets the request through.
 - `findOrCreateUser` never rewrites an existing account (password, default workspace, profile); it only adds the membership.

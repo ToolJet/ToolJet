@@ -18,7 +18,7 @@ import {
 import { OrganizationUsersRepository } from '@modules/organization-users/repository';
 import { OrganizationRepository } from '@modules/organizations/repository';
 import { InvitedUserType } from '@modules/organization-users/types';
-import { getTooljetEdition } from '@helpers/utils.helper';
+import { linkExpired } from '@helpers/account-links';
 
 /* 
 This guard will check all possible cases to reject an invalid invitation session request
@@ -77,7 +77,7 @@ export class InvitedUserSessionAuthGuard extends AuthGuard('jwt') {
     }
 
     const inviteTokenExpiry = invitedUser?.invitationTokenExpiry;
-    if (inviteTokenExpiry && new Date() > inviteTokenExpiry) {
+    if (linkExpired(inviteTokenExpiry)) {
       const activeWorkspacesCount = await this.organizationUserRepository.getActiveWorkspacesCount(invitedUser.user.id);
       throw new GoneException({
         message: 'WORKSPACE_INVITE_LINK_EXPIRED',
@@ -85,12 +85,8 @@ export class InvitedUserSessionAuthGuard extends AuthGuard('jwt') {
       });
     }
 
-    // Cloud-only: when accountToken present, also verify user-level invitationTokenExpiry
-    if (request.body.accountToken && getTooljetEdition() === 'cloud') {
-      const userInviteExpiry = user.invitationTokenExpiry;
-      if (userInviteExpiry && new Date() > userInviteExpiry) {
-        throw new GoneException({ message: 'INVITATION_LINK_EXPIRED' });
-      }
+    if (request.body.accountToken && linkExpired(user.invitationTokenExpiry)) {
+      throw new GoneException({ message: 'INVITATION_LINK_EXPIRED' });
     }
 
     request.invitedUser = user;

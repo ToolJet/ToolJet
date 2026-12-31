@@ -1,3 +1,4 @@
+import { IdentityLimit } from '@modules/rate-limit/identity.guard';
 import { Controller, Get, Post, Body, Param, Query, BadRequestException, Res, UseGuards } from '@nestjs/common';
 import { MODULES } from '@modules/app/constants/modules';
 import { FEATURE_KEY } from './constants';
@@ -20,18 +21,21 @@ export class AuthController implements IAuthController {
 
   @Post('authenticate')
   @InitFeature(FEATURE_KEY.LOGIN)
+  @IdentityLimit('login')
   async login(@Body() appAuthDto: AppAuthenticationDto, @Res({ passthrough: true }) response: Response) {
     return this.authService.login(response, appAuthDto);
   }
 
   @Post('authenticate/super-admin')
   @InitFeature(FEATURE_KEY.SUPER_ADMIN_LOGIN)
+  @IdentityLimit('login')
   async superAdminLogin(@Body() appAuthDto: AppAuthenticationDto, @Res({ passthrough: true }) response: Response) {
     return this.authService.superAdminLogin(response, appAuthDto);
   }
 
   @Post('authenticate/:organizationId')
   @InitFeature(FEATURE_KEY.ORGANIZATION_LOGIN)
+  @IdentityLimit('login')
   async organizationLogin(
     @User() user,
     @Body() appAuthDto: AppAuthenticationDto,
@@ -64,6 +68,7 @@ export class AuthController implements IAuthController {
 
   @Post('/forgot-password')
   @InitFeature(FEATURE_KEY.FORGOT_PASSWORD)
+  @IdentityLimit('resetMail')
   async forgotPassword(@Body() appAuthDto: AppForgotPasswordDto) {
     await this.authService.forgotPassword(appAuthDto.email, appAuthDto.redirectTo, appAuthDto.orgSlug);
     return {};
@@ -71,6 +76,7 @@ export class AuthController implements IAuthController {
 
   @Post('/reset-password')
   @InitFeature(FEATURE_KEY.RESET_PASSWORD)
+  @IdentityLimit('resetLink')
   async resetPassword(@Body() appAuthDto: AppPasswordResetDto) {
     const { token, password } = appAuthDto;
     await this.authService.resetPassword(token, password);
@@ -79,13 +85,15 @@ export class AuthController implements IAuthController {
 
   @Get('/reset-password/verify-token')
   @InitFeature(FEATURE_KEY.VERIFY_RESET_TOKEN)
+  @IdentityLimit('resetLink')
   async verifyResetToken(@Query('token') token: string) {
     return this.authService.verifyResetToken(token);
   }
 
   @Post('/password-expired-reset')
   @InitFeature(FEATURE_KEY.PASSWORD_EXPIRED_RESET)
-  async passwordExpiredReset(@Body() body: { email: string; redirectTo?: string; orgSlug?: string }) {
+  @IdentityLimit('resetMail')
+  async passwordExpiredReset(@Body() body: AppForgotPasswordDto) {
     await this.authService.passwordExpiredReset(body.email, body.redirectTo, body.orgSlug);
     return {};
   }

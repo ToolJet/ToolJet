@@ -252,31 +252,36 @@ export class EmailService implements IEmailService {
     });
   }
 
+  private recoveryUrl(effectiveHost: string, token: string, redirectTo?: string, orgSlug?: string) {
+    const basePath = this.SUB_PATH ? this.SUB_PATH : '/';
+    const appSlug = redirectTo?.match(/^\/applications\/([a-zA-Z0-9_-]+)(?=[/?#]|$)/)?.[1];
+    return appSlug
+      ? `${effectiveHost}${basePath}applications/${appSlug}/reset-password/${token}?redirectTo=${encodeURIComponent(redirectTo)}`
+      : `${effectiveHost}${basePath}reset-password/${token}${orgSlug ? `?oid=${encodeURIComponent(orgSlug)}` : ''}`;
+  }
+
+  private recoveryExpiry(deadline?: Date) {
+    return deadline
+      ? new Date(deadline).toLocaleString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'UTC',
+          timeZoneName: 'short',
+        })
+      : null;
+  }
+
   async sendPasswordResetEmail(payload: SendPasswordResetEmailPayload) {
-    const { to, token, firstName, organizationId, redirectTo, orgSlug, forgotPasswordTokenExpiry } = payload;
+    const { to, token, firstName, organizationId, redirectTo, orgSlug } = payload;
     await this.init(organizationId);
     const host = await getHostForOrganization(organizationId, this.customDomainCacheService);
     const effectiveHost = this.stripTrailingSlash(host);
     const subject = 'Reset your password';
-    const basePath = this.SUB_PATH ? this.SUB_PATH : '/';
-    const appSlug = redirectTo?.match(/^\/applications\/([^/?]+)/)?.[1];
-    const url = appSlug
-      ? `${effectiveHost}${basePath}applications/${appSlug}/reset-password/${token}?redirectTo=${encodeURIComponent(redirectTo)}`
-      : `${effectiveHost}${basePath}reset-password/${token}${orgSlug ? `?oid=${encodeURIComponent(orgSlug)}` : ''}`;
-
-    let expiryDate: string | null = null;
-    if (forgotPasswordTokenExpiry) {
-      expiryDate = new Date(forgotPasswordTokenExpiry).toLocaleString('en-US', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'UTC',
-        timeZoneName: 'short',
-      });
-    }
-
+    const url = this.recoveryUrl(effectiveHost, token, redirectTo, orgSlug);
+    const expiryDate = this.recoveryExpiry(payload.forgotPasswordTokenExpiry);
     const templateData = {
       name: firstName || '',
       resetLink: url,
@@ -302,16 +307,12 @@ export class EmailService implements IEmailService {
     const host = await getHostForOrganization(organizationId, this.customDomainCacheService);
     const effectiveHost = this.stripTrailingSlash(host);
     const subject = 'Reset your expired password';
-    const basePath = this.SUB_PATH ? this.SUB_PATH : '/';
-    const appSlug = redirectTo?.match(/^\/applications\/([^/?]+)/)?.[1];
-    const url = appSlug
-      ? `${effectiveHost}${basePath}applications/${appSlug}/reset-password/${token}?redirectTo=${encodeURIComponent(redirectTo)}`
-      : redirectTo
-        ? `${effectiveHost}${basePath}reset-password/${token}?redirectTo=${encodeURIComponent(redirectTo)}${orgSlug ? `&oid=${encodeURIComponent(orgSlug)}` : ''}`
-        : `${effectiveHost}${basePath}reset-password/${token}${orgSlug ? `?oid=${encodeURIComponent(orgSlug)}` : ''}`;
+    const url = this.recoveryUrl(effectiveHost, token, redirectTo, orgSlug);
+    const expiryDate = this.recoveryExpiry(payload.forgotPasswordTokenExpiry);
     const templateData = {
       name: firstName || '',
       resetLink: url,
+      expiryDate,
       whiteLabelText: this.WHITE_LABEL_TEXT,
       whiteLabelLogo: this.WHITE_LABEL_LOGO,
       tooljetEdition: this.tooljetEdition,

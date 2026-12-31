@@ -1,3 +1,4 @@
+import { recoveryRedirect, recoverySlug } from '../../recoveryRedirect';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -36,8 +37,12 @@ const PasswordExpiredForm = ({ initialEmail, onSuccess, redirectTo, orgSlug }) =
     try {
       await authenticationService.passwordExpiredReset(email, redirectTo, orgSlug);
       onSuccess(email);
-    } catch {
-      toast.error(t('passwordExpiredPage.somethingWentWrong', 'Something went wrong, please try again'), {
+    } catch (error) {
+      const message =
+        error?.statusCode === 429
+          ? error.error
+          : t('passwordExpiredPage.somethingWentWrong', 'Something went wrong, please try again');
+      toast.error(message, {
         id: 'toast-password-expired-error',
       });
     } finally {
@@ -87,9 +92,9 @@ const PasswordExpiredPage = () => {
   const [showInfoScreen, setShowInfoScreen] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState('');
   const initialEmail = searchParams.get('email') || '';
-  const orgSlug = searchParams.get('oid') || null;
-  const appSlug = searchParams.get('appSlug') || null;
-  const redirectTo = searchParams.get('redirectTo') || null;
+  const orgSlug = recoverySlug(searchParams.get('oid'));
+  const appSlug = recoverySlug(searchParams.get('appSlug'));
+  const redirectTo = recoveryRedirect(searchParams.get('redirectTo'));
   // For app password-expired flow, synthesize redirectTo so the reset email uses AppResetPasswordPage
   const effectiveRedirectTo = redirectTo || (appSlug ? `/applications/${appSlug}` : null);
 

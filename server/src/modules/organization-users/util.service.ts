@@ -11,7 +11,7 @@ import {
   WORKSPACE_USER_SOURCE,
   WORKSPACE_USER_STATUS,
 } from '@modules/users/constants/lifecycle';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, GoneException, Injectable } from '@nestjs/common';
 import { Organization } from '@entities/organization.entity';
 import { InviteNewUserDto } from '@modules/organization-users/dto/invite-new-user.dto';
 import { OrganizationUser } from '@entities/organization_user.entity';
@@ -34,7 +34,7 @@ import { GroupPermissionsRepository } from '@modules/group-permissions/repositor
 import { ERROR_HANDLER, ERROR_HANDLER_TITLE } from '@modules/organizations/constants';
 import { INSTANCE_USER_SETTINGS } from '@modules/instance-settings/constants';
 import { OrganizationRepository } from '@modules/organizations/repository';
-import * as uuid from 'uuid';
+import { linkExpired, newInvitation } from '@helpers/account-links';
 import { LicenseOrganizationService } from '@modules/licensing/services/organization.service';
 import { SessionUtilService } from '@modules/session/util.service';
 import { SetupOrganizationsUtilService } from '@modules/setup-organization/util.service';
@@ -224,19 +224,17 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
     manager: EntityManager
   ): Promise<User> {
     if (existingUser) {
+      if (existingUser.invitationToken && linkExpired(existingUser.invitationTokenExpiry)) {
+        const replacement = newInvitation();
+        await this.userRepository.updateOne(existingUser.id, replacement, manager);
+        Object.assign(existingUser, replacement);
+      }
       return existingUser;
     }
     const { email, firstName, lastName, password, source, status, onboardingStatus } = userParams;
 
     return await dbTransactionWrap(async (manager: EntityManager) => {
       const userType = (await manager.count(User)) === 0 ? USER_TYPE.INSTANCE : USER_TYPE.WORKSPACE;
-      const isCloud = getTooljetEdition() === 'cloud';
-      const linkExpiryMinutes = parseInt(process.env.LINK_EXPIRY_MINUTES || '0', 10);
-      const invitationTokenExpiry =
-        isCloud && !isNaN(linkExpiryMinutes) && linkExpiryMinutes > 0
-          ? new Date(Date.now() + linkExpiryMinutes * 60 * 1000)
-          : null;
-
       return await this.userRepository.createOrUpdate(
         {
           email,
@@ -247,8 +245,7 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
           source,
           status,
           userType,
-          invitationToken: uuid.v4(),
-          ...(isCloud && { invitationTokenExpiry }),
+          ...newInvitation(),
           defaultOrganizationId: defaultOrganizationId || null,
           createdAt: new Date(),
           updatedAt: new Date(),
@@ -630,6 +627,7 @@ export class OrganizationUsersUtilService implements IOrganizationUsersUtilServi
       };
       throw new BadRequestException(errorResponse);
     }
+    if (linkExpired(organizationUser.invitationTokenExpiry)) throw new GoneException('WORKSPACE_INVITE_LINK_EXPIRED');
     user.invitedOrganizationId = organizationUser.organizationId;
     user.organizationStatus = organizationUser.status;
     user.organizationUserSource = organizationUser.source;

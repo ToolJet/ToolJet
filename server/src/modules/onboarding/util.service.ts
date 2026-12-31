@@ -41,7 +41,7 @@ import { UserOnboardingDetails } from './types';
 import { OnboardingStatus } from './constants';
 import { IOnboardingUtilService } from './interfaces/IUtilService';
 import { SetupOrganizationsUtilService } from '@modules/setup-organization/util.service';
-import * as uuid from 'uuid';
+import { linkExpired, newInvitation } from '@helpers/account-links';
 import * as bcrypt from 'bcrypt';
 
 @Injectable()
@@ -273,29 +273,13 @@ export class OnboardingUtilService implements IOnboardingUtilService {
             organizationUser = await this.addUserToTheWorkspace(existingUser, signingUpOrganization, manager);
             await this.licenseUserService.validateUser(manager, organizationId);
           }
-          // Cloud: regenerate invitation token if expired before resending
-          let instanceInviteToken = existingUser.invitationToken;
-          if (
-            getTooljetEdition() === 'cloud' &&
-            existingUser.invitationTokenExpiry &&
-            new Date() > existingUser.invitationTokenExpiry
-          ) {
-            instanceInviteToken = uuid.v4();
-            const linkExpiryMins = parseInt(process.env.LINK_EXPIRY_MINUTES || '0', 10);
-            const newExpiry =
-              !isNaN(linkExpiryMins) && linkExpiryMins > 0 ? new Date(Date.now() + linkExpiryMins * 60 * 1000) : null;
-            await this.userRepository.updateOne(
-              existingUser.id,
-              { invitationToken: instanceInviteToken, invitationTokenExpiry: newExpiry },
-              manager
-            );
-          }
+          const renewed = await this.refreshExpiredInvitations(manager, existingUser, organizationUser);
           this.eventEmitter.emit('emailEvent', {
             type: EMAIL_EVENTS.SEND_WELCOME_EMAIL,
             payload: {
               to: existingUser.email,
               name: existingUser.firstName,
-              invitationtoken: instanceInviteToken,
+              invitationtoken: existingUser.invitationToken,
               organizationInvitationToken: organizationUser.invitationToken,
               organizationId: organizationUser.organizationId,
               organizationName: signingUpOrganization.name,
@@ -304,7 +288,8 @@ export class OnboardingUtilService implements IOnboardingUtilService {
               invitationTokenExpiry: organizationUser.invitationTokenExpiry,
             },
           });
-          if (alreadyInvitedUserByAdmin) {
+          // Throwing would roll back the renewed link we just sent.
+          if (alreadyInvitedUserByAdmin && !renewed) {
             throw new NotAcceptableException(
               'The user is already registered. Please check your inbox for the activation link'
             );
@@ -322,6 +307,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
             organizationUser = await this.addUserToTheWorkspace(existingUser, signingUpOrganization, manager);
             await this.licenseUserService.validateUser(manager, organizationId);
           }
+          const renewed = await this.refreshExpiredInvitations(manager, existingUser, organizationUser);
           return this.sendOrgInvite(
             { email: existingUser.email, firstName: existingUser.firstName },
             signingUpOrganization.name,
@@ -329,7 +315,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
             organizationUser.invitationToken,
             organizationUser.invitationTokenExpiry,
             redirectTo,
-            !!alreadyInvitedUserByAdmin
+            !!alreadyInvitedUserByAdmin && !renewed
           );
         }
         case hasWorkspaceInviteButUserWantsInstanceSignup: {
@@ -340,37 +326,19 @@ export class OnboardingUtilService implements IOnboardingUtilService {
           */
           const firstTimeSignup = ![SOURCE.SIGNUP, SOURCE.WORKSPACE_SIGNUP].includes(existingUser.source as SOURCE);
           await this.licenseUserService.validateUser(manager, organizationId);
-          // Cloud: regenerate invitation token if expired before resending
-          let instanceInviteToken = existingUser.invitationToken;
-          let instanceInviteTokenExpiry: Date | null = existingUser.invitationTokenExpiry;
-          if (
-            getTooljetEdition() === 'cloud' &&
-            existingUser.invitationTokenExpiry &&
-            new Date() > existingUser.invitationTokenExpiry
-          ) {
-            instanceInviteToken = uuid.v4();
-            const linkExpiryMins = parseInt(process.env.LINK_EXPIRY_MINUTES || '0', 10);
-            const newExpiry =
-              !isNaN(linkExpiryMins) && linkExpiryMins > 0 ? new Date(Date.now() + linkExpiryMins * 60 * 1000) : null;
-            instanceInviteTokenExpiry = newExpiry;
-            await this.userRepository.updateOne(
-              existingUser.id,
-              { invitationToken: instanceInviteToken, invitationTokenExpiry: newExpiry },
-              manager
-            );
-          }
+          const renewed = await this.refreshExpiredInvitations(manager, existingUser);
           this.eventEmitter.emit('emailEvent', {
             type: EMAIL_EVENTS.SEND_WELCOME_EMAIL,
             payload: {
               to: existingUser.email,
               name: existingUser.firstName,
-              invitationtoken: instanceInviteToken,
+              invitationtoken: existingUser.invitationToken,
               organizationId: existingUser.defaultOrganizationId,
-              invitationTokenExpiry: instanceInviteTokenExpiry,
+              invitationTokenExpiry: existingUser.invitationTokenExpiry,
             },
           });
           const errorMessage = 'The user is already registered. Please check your inbox for the activation link';
-          if (!firstTimeSignup) throw new NotAcceptableException(errorMessage);
+          if (!firstTimeSignup && !renewed) throw new NotAcceptableException(errorMessage);
           return {};
         }
         case isUserAlreadyExisted: {
@@ -384,6 +352,23 @@ export class OnboardingUtilService implements IOnboardingUtilService {
       }
     }, manager);
   };
+
+  private async refreshExpiredInvitations(manager: EntityManager, user: User, membership?: OrganizationUser) {
+    let renewed = false;
+    if (user.invitationToken && linkExpired(user.invitationTokenExpiry)) {
+      const replacement = newInvitation();
+      await this.userRepository.updateOne(user.id, replacement, manager);
+      Object.assign(user, replacement);
+      renewed = true;
+    }
+    if (membership?.invitationToken && linkExpired(membership.invitationTokenExpiry)) {
+      const replacement = newInvitation();
+      await manager.update(OrganizationUser, membership.id, replacement);
+      Object.assign(membership, replacement);
+      renewed = true;
+    }
+    return renewed;
+  }
 
   private async addUserToTheWorkspace(existingUser: User, signingUpOrganization: Organization, manager: EntityManager) {
     await this.rolesUtilService.addUserRole(
@@ -522,6 +507,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
           {
             status: USER_STATUS.ACTIVE,
             invitationToken: null,
+            invitationTokenExpiry: null,
             passwordExpiry,
           },
           manager
@@ -602,6 +588,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
             {
               status: USER_STATUS.ACTIVE,
               invitationToken: null,
+              invitationTokenExpiry: null,
             },
             manager
           );
@@ -680,14 +667,6 @@ export class OnboardingUtilService implements IOnboardingUtilService {
       const userType = (await manager.count(User)) === 0 ? USER_TYPE.INSTANCE : USER_TYPE.WORKSPACE;
 
       if (!existingUser) {
-        const newInvitationToken = isInvite ? uuid.v4() : null;
-        const isCloud = getTooljetEdition() === 'cloud';
-        const linkExpiryMinutes = parseInt(process.env.LINK_EXPIRY_MINUTES || '0', 10);
-        const newInvitationTokenExpiry =
-          isInvite && isCloud && !isNaN(linkExpiryMinutes) && linkExpiryMinutes > 0
-            ? new Date(Date.now() + linkExpiryMinutes * 60 * 1000)
-            : null;
-
         user = manager.create(User, {
           email,
           firstName,
@@ -697,8 +676,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
           source,
           status,
           userType,
-          invitationToken: newInvitationToken,
-          invitationTokenExpiry: newInvitationTokenExpiry,
+          ...(isInvite ? newInvitation() : { invitationToken: null, invitationTokenExpiry: null }),
           defaultOrganizationId: !shouldNotAttachWorkspace ? defaultOrganizationId || organizationId : null,
           createdAt: new Date(),
           updatedAt: new Date(),
@@ -828,6 +806,7 @@ export class OnboardingUtilService implements IOnboardingUtilService {
           {
             status: USER_STATUS.ACTIVE,
             invitationToken: null,
+            invitationTokenExpiry: null,
             passwordExpiry,
           },
           manager

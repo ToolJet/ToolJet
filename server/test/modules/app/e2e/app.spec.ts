@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import * as request from 'supertest';
+import { resetTokenDigest } from '@helpers/account-links';
 import { INestApplication } from '@nestjs/common';
 import { Repository, Not } from 'typeorm';
 import { User } from '@entities/user.entity';
@@ -250,7 +251,7 @@ describe('AppController', () => {
           .send({ email: 'user@tooljet.io', password: 'psswrd' });
         expect(response.statusCode).toBe(401);
         expect(response.body.message).toBe(
-          'Maximum password retry limit reached, please reset your password using forgot password option'
+          'Maximum password retry limit reached. Try again later or use Forgot Password.'
         );
       });
       it('throw 401 if invalid credentials, maximum retry limit reached error will not throw if DISABLE_PASSWORD_RETRY_LIMIT is set to true', async () => {
@@ -330,7 +331,7 @@ describe('AppController', () => {
 
         expect(response.statusCode).toBe(401);
         expect(response.body.message).toBe(
-          'Maximum password retry limit reached, please reset your password using forgot password option'
+          'Maximum password retry limit reached. Try again later or use Forgot Password.'
         );
       });
       it('should throw 401 if form login is disabled', async () => {
@@ -500,8 +501,80 @@ describe('AppController', () => {
       const user = await findEntity(User, { email: 'admin@tooljet.io' } as any);
 
       expect(emailServiceMock).toHaveBeenCalledWith(
-        expect.objectContaining({ to: user.email, token: user.forgotPasswordToken })
+        expect.objectContaining({ to: user.email, token: expect.any(String) })
       );
+      const link = emailServiceMock.mock.calls[0][0].token;
+      expect(user.forgotPasswordToken).toBe(resetTokenDigest(link));
+      expect(user.forgotPasswordTokenExpiry.getTime()).toBeGreaterThan(Date.now());
+    });
+
+    it('can use the last link after the account reaches the shared reset email limit', async () => {
+      const mail = jest.spyOn(EmailService.prototype, 'sendPasswordResetEmail').mockResolvedValue(undefined);
+      const expiredMail = jest
+        .spyOn(EmailService.prototype, 'sendPasswordExpiredResetEmail')
+        .mockResolvedValue(undefined);
+      const http = request(app.getHttpServer());
+      const email = 'admin@tooljet.io';
+      await http.post('/api/password-expired-reset').send({ email }).expect(201);
+      expect(expiredMail).not.toHaveBeenCalled();
+      await http.post('/api/forgot-password').send({ email }).expect(201);
+      await http.post('/api/forgot-password').send({ email }).expect(201);
+      const first = mail.mock.calls[0][0].token;
+      const token = mail.mock.calls[1][0].token;
+
+      const limited = await http.post('/api/forgot-password').send({ email: email.toUpperCase() }).expect(429);
+      expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+      expect(mail).toHaveBeenCalledTimes(2);
+      await http
+        .get('/api/reset-password/verify-token')
+        .query({ token: first })
+        .expect(200, { valid: false, reason: 'invalid' });
+      await http.post('/api/reset-password').send({ token, password: 'New-Pass123!' }).expect(201);
+      await http
+        .get('/api/reset-password/verify-token')
+        .query({ token })
+        .expect(200, { valid: false, reason: 'invalid' });
+    });
+
+    it('only sends expired-password links for expired credentials and replaces the previous link', async () => {
+      const mail = jest.spyOn(EmailService.prototype, 'sendPasswordExpiredResetEmail').mockResolvedValue(undefined);
+      const email = 'admin@tooljet.io';
+      const http = request(app.getHttpServer());
+      await userRepository.update({ email }, { passwordExpiry: new Date(Date.now() - 60000) });
+      await http
+        .post('/api/password-expired-reset')
+        .send({ email, redirectTo: 'https://elsewhere.example' })
+        .expect(400);
+      expect(mail).not.toHaveBeenCalled();
+      for (let i = 0; i < 2; i++)
+        await http.post('/api/password-expired-reset').send({ email, redirectTo: '/applications/orders' }).expect(201);
+      const token = mail.mock.calls[1][0].token;
+      const user = await userRepository.findOneByOrFail({ email });
+      expect(user.expiredPasswordToken).toBe(resetTokenDigest(token));
+      expect(user.expiredPasswordTokenExpiry.getTime()).toBeGreaterThan(Date.now());
+      await http
+        .get('/api/reset-password/verify-token')
+        .query({ token: mail.mock.calls[0][0].token })
+        .expect(200, { valid: false, reason: 'invalid' });
+      await http.post('/api/reset-password').send({ token, password: 'New-Pass123!' }).expect(201);
+      expect((await userRepository.findOneByOrFail({ email })).expiredPasswordToken).toBeNull();
+    });
+
+    it('automatically unlocks password sign-in after the deadline', async () => {
+      const email = 'admin@tooljet.io';
+      const http = request(app.getHttpServer());
+      const password = 'password';
+      await userRepository.update(
+        { email },
+        { passwordRetryCount: 5, passwordLockedUntil: new Date(Date.now() + 60000) }
+      );
+      await http.post('/api/authenticate').send({ email, password }).expect(401);
+      await userRepository.update({ email }, { passwordLockedUntil: new Date(Date.now() - 60000) });
+      await http.post('/api/authenticate').send({ email, password }).expect(201);
+      expect(await userRepository.findOneByOrFail({ email })).toMatchObject({
+        passwordRetryCount: 0,
+        passwordLockedUntil: null,
+      });
     });
   });
 
@@ -530,8 +603,15 @@ describe('AppController', () => {
     it('should reset password', async () => {
       const user = await findEntity(User, { email: 'admin@tooljet.io' } as any);
 
-      user.forgotPasswordToken = 'token';
-      await user.save();
+      await userRepository.update(user.id, {
+        forgotPasswordToken: resetTokenDigest('token'),
+        forgotPasswordTokenExpiry: new Date(Date.now() + 60000),
+        expiredPasswordToken: resetTokenDigest('other-token'),
+        expiredPasswordTokenExpiry: new Date(Date.now() + 60000),
+        passwordExpiry: new Date(Date.now() - 1000),
+        passwordRetryCount: 5,
+        passwordLockedUntil: new Date(Date.now() + 60000),
+      });
 
       const response = await request(app.getHttpServer()).post('/api/reset-password').send({
         password: 'new_password',
@@ -539,6 +619,21 @@ describe('AppController', () => {
       });
 
       expect(response.statusCode).toBe(201);
+      const updated = await userRepository.findOneByOrFail({ id: user.id });
+      expect(updated).toMatchObject({
+        forgotPasswordToken: null,
+        forgotPasswordTokenExpiry: null,
+        expiredPasswordToken: null,
+        expiredPasswordTokenExpiry: null,
+        passwordRetryCount: 0,
+        passwordLockedUntil: null,
+      });
+      for (const token of ['token', 'other-token']) {
+        const verification = await request(app.getHttpServer())
+          .get('/api/reset-password/verify-token')
+          .query({ token });
+        expect(verification.body.valid).toBe(false);
+      }
 
       await request(app.getHttpServer())
         .post('/api/authenticate')
@@ -919,7 +1014,7 @@ describe('AppController', () => {
 
       expect(response.statusCode).toBe(401);
       expect(response.body.message).toBe(
-        'Maximum password retry limit reached, please reset your password using forgot password option'
+        'Maximum password retry limit reached. Try again later or use Forgot Password.'
       );
     });
     it('should login if form login is disabled', async () => {

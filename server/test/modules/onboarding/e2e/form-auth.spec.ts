@@ -1,3 +1,4 @@
+import { EmailService } from '@modules/email/service';
 import * as request from 'supertest';
 import { INestApplication } from '@nestjs/common';
 import { Organization } from 'src/entities/organization.entity';
@@ -444,6 +445,50 @@ describe('OnboardingController', () => {
       expect(verifyResponse.body.email).toBe('invited-token-preserve@tooljet.com');
     });
 
+    it('reissues undated setup and workspace links together and checks the deadline at submission', async () => {
+      const { organization } = await createUser(app, { email: 'invite-admin@example.org', status: 'active' });
+      const email = 'invited-member@example.org';
+      const mail = jest.spyOn(EmailService.prototype, 'sendWelcomeEmail').mockResolvedValue(undefined);
+      const { user, orgUser } = await createUser(app, {
+        organization,
+        email,
+        status: 'invited',
+        invitationToken: uuidv4(),
+      });
+      const http = request(app.getHttpServer());
+      await userRepository.update(user.id, { invitationTokenExpiry: null });
+      await orgUserRepository.update(orgUser.id, { invitationTokenExpiry: null });
+      await http
+        .get('/api/onboarding/verify-invite-token')
+        .query({ token: user.invitationToken, organizationToken: orgUser.invitationToken })
+        .expect(410);
+      await http
+        .post('/api/onboarding/resend-invite')
+        .send({ email, organizationId: orgUser.organizationId })
+        .expect(201);
+      const setup = await userRepository.findOneByOrFail({ id: user.id });
+      const membership = await orgUserRepository.findOneByOrFail({ id: orgUser.id });
+      expect(setup.invitationToken).not.toEqual(user.invitationToken);
+      expect(membership.invitationToken).not.toEqual(orgUser.invitationToken);
+      expect(setup.invitationTokenExpiry.getTime()).toBeGreaterThan(Date.now());
+      expect(membership.invitationTokenExpiry.getTime()).toBeGreaterThan(Date.now());
+      expect(mail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: email,
+          invitationtoken: setup.invitationToken,
+          organizationInvitationToken: membership.invitationToken,
+        })
+      );
+      const links = { token: setup.invitationToken, organizationToken: membership.invitationToken };
+      await http.get('/api/onboarding/verify-invite-token').query(links).expect(200);
+      await orgUserRepository.update(orgUser.id, { invitationTokenExpiry: new Date(0) });
+      await http
+        .post('/api/onboarding/setup-account-from-token')
+        .send({ ...links, password: 'Strong-Password1' })
+        .expect(410);
+      expect((await orgUserRepository.findOneByOrFail({ id: orgUser.id })).status).toBe('invited');
+    });
+
     it('should activate default-org user and preserve invited-org token when orgs differ', async () => {
       const { organization: orgA } = await createUser(app, {
         email: 'orgA-admin-crossorg@tooljet.com',
@@ -468,6 +513,7 @@ describe('OnboardingController', () => {
           user: crossUser,
           organization: orgB,
           invitationToken: orgBInviteToken,
+          invitationTokenExpiry: new Date(Date.now() + 60000),
           status: 'invited',
           role: 'all_users',
           createdAt: new Date(),

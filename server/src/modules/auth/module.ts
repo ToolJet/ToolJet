@@ -1,3 +1,4 @@
+import { RateLimitModule } from '@modules/rate-limit/module';
 import { Module, DynamicModule } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -66,6 +67,7 @@ export class AuthModule extends SubModule {
     return this.cacheModule(cacheKey, {
       module: AuthModule,
       imports: [
+        RateLimitModule,
         await SessionModule.register(configs),
         await InstanceSettingsModule.register(configs),
         await OrganizationUsersModule.register(configs),

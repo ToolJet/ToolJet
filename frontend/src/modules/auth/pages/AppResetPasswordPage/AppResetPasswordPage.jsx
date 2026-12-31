@@ -1,3 +1,4 @@
+import { recoveryRedirect, recoverySlug } from '../../recoveryRedirect';
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { OnboardingBackgroundWrapper } from '@/modules/onboarding/components';
@@ -9,13 +10,13 @@ import { authenticationService } from '@/_services/authentication.service';
 import { LinkExpiredCard } from '@/modules/common/components';
 
 const AppResetPasswordPage = () => {
-  const { slug, token } = useParams();
+  const { slug: rawSlug, token } = useParams();
+  const slug = recoverySlug(rawSlug);
   const [tokenStatus, setTokenStatus] = useState('loading'); // 'loading' | 'valid' | 'expired'
 
   // Preserve app redirect context from the email reset link
   const searchParams = new URLSearchParams(window.location.search);
-  const redirectToParam = searchParams.get('redirectTo');
-  const redirectTo = redirectToParam?.startsWith('/applications/') ? redirectToParam : `/applications/${slug}`;
+  const redirectTo = recoveryRedirect(searchParams.get('redirectTo'), slug);
 
   useEffect(() => {
     const fetchWhiteLabel = async () => {
@@ -33,7 +34,7 @@ const AppResetPasswordPage = () => {
   }, [token]);
 
   const handleResetSuccess = () => {
-    window.location.href = `/applications/${slug}/login?redirectTo=${encodeURIComponent(redirectTo)}`;
+    window.location.href = slug ? `/applications/${slug}/login?redirectTo=${encodeURIComponent(redirectTo)}` : '/login';
   };
 
   if (tokenStatus === 'loading') return null;

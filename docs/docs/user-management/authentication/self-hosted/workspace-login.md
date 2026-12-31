@@ -47,14 +47,10 @@ To configure the workspace-level authentication configuration
         
 - Toggle this setting to **enable** or **disable** password login on the login page. Make sure to disable password login only when your SSO is configured otherwise, you will get locked out.
 
-- User password authentication will be disabled after a predefined number of failed login attempts to enhance security. By default, users are allowed **5 retries**, but this can be adjusted using the `PASSWORD_RETRY_LIMIT` environment variable. To disable this feature, set `DISABLE_PASSWORD_RETRY_LIMIT` to `true`.
+After five incorrect passwords, ToolJet locks password login for 15 minutes by default. Wait for the lock to expire or select **Forgot Password** to change the password. A successful password change clears the lock. Requesting an email alone leaves the lock in place.
 
-        | Variable | Description | Default Value |
-        | --------- |-------------|---------------|
-        | `DISABLE_PASSWORD_RETRY_LIMIT` | Set to `true` to disable the password retry limit feature. | `false` |
-        | `PASSWORD_RETRY_LIMIT` | Specifies the maximum number of allowed retries before disabling authentication. | `5` |
+See [Password login and account recovery](/docs/setup/env-vars#password-login-and-account-recovery) for configuration and request limits.
 
-        
 ###  Automatic SSO Login
     
 - This feature eliminates the need for users to interact with the login page by directly authenticating them via the configured SSO provider.

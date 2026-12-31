@@ -169,12 +169,47 @@ export class UserRepository extends Repository<User> {
   }
 
   async updateOne(userId: string, updatableParams: Partial<User>, manager?: EntityManager): Promise<void> {
-    if (updatableParams.password) {
-      updatableParams.password = bcrypt.hashSync(updatableParams.password, 10);
-    }
-    await dbTransactionWrap((manager: EntityManager) => {
-      return updateSecurityEntity(manager, User, userId, updatableParams);
+    await this.updateIf({ id: userId }, updatableParams, manager);
+  }
+
+  // Compare and consume a reset token in the same UPDATE that writes the password.
+  async updateIf(
+    where: FindOptionsWhere<User> & { id: string },
+    patch: Partial<User>,
+    manager?: EntityManager
+  ): Promise<boolean> {
+    const changes = patch.password
+      ? {
+          ...patch,
+          password: await bcrypt.hash(patch.password, 10),
+          forgotPasswordToken: null,
+          forgotPasswordTokenExpiry: null,
+          expiredPasswordToken: null,
+          expiredPasswordTokenExpiry: null,
+          passwordRetryCount: 0,
+          passwordLockedUntil: null,
+        }
+      : patch;
+    return dbTransactionWrap(async (transaction: EntityManager) => {
+      const result = await updateSecurityEntity(transaction, User, where, changes);
+      return result.affected === 1;
     }, manager || this.manager);
+  }
+
+  async recordFailedPassword(user: User, limit: number, lockMinutes: number): Promise<void> {
+    // A stale request cannot extend a lock, or count against a recently changed password.
+    const count = 'CASE WHEN password_locked_until <= NOW() THEN 1 ELSE LEAST(password_retry_count + 1, :limit) END';
+    await this.createQueryBuilder()
+      .update(User)
+      .set({
+        passwordRetryCount: () => count,
+        passwordLockedUntil: () =>
+          `CASE WHEN (${count}) >= :limit THEN NOW() + :minutes * INTERVAL '1 minute' ELSE NULL END`,
+      })
+      .where({ id: user.id, password: user.password })
+      .andWhere('(password_locked_until IS NULL OR password_locked_until <= NOW())')
+      .setParameters({ limit, minutes: lockMinutes })
+      .execute();
   }
 
   async upsertUserDetails(
