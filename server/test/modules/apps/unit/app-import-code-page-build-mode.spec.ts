@@ -79,7 +79,7 @@ describe('AppImportExportService', () => {
       const manager = managerWith({ roots: [codePage()], others: ['text-1', 'child-of-code-page'] });
       await settleImportedBuildMode(manager);
 
-      expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('<> ALL'), [APP_ID, ['c-1']]);
+      expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('<> ALL'), [APP_ID, ['c-1'], null]);
       expect(deletes(manager)).toEqual([
         [expect.stringContaining('FROM event_handlers'), [['text-1', 'child-of-code-page']]],
         [expect.stringContaining('FROM components'), [['text-1', 'child-of-code-page']]],
@@ -95,7 +95,7 @@ describe('AppImportExportService', () => {
         others: ['c-2'],
       });
       await settleImportedBuildMode(manager);
-      expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('<> ALL'), [APP_ID, ['c-1']]);
+      expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('<> ALL'), [APP_ID, ['c-1'], null]);
       expect(deletes(manager)).toEqual([
         [expect.stringContaining('FROM event_handlers'), [['c-2']]],
         [expect.stringContaining('FROM components'), [['c-2']]],
@@ -106,7 +106,7 @@ describe('AppImportExportService', () => {
     it('should drop every visual component of a Code mode app with no code page', async () => {
       const manager = managerWith({ buildMode: 'code', others: ['text-1'] });
       await settleImportedBuildMode(manager);
-      expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('<> ALL'), [APP_ID, []]);
+      expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('<> ALL'), [APP_ID, [], null]);
       expect(deletes(manager)).toHaveLength(2);
     });
   });
