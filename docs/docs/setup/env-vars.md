@@ -245,6 +245,29 @@ Behind a reverse proxy, configure only the addresses of the proxies that set or 
 
 If ToolJet returns HTTP 429, wait for the number of seconds in the `Retry-After` header before you try again.
 
+#### Authentication request limits
+
+Use `AUTH_RATE_LIMIT_<GROUP>_<SETTING>` to override a default. Set the same values on every server and restart the servers. All settings are optional. Use positive whole numbers. A missing or invalid value keeps the default for that setting. Zero does not disable a limit.
+
+| Group | Action | `PER_ACCOUNT` | `PER_IP` | `WINDOW_MINUTES` | `COOLDOWN_MINUTES` |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `LOGIN` | Password sign-in | 10 | 100 | 5 | 5 |
+| `RESET_EMAIL` | Forgot Password and expired-password emails combined | 3 | 30 | 15 | 15 |
+| `INVITE_EMAIL` | Signup and invitation resends combined | 3 | 30 | 15 | 15 |
+| `RESET_LINK` | Check or use a password reset link | — | 60 | 5 | 5 |
+| `INVITE_LINK` | Check or use an account setup or workspace invitation link | — | 120 | 5 | 5 |
+| `ADMIN_INVITE` | Send invitations, upload a CSV or unarchive a workspace member | 60 per sender | 120 | 5 | 5 |
+
+ToolJet counts requests over a sliding window. The first request above a limit starts a cooldown for that account or IP. The window and cooldown are independent. Each can be up to 35,791 minutes. For IPv6, the IP limit applies to a /64 network.
+
+For example, these settings allow three reset email requests per account in 15 minutes. A fourth request starts a five-minute wait. The user can still use the latest valid link. The password lockout uses `PASSWORD_LOCKOUT_MINUTES` separately.
+
+```env
+AUTH_RATE_LIMIT_RESET_EMAIL_PER_ACCOUNT=3
+AUTH_RATE_LIMIT_RESET_EMAIL_WINDOW_MINUTES=15
+AUTH_RATE_LIMIT_RESET_EMAIL_COOLDOWN_MINUTES=5
+```
+
 ### SSO Configurations (Optional)
 
 Configurations for instance level SSO.

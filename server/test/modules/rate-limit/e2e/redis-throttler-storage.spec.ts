@@ -173,14 +173,22 @@ describe('RedisThrottlerStorage', () => {
   });
 
   describe('when Redis is unavailable', () => {
-    it('should fall back to counting on this pod instead of failing or allowing everything', async () => {
-      const offline = storageWith(unreachableClient());
+    it('should enforce a separate cooldown on this pod when Redis is unavailable', async () => {
+      const disconnected = unreachableClient();
+      const offline = storageWith(disconnected);
       const key = uniqueKey();
 
-      const records = [];
-      for (let i = 0; i < 3; i++) records.push(await offline.increment(key, 60_000, 2, 60_000, THROTTLER));
+      try {
+        const records = [];
+        for (let i = 0; i < 3; i++) records.push(await offline.increment(key, 60_000, 2, 15_000, THROTTLER));
 
-      expect(records.map((record) => record.isBlocked)).toEqual([false, false, true]);
+        expect(records.map((record) => record.isBlocked)).toEqual([false, false, true]);
+        expect(records[2].timeToBlockExpire).toBeGreaterThan(0);
+        expect(records[2].timeToBlockExpire).toBeLessThanOrEqual(15);
+      } finally {
+        offline.onApplicationShutdown();
+        disconnected.disconnect();
+      }
     });
   });
 });

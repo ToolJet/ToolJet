@@ -113,7 +113,7 @@ On EE/Cloud, app-version creates and branch creates always run through BullMQ: t
 
 ## Authentication and authorization
 
-- `server/src/modules/rate-limit/identity.guard.ts` connects the authentication and onboarding controllers to `RedisThrottlerStorage`. See `AUTH_TRUSTED_PROXIES` for proxy configuration.
+- `server/src/modules/rate-limit/identity.guard.ts` connects the authentication and onboarding controllers to `RedisThrottlerStorage`. `server/src/modules/rate-limit/identity-limits.ts` reads `AUTH_RATE_LIMIT_*` settings at startup. See `AUTH_TRUSTED_PROXIES` for proxy configuration.
 - Password recovery spans `server/src/modules/auth/service.ts`, `server/src/modules/users/repositories/repository.ts` and the session module. PostgreSQL stores account state in `server/src/entities/user.entity.ts`.
 - JWT session: `server/src/modules/session/`, cookie `tj_auth_token`.
 - Feature authorization: module/feature metadata plus CASL in `server/src/modules/app/ability-factory.ts` and `guards/ability.guard.ts`.
