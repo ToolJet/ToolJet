@@ -49,29 +49,29 @@ Create a target group with the **IP addresses** target type, on port `3000`, wit
 
 1. Create a task definition for **AWS Fargate**, on **Linux/X86_64**, with **1 vCPU** and **4 GB** of memory, and choose its IAM roles.
    <!-- TODO screenshot: recapture with 4 GB of memory -->
-   <img className="screenshot-full img-full" src="/img/setup/ecs/ecs-4.png" alt="Creating an ECS task definition for Fargate" />
+   <img className="screenshot-full img-full screenshot-cropped" src="/img/setup/ecs/ecs-4-cropped.png" alt="Creating an ECS task definition for Fargate" />
 2. Add the container: name it, for example `tooljet`, set the image to `tooljet/tooljet:ee-lts-latest`, and map container port `3000` over TCP.
-   <img className="screenshot-full img-full" src="/img/setup/ecs/ecs-5.png" alt="Adding the ToolJet container with port 3000" />
+   <img className="screenshot-full img-full screenshot-cropped" src="/img/setup/ecs/ecs-5-cropped.png" alt="Adding the ToolJet container with port 3000" />
 3. Add the environment variables. Enter your address and database here, then add the variables one by one, or paste the JSON into the task definition's JSON editor.
 
    <SetupBuilder platform="ecs" />
 
    Keep the keys and passwords in [AWS Secrets Manager or Systems Manager Parameter Store](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/specifying-sensitive-data-secrets.html) rather than as plain values, or load the variables from an [environment file in S3](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/taskdef-envfiles.html).
-   <img className="screenshot-full img-full" src="/img/setup/ecs/ecs-6.png" alt="Environment variables for the ToolJet container" />
+   <img className="screenshot-full img-full screenshot-cropped" src="/img/setup/ecs/ecs-6-cropped.png" alt="Environment variables for the ToolJet container" />
 4. Under **Docker configuration**, set the command to `npm,run,start:prod`, and turn on **Use log collection**.
-   <img className="screenshot-full img-full" src="/img/setup/ecs/ecs-8.png" alt="The container command and log collection" />
+   <img className="screenshot-full img-full screenshot-cropped" src="/img/setup/ecs/ecs-8-cropped.png" alt="The container command and log collection" />
 
 The image includes the Amazon RDS certificate bundle at `/home/appuser/certs/global-bundle.pem`, and refreshes it each time the container starts. To connect over SSL, set `NODE_EXTRA_CA_CERTS` to it, as the builder does.
 
 ### 3. Create the Service {#create-the-service}
 
-1. In your cluster, create a service with the **Fargate** launch type, choose the task definition, and name the service.
-   <img className="screenshot-full img-m" src="/img/setup/ecs/ecs-9.png" alt="Choosing Fargate for the ECS service" />
-2. Set **Desired tasks** to `1`. To run more, first connect every task to a shared Redis, as in [Workflows and More Tasks](#workflows).
+1. In your cluster, create a service with the **Fargate** launch type, choose the task definition, and name the service. <br />
+   <img className="screenshot-full img-m screenshot-cropped" src="/img/setup/ecs/ecs-9-cropped.png" alt="Choosing Fargate for the ECS service" />
+2. Set **Desired tasks** to `1`. To run more, first connect every task to a shared Redis, as in [Workflows and More Tasks](#workflows). <br />
    <!-- TODO screenshot: recapture with 1 desired task -->
-   <img className="screenshot-full img-l" src="/img/setup/ecs/ecs-10.png" alt="The service's deployment configuration" />
+   <img className="screenshot-full img-l screenshot-cropped" src="/img/setup/ecs/ecs-10-cropped.png" alt="The service's deployment configuration" />
 3. Choose your VPC, subnets and security group. The security group must let the load balancer reach the task on port `3000`.
-   <img className="screenshot-full img-l" src="/img/setup/ecs/ecs-11.png" alt="The service's networking settings" />
+   <img className="screenshot-full img-l screenshot-cropped" src="/img/setup/ecs/ecs-11-cropped.png" alt="The service's networking settings" />
 4. Under **Load balancing**, choose your Application Load Balancer and the target group you created. Set the **Health check grace period** to `900` seconds, because ToolJet sets up its databases each time it starts, before it answers health checks.
 
 When the task is running and healthy, open your address and create the first admin account. If people will use the load balancer's own DNS name, set `TOOLJET_HOST` to it and update the service.

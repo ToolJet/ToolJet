@@ -16,11 +16,11 @@ To use ToolJet AI, the Droplet needs outbound access to ToolJet's AI domains. Se
 ## Create the Droplet {#create-the-droplet}
 
 1. In DigitalOcean, open **Droplets** and click **Create Droplet**.
-   <img className="screenshot-full" src="/img/setup/digitalocean/droplet_1.png" alt="Creating a Droplet in DigitalOcean" />
+   <img className="screenshot-full img-full" src="/img/setup/digitalocean/droplets-page.png" alt="The DigitalOcean Droplets page with the Create Droplet button" />
 2. Choose these options:
    - **Image**: Ubuntu.
-   - **Size**: 2 vCPUs and 4 GB of memory or more, such as a Basic plan. See [System Requirements](/docs/setup/system-requirements).
-     <img className="screenshot-full img-full" src="/img/setup/digitalocean/droplet_plan.png" alt="Choosing a Droplet plan" />
+   - **Size**: 2 vCPUs and 4 GB of memory or more. For example, select **Bundled**, then **Basic**, and choose a suitable plan. See [System Requirements](/docs/setup/system-requirements).
+     <img className="screenshot-full img-full" src="/img/setup/digitalocean/bundled-basic-plan.png" alt="A Bundled Basic Droplet plan with 2 vCPUs and 4 GB of memory selected" />
    - **Authentication**: an SSH key, or a password.
 3. Click **Create Droplet**, and note the public IP address it gets.
 

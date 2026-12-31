@@ -344,6 +344,12 @@ img {
   background-color: #ffffff
 }
 
+/* Cropped screenshots already end at the content and need no extra frame. */
+.screenshot-cropped {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
 .card-icon img {
   box-shadow: none;
   border-radius: 0;
