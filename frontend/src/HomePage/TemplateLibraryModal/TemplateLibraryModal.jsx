@@ -15,7 +15,7 @@ export default function TemplateLibraryModal(props) {
   const [templates, setTemplates] = useState([]);
   const [categoryTitles, setCategoryTitles] = useState({});
   const [loadStatus, setLoadStatus] = useState('loading'); // 'loading' | 'loaded' | 'error'
-  const hasRequested = useRef(false);
+  const builtInRef = useRef(null);
   const [selectedTemplate, setSelectedTemplate] = useState(null);
   const galleryScrollRef = useRef(null);
   const galleryScrollTop = useRef(0);
@@ -30,16 +30,18 @@ export default function TemplateLibraryModal(props) {
     (currentBranch?.is_default || currentBranch?.isDefault);
 
   const loadTemplates = useCallback(() => {
-    setLoadStatus('loading');
+    // The manifest list is large and does not change while the page is open, so it is fetched once
+    if (!builtInRef.current) setLoadStatus('loading');
     // Custom templates are optional: if they fail to load the built-in gallery still works
     Promise.all([
-      libraryAppService.templateManifests(),
+      builtInRef.current ?? libraryAppService.templateManifests(),
       customTemplateService.list().catch((error) => {
         console.error('Error loading custom templates:', error);
         return { custom_templates: [] };
       }),
     ])
       .then(([builtIn, custom]) => {
+        builtInRef.current = builtIn;
         setTemplates(mergeTemplates(builtIn?.template_app_manifests ?? [], custom?.custom_templates ?? []));
         setCategoryTitles(builtIn?.categories ?? {});
         setLoadStatus('loaded');
@@ -47,12 +49,9 @@ export default function TemplateLibraryModal(props) {
       .catch(() => setLoadStatus('error'));
   }, []);
 
-  // The manifest list is large, so it is fetched on first open rather than on every dashboard load
+  // Loaded on open, not on every dashboard load; each open picks up templates saved since the last one
   useEffect(() => {
-    if (props.show && !hasRequested.current) {
-      hasRequested.current = true;
-      loadTemplates();
-    }
+    if (props.show) loadTemplates();
   }, [props.show, loadTemplates]);
 
   // Reopening the modal always starts on the grid, whoever closed it

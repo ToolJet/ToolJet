@@ -7,7 +7,8 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { EntityManager, In } from 'typeorm';
+import { isUUID } from 'class-validator';
+import { EntityManager, In, Like } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { User } from '@entities/user.entity';
 import { App } from '@entities/app.entity';
@@ -19,7 +20,10 @@ import { CustomTemplate } from '@entities/custom_template.entity';
 import { CustomTemplateDefinition } from '@entities/custom_template_definition.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { isSuperAdmin, isVersionGreaterThan } from '@helpers/utils.helper';
+import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
 import { MODULES } from '@modules/app/constants/modules';
+import { RequestContext } from '@modules/request-context/service';
+import { APP_TYPES } from '@modules/apps/constants';
 import { AbilityService } from '@modules/ability/interfaces/IService';
 import { ImportExportResourcesService } from '@modules/import-export-resources/service';
 import { InternalTableRepository } from '@modules/tooljet-db/repository';
@@ -64,14 +68,19 @@ export class CustomTemplatesService {
     return (this.codeModeSourceService ?? new CodeModeSourceService()).effectiveBuildMode(app, versionId);
   }
 
+  // The names behind "saved by" and "updated by"
+  private withPeople(manager: EntityManager) {
+    return manager
+      .createQueryBuilder(CustomTemplate, 'template')
+      .leftJoinAndMapOne('template.creator', User, 'creator', 'creator.id = template.createdBy')
+      .leftJoinAndMapOne('template.updater', User, 'updater', 'updater.id = template.updatedBy');
+  }
+
   /** Templates of the caller's workspace. Never loads definitions. */
   async list(user: User): Promise<CustomTemplateRow[]> {
     const roles = await this.getRoles(user);
     const rows = await dbTransactionWrap((manager: EntityManager) =>
-      manager
-        .createQueryBuilder(CustomTemplate, 'template')
-        .leftJoinAndMapOne('template.creator', User, 'creator', 'creator.id = template.createdBy')
-        .leftJoinAndMapOne('template.updater', User, 'updater', 'updater.id = template.updatedBy')
+      this.withPeople(manager)
         .where('template.organizationId = :organizationId', { organizationId: user.organizationId })
         .orderBy('template.name', 'ASC')
         .getMany()
@@ -99,7 +108,6 @@ export class CustomTemplatesService {
           category: dto.category ?? null,
           organizationId: user.organizationId,
           createdBy: user.id,
-          updatedBy: user.id,
           sourceAppId: dto.app_id,
           sourceVersionId: dto.version_id,
           tooljetVersion,
@@ -152,7 +160,7 @@ export class CustomTemplatesService {
         { templateId: existing.id },
         { definition: bundle as Record<string, unknown> }
       );
-      return manager.findOneOrFail(CustomTemplate, { where: { id: existing.id } });
+      return this.withPeople(manager).where('template.id = :id', { id: existing.id }).getOneOrFail();
     });
 
     return { template: this.toRow(template, user, roles), warnings: findSecretWarnings(bundle) };
@@ -162,6 +170,12 @@ export class CustomTemplatesService {
     const roles = await this.getRoles(user);
     const existing = await this.getManageable(user, id, roles);
     await dbTransactionWrap((manager: EntityManager) => manager.delete(CustomTemplate, { id: existing.id }));
+    RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, {
+      userId: user.id,
+      organizationId: user.organizationId,
+      resourceId: existing.id,
+      resourceName: existing.name,
+    });
   }
 
   /** Creates an app in the caller's workspace from a copy of the stored definition. */
@@ -182,6 +196,7 @@ export class CustomTemplatesService {
       // Built-in templates are all visual; findManifest also refuses an id that is not a known template
       return { id, name: this.templatesService.findManifest(id).name, buildMode: 'visual' };
     }
+    if (!isUUID(id)) throw new NotFoundException('Template not found');
     const template = await this.getVisible(user, id);
     return {
       id: template.id,
@@ -212,7 +227,7 @@ export class CustomTemplatesService {
     confirmReplace = false
   ): Promise<{ appId: string; versionId: string; mode: 'new_version' | 'replace_draft' }> {
     const roles = await this.getRoles(user);
-    const app = await this.assertCanEditApp(user, roles, appId, versionId);
+    const app = await this.assertCanEditApp(user, roles, appId, versionId, 'apply a template to it');
     const mention = await this.resolveTemplate(user, id, source);
     const appBuildMode = await this.buildModeOf(app, versionId);
     if (mention.buildMode !== appBuildMode) {
@@ -238,6 +253,10 @@ export class CustomTemplatesService {
       const sourceVersion = await manager.findOneOrFail(AppVersion, { where: { id: versionId, appId } });
       if (mode === 'replace_draft' && sourceVersion.status !== AppVersionStatus.DRAFT) {
         throw new BadRequestException('Only a draft can be replaced by a template');
+      }
+      // Replacing deletes the version, which would leave the released app pointing at nothing
+      if (mode === 'replace_draft' && app.currentVersionId === versionId) {
+        throw new BadRequestException('The released version cannot be replaced by a template');
       }
       const { definition: forNewVersion, newVersionId } = this.asNewVersionOf(definition, mention.name, sourceVersion);
       // One draft per branch is enforced on synced drafts, so the old one goes before the import. Both run in this
@@ -268,6 +287,8 @@ export class CustomTemplatesService {
             versionType: sourceVersion.versionType,
             isSynced: sourceVersion.isSynced,
             gitTreeSha: null,
+            // Git does not have the new content yet, so the editor must offer to commit it
+            hasUncommittedChanges: !!sourceVersion.isSynced,
           }
         );
       }
@@ -294,7 +315,9 @@ export class CustomTemplatesService {
     const appV2 = definition.app?.[0]?.definition?.appV2;
     if (appV2?.appVersions?.length !== 1) throw new BadRequestException('Template has no single version to apply');
 
-    const versionName = `${templateName.slice(0, 80)} ${uuidv4().slice(0, 8)}`;
+    // Must pass the rules for renaming a version (25 characters, no spaces), or it could not be edited afterwards
+    const label = [...templateName.replace(/[^\p{L}\p{M}\p{N}._]+/gu, '-')].slice(0, 16).join('').replace(/-+$/, '');
+    const versionName = `${label}-${uuidv4().slice(0, 8)}`;
     // Ids are rewritten everywhere they appear (pages, components and queries point at their version)
     const oldVersionId = appV2.appVersions[0].id;
     const newVersionId = uuidv4();
@@ -313,7 +336,8 @@ export class CustomTemplatesService {
 
   async getDefaultAppName(user: User, id: string, branchId?: string): Promise<string> {
     const template = await this.getVisible(user, id);
-    return this.templatesService.nextFreeAppName(user, template.name, branchId);
+    // App names cannot hold path separators; template names can
+    return this.templatesService.nextFreeAppName(user, template.name.replace(/[/\\]/g, '-'), branchId);
   }
 
   async findDependentPlugins(user: User, id: string) {
@@ -371,7 +395,7 @@ export class CustomTemplatesService {
   }
 
   private async exportBundle(user: User, roles: Roles, appId: string, versionId: string, includeTjdbSchema: boolean) {
-    const sourceApp = await this.assertCanEditApp(user, roles, appId, versionId);
+    const sourceApp = await this.assertCanEditApp(user, roles, appId, versionId, 'save it as a template');
 
     const tables = includeTjdbSchema ? await this.internalTableRepository.findTables(appId) : [];
     // 'file' also carries a Code-mode app's source, so an app created from the template is not an empty shell
@@ -391,6 +415,10 @@ export class CustomTemplatesService {
     if (isVersionGreaterThan(bundle.tooljet_version, globalThis.TOOLJET_VERSION)) {
       throw new BadRequestException('Template was saved on a newer ToolJet version');
     }
+    // The bundle is stored as jsonb, which has no null character. The lookbehind skips a literal backslash-u0000.
+    if (/(?<!\\)(?:\\\\)*\\u0000/.test(JSON.stringify(bundle))) {
+      throw new BadRequestException('This app contains a null character, which a template cannot store');
+    }
     return {
       bundle,
       tooljetVersion: bundle.tooljet_version as string,
@@ -398,13 +426,23 @@ export class CustomTemplatesService {
     };
   }
 
-  private async assertCanEditApp(user: User, roles: Roles, appId: string, versionId: string): Promise<App> {
+  /** The app a template is saved from or applied to: an app (not a workflow or module) the user can edit. */
+  private async assertCanEditApp(
+    user: User,
+    roles: Roles,
+    appId: string,
+    versionId: string,
+    action: string
+  ): Promise<App> {
     const sourceApp = await dbTransactionWrap(async (manager: EntityManager) => {
       const app = await manager.findOne(App, { where: { id: appId, organizationId: user.organizationId } });
       const version = app && (await manager.findOne(AppVersion, { where: { id: versionId, appId } }));
       return version ? app : null;
     });
     if (!sourceApp) throw new NotFoundException('App version not found');
+    if (sourceApp.type !== APP_TYPES.FRONT_END) {
+      throw new BadRequestException('Templates work with apps only, not workflows or modules');
+    }
 
     if (roles.isWorkspaceAdmin || roles.superAdmin) return sourceApp;
     const permissions = await this.abilityService.resourceActionsPermission(user, {
@@ -413,28 +451,25 @@ export class CustomTemplatesService {
     });
     const appPermissions = permissions?.[MODULES.APP];
     if (!appPermissions?.isAllEditable && !appPermissions?.editableAppsId?.includes(appId)) {
-      throw new ForbiddenException('You need edit access to the app to save it as a template');
+      throw new ForbiddenException(`You need edit access to the app to ${action}`);
     }
     return sourceApp;
   }
 
   private async uniqueHandle(manager: EntityManager, user: User, name: string): Promise<string> {
     const base = toHandle(name);
+    // Held until the save commits, so two saves of one name cannot both pick the same handle
+    await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`custom_templates:${user.organizationId}`]);
     const taken = new Set(
       (
         await manager.find(CustomTemplate, {
-          where: {
-            organizationId: user.organizationId,
-            handle: In([base, ...Array.from({ length: 50 }, (_, i) => `${base}-${i + 2}`)]),
-          },
+          where: { organizationId: user.organizationId, handle: Like(`${base}%`) },
           select: ['handle'],
         })
       ).map((row) => row.handle)
     );
-    if (!taken.has(base)) return base;
-    for (let suffix = 2; suffix <= 51; suffix++) {
-      if (!taken.has(`${base}-${suffix}`)) return `${base}-${suffix}`;
-    }
-    throw new BadRequestException('Too many templates share this name; pick a different name');
+    let handle = base;
+    for (let suffix = 2; taken.has(handle); suffix++) handle = `${base}-${suffix}`;
+    return handle;
   }
 }

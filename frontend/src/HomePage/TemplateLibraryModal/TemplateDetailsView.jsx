@@ -22,12 +22,25 @@ const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : ''
 // Deleting removes the template for everyone who can see it and cannot be undone, so it takes two clicks
 function DeleteTemplateButton({ onConfirm }) {
   const [armed, setArmed] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const confirm = async () => {
+    setDeleting(true);
+    await onConfirm();
+    setDeleting(false);
+  };
   return armed ? (
     <div className="tw-flex tw-gap-2">
       <Button variant="outline" className="tw-flex-1" onClick={() => setArmed(false)}>
         Cancel
       </Button>
-      <Button danger className="tw-flex-1" onClick={onConfirm} data-cy="confirm-delete-template-button">
+      <Button
+        danger
+        className="tw-flex-1"
+        onClick={confirm}
+        disabled={deleting}
+        loading={deleting}
+        data-cy="confirm-delete-template-button"
+      >
         Confirm delete
       </Button>
     </div>
@@ -107,7 +120,10 @@ export default function TemplateDetailsView({ template, categoryTitle, darkMode,
           <TemplateTag template={template} />
         </div>
         <div className="tw-flex tw-flex-col tw-gap-2">
-          <h3 className="tw-m-0 tw-font-title-x-large tw-text-text-default" data-cy={toDataCy(template.name)}>
+          <h3
+            className="tw-m-0 tw-font-title-x-large tw-text-text-default tw-[overflow-wrap:anywhere]"
+            data-cy={toDataCy(template.name)}
+          >
             {template.name}
           </h3>
           <p className="tw-m-0 tw-font-body-large tw-text-text-placeholder" data-cy="description-text">

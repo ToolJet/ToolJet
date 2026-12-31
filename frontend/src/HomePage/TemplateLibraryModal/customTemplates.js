@@ -1,3 +1,5 @@
+import { dataSourceName } from './dataSourceName';
+
 // Custom templates (saved from apps) are shown in the same gallery as built-in ones. Each is mapped to the built-in
 // manifest shape so search, the data-source filter and the grid work on both without a second code path. They have no
 // category: the "Custom template" filter group takes its place.
@@ -20,8 +22,8 @@ export const toGalleryTemplate = (row) => {
     category: null,
     scope: 'workspace',
     buildMode: metadata.buildMode === 'code' ? 'code' : 'visual',
-    // Data source kinds are all the server stores; the kind doubles as the label
-    sources: metadata.dataSources.map((kind) => ({ id: kind, name: kind })),
+    // The server stores data source kinds only
+    sources: metadata.dataSources.map((kind) => ({ id: kind, name: dataSourceName(kind) })),
     isCustom: true,
     canManage: !!row.can_manage,
     createdByName: row.created_by_name ?? null,

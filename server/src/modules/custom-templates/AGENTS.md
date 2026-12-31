@@ -55,6 +55,13 @@ stay in `templates/` (see `../templates/AGENTS.md`); this module owns only the d
   version on feature branches). ToolJet Database tables an import already created are not rolled back with it. Over HTTP: `GET apply-mode`, `POST apply` (`confirm_replace` required in replace mode).
 - Tests: the harness rolls back every test, so each test must create its own rows.
 
+- Save and apply work with front-end apps only; workflows and modules are refused.
+- Handles keep letters of any script and are made unique under a per-workspace advisory lock.
+- Delete writes its own audit entry. The import strips `existingAppId` and `createNewVersion` from bundled modules too.
+
+- A template applied to an existing app changes only the version it adds or replaces; a released version is never
+  replaced. `updated_by` is empty until someone updates the template.
+
 ## Related modules
 
 - `templates` — the shared create flow and the built-in templates.

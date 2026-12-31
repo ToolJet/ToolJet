@@ -115,6 +115,15 @@ export function legacyTableRefsToEntryIds(
   return entryIdBySourceId;
 }
 
+// A file never chooses which app an import writes to, at any depth: bundled modules are imported the same way.
+function withoutImportTarget<T>(definition: T): T {
+  if (!definition || typeof definition !== 'object') return definition;
+  const clean = omit(definition as Record<string, unknown>, ['existingAppId', 'createNewVersion']);
+  if (clean.appV2) clean.appV2 = withoutImportTarget(clean.appV2);
+  if (Array.isArray(clean.modules)) clean.modules = clean.modules.map(withoutImportTarget);
+  return clean as T;
+}
+
 @Injectable()
 export class ImportExportResourcesService {
   private readonly logger = new Logger(ImportExportResourcesService.name);
@@ -300,7 +309,7 @@ export class ImportExportResourcesService {
             isGitApp
               ? appImportDto.definition
               : {
-                  ...omit(appImportDto.definition, ['existingAppId', 'createNewVersion']),
+                  ...withoutImportTarget(appImportDto.definition),
                   ...(existingAppId && { existingAppId, createNewVersion: true }),
                 },
             appImportDto.appName,

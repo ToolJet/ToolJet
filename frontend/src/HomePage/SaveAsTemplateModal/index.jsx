@@ -27,6 +27,7 @@ import { trackTemplateEvent } from '../TemplateLibraryModal/analytics';
 import { buildSavePayload, pickDefaultVersionId, versionLabel } from './saveAsTemplate';
 
 const MAX_NAME_LENGTH = 90;
+const MAX_DESCRIPTION_LENGTH = 1000;
 
 /**
  * Saves one version of an app as a custom template, either as a new template or by replacing an existing one.
@@ -34,6 +35,8 @@ const MAX_NAME_LENGTH = 90;
  */
 export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, defaultVersionId }) {
   const appId = app?.appId || app?.id;
+  // App names can be longer than template names
+  const appName = (app?.name ?? '').slice(0, MAX_NAME_LENGTH);
 
   const [loading, setLoading] = useState(true);
   const [versions, setVersions] = useState([]);
@@ -41,7 +44,7 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
   const [mode, setMode] = useState('new');
   const [templateId, setTemplateId] = useState('');
   const [versionId, setVersionId] = useState(defaultVersionId);
-  const [name, setName] = useState(app?.name ?? '');
+  const [name, setName] = useState(appName);
   const [description, setDescription] = useState('');
   const [includeTjdb, setIncludeTjdb] = useState(true);
   const [confirmedReplace, setConfirmedReplace] = useState(false);
@@ -95,9 +98,17 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
     setMode(next);
     setConfirmedReplace(false);
     if (next === 'new') {
+      // The picked template's name and description belong to that template, not to a new one
+      if (templateId) {
+        setName(appName);
+        setDescription('');
+      }
       setTemplateId('');
     }
   };
+
+  // The list is portalled outside the dialog: it needs the theme again, and a layer above dialogs (z-index 1050)
+  const selectContentClass = cn('tw-z-[1060]', { 'dark-theme theme-dark': darkMode });
 
   const trimmedName = name.trim();
   const canSubmit =
@@ -169,7 +180,7 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
                     <SelectTrigger id="save-template-target" data-cy="template-to-update-select">
                       <SelectValue placeholder="Select a template" />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className={selectContentClass}>
                       {templates.map((template) => (
                         <SelectItem key={template.id} value={template.id}>
                           {template.name}
@@ -195,6 +206,7 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
                 <Textarea
                   id="save-template-description"
                   value={description}
+                  maxLength={MAX_DESCRIPTION_LENGTH}
                   onChange={(e) => setDescription(e.target.value)}
                   data-cy="template-description-input"
                 />
@@ -205,7 +217,7 @@ export default function SaveAsTemplateModal({ show, app, closeModal, darkMode, d
                   <SelectTrigger id="save-template-version" data-cy="template-version-select">
                     <SelectValue placeholder={loading ? 'Loading versions…' : 'Select a version'} />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className={selectContentClass}>
                     {versions.map((version) => (
                       <SelectItem key={version.id} value={version.id}>
                         {versionLabel(version)}

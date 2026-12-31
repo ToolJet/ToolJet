@@ -45,6 +45,10 @@ const GalleryView = forwardRef(function GalleryView(
   const counts = useMemo(() => facetCounts(templates, filters), [templates, query, categories, sources, scopes]); // eslint-disable-line react-hooks/exhaustive-deps
   const categoryList = useMemo(() => categoryOptions(templates, categoryTitles ?? {}), [templates, categoryTitles]);
   const hasCustomTemplates = useMemo(() => templates.some((template) => template.isCustom), [templates]);
+  // The filter group goes away with the last custom template, so its tick must not stay behind
+  useEffect(() => {
+    if (!hasCustomTemplates) setScopes((current) => (current.size ? new Set() : current));
+  }, [hasCustomTemplates]);
   const sourceList = useMemo(() => sourceOptions(templates), [templates]);
   // Colour follows a template's place in the full catalog, so it does not change as filters narrow the grid
   const colorIndexById = useMemo(() => new Map(templates.map((template, index) => [template.id, index])), [templates]);

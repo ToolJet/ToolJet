@@ -1,6 +1,17 @@
-import { Exclude, Expose, Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
-import { MAX_CUSTOM_TEMPLATE_NAME_LENGTH } from '../constants';
+import { applyDecorators } from '@nestjs/common';
+import { Exclude, Expose, Transform, Type } from 'class-transformer';
+import { IsArray, IsBoolean, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
+import { MAX_CUSTOM_TEMPLATE_DESCRIPTION_LENGTH, MAX_CUSTOM_TEMPLATE_NAME_LENGTH } from '../constants';
+
+// Trimmed, and counted in code points like the varchar column (MaxLength skips emoji variation selectors)
+const TemplateName = () =>
+  applyDecorators(
+    Transform(({ value }) => (typeof value === 'string' ? value.trim() : value)),
+    IsString(),
+    Matches(new RegExp(`^[\\s\\S]{1,${MAX_CUSTOM_TEMPLATE_NAME_LENGTH}}$`, 'u'), {
+      message: `name must be between 1 and ${MAX_CUSTOM_TEMPLATE_NAME_LENGTH} characters`,
+    })
+  );
 
 export class CreateCustomTemplateDto {
   @IsUUID()
@@ -9,13 +20,12 @@ export class CreateCustomTemplateDto {
   @IsUUID()
   version_id: string;
 
-  @IsString()
-  @MinLength(1)
-  @MaxLength(MAX_CUSTOM_TEMPLATE_NAME_LENGTH)
+  @TemplateName()
   name: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(MAX_CUSTOM_TEMPLATE_DESCRIPTION_LENGTH)
   description?: string;
 
   @IsOptional()
@@ -35,13 +45,12 @@ export class UpdateCustomTemplateDto {
   version_id: string;
 
   @IsOptional()
-  @IsString()
-  @MinLength(1)
-  @MaxLength(MAX_CUSTOM_TEMPLATE_NAME_LENGTH)
+  @TemplateName()
   name?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(MAX_CUSTOM_TEMPLATE_DESCRIPTION_LENGTH)
   description?: string;
 
   @IsOptional()
@@ -88,6 +97,7 @@ export class CreateAppFromCustomTemplateDto {
   @IsString()
   @MinLength(1)
   @MaxLength(100)
+  @Matches(/^[^/\\]*$/, { message: "Name should not contain '/' or '\\'" })
   appName: string;
 
   @IsOptional()

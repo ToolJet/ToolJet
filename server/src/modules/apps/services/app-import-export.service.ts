@@ -1516,7 +1516,12 @@ export class AppImportExportService {
         ? { codeMissing: false }
         : await this.restoreCodeModeApp(manager, user, appParams, importedApp.id, appName, resourceMapping, cloning);
       await this.remapCustomComponentLibraries(manager, user.organizationId, resourceMapping);
-      await this.settleImportedBuildMode(manager, importedApp.id);
+      // Adding a version to an existing app must leave the app's other versions as they are
+      await this.settleImportedBuildMode(
+        manager,
+        importedApp.id,
+        existingAppId && createNewVersion ? Object.values(resourceMapping.appVersionMapping) : undefined
+      );
 
       // Library queries the app uses travel with its export; the app's pins are re-pointed at this workspace's rows.
       // Never from git: the library is not synced to git, so a git pull leaves the library untouched.
@@ -1873,7 +1878,8 @@ export class AppImportExportService {
     Reads the app's root pack and library components as text and parses them here: a NUL in one would fail a JSON
     operator in SQL.
   */
-  protected async settleImportedBuildMode(manager: EntityManager, appId: string): Promise<void> {
+  /** `versionIds` limits this to the versions just added to an existing app, whose own mode then stands. */
+  protected async settleImportedBuildMode(manager: EntityManager, appId: string, versionIds?: string[]): Promise<void> {
     const [app] = await manager.query('SELECT build_mode FROM apps WHERE id = $1', [appId]);
     const roots: { id: string; type: string; properties: string | null }[] = await manager.query(
       `SELECT c.id, c.type, c.properties::text AS properties
@@ -1881,9 +1887,10 @@ export class AppImportExportService {
          JOIN pages p ON p.id = c.page_id
          JOIN app_versions v ON v.id = p.app_version_id
         WHERE v.app_id = $1
+          AND ($2::uuid[] IS NULL OR v.id = ANY($2::uuid[]))
           AND c.type IN ('LibraryComponent', 'PackComponent')
           AND (c.parent IS NULL OR c.parent = '')`,
-      [appId]
+      [appId, versionIds ?? null]
     );
     const parse = (text: string | null): unknown => {
       try {
@@ -1904,8 +1911,9 @@ export class AppImportExportService {
          JOIN pages p ON p.id = c.page_id
          JOIN app_versions v ON v.id = p.app_version_id
         WHERE v.app_id = $1
+          AND ($3::uuid[] IS NULL OR v.id = ANY($3::uuid[]))
           AND c.id <> ALL($2::uuid[])`,
-      [appId, codePages]
+      [appId, codePages, versionIds ?? null]
     );
     if (visual.length) {
       const ids = visual.map((row) => row.id);
@@ -1915,7 +1923,7 @@ export class AppImportExportService {
         `[app-import] Dropped ${ids.length} visual component(s) from Code mode app ${appId}, which holds only its code.`
       );
     }
-    if (app?.build_mode !== 'code') await manager.update(App, { id: appId }, { buildMode: 'code' });
+    if (!versionIds && app?.build_mode !== 'code') await manager.update(App, { id: appId }, { buildMode: 'code' });
   }
 
   /** Restores an app's stored code from its import definition (ee). codeMissing: the file should have had code and did not. */

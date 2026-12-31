@@ -36,7 +36,8 @@ export function buildMetadata(bundle: CustomTemplateBundle): CustomTemplateMetad
 }
 
 const SECRET_KEY = /(api[_-]?key|secret|token|password|authorization|bearer)/i;
-const SECRET_LITERAL = /(Bearer\s+[A-Za-z0-9._-]{20,}|AKIA[0-9A-Z]{16}|sk_live_[A-Za-z0-9]{10,})/;
+const SECRET_LITERAL =
+  /(Bearer\s+[A-Za-z0-9._-]{20,}|AKIA[0-9A-Z]{16}|sk_live_[A-Za-z0-9]{10,}|\bsk-[A-Za-z0-9_-]{20,})/;
 const isDynamic = (value: string) => value.includes('{{') || value.includes('%%');
 
 function scanValue(value: unknown, key: string, queryName: string, warnings: Set<string>): void {
@@ -46,7 +47,12 @@ function scanValue(value: unknown, key: string, queryName: string, warnings: Set
       warnings.add(`Query "${queryName}": "${key}" looks like a hard-coded secret`);
     }
   } else if (Array.isArray(value)) {
-    value.forEach((item) => scanValue(item, key, queryName, warnings));
+    // REST headers and params are [name, value] pairs, so the name that matters is inside the array
+    value.forEach((item) =>
+      Array.isArray(item) && item.length === 2 && typeof item[0] === 'string'
+        ? scanValue(item[1], item[0], queryName, warnings)
+        : scanValue(item, key, queryName, warnings)
+    );
   } else if (value && typeof value === 'object') {
     for (const [childKey, child] of Object.entries(value)) scanValue(child, childKey, queryName, warnings);
   }
@@ -66,5 +72,5 @@ export function findSecretWarnings(bundle: CustomTemplateBundle): string[] {
 export const toHandle = (name: string): string =>
   name
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
     .replace(/^-+|-+$/g, '') || 'template';
