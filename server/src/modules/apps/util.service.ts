@@ -1322,9 +1322,9 @@ export class AppsUtilService implements IAppsUtilService {
     for (const componentId in components) {
       const currentComponentData = components[componentId];
 
-      const componentMeta = cloneDeep(
-        componentTypes.find((comp) => currentComponentData.component.component === comp.component)
-      );
+      const widget = componentTypes.find((comp) => currentComponentData.component.component === comp.component);
+      // Only the definition is merged into. The rest of the widget config is large and only read, so components share it.
+      const componentMeta = { ...widget, definition: cloneDeep(widget.definition) };
 
       const mergedDefinition = {
         // ...componentMeta.definition,
