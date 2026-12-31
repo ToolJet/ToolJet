@@ -1,7 +1,7 @@
 import { fake } from "Fixtures/fake";
 import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
-import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
+import { CONNECTION_UNREACHABLE, fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { clickhouseUIConfig, clickhouseFormConfig } from "Constants/constants/marketplace/datasources/clickhouse";
 
 const data = {};
@@ -88,7 +88,7 @@ describe("ClickHouse", () => {
         verifyDSConnection("failed", "getaddrinfo ENOTFOUND invalid-host");
 
         fillDSConnectionForm(clickhouseFormConfig, clickhouseFormConfig.invalidPort);
-        verifyDSConnection("failed", "connect ECONNREFUSED");
+        verifyDSConnection("failed", CONNECTION_UNREACHABLE);
     });
 });
 

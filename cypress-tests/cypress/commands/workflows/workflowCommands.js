@@ -1,5 +1,5 @@
 import { commonSelectors } from "Selectors/common";
-import { workflowSelector } from "Selectors/platform/workflows";
+import { workflowSelector, approvalQuerySelector } from "Selectors/platform/workflows";
 import { viewAppCardOptions } from "Support/utils/common";
 import { navigateBackToWorkflowsDashboard } from "Support/utils/workflows/workFlows";
 import { openQueriesPanel } from "Support/utils/appBuilder/querymanager/queries";
@@ -199,25 +199,46 @@ Cypress.Commands.add(
 );
 
 /**
+ * @tjType   workflowsQuery.add
+ * @tjBlock  workflows
+ * @tjUsage  cy.addWorkflowsQueryInApp()
+ */
+Cypress.Commands.add("addWorkflowsQueryInApp", () => {
+  openQueriesPanel();
+  // A picker opened before the data source list has loaded grows past the top of the window and
+  // stays there, with this option out of reach. Open it once to know the list is in, then reopen.
+  cy.get(workflowSelector.showDSPopoverButton).should("be.visible").click();
+  cy.get(workflowSelector.workflowDataSourceOption).should("exist");
+  cy.get(workflowSelector.showDSPopoverButton).click();
+  cy.get(workflowSelector.workflowDataSourceOption).should("not.exist");
+  cy.get(workflowSelector.showDSPopoverButton).click();
+  // Picking the data source creates the query under a temporary id. When that save returns, the
+  // query panel is rebuilt with the real id, which closes a select menu opened before it.
+  // The first autosave can only be sent with the real id, so wait for it as well.
+  cy.intercept("POST", "/api/data-queries/data-sources/*/versions/*").as("workflowsQueryCreated");
+  cy.intercept("PATCH", "/api/data-queries/*/versions/*").as("workflowsQueryAutosaved");
+  cy.get(workflowSelector.workflowDataSourceOption).should("be.visible").click();
+  cy.wait("@workflowsQueryCreated").its("response.statusCode").should("be.oneOf", [200, 201]);
+  cy.wait("@workflowsQueryAutosaved").its("response.statusCode").should("eq", 200);
+  cy.get(approvalQuerySelector.operationControl).should("be.visible");
+});
+
+/**
  * @tjType   workflow.add
  * @tjBlock  workflows
  * @tjUsage  cy.addWorkflowInApp(data.workflowName)
  */
 Cypress.Commands.add("addWorkflowInApp", (workflowName) => {
-  openQueriesPanel();
-  cy.get(workflowSelector.showDSPopoverButton).click();
-  cy.get(workflowSelector.workflowDataSourceOption).click();
+  cy.addWorkflowsQueryInApp();
   cy.get(workflowSelector.queryRenameInput).clear().type(workflowName);
-  cy.get(workflowSelector.workflowDropdown).parent()
-  .find(workflowSelector.workflowSelectControl)
-  .click();
+  cy.get(workflowSelector.workflowQuerySelectControl).click();
   cy.get(workflowSelector.workflowSelectInput).realType(workflowName);
   // The trigger is authorized against the saved query, so callers must not run it
   // until the selected workflow has been saved.
   cy.intercept("PATCH", "/api/data-queries/**", (req) => {
     if (req.body?.options?.workflowId) req.alias = "workflowQuerySaved";
   });
-  cy.get(workflowSelector.workflowSelectOption)
+  cy.get(workflowSelector.workflowQuerySelectOption)
     .contains(new RegExp(`^${workflowName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`))
     .click();
   cy.wait("@workflowQuerySaved").its("response.statusCode").should("eq", 200);

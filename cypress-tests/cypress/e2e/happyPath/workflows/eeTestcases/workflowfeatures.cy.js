@@ -112,10 +112,10 @@ describe("Workflows - payloads and node preview", () => {
       force: true,
     });
 
-    cy.get(workflowSelector.workflowSelectInput)
-      .eq(1)
+    cy.get(workflowSelector.workflowQuerySelectControl)
+      .find("input")
       .type(data.childWorkflowName, { force: true });
-    cy.get(workflowSelector.workflowSelectOption)
+    cy.get(workflowSelector.workflowQuerySelectOption)
       .contains(data.childWorkflowName)
       .click({ force: true });
 
