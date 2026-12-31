@@ -65,9 +65,9 @@ The image includes the Amazon RDS certificate bundle at `/home/appuser/certs/glo
 
 ### 3. Create the Service {#create-the-service}
 
-1. In your cluster, create a service with the **Fargate** launch type, choose the task definition, and name the service.
+1. In your cluster, create a service with the **Fargate** launch type, choose the task definition, and name the service. <br />
    <img className="screenshot-full img-m screenshot-cropped" src="/img/setup/ecs/ecs-9-cropped.png" alt="Choosing Fargate for the ECS service" />
-2. Set **Desired tasks** to `1`. To run more, first connect every task to a shared Redis, as in [Workflows and More Tasks](#workflows).
+2. Set **Desired tasks** to `1`. To run more, first connect every task to a shared Redis, as in [Workflows and More Tasks](#workflows). <br />
    <!-- TODO screenshot: recapture with 1 desired task -->
    <img className="screenshot-full img-l screenshot-cropped" src="/img/setup/ecs/ecs-10-cropped.png" alt="The service's deployment configuration" />
 3. Choose your VPC, subnets and security group. The security group must let the load balancer reach the task on port `3000`.
