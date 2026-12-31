@@ -78,7 +78,7 @@ const RUNTIME_PANEL_THEME = {
 // Kept as a function of darkMode for callers; the tokens already resolve per theme.
 export const getRuntimePanelTheme = () => RUNTIME_PANEL_THEME;
 
-// Content sits on top of the tab bar (never over it) so Inspector/Debugger stay switchable while open.
+// Content sits on top of the tab bar (never over it) so the tabs stay switchable while open.
 // panelTop is the content's top edge as a percent of the viewport.
 export const getRuntimePanelContentStyle = (isExpanded, panelTop) =>
   isExpanded
@@ -129,11 +129,11 @@ export const getRuntimeTabClickAction = (tab, activeTab, isExpanded) => {
   return tab === activeTab ? 'close' : 'switch';
 };
 
-// The bottom drawer's two tabs. Every entry point (tab, canvas handle, component menu, toggle, close)
-// calls them by `label`, and each search box's placeholder is also its accessible name.
+// Bottom drawer tabs in display order. Each label also names the close button and the drawer toggle.
 export const RUNTIME_PANEL_ITEMS = [
   { id: 'inspect', label: 'Inspector', search: 'Search inspector' },
   { id: 'debugger', label: 'Debugger', search: 'Search logs' },
+  { id: 'performance', label: 'Performance' },
 ];
 
 const runtimeItem = (id) => RUNTIME_PANEL_ITEMS.find((item) => item.id === id) ?? RUNTIME_PANEL_ITEMS[0];

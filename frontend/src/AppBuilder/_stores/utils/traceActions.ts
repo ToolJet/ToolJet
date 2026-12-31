@@ -11,7 +11,8 @@ import {
   newTraceId,
   traceSummary,
 } from './trace';
-import type { Trace, TraceChange, TraceContext, TraceStep, TraceStepContext, TraceTrigger } from './trace';
+import type { PlannedStep, Trace, TraceChange, TraceContext, TraceStep, TraceStepContext, TraceTrigger } from './trace';
+import { isPlannedStep } from './tracePlan';
 
 /*
   The debugger slice's trace actions (debugger.startTrace and the rest). A trace is started where work starts (an event
@@ -47,6 +48,7 @@ export const createTraceActions = (set: Set, get: Get) => {
       status: 'running',
       steps: [],
       changes: [],
+      ...(runtime.planned?.length ? { planned: runtime.planned } : {}),
     };
     get().debugger.log({
       type: 'trace',
@@ -139,6 +141,14 @@ export const createTraceActions = (set: Set, get: Get) => {
     }
   };
 
+  /** `planned` with the steps it lacks; the same array when it lacks none. On-load queries run before page actions. */
+  const mergePlanned = (planned: PlannedStep[] = [], added: PlannedStep[]) => {
+    const missing = added.filter((step) => !planned.some((known) => isPlannedStep(known, step)));
+    if (!missing.length) return planned;
+    const all = [...planned, ...missing];
+    return [...all.filter((step) => !step.source), ...all.filter((step) => step.source)];
+  };
+
   /** Whether traces are made: in the editor only, a viewer has no Debugger. */
   const tracesOn = (moduleId = 'canvas') => {
     const modes = get().modeStore?.modules;
@@ -207,6 +217,33 @@ export const createTraceActions = (set: Set, get: Get) => {
       if (isOpenStatus(full.status)) changeOpen(traceId, 1);
       else if (runtime.open === 0) changeOpen(traceId, 0);
       return { traceId, stepId: full.id };
+    },
+
+    /**
+     * Lists steps known to come under `context`, shown as not started until each begins. They are no steps: they don't
+     * count, don't keep the trace open, and don't write its entry.
+     */
+    planTraceSteps: (context: TraceContext | null | undefined, added: PlannedStep[]) => {
+      const runtime = context?.traceId ? getTraceRuntime(context.traceId) : undefined;
+      if (!context || !runtime || !added.length) return;
+      const { traceId, parentStepId } = context;
+      if (!parentStepId && !runtime.logged) {
+        runtime.planned = mergePlanned(runtime.planned, added);
+        return;
+      }
+      const trace = findTrace(get(), traceId);
+      const parent = parentStepId ? trace?.steps.find((step) => step.id === parentStepId) : trace;
+      if (!parent) return;
+      const planned = mergePlanned(parent.planned, added);
+      if (planned === parent.planned) return;
+      update(
+        traceId,
+        (draft) => {
+          const target = parentStepId ? draft.steps.find((step) => step.id === parentStepId) : draft;
+          if (target) target.planned = planned;
+        },
+        'planTraceSteps'
+      );
     },
 
     /** Changes a step: a new status that ends it records when it ended, and the trace ends once nothing runs. */

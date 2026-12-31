@@ -16,8 +16,12 @@ import { getPatToken, setPatToken } from '@/AppBuilder/EmbedApp';
 import Spinner from '@/_ui/Spinner';
 import TooljetBanner from './TooljetBanner';
 import PreviewHeader from './PreviewHeader';
+import { authenticationService } from '@/_services';
+import PreviewProfiler, { getProfilerScope } from './PreviewProfiler';
 import { useAutoMobileLayout } from '@/AppBuilder/_hooks/useAutoMobileLayout';
 import { useCompareOverlayBridge } from './useCompareOverlayBridge';
+import { useIsAppPreview } from '@/AppBuilder/_hooks/useIsAppPreview';
+import { connectPreview } from '@/AppBuilder/QueryPanel/Performance/previewConnection';
 import { useCodePage, viewerLayoutFor } from '@/AppBuilder/_helpers/codeModeHooks';
 
 export const Viewer = ({
@@ -37,6 +41,8 @@ export const Viewer = ({
 } = {}) => {
   const DEFAULT_CANVAS_WIDTH = 1292;
   const { t } = useTranslation();
+  const isPreview = useIsAppPreview();
+  React.useLayoutEffect(() => connectPreview(window.frameElement, isPreview && !moduleMode), [isPreview, moduleMode]);
   const appType = useAppData(
     appId,
     moduleId,
@@ -154,10 +160,28 @@ export const Viewer = ({
     };
   }, []);
 
+  // Keep the same recorder mounted through the loading screen and header layout changes.
+  const profilerRef = useRef(null);
+  const scope =
+    isPreview &&
+    getProfilerScope({
+      isPreview,
+      appType,
+      appId,
+      versionId,
+      environmentId,
+      moduleId,
+      moduleMode,
+      session: authenticationService.currentSessionValue,
+    });
+  const profiler = scope ? <PreviewProfiler key={scope} ref={profilerRef} scope={scope} darkMode={darkMode} /> : null;
+  const onOpenProfiler = profiler ? () => profilerRef.current?.open() : undefined;
+
   if (isEditorLoading || isHydrating) {
     return (
       <div className={cx('apploader', { 'dark-theme theme-dark': darkMode, 'module-mode': moduleMode })}>
         {moduleMode ? <Spinner /> : <TJLoader />}
+        {profiler}
       </div>
     );
   } else if (isMaintenanceOn) {
@@ -193,7 +217,12 @@ export const Viewer = ({
               <DndProvider backend={HTML5Backend}>
                 <ModuleProvider moduleId={moduleId} isModuleMode={moduleMode} appType={appType} isModuleEditor={false}>
                   {currentLayout === 'desktop' && !moduleMode && (
-                    <PreviewHeader showHeader={showHeader} currentLayout={currentLayout} darkMode={darkMode} />
+                    <PreviewHeader
+                      showHeader={showHeader}
+                      currentLayout={currentLayout}
+                      darkMode={darkMode}
+                      onOpenProfiler={onOpenProfiler}
+                    />
                   )}
                   <div className="sub-section">
                     <div className="main">
@@ -231,6 +260,7 @@ export const Viewer = ({
                             >
                               {currentLayout === 'mobile' && isMobilePreviewMode && (
                                 <PreviewHeader
+                                  onOpenProfiler={onOpenProfiler}
                                   showHeader={showHeader}
                                   currentLayout={currentLayout}
                                   darkMode={darkMode}
@@ -259,6 +289,7 @@ export const Viewer = ({
           </Suspense>
           <Popups darkMode={darkMode} />
         </ErrorBoundary>
+        {profiler}
       </div>
     );
   }

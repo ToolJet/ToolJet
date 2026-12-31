@@ -56,6 +56,7 @@ import * as isolationConfig from '@ee/modules/CodeMode/AppBuilder/Widgets/Librar
 import { getCachedAppDefinition, setCachedAppDefinition } from '@/AppBuilder/_helpers/appDefinitionCache';
 import { prefetchPacksForPages } from '@/_stores/builtinPacksStore';
 import { setOnBrandColors } from '@/AppBuilder/_helpers/onBrandText';
+import { planPageLoadActions } from '@/AppBuilder/_stores/utils/tracePlan';
 import { pageLoadTrigger } from '@/AppBuilder/_stores/utils/traceLabels';
 
 const useAppData = (
@@ -1107,6 +1108,10 @@ const useAppData = (
             ? debuggerSlice.startTrace(pageLoadTrigger(useStore.getState(), currentPageId, moduleId), moduleId)
             : null;
         const releasePageTrace = debuggerSlice.holdTrace(pageTrace);
+        if (pageTrace) {
+          const actions = planPageLoadActions(useStore.getState(), currentPageEvents, moduleId);
+          debuggerSlice.planTraceSteps(pageTrace, actions);
+        }
         if (isPageSwitchRef.current) {
           // Page switch: skip runOnLoadQueries and only fire onPageLoad.
           // Running runOnLoadQueries here would create an infinite loop if any

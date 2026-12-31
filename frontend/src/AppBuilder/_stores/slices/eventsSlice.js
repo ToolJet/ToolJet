@@ -18,8 +18,11 @@ import generateFile from '@/_lib/generate-file';
 import { useCallback } from 'react';
 import moment from 'moment';
 import { normalizeEventAction } from '@/AppBuilder/RightSideBar/Inspector/ActionTypes';
+import { isRecording, startActivity, startDispatch } from '@/AppBuilder/QueryPanel/Performance/recorder';
+import { recordEventAction } from '@/AppBuilder/QueryPanel/Performance/runtime';
 import { eventSource, querySource } from '@/AppBuilder/_stores/utils/logSource';
 import { currentActiveStep, stepRef, withActiveStep } from '@/AppBuilder/_stores/utils/trace';
+import { planHandlerList } from '@/AppBuilder/_stores/utils/tracePlan';
 import { actionStepLabel, eventTraceTrigger, runOnlyIfText } from '@/AppBuilder/_stores/utils/traceLabels';
 import { sanitizeUrl } from '@/_helpers/sanitizeUrl';
 
@@ -351,7 +354,8 @@ export const createEventsSlice = (set, get) => ({
           variables,
           eventModuleId,
           subContainerIndex ?? null,
-          trace
+          trace,
+          options?.profileParent
         );
       const customVariables = options?.customVariables ?? {};
       const sourceSubContainerIndex = options?.sourceSubContainerIndex ?? null;
@@ -403,7 +407,20 @@ export const createEventsSlice = (set, get) => ({
         const queryId = queries.filter((query) => query.name === queryName && isQueryRunnable(query))?.[0]?.id;
         if (!queryId) return;
         // Return the query result promise so it can be passed back to the custom component iframe
-        return runQuery(queryId, queryName, true, mode, parameters, undefined, undefined, false, false, moduleId);
+        return runQuery(
+          queryId,
+          queryName,
+          true,
+          mode,
+          parameters,
+          undefined,
+          undefined,
+          false,
+          false,
+          moduleId,
+          undefined,
+          isRecording() ? { profile: { trigger: 'On trigger' } } : undefined
+        );
       }
       if (eventName === 'onTableActionButtonClicked') {
         const { action, tableActionEvents } = options;
@@ -568,14 +585,24 @@ export const createEventsSlice = (set, get) => ({
       customVariables,
       moduleId = 'canvas',
       sourceSubContainerIndex = null,
-      trace = null
+      trace = null,
+      profileParent
     ) => {
       if (!events || !Array.isArray(events) || events.length === 0) return;
       const matching = events?.filter((event) => event?.event.eventId === eventId)?.sort((a, b) => a.index - b.index);
 
+      const dispatch = matching.length ? startDispatch(profileParent) : null;
       if (!trace) {
         for (const event of matching.filter((event) => !event?.event?.disabled)) {
-          await get().eventsSlice.executeAction(event, mode, customVariables, moduleId, sourceSubContainerIndex);
+          await get().eventsSlice.executeAction(
+            event,
+            mode,
+            customVariables,
+            moduleId,
+            sourceSubContainerIndex,
+            null,
+            dispatch
+          );
         }
         return;
       }
@@ -583,12 +610,21 @@ export const createEventsSlice = (set, get) => ({
       // Traced: turned-off actions are listed as skipped, and a step that runs after an earlier one failed or still
       // waits for a confirmation says so.
       const release = get().debugger.holdTrace(trace);
+      get().debugger.planTraceSteps(trace, planHandlerList(get(), matching, moduleId, trace.via));
       try {
         const earlier = [];
         for (const event of matching) {
           const step = get().eventsSlice.beginActionStep(trace, event, moduleId, earlier);
           if (event?.event?.disabled) continue;
-          await get().eventsSlice.executeAction(event, mode, customVariables, moduleId, sourceSubContainerIndex, step);
+          await get().eventsSlice.executeAction(
+            event,
+            mode,
+            customVariables,
+            moduleId,
+            sourceSubContainerIndex,
+            step,
+            dispatch
+          );
           if (step) earlier.push(step);
         }
       } finally {
@@ -720,7 +756,8 @@ export const createEventsSlice = (set, get) => ({
       customVariables = {},
       moduleId = 'canvas',
       sourceSubContainerIndex = null,
-      trace
+      trace,
+      dispatch
     ) => {
       const step = trace && !trace.stepId ? get().eventsSlice.beginActionStep(trace, eventObj, moduleId) : trace;
       return get().eventsSlice.runAction(
@@ -729,11 +766,20 @@ export const createEventsSlice = (set, get) => ({
         customVariables,
         moduleId,
         sourceSubContainerIndex,
-        step ?? null
+        step ?? null,
+        dispatch
       );
     },
     runAction: debounce(
-      (eventObj, mode, customVariables = {}, moduleId = 'canvas', sourceSubContainerIndex = null, traceStep = null) => {
+      (
+        eventObj,
+        mode,
+        customVariables = {},
+        moduleId = 'canvas',
+        sourceSubContainerIndex = null,
+        traceStep = null,
+        dispatch
+      ) => {
         const { event: rawEvent = eventObj } = eventObj;
         const event = normalizeEventAction(rawEvent);
         const { getExposedValueOfComponent, getResolvedValue } = get();
@@ -755,8 +801,8 @@ export const createEventsSlice = (set, get) => ({
           if (!shouldRun) return false;
         }
 
-        if (event) {
-          //! TODO run only if conditions
+        if (!event) return;
+        const run = (profile) => {
           switch (event.actionId) {
             case 'show-alert': {
               let message = getResolvedValue(event.message, customVariables, moduleId);
@@ -853,14 +899,20 @@ export const createEventsSlice = (set, get) => ({
                   false,
                   updatedModuleId,
                   callbackFns,
-                  refreshCache === true || traceStep
+                  refreshCache === true || traceStep || profile
                     ? {
                         ...(refreshCache === true ? { refreshCache: true } : {}),
                         ...(traceStep ? { trace: traceStep } : {}),
+                        ...(profile ? { profile } : {}),
                       }
                     : undefined
                 );
               } catch (error) {
+                // No query reached the execution hook (e.g. a deleted query).
+                if (profile)
+                  startActivity({ kind: 'event', name: 'Run query', actionId: 'run-query', moduleId, ...profile })(
+                    'error'
+                  );
                 get().eventsSlice.logError('run_query', 'run-query', error, eventObj, {
                   eventId: event.eventId,
                 });
@@ -1333,7 +1385,8 @@ export const createEventsSlice = (set, get) => ({
               }
             }
           }
-        }
+        };
+        return recordEventAction(get, moduleId, eventObj, dispatch, run);
       },
       {
         // The action's step: it is the step running while the action runs (logError and the events the action fires
@@ -1389,7 +1442,7 @@ export const createEventsSlice = (set, get) => ({
       ok();
     },
 
-    generateAppActions: (queryId, mode, isPreview = false, moduleId = 'canvas', trace = null) => {
+    generateAppActions: (queryId, mode, isPreview = false, moduleId = 'canvas', trace = null, profileParent) => {
       const {
         getCurrentPageComponents,
         dataQuery,
@@ -1402,7 +1455,15 @@ export const createEventsSlice = (set, get) => ({
       const { previewQuery } = queryPanel;
       // A RunJS query's actions are steps under its own step when it runs in a trace.
       const executeAction = (event, actionMode, customVariables, actionModuleId) =>
-        eventsSlice.executeAction(event, actionMode, customVariables, actionModuleId, null, trace);
+        eventsSlice.executeAction(
+          event,
+          actionMode,
+          customVariables,
+          actionModuleId,
+          null,
+          trace,
+          startDispatch(profileParent)
+        );
       const currentComponents = Object.entries(getCurrentPageComponents(moduleId));
 
       const runQuery = (queryName = '', parameters, moduleId = 'canvas', callbackFns, runOptions) => {
@@ -1425,11 +1486,12 @@ export const createEventsSlice = (set, get) => ({
         runArgNames(query).forEach((name) => parameters && (processedParams[name] = parameters?.[name]));
 
         if (isPreview) {
-          return previewQuery(query, true, processedParams, moduleId, callbackFns);
+          return previewQuery(query, true, processedParams, moduleId, callbackFns, trace);
         }
 
         const event = {
           actionId: 'run-query',
+          sourceQueryId: queryId,
           queryId: query.id,
           queryName: query.name,
           parameters: processedParams,

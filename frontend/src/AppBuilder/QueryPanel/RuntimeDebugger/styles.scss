@@ -349,7 +349,9 @@
     }
 
     &.is-skipped,
-    &.is-cancelled {
+    &.is-cancelled,
+    &.is-notStarted,
+    &.is-notRun {
       color: var(--text-placeholder);
     }
   }
@@ -364,7 +366,9 @@
   }
 
   .is-skipped &__step-label,
-  .is-cancelled &__step-label {
+  .is-cancelled &__step-label,
+  .is-notStarted &__step-label,
+  .is-notRun &__step-label {
     color: var(--text-placeholder);
     font-weight: 400;
   }

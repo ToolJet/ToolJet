@@ -190,3 +190,54 @@ describe("a step's Debugger entry", () => {
     expect(detail().querySelector('[data-cy="debugger-log-trace"]')).toBeNull();
   });
 });
+
+describe('a step still running', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test('counts how long it has been running, until it ends', async () => {
+    let trace, step;
+    act(() => {
+      trace = state().debugger.startTrace({ kind: 'query', title: 'parent · Run' }, 'canvas');
+      state().debugger.beginTraceStep(trace, { label: 'Run query done', status: 'ok' });
+      step = state().debugger.beginTraceStep(trace, { label: 'Run query stuck' });
+    });
+    fireEvent.click(within(list()).getByRole('button', { name: /parent · Run/ }));
+    const steps = () => detail().querySelectorAll('[data-cy="debugger-trace-step"]');
+    expect(steps()[1]).toHaveTextContent('running · 0 s');
+
+    act(() => jest.advanceTimersByTime(42000));
+    expect(steps()[1]).toHaveTextContent('running · 42 s');
+    expect(detail()).toHaveTextContent('Still running · 42 s');
+    expect(steps()[0]).not.toHaveTextContent('running');
+
+    act(() => jest.advanceTimersByTime(23000));
+    expect(steps()[1]).toHaveTextContent('running · 1 min 5 s');
+
+    act(() => state().debugger.updateTraceStep(step, { status: 'ok' }));
+    expect(steps()[1]).toHaveTextContent('65 s');
+    expect(detail()).not.toHaveTextContent('running');
+    // Nothing keeps ticking once no step runs.
+    expect(jest.getTimerCount()).toBe(0);
+  });
+});
+
+test('steps still to come say they have not started, and that they did not run when the query before them fails', () => {
+  let trace, step;
+  act(() => {
+    trace = state().debugger.startTrace({ kind: 'query', title: 'parent · Run' }, 'canvas');
+    step = state().debugger.beginTraceStep(trace, { label: 'Run query one' });
+    state().debugger.planTraceSteps({ ...trace, parentStepId: step.stepId }, [
+      { label: 'Run query two', via: 'On success', query: { kind: 'query', queryId: 'q2' } },
+    ]);
+  });
+  fireEvent.click(within(list()).getByRole('button', { name: /parent · Run/ }));
+  const steps = () => detail().querySelectorAll('[data-cy="debugger-trace-step"]');
+  expect(steps()[1]).toHaveTextContent('On success');
+  expect(steps()[1]).toHaveTextContent('Run query two');
+  expect(steps()[1]).toHaveTextContent('not started');
+
+  act(() => state().debugger.updateTraceStep(step, { status: 'failed', reason: 'nope' }));
+  expect(steps()[1]).toHaveTextContent("didn't run");
+  expect(steps()[1]).not.toHaveTextContent('not started');
+});

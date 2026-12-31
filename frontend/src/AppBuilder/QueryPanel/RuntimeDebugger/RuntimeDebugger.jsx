@@ -197,15 +197,19 @@ const LogDetail = ({ log, pageName, count = 1, firstTimestamp, onShowLog }) => {
  * One page scope applies to every level filter (the sidebar version mixed page-scoped errors with
  * all-page logs).
  */
-const RuntimeDebugger = ({ darkMode, onClose }) => {
+const RuntimeDebugger = ({ darkMode, onClose, filtersRef }) => {
   const logs = useStore((state) => state.debugger.logs, shallow);
   const clearLogs = useStore((state) => state.debugger.clear, shallow);
   const currentPageId = useStore((state) => state.modules.canvas.currentPageId);
   const pages = useStore((state) => state.modules.canvas.pages, shallow);
 
-  const [scope, setScope] = useState(SCOPE_PAGE);
-  const [level, setLevel] = useState(ALL_LEVELS);
-  const [query, setQuery] = useState('');
+  // Remember filters between drawer tabs without keeping the log subscriptions mounted.
+  const [scope, setScope] = useState(() => filtersRef?.current?.scope ?? SCOPE_PAGE);
+  const [level, setLevel] = useState(() => filtersRef?.current?.level ?? ALL_LEVELS);
+  const [query, setQuery] = useState(() => filtersRef?.current?.query ?? '');
+  useEffect(() => {
+    if (filtersRef) filtersRef.current = { scope, level, query };
+  }, [filtersRef, scope, level, query]);
   // The selected row, by its group key: a repeat arriving replaces the group's latest entry, not the selection.
   const [selectedKey, setSelectedKey] = useState(null);
   useRelativeTimeTick();

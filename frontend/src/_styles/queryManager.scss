@@ -128,6 +128,11 @@ $border-radius: 4px;
 
 .runtime-panel-tab {
   transition: color 0.18s ease;
+
+  &.is-compact {
+    min-width: 28px;
+    justify-content: center;
+  }
 }
 
 .runtime-panel-tab.active {
@@ -202,6 +207,27 @@ $border-radius: 4px;
   z-index: 11;
   will-change: height;
   transition: height 180ms cubic-bezier(0.2, 0, 0, 1), border-width 180ms cubic-bezier(0.2, 0, 0, 1), width 180ms ease;
+
+  // The preview iframe follows the drag immediately. The drawer must share the same edge.
+  &[data-resizing='true'] {
+    transition: none;
+  }
+
+  .runtime-panel-resize {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 2;
+    height: 6px;
+    cursor: row-resize;
+    touch-action: none;
+
+    &:hover,
+    &:focus-visible,
+    &:active {
+      box-shadow: inset 0 2px var(--background-accent-strong);
+      outline: none;
+    }
+  }
 
   &[data-state='open'] .runtime-panel-body {
     animation: runtime-panel-content-enter 180ms cubic-bezier(0.2, 0, 0, 1) both;
@@ -1962,7 +1988,7 @@ $border-radius: 4px;
       line-height: 16px;
     }
 
-    // Same height as the closed Inspector/Debugger bar beside it, open or closed.
+    // Same height as the closed runtime bar beside it, open or closed.
     .preview-toggle {
       flex: 0 0 38px;
       height: 38px;
@@ -3504,7 +3530,7 @@ body.app-builder-chrome .popover.tjdb-workflow-query-editor-popover-index {
   }
 }
 
-// The Inspector/Debugger drawer around its content; the legacy `.query-pane` rule paints it --base.
+// The legacy `.query-pane` rule paints the runtime drawer --base.
 .query-pane.runtime-panel-content {
   background: var(--background-surface-layer-01);
 }
