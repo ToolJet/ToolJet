@@ -18,8 +18,6 @@ import { JwtAuthGuard } from '@modules/session/guards/jwt-auth.guard';
 import { StorageService } from './service';
 import { StorageConnectionInput, StorageFileUpdateInput, StorageSelection, StorageSettingsInput } from './types';
 
-type EnvironmentQuery = { environmentId?: string };
-
 /*
   CE stub: the same routes as ee/storage/controller.ts, each answering 501 through the CE service. The EE controller
   extends this one and redeclares every route with its guards, DTOs and serialization.
@@ -75,62 +73,45 @@ export class StorageController {
 
   @UseGuards(JwtAuthGuard)
   @Get('files')
-  async listFiles(@User() user, @Query() query: EnvironmentQuery & { prefix?: string }): Promise<unknown> {
-    return this.storageService.listFiles(user.organizationId, query?.environmentId, { prefix: query?.prefix });
+  async listFiles(@User() user, @Query() query: { prefix?: string }): Promise<unknown> {
+    return this.storageService.listFiles(user.organizationId, { prefix: query?.prefix });
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('files')
-  async uploadFile(@User() user, @Query() query: EnvironmentQuery, ..._rest: unknown[]): Promise<unknown> {
+  async uploadFile(@User() user, ..._rest: unknown[]): Promise<unknown> {
     throw new NotImplementedException();
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('folders')
-  async createFolder(
-    @User() user,
-    @Query() query: EnvironmentQuery,
-    @Body() body: { prefix: string }
-  ): Promise<unknown> {
-    return this.storageService.createFolder(user.organizationId, query?.environmentId, body?.prefix);
+  async createFolder(@User() user, @Body() body: { prefix: string }): Promise<unknown> {
+    return this.storageService.createFolder(user.organizationId, body?.prefix);
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('files/content')
-  async downloadFile(
-    @User() user,
-    @Query() query: EnvironmentQuery & { key: string },
-    ..._rest: unknown[]
-  ): Promise<unknown> {
-    return this.storageService.getFileContent(user.organizationId, query?.environmentId, query?.key);
+  async downloadFile(@User() user, @Query() query: { key: string }, ..._rest: unknown[]): Promise<unknown> {
+    return this.storageService.getFileContent(user.organizationId, query?.key);
   }
 
   @UseGuards(JwtAuthGuard)
   @Patch('files')
-  async updateFile(
-    @User() user,
-    @Query() query: EnvironmentQuery,
-    @Body() body: StorageFileUpdateInput,
-    ..._rest: unknown[]
-  ): Promise<unknown> {
-    return this.storageService.updateFile(user.organizationId, query?.environmentId, body, false);
+  async updateFile(@User() user, @Body() body: StorageFileUpdateInput, ..._rest: unknown[]): Promise<unknown> {
+    return this.storageService.updateFile(user.organizationId, body, false);
   }
 
   @UseGuards(JwtAuthGuard)
   @HttpCode(200)
   @Post('files/delete')
-  async deleteFiles(@User() user, @Query() query: EnvironmentQuery, @Body() body: StorageSelection): Promise<unknown> {
-    return this.storageService.deleteFiles(user.organizationId, query?.environmentId, body);
+  async deleteFiles(@User() user, @Body() body: StorageSelection): Promise<unknown> {
+    return this.storageService.deleteFiles(user.organizationId, body);
   }
 
   @UseGuards(JwtAuthGuard)
   @HttpCode(200)
   @Post('files/visibility')
-  async setFilesPublic(
-    @User() user,
-    @Query() query: EnvironmentQuery,
-    @Body() body: StorageSelection & { isPublic: boolean }
-  ): Promise<unknown> {
-    return this.storageService.setFilesPublic(user.organizationId, query?.environmentId, body, body?.isPublic);
+  async setFilesPublic(@User() user, @Body() body: StorageSelection & { isPublic: boolean }): Promise<unknown> {
+    return this.storageService.setFilesPublic(user.organizationId, body, body?.isPublic);
   }
 }

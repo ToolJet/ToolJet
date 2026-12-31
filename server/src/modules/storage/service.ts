@@ -45,15 +45,11 @@ export class StorageService {
     throw new NotImplementedException();
   }
 
-  async testConnection(organizationId: string): Promise<StorageConnectionTestResult[]> {
+  async testConnection(organizationId: string): Promise<StorageConnectionTestResult> {
     throw new NotImplementedException();
   }
 
-  async listFiles(
-    organizationId: string,
-    environmentId: string | undefined,
-    options: StorageListOptions
-  ): Promise<StorageFilePage> {
+  async listFiles(organizationId: string, options: StorageListOptions): Promise<StorageFilePage> {
     throw new NotImplementedException();
   }
 
@@ -61,57 +57,35 @@ export class StorageService {
     throw new NotImplementedException();
   }
 
-  async createFolder(
-    organizationId: string,
-    environmentId: string | undefined,
-    prefix: string
-  ): Promise<{ prefix: string }> {
+  async createFolder(organizationId: string, prefix: string): Promise<{ prefix: string }> {
     throw new NotImplementedException();
   }
 
-  async getFileContent(
-    organizationId: string,
-    environmentId: string | undefined,
-    key: string
-  ): Promise<StorageFileContent> {
+  async getFileContent(organizationId: string, key: string): Promise<StorageFileContent> {
     throw new NotImplementedException();
   }
 
-  async findFile(
-    organizationId: string,
-    environmentId: string | undefined,
-    key: string
-  ): Promise<StorageFileView & { environmentId: string }> {
+  async findFile(organizationId: string, key: string): Promise<StorageFileView & { place: string }> {
     throw new NotImplementedException();
   }
 
-  async updateFile(
-    organizationId: string,
-    environmentId: string | undefined,
-    input: StorageFileUpdateInput,
-    isAdmin: boolean
-  ): Promise<StorageFileView> {
+  async updateFile(organizationId: string, input: StorageFileUpdateInput, isAdmin: boolean): Promise<StorageFileView> {
     throw new NotImplementedException();
   }
 
-  async deleteFiles(
-    organizationId: string,
-    environmentId: string | undefined,
-    selection: StorageSelection
-  ): Promise<{ deleted: number }> {
+  async deleteFiles(organizationId: string, selection: StorageSelection): Promise<{ deleted: number }> {
     throw new NotImplementedException();
   }
 
   async setFilesPublic(
     organizationId: string,
-    environmentId: string | undefined,
     selection: StorageSelection,
     isPublic: boolean
   ): Promise<{ updated: number }> {
     throw new NotImplementedException();
   }
 
-  linkFor(file: StorageFileView & { environmentId: string }): { url: string; expiresAt?: string } {
+  linkFor(organizationId: string, file: StorageFileView & { place: string }): { url: string; expiresAt?: string } {
     throw new NotImplementedException();
   }
 }

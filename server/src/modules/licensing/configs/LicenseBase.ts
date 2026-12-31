@@ -180,8 +180,8 @@ export default class LicenseBase {
     this._isMfaEnabled = (this._features as any)?.mfa === true;
     this._isCustomDomains = this.getFeatureValue('customDomains');
     this._isAppUsageAnalytics = this.getFeatureValue('appUsageAnalytics');
-    // Absent key = on (non-flexible licences), unlike mfa; strict opt-in planned.
-    this._isStorage = this.getFeatureValue('storage');
+    // No feature flag: any active licence has Storage. Basic plan and Cloud are decided in the getter.
+    this._isStorage = true;
     this._isEnvMapping = this.getFeatureValue('workspaceEnv');
     this._aiPlan = (licenseData?.ai as any)?.plan || 'credits';
   }

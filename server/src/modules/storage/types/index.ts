@@ -7,7 +7,7 @@ export interface FeaturesConfig {
   [MODULES.STORAGE]: Record<FEATURE_KEY, FeatureConfig>;
 }
 
-/** Workspace-wide upload rules. `connected` is true once every environment has object storage. */
+/** Workspace-wide upload rules. `connected` is true once the workspace has object storage. */
 export interface StorageSettingsView {
   allowedTypes: string[];
   maxFileBytes: number;
@@ -22,10 +22,8 @@ export interface StorageSettingsInput {
 /** A key with more access than Storage needs, found by the connection test. Saving still works with `acceptWarnings`. */
 export type StorageConnectionWarning = 'LISTS_ALL_BUCKETS' | 'ROOT_KEY';
 
-export interface StorageEnvironmentConnectionInput {
-  environmentId: string;
-  /** Use the default environment's connection and files. Not allowed on the default environment itself. */
-  sharesProduction?: boolean;
+/** The workspace's object storage. A blank or absent secret keeps the saved one. */
+export interface StorageConnectionInput {
   endpoint?: string | null;
   region?: string;
   bucket?: string;
@@ -34,16 +32,19 @@ export interface StorageEnvironmentConnectionInput {
   secretAccessKey?: string;
   forcePathStyle?: boolean;
   /**
-   * Copy the key pair and endpoint from this data source's saved values for the same environment, on the server. The
-   * request's own key, secret, endpoint and URL style are then ignored; bucket, region and folder stay the request's.
+   * Copy the key pair and endpoint from this data source's saved values for the default environment, on the server.
+   * The request's own key, secret, endpoint and URL style are then ignored; bucket, region and folder stay the request's.
    */
   fromDataSourceId?: string;
+  acceptWarnings?: boolean;
 }
 
-/** What one environment of a data source would give a Storage connection, or why it can't. Never the secret. */
-export type StorageConnectionSourceEnvironmentView =
+/**
+ * A data source of this workspace and what its default environment would give a Storage connection, or why it can't.
+ * Never the secret.
+ */
+export type StorageConnectionSourceView = { id: string; name: string; kind: string } & (
   | {
-      environmentId: string;
       usable: true;
       endpoint: string | null;
       region: string | null;
@@ -51,60 +52,38 @@ export type StorageConnectionSourceEnvironmentView =
       accessKeyId: string;
       forcePathStyle: boolean;
     }
-  | { environmentId: string; usable: false; reason: string };
+  | { usable: false; reason: string }
+);
 
-/** A data source of this workspace that a Storage connection can be filled from. */
-export interface StorageConnectionSourceView {
-  id: string;
-  name: string;
-  kind: string;
-  environments: StorageConnectionSourceEnvironmentView[];
-}
-
-export interface StorageConnectionInput {
-  environments: StorageEnvironmentConnectionInput[];
-  acceptWarnings?: boolean;
-}
-
-export interface StorageEnvironmentConnectionView {
-  environmentId: string;
-  name: string;
-  isDefault: boolean;
-  configured: boolean;
-  sharesProduction: boolean;
-  endpoint: string | null;
-  region: string | null;
-  bucket: string | null;
-  prefix: string;
-  accessKeyId: string | null;
-  forcePathStyle: boolean;
-  /** Public links recorded for this environment: what a change of its bucket, folder or sharing would end. */
-  publicFiles: number;
-  /** When this environment's connection was last saved, which is when it last passed the test (ISO). */
-  savedAt: string | null;
-}
-
-/** One saved connection, tested as setup tests it. `message` says which step failed. */
+/** The saved connection, tested as setup tests it. `message` says which step failed. */
 export interface StorageConnectionTestResult {
-  environmentId: string;
   ok: boolean;
   message?: string;
 }
 
-/** What the connection test found at the top level of an environment's bucket. */
+/** What the connection test found at the top level of the bucket. */
 export interface StorageFoundFiles {
-  environmentId: string;
   folders: number;
   files: number;
   /** More than one listing page: the counts are a floor. */
   more: boolean;
 }
 
+/** The connection without its secret. Every field but `connected` and `publicFiles` is empty until connected. */
 export interface StorageConnectionView {
   connected: boolean;
-  environments: StorageEnvironmentConnectionView[];
+  endpoint: string | null;
+  region: string | null;
+  bucket: string | null;
+  prefix: string;
+  accessKeyId: string | null;
+  forcePathStyle: boolean;
+  /** Public links recorded: what a change of bucket, endpoint or folder would end. */
+  publicFiles: number;
+  /** When the connection was last saved, which is when it last passed the test (ISO). */
+  savedAt: string | null;
   /** Only after a save. */
-  found?: StorageFoundFiles[];
+  found?: StorageFoundFiles;
 }
 
 /** A file in the bucket. `key` is its full path in ToolJet (without the connection's prefix). */
@@ -141,7 +120,6 @@ export interface StorageListOptions {
 }
 
 export interface StorageFilePutInput {
-  environmentId?: string;
   key: string;
   bytes: Buffer;
   overwrite?: boolean;
@@ -189,7 +167,6 @@ export interface StorageQueryContext {
   app?: {
     id?: string;
     organization_id?: string;
-    environment_id?: string;
     saved_options?: { allowAnonymous?: boolean };
   };
 }

@@ -6,9 +6,7 @@ const MIGRATION_NAME = 'AddStorageForeignKeys1795600000001';
 const FOREIGN_KEYS = [
   { table: 'storage_settings', column: 'organization_id', references: 'organizations' },
   { table: 'storage_connections', column: 'organization_id', references: 'organizations' },
-  { table: 'storage_connections', column: 'environment_id', references: 'app_environments' },
   { table: 'storage_public_files', column: 'organization_id', references: 'organizations' },
-  { table: 'storage_public_files', column: 'environment_id', references: 'app_environments' },
 ];
 
 export class AddStorageForeignKeys1795600000001 implements DataMigration {
