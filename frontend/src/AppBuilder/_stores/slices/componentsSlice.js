@@ -3348,26 +3348,35 @@ export const createComponentsSlice = (set, get) => ({
       ? get().debugger.validateProperty(entityId, type, key, resolvedValue, moduleId)
       : resolvedValue;
 
+    // Triggering a re-render of the table component if any of the dependent component is updated
+    // This is done to calculate the callValues in the table component
+    // Need to find a better way to handle this
+    const rerenderTable = () =>
+      applyOrQueueMutation((state) => {
+        let entity = state.resolvedStore.modules[moduleId][entityType][entityId];
+        if (!entity) return;
+        if (Array.isArray(entity)) {
+          // Deep copies of the default throughout: a shallow { ...DEFAULT } shared its nested objects, which the store
+          // freezes, so a later write into a Kanban or List view card's component threw and crashed the board.
+          entity = entity[0] || deepClone(DEFAULT_COMPONENT_STRUCTURE);
+          state.resolvedStore.modules[moduleId][entityType][entityId] = entity;
+        }
+        const currentShouldRender = entity?.properties?.shouldRender ?? 0;
+        lodashSet(entity, ['properties', 'shouldRender'], currentShouldRender + 1);
+      });
+
+    // The Table resolves Row background per row itself, so a value it reads changing must re-render the rows
+    if (type === 'styles' && key === 'rowBackgroundColor' && getComponentTypeFromId(entityId, moduleId) === 'Table') {
+      rerenderTable();
+      return;
+    }
+
     // logic to handle the key like options[0].visible. It will resolve the visible directly and update the resolved store
     if (hasArrayNotation(key)) {
       const keys = parsePropertyPath(key);
       if (isKeyValuePairFieldCustomRule(getComponentTypeFromId(entityId, moduleId), key)) return;
-      // Triggering a re-render of the table component if any of the dependent component is updated
-      // This is done to calculate the callValues in the table component
-      // Need to find a better way to handle this
       if (getComponentTypeFromId(entityId, moduleId) === 'Table') {
-        applyOrQueueMutation((state) => {
-          let entity = state.resolvedStore.modules[moduleId][entityType][entityId];
-          if (!entity) return;
-          if (Array.isArray(entity)) {
-            // Deep copies of the default throughout: a shallow { ...DEFAULT } shared its nested objects, which the store
-            // freezes, so a later write into a Kanban or List view card's component threw and crashed the board.
-            entity = entity[0] || deepClone(DEFAULT_COMPONENT_STRUCTURE);
-            state.resolvedStore.modules[moduleId][entityType][entityId] = entity;
-          }
-          const currentShouldRender = entity?.properties?.shouldRender ?? 0;
-          lodashSet(entity, ['properties', 'shouldRender'], currentShouldRender + 1);
-        });
+        rerenderTable();
       } else {
         applyOrQueueMutation((state) => {
           let entity = state.resolvedStore.modules[moduleId][entityType][entityId];

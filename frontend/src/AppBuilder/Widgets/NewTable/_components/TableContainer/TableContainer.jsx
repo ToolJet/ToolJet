@@ -218,6 +218,7 @@ export const TableContainer = ({
         expandedRows={expandedRows}
         expansionHeight={expansionHeight}
         canvasWidth={width}
+        moduleId={moduleId}
       />
       <Footer
         id={id}

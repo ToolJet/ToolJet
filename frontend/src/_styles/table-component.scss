@@ -1826,11 +1826,12 @@
 
   .table-striped {
     tbody {
-      tr[data-index]:nth-child(odd) {
+      // A row with a Row background keeps its own colour instead of the stripe
+      tr[data-index]:nth-child(odd):not(.has-row-background) {
         background-color: transparent !important;
       }
 
-      tr[data-index]:nth-child(even) {
+      tr[data-index]:nth-child(even):not(.has-row-background) {
         background-color: var(--cc-table-striped-row-bg-color);
         --tblr-table-accent-bg: none;
         --cc-table-pinned-column-bg: var(--cc-table-striped-row-bg-color);

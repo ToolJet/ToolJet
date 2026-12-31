@@ -465,6 +465,13 @@ export const tableConfig = {
       },
       accordian: 'Data',
     },
+    // Resolved per data row with rowData, in the Table itself: the store-resolved value is never read.
+    rowBackgroundColor: {
+      type: 'colorSwatches',
+      displayName: 'Row background',
+      validation: { schema: { type: 'string' }, defaultValue: '' },
+      accordian: 'Data',
+    },
     tableType: {
       type: 'select',
       displayName: 'Row style',
@@ -904,6 +911,7 @@ export const tableConfig = {
       containerBackgroundColor: { value: 'var(--cc-surface1-surface)' },
       textColor: { value: 'var(--cc-primary-text)' },
       selectedRowColor: { value: 'var(--cc-surface2-surface)' },
+      rowBackgroundColor: { value: '' },
       columnHeaderWrap: { value: 'fixed' },
       headerCasing: { value: 'none' },
       actionButtonRadius: { value: '0' },

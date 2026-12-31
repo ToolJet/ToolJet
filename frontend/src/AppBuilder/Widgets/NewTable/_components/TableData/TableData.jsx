@@ -31,8 +31,13 @@ export const TableData = ({
   expandedRows,
   expansionHeight = DEFAULT_EXPANSION_HEIGHT,
   canvasWidth,
+  moduleId = 'canvas',
 }) => {
   const getResolvedValue = useStore((state) => state.getResolvedValue);
+  // The unresolved Row background: it reads rowData, so each row resolves it (the store-resolved style is always empty)
+  const rowBackgroundColor = useStore(
+    (state) => state.getComponentDefinition(id, moduleId)?.component?.definition?.styles?.rowBackgroundColor?.value
+  );
 
   const isMaxRowHeightAuto = useTableStore((state) => state.getTableStyles(id)?.isMaxRowHeightAuto, shallow);
   const rowStyle = useTableStore((state) => state.getTableStyles(id)?.rowStyle, shallow);
@@ -237,6 +242,8 @@ export const TableData = ({
                 setExposedVariables={setExposedVariables}
                 fireEvent={fireEvent}
                 rowStyles={rowStyles}
+                rowBackgroundColor={rowBackgroundColor}
+                moduleId={moduleId}
                 measureElement={rowVirtualizer.measureElement}
                 componentName={componentName}
                 table={table}

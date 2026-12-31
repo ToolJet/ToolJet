@@ -6,6 +6,7 @@ import { shallow } from 'zustand/shallow';
 import { determineJustifyContentValue } from '@/_helpers/utils';
 import { generateCypressDataCy } from '@/modules/common/helpers/cypressHelpers';
 import { getPinnedStyles } from '../pinColumnsUtils';
+import { getCellBackgroundColor, toRowBackground } from '../../../_utils/rowBackground';
 
 export const TableRow = ({
   id,
@@ -20,6 +21,8 @@ export const TableRow = ({
   setExposedVariables,
   fireEvent,
   rowStyles,
+  rowBackgroundColor,
+  moduleId,
   measureElement,
   componentName,
   table,
@@ -29,6 +32,8 @@ export const TableRow = ({
   const editedFields = useTableStore((state) => state.getEditedFieldsOnIndex(id, row.index), shallow);
 
   if (!row) return null;
+
+  const rowBackground = toRowBackground(getResolvedValue(rowBackgroundColor, { rowData: row.original }, moduleId));
 
   return (
     <tr
@@ -41,10 +46,12 @@ export const TableRow = ({
         left: 0,
         width: '100%',
         ...rowStyles,
+        backgroundColor: rowBackground,
       }}
       className={cx('table-row table-editor-component-row', {
         selected: allowSelection && highlightSelectedRow && row.getIsSelected(),
         'table-row-condensed': cellHeight === 'condensed',
+        'has-row-background': !!rowBackground,
       })}
       onClick={(e) => {
         const isCheckbox = e?.target?.classList.contains('table-selector-checkbox-icon') ?? false;
@@ -73,10 +80,11 @@ export const TableRow = ({
           rowData: row.original,
           cellValue: cell.getValue(),
         });
-        const cellBackgroundColor =
-          pinnedPosition && [undefined, null, '', 'inherit', 'transparent'].includes(resolvedCellBackgroundColor)
-            ? 'var(--cc-table-pinned-column-bg, var(--cc-surface1-surface))'
-            : (resolvedCellBackgroundColor ?? 'inherit');
+        const cellBackgroundColor = getCellBackgroundColor({
+          cellColor: resolvedCellBackgroundColor,
+          pinned: pinnedPosition,
+          rowBackground,
+        });
         const cellStyles = {
           backgroundColor: cellBackgroundColor,
           justifyContent: isButtonColumn
