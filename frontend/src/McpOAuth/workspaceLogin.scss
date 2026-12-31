@@ -91,8 +91,17 @@
     }
   }
 
+  // The field's own error slot is never used here; the alert below takes its place
+  .form-input__error {
+    display: none;
+  }
+
+  // Always rendered, with room for two lines because the server error wraps, so the
+  // centred form keeps its height when an error appears or clears
   .mcp-workspace-error {
-    color: var(--text-danger);
-    margin-bottom: 16px;
+    min-height: 28px;
+    margin: 2px 0 4px;
+    font-size: 10px;
+    line-height: 14px;
   }
 }

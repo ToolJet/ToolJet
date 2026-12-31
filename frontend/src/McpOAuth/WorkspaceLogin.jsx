@@ -63,11 +63,9 @@ export default function WorkspaceLogin({ context, onBack }) {
                 setError('');
               }}
             />
-            {error && (
-              <p role="alert" className="mcp-workspace-error">
-                {error}
-              </p>
-            )}
+            <p role="alert" className="tj-input-error mcp-workspace-error">
+              {error}
+            </p>
             <SubmitButton buttonText="Continue" isLoading={busy} disabled={busy} />
           </form>
           <button type="button" className="mcp-workspace-button mcp-workspace-back" onClick={onBack} disabled={busy}>
