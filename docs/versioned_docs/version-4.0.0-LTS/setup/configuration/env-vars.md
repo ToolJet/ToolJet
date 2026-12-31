@@ -2,273 +2,141 @@
 id: env-vars
 title: Environment Variables
 slug: /setup/env-vars/
+description: Every environment variable a self-hosted ToolJet reads, grouped by what it configures.
+toc_max_heading_level: 2
 ---
 
-ToolJet requires several environment variables to function properly. Below is a simplified guide to setting them up.
+import { EnvExplorer, EnvGroup, Anchors } from '@site/src/components/EnvVars';
 
-## ToolJet Server
+ToolJet reads its configuration from environment variables. With Docker Compose, you set them in the `.env` file next to `docker-compose.yaml`. On Kubernetes, AWS ECS and other platforms, you set them on the ToolJet container. ToolJet reads them when it starts, so restart ToolJet after you change one.
 
-### Required Variables
+Only a handful are required: the address of your instance, two secret keys, and the connection details for PostgreSQL and PostgREST. Everything else is optional: each one turns on or tunes a feature, so you can add it when you need it. Pick a category below, or search for a variable by its name or by what it does. Select a variable's name to copy it.
 
-#### ToolJet Host
+<EnvExplorer>
 
-- `TOOLJET_HOST`: Public URL of ToolJet (e.g., `https://app.tooljet.com`)
+<EnvGroup id="required-variables" label="Required" icon="key" summary="The address, secret keys and databases every deployment needs.">
 
-#### Lockbox Configuration
+## Required Variables {#required-variables}
 
-- `LOCKBOX_MASTER_KEY`: 32-byte hex string for encrypting datasource credentials
-  - Generate using: `openssl rand -hex 32`
+Every ToolJet deployment needs these variables to start.
 
-#### Application Secret
+### ToolJet Server {#tooljet-server}
 
-- `SECRET_KEY_BASE`: 64-byte hex string for encrypting session cookies
-  - Generate using: `openssl rand -hex 64`
+<Anchors ids="tooljet-host lockbox-configuration application-secret" />
 
-#### Database Configuration
+| Variable | Description |
+|---|---|
+| `TOOLJET_HOST` | The public URL your users open ToolJet at, for example `https://tooljet.example.com`. |
+| `LOCKBOX_MASTER_KEY` | A 32-byte hex string that encrypts data source credentials. Generate one with `openssl rand -hex 32`. |
+| `SECRET_KEY_BASE` | A 64-byte hex string that encrypts session cookies. Generate one with `openssl rand -hex 64`. |
 
-- `PG_HOST`: PostgreSQL database host
-- `PG_DB`: Database name
-- `PG_USER`: Username
-- `PG_PASS`: Password
-- `PG_PORT`: Port
+### Application Database {#database-configuration}
 
-**Docker Compose Setup:** If you are using a Docker Compose setup with an in-built PostgreSQL instance, set `PG_HOST` to `postgres`. This ensures that Docker's internal DNS resolves the hostname correctly, allowing the ToolJet server to connect to the database seamlessly.
+<Anchors ids="disabling-automatic-database--extension-creation-optional why-tooljet-requires-two-databases" />
 
-**Database Connection URL:** If you intend to use the database connection URL and your database does not support SSL, use the following format when setting the `DATABASE_URL` variable:
+ToolJet keeps two databases apart. `PG_DB` is ToolJet's own database: your applications, users and settings. `TOOLJET_DB`, below, holds the tables you create in ToolJet Database.
 
-```
-DATABASE_URL=postgres://PG_USER:PG_PASS@PG_HOST:5432/PG_DB?sslmode=disable
-```
+| Variable | Description |
+|---|---|
+| `PG_HOST` | PostgreSQL host. With Docker Compose and its built-in PostgreSQL, use `postgres`, so Docker's internal DNS resolves it. |
+| `PG_PORT` | PostgreSQL port, usually `5432`. |
+| `PG_USER` | PostgreSQL username. |
+| `PG_PASS` | PostgreSQL password. |
+| `PG_DB` | Name of ToolJet's application database. |
+| `DATABASE_URL` | Optional. The database as one connection URL, instead of the separate variables. If your database doesn't support SSL, add `?sslmode=disable`, for example `postgres://PG_USER:PG_PASS@PG_HOST:5432/PG_DB?sslmode=disable`. |
+| `PG_DB_OWNER` | Optional. When ToolJet starts, it creates the `PG_DB` database and the PostgreSQL extensions it needs, which takes the `CREATEDB` permission. If you can't grant that permission, set `false` and create them yourself. Default: `true`. |
 
-Replace `username`, `password`, `hostname`, `port`, and `database_name` with your actual database details.
+### ToolJet Database {#tooljet-database}
 
-#### Disabling Automatic Database & Extension Creation (Optional)
+ToolJet creates the `TOOLJET_DB` database when it starts.
 
-- `PG_DB_OWNER=false`: ToolJet by default tries to create database based on `PG_DB` variable set and additionally my try to create postgres extensions. This requires the postgres user to have `CREATEDB` permission. If this cannot be granted you can disable this behaviour by setting `PG_DB_OWNER` as `false` and will have to manually run them.
+| Variable | Description |
+|---|---|
+| `TOOLJET_DB` | Name of the ToolJet Database database, for example `tooljet_db`. |
+| `TOOLJET_DB_HOST` | Its PostgreSQL host. |
+| `TOOLJET_DB_USER` | Its PostgreSQL username. |
+| `TOOLJET_DB_PASS` | Its PostgreSQL password. |
+| `TOOLJET_DB_PORT` | Its PostgreSQL port. |
 
-#### ToolJet Database
+### PostgREST {#postgrest}
 
-- `TOOLJET_DB`: Default database name (`tooljet_db`)
-- `TOOLJET_DB_HOST`: Database host
-- `TOOLJET_DB_USER`: Database username
-- `TOOLJET_DB_PASS`: Database password
-- `TOOLJET_DB_PORT`: Database port
-- `TOOLJET_DB_BULK_UPLOAD_MAX_ROWS`: Maximum number of rows allowed in bulk upload (default: 5000)
-- `TOOLJET_DB_BULK_UPLOAD_MAX_CSV_FILE_SIZE_MB`: Maximum file size of CSV for bulk upload. Default value is 5 MB
+<Anchors ids="configuring-pgrst_db_uri" />
 
-#### Why ToolJet Requires Two Databases
+ToolJet uses PostgREST v12.2.0 to serve ToolJet Database as an API. To change other PostgREST settings, see the [PostgREST configuration docs](https://postgrest.org/en/stable/configuration.html#environment-variables).
 
-ToolJet requires two separate databases for optimal functionality. **TOOLJET_DB** is used to store the platform's internal metadata, including tables created within ToolJet. On the other hand, **PG_DB** acts as the primary database for application data, handling end-user data managed by the apps built on ToolJet.
+| Variable | Description |
+|---|---|
+| `PGRST_HOST` | Where ToolJet reaches PostgREST, as `host:port`, for example `localhost:3001`. When it starts with `localhost:`, the ToolJet container starts PostgREST itself, on `PGRST_SERVER_PORT`. |
+| `PGRST_SERVER_PORT` | The port PostgREST listens on. When PostgREST runs in the ToolJet container, use the port from `PGRST_HOST`, for example `3001`. |
+| `PGRST_JWT_SECRET` | The JWT secret for PostgREST. Generate one with `openssl rand -hex 32`. Without it, PostgREST refuses authentication requests. |
+| `PGRST_DB_URI` | The connection string for ToolJet Database, built from the values above: `postgres://TOOLJET_DB_USER:TOOLJET_DB_PASS@TOOLJET_DB_HOST:5432/TOOLJET_DB`. With Docker Compose and its built-in PostgreSQL, the host is `postgres`. URL-encode any `@`, `:`, `/` or `#` in the username or password, for example `@` as `%40`. |
+| `PGRST_LOG_LEVEL` | PostgREST's log level. Use `info`. |
+| `PGRST_DB_PRE_CONFIG` | Use `postgrest.pre_config`. |
 
-**Automatic Database Creation:** The database name specified in `TOOLJET_DB` will be automatically created during the server boot process in all production deployment setups.
+</EnvGroup>
 
-#### PostgREST
+<EnvGroup id="redis-and-workflows" label="Redis and Workflows" icon="layers" summary="A shared Redis, workflow workers and workflow limits.">
 
-ToolJet uses **PostgREST (v12.2.0)** for API access. The following environment variables are required for PostgREST:
+## Redis and Workflows {#redis-and-workflows}
 
-- `PGRST_JWT_SECRET`: JWT secret (Generate using `openssl rand -hex 32`). If this parameter is not specified, PostgREST will refuse authentication requests.
-- `PGRST_DB_URI`: Database connection string
-- `PGRST_LOG_LEVEL=info`
-- `PGRST_DB_PRE_CONFIG=postgrest.pre_config`
+<Anchors ids="optional-configurations" />
 
-If you intent to make changes in the above configuration. Please refer [PostgREST configuration docs](https://postgrest.org/en/stable/configuration.html#environment-variables).
+### Redis {#redis-configuration}
 
-#### Configuring PGRST_DB_URI
+Add these only when you connect ToolJet to an external Redis: when you run more than one instance, or separate workers for workflows, they need one Redis they can all share to coordinate workflow jobs. A single instance uses the Redis built into its image. We recommend Redis 7.
 
-`PGRST_DB_URI` is required for PostgREST, which is responsible for exposing the database as a REST API. It must be explicitly set to ensure proper functionality.
+| Variable | Description | Default |
+|---|---|---|
+| `REDIS_HOST` | Required with an external Redis. Its host. | Unset |
+| `REDIS_PORT` | Required with an external Redis. Its port. | Unset |
+| `REDIS_USERNAME` | Redis username, for a Redis ACL user. Queues and the cache use it. | Unset |
+| `REDIS_USER` | The same Redis username, for live multiplayer editing, which reads this name. Set both to the same value. | Unset |
+| `REDIS_PASSWORD` | Redis password. | Unset |
+| `REDIS_DB` | Redis database number. | `0` |
+| `REDIS_TLS` | `true` connects to Redis over TLS. | `false` |
 
-This follows the format:
+### Workflow Workers {#workflow-scheduling}
 
-```
-PGRST_DB_URI=postgres://TOOLJET_DB_USER:TOOLJET_DB_PASS@TOOLJET_DB_HOST:5432/TOOLJET_DB
-```
+Containers with `WORKER=true` run workflow jobs, such as scheduled workflows. In a single container, set it on the ToolJet server. With separate worker containers, set it on each worker, and connect every container to an external Redis. For deployment examples, see the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration/).
 
-Ensure that:
+| Variable | Description | Default |
+|---|---|---|
+| `WORKER` | `true` makes this container run workflow jobs. Leave it unset for a container that only serves HTTP. | `false` |
+| `TOOLJET_WORKFLOW_CONCURRENCY` | Workflow jobs each worker runs at the same time. | `5` |
 
-- `username` and `password` match the credentials for the PostgREST database user.
-- `hostname` is correctly set (`postgres` if using Docker Compose setup with an in-built PostgreSQL).
-- `port` is the PostgreSQL port (default: `5432`).
-- `database_name` is the database used for PostgREST (`tooljet_db` in this example).
+### Workflow Limits {#customizing-workflow-configuration}
 
-#### Redis Configuration
+| Variable | Description | Default |
+|---|---|---|
+| `WORKFLOW_TIMEOUT_SECONDS` | The longest a workflow run can take before it times out, in seconds. | `60` |
+| `WORKFLOW_JS_MEMORY_LIMIT_MB` | Memory each `runjs` or `loop` node can use, in MB. | `20` |
+| `WORKFLOW_JS_TIMEOUT_MS` | The longest each `runjs` or `loop` node can run, in milliseconds. | `100` |
 
-Include the following Redis environment variables within the ToolJet deployment only if you are connecting to an external **Redis instance (v7.x recommended)** for a multi-service or multi-pod setup, or when running workflows with separate worker containers.
+</EnvGroup>
 
-**Required Variables:**
+<EnvGroup id="users-and-passwords" label="Users and Passwords" icon="users" summary="Sessions, passwords, two-factor authentication and sign-ups.">
 
-```
-REDIS_HOST=
-REDIS_PORT=
-```
+## Users and Passwords {#users-and-passwords}
 
-**Optional Variables:**
+### Sessions, Passwords and Sign-Ups {#sign-in-and-passwords}
 
-```
-REDIS_USER=
-REDIS_PASSWORD=
-REDIS_DB=0                   # Redis database number (default: 0)
-REDIS_TLS=false              # Enable TLS/SSL connection (set to 'true')
-```
+<Anchors ids="user-session-expiry password-retry-limit invite-link-expiry password-expiry hide-account-setup-link restrict-signups" />
 
-:::info
-**For Workflows:** When running separate worker containers or multiple instances for workflow scheduling, an external Redis instance is **required** for job queue coordination. The built-in Redis only works for single instance deployments.
-:::
+| Variable | Description | Default |
+|---|---|---|
+| `USER_SESSION_EXPIRY` | How long a session lasts, in minutes. For example, `120` is 2 hours. | 10 days |
+| `LINK_EXPIRY_MINUTES` | How long workspace invite, password reset and email verification links stay valid, in minutes. | `1440` (24 hours) |
+| `PASSWORD_RETRY_LIMIT` | Failed sign-in attempts before an account is locked. | `5` |
+| `DISABLE_PASSWORD_RETRY_LIMIT` | `true` turns off the retry limit. | Unset |
+| `PASSWORD_EXPIRY_DAYS` | How long a password stays valid before the user has to reset it, in days. `0` turns password expiry off. | `30` |
+| `ENABLE_PASSWORD_COMPLEXITY_RULES` | `true` enforces the [stronger password rules](#configure-stronger-password-validation-rules). | `false` |
+| `DISABLE_SIGNUPS` | `true` lets only invited users sign up. The sign-up page stays visible, but it doesn't work. | Unset |
+| `HIDE_ACCOUNT_SETUP_LINK` | `true` hides the account setup link from admins on the manage users page. Configure SMTP, so new users get their welcome email. | Unset |
 
-#### Workflow Scheduling
+### Stronger Passwords {#configure-stronger-password-validation-rules}
 
-ToolJet Workflows allows you to design and execute complex, data-centric automations using a visual, node-based interface. Configure the following environment variables to enable workflow scheduling:
+By default, a password needs at least 5 characters, of any kind. With `ENABLE_PASSWORD_COMPLEXITY_RULES=true`, every password, at both the instance and the workspace level, must meet all of these rules:
 
-**Required Variables:**
-
-- `WORKER`: Set to `true` to enable job processing for workflow scheduling. Set to `false` or leave unset for HTTP-only mode (default: `false`)
-
-**Optional Variables:**
-
-- `TOOLJET_WORKFLOW_CONCURRENCY`: Number of workflow jobs processed concurrently per worker instance (default: `5`)
-
-:::warning
-**External Redis Requirement**: When running separate worker containers or multiple instances, an external stateful Redis instance is **required** for job queue coordination. The built-in Redis only works when the server and worker are in the same container instance (single instance deployment).
-:::
-
-For detailed workflow configuration and deployment examples, refer to the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration/).
-
-### Optional Configurations
-
-#### Multiplayer Editing
-
-- `ENABLE_MULTIPLAYER_EDITING`: Sets the initial value of the **Multiplayer editing** instance setting, which lets several builders edit an app at the same time. Set to `true` or `false`. Default: `true`. ToolJet reads this variable when it first sets up the instance. After that, change the setting from **Settings > Manage instance settings**. Multiplayer editing also needs a paid license.
-
-#### AI Builder on Closed Networks
-
-- `ENABLE_MCP_SOCKET_RELAY`: Set to `true` if your instance can't be reached from the internet (for example, on a private network or behind a firewall that blocks inbound traffic) and you use ToolJet Managed AI Server. ToolJet then runs the MCP server the AI builder uses inside its own container and relays its requests over the outbound connection to the AI server, so the AI builder can create and update apps without inbound access. Default: `false`. To learn more, refer to [Closed or Private Networks](/docs/setup/tooljet-ai/managed-with-self-hosted#closed-or-private-networks).
-
-:::note
-If AI builder saves fail with `fetch failed` because your `TOOLJET_HOST` URL can't be reached from inside the container, set `TOOLJET_MCP_API_URL=http://127.0.0.1:<PORT>`, where `<PORT>` is the port the ToolJet server listens on inside the container (`3000` by default, `80` with the standard Docker Compose setup). To learn more, refer to [Point the MCP Server at ToolJet Inside the Container](/docs/setup/tooljet-ai/managed-with-self-hosted#point-the-mcp-server-at-tooljet-inside-the-container).
-:::
-
-#### User Session Expiry
-
-- `USER_SESSION_EXPIRY`: Controls session expiry time (in minutes). Default: **10 days**.
-
-Note: The variable expects the value in minutes. ex: USER_SESSION_EXPIRY = 120 which is 2 hours
-
-#### Password Retry Limit
-
-By default, an account is locked after 5 failed login attempts. You can control this with:
-
-- `DISABLE_PASSWORD_RETRY_LIMIT=true`: Disables the retry limit.
-- `PASSWORD_RETRY_LIMIT=<number>`: Sets a custom retry limit (default is 5).
-
-#### Invite Link Expiry
-
-- `LINK_EXPIRY_MINUTES`: Controls how long workspace invite, forgot password, and email verification links remain valid (in minutes). Default: **1440 minutes (24 hours)**.
-
-#### Password Expiry
-
-- `PASSWORD_EXPIRY_DAYS`: Controls how long a password remains valid before the user is required to reset it (in days). Default: **30 days**. Set to `0` to disable password expiry.
-
-#### Two-Factor Authentication
-
-<PlanBadge type="enterprise" />
-
-- `MFA_MASTER_SECRET`: Secret used to derive each user's two-factor authentication (2FA) key. Required to use [two-factor authentication](/docs/user-management/authentication/2fa). No default.
-  - Use a long random value, for example one generated with `openssl rand -hex 32`.
-
-If `MFA_MASTER_SECRET` isn't set, every 2FA request (setting up an authenticator app, entering a code at sign-in, or turning 2FA off) fails with the error `MFA_MASTER_SECRET is not configured. Set it in the environment before enabling two-factor authentication.`
-
-:::warning
-Set `MFA_MASTER_SECRET` once and keep it unchanged. Each user's 2FA key is derived from this secret, so changing it invalidates every authenticator app that's already set up. Users who had 2FA turned on then need a super admin to [reset 2FA](/docs/user-management/authentication/2fa#reset-two-factor-authentication) before they can set it up again.
-:::
-
-#### Hide Account Setup Link
-
-- `HIDE_ACCOUNT_SETUP_LINK`: Set to `true` to hide the account setup link from the admin in the manage user page. Ensure SMTP is configured to send welcome emails.
-
-#### Bulk User Upload
-
-<PlanBadge type="enterprise" />
-
-Limits for [bulk uploading users](/docs/user-management/onboard-users/bulk-invite-users) from a CSV file:
-
-- `ORG_USERS_BULK_UPLOAD_MAX_FILE_SIZE_MB`: Maximum size of the CSV file, in MB. Default: **1**.
-- `ORG_USERS_BULK_UPLOAD_MAX_ROWS`: Maximum number of user rows per file. Default: **250**.
-
-Both values must be positive numbers. Any other value falls back to the default.
-
-#### Restrict Signups
-
-Set `DISABLE_SIGNUPS=true` to allow only invited users to sign up. The signup page will still be visible but unusable.
-
-#### SMTP Configuration
-
-ToolJet sends emails via SMTP.
-
-A super admin configures SMTP under **Settings > Email protocol (SMTP)**. To read the values from the environment instead, set the variables below and turn on **Apply configuration from environment variables** there. On a new installation that already has these variables, the toggle is on by default. For the full steps, see [Setting Up Outgoing Emails (SMTP)](/docs/tj-setup/smtp-setup/configuration).
-
-- `DEFAULT_FROM_EMAIL`: Sender email address
-- `SMTP_USERNAME`: SMTP username
-- `SMTP_PASSWORD`: SMTP password
-- `SMTP_DOMAIN`: SMTP host
-- `SMTP_PORT`: SMTP port
-
-#### Custom CA Certificate
-
-If ToolJet needs to connect to self-signed HTTPS endpoints, ensure the `NODE_EXTRA_CA_CERTS` environment variable is set to the absolute path of the CA certificate file.
-
-- `NODE_EXTRA_CA_CERTS=/path/to/cert.pem`: Absolute path to the PEM file (can contain multiple certificates).
-
-#### ToolJet API Import Application
-
-By default, server accepts maximum JSON size as 50 MB. To increase this limit, use the following environment variable:
-
-- `MAX_JSON_SIZE = "150mb"`
-
-#### Customizing Workflow Configuration
-
-You can control workflow execution behavior using the following environment variables:
-
-| Variable | Description | Default | Unit |
-|-----------|-------------|---------|-------|
-| `WORKFLOW_TIMEOUT_SECONDS` | Maximum duration a workflow execution can run before timing out. | 60 | seconds |
-| `WORKFLOW_JS_MEMORY_LIMIT_MB` | Maximum memory limit allocated to each `runjs` or `loop` node during execution. | 20 | MB |
-| `WORKFLOW_JS_TIMEOUT_MS` | Maximum time allowed for each `runjs` or `loop` node execution. | 100 | milliseconds |
-
-#### Rate Limiting Data Query Runs
-
-ToolJet rate-limits how often a data query can be run (from the query editor's Run/Preview, or a launched app) to protect against a runaway loop, for example a recursive `onChange` handler or scripted client, that could otherwise flood the connection pool and downstream data sources.
-
-The limit is applied per `(user, app)` — logged-in users are keyed by user ID, and anonymous viewers on public apps are keyed by IP. One limit is shared across both builder and viewer runs, so a runaway app can't starve other apps or other users on the same app. It's on by default.
-
-| Variable | Description | Default | Unit |
-|-----------|-------------|---------|-------|
-| `DISABLE_DATA_QUERY_RUN_THROTTLE` | Set to `true` to bypass the throttle entirely. When unset, the throttle is on. | unset | boolean |
-| `DATA_QUERY_RUN_TTL` | Duration of the rate-limit window. | 1000 | milliseconds |
-| `DATA_QUERY_RUN_LIMIT` | Maximum number of query runs allowed per window, per `(user, app)`. | 50 | runs |
-
-Requests over the limit receive an HTTP `429` response.
-
-:::info
-Rate-limit counters are tracked per pod. In a multi-pod deployment, the effective limit is `DATA_QUERY_RUN_LIMIT` multiplied by the number of pods, until shared (Redis-backed) counter storage is added.
-:::
-
-#### Configuring Non Email Identifier for ToolJet OIDC
-
-You can setup OIDC using non email identifier for authenticating users to ToolJet (for example, an employee ID) by setting the following environment variables.
-
-| Variable                  | Description                                                |
-| ------------------------- | ---------------------------------------------------------- |
-| `SSO_UNIQUE_ID_FIELD`     | Unique identifier field name sent back by the IdP.         |
-| `SSO_CUSTOM_EMAIL_DOMAIN` | Domain name that will be used to construct dummy email id. |
-
-To learn more, refer to [this section](/docs/user-management/sso/oidc/setup#configuring-tooljet-oidc-with-non-email-identifier).
-
-#### Configure Stronger Password Validation Rules
-
-ToolJet allows you to enforce a stronger password complexity rule. By default, the login password should be atleast 5 characters long and any character can be used. To enforce stronger password validation, use the following environment variable:
-
-- `ENABLE_PASSWORD_COMPLEXITY_RULES = true`
-
-When **false**, passwords will follow the default validations. When **true**, passwords must meet all the following rules:
 | Rule | Requirement |
 |-----------|-------------|
 | Password length | 12-24 characters |
@@ -277,106 +145,165 @@ When **false**, passwords will follow the default validations. When **true**, pa
 | Numbers | 0-9 |
 | Special characters | ! @ # $ % ^ & \* ( ) \_ + - = \{ \} [ ] : ; ” ' , . ? / \ \| |
 
-:::info
-These validations apply to both the instance and workspace levels.
+### Two-Factor Authentication {#two-factor-authentication}
+
+<PlanBadge type="enterprise" />
+
+| Variable | Description | Default |
+|---|---|---|
+| `MFA_MASTER_SECRET` | Required for [two-factor authentication](/docs/user-management/authentication/2fa). Each user's 2FA key is derived from it. Use a long random value, for example one generated with `openssl rand -hex 32`. | Unset |
+
+Without it, every 2FA request, whether setting up an authenticator app, entering a code at sign-in or turning 2FA off, fails with the error `MFA_MASTER_SECRET is not configured. Set it in the environment before enabling two-factor authentication.`
+
+:::warning
+Set `MFA_MASTER_SECRET` once and keep it unchanged. Each user's 2FA key is derived from this secret, so changing it invalidates every authenticator app that's already set up. Users who had 2FA turned on then need a super admin to [reset 2FA](/docs/user-management/authentication/2fa#reset-two-factor-authentication) before they can set it up again.
 :::
 
-#### Configure GitSync via Environment Variables
+### Bulk User Upload {#bulk-user-upload}
 
-GitSync can be configured per workspace using either of the following. Both are read at server startup.
+<PlanBadge type="enterprise" />
 
-- `WORKSPACE_GIT_CONFIGS`: JSON object keyed by workspace name, slug or UUID. Each value is an object with the provider keys below. All values must be strings.
-- `.tj_env.<workspace>` files: one dotenv file per workspace, named by workspace name, slug or UUID, placed in `/app/` inside the container.
+Limits for [bulk uploading users](/docs/user-management/onboard-users/bulk-invite-users) from a CSV file. Both must be positive numbers; any other value falls back to the default.
 
-```bash
-WORKSPACE_GIT_CONFIGS='{"my-workspace":{"GITHUB_URL":"https://github.com/acme-corp/internal-tools","GITHUB_BRANCH":"main","GITHUB_APP_ID":"123456","GITHUB_INSTALLATION_ID":"98765432","GITHUB_PRIVATE_KEY":"-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----"}}'
-```
+| Variable | Description | Default |
+|---|---|---|
+| `ORG_USERS_BULK_UPLOAD_MAX_FILE_SIZE_MB` | The largest CSV file, in MB. | `1` |
+| `ORG_USERS_BULK_UPLOAD_MAX_ROWS` | The most user rows in one file. | `250` |
 
-**GitHub (HTTPS):**
+</EnvGroup>
 
-- `GITHUB_URL`: HTTPS URL of the repository. Required.
-- `GITHUB_BRANCH`: Branch to sync with. Required.
-- `GITHUB_APP_ID`: GitHub App ID. Required.
-- `GITHUB_INSTALLATION_ID`: GitHub App installation ID. Required.
-- `GITHUB_PRIVATE_KEY`: GitHub App private key. Required.
-- `GITHUB_ENTERPRISE_URL`: GitHub Enterprise URL.
-- `GITHUB_ENTERPRISE_API_URL`: GitHub Enterprise API URL.
+<EnvGroup id="single-sign-on-sso" label="Single Sign-On" icon="sso" summary="Google, GitHub, OIDC, SAML and LDAP sign-in, and group sync.">
 
-**GitLab:**
+## Single Sign-On {#single-sign-on-sso}
 
-- `GITLAB_URL`: URL of the repository. Required.
-- `GITLAB_BRANCH`: Branch to sync with. Required.
-- `GITLAB_PROJECT_ID`: GitLab project ID. Required.
-- `GITLAB_PROJECT_ACCESS_TOKEN`: GitLab project access token.
-- `GITLAB_ENTERPRISE_URL`: Self-hosted GitLab URL.
+Set up Google or GitHub sign-in from the environment, and choose who can sign in with SSO.
 
-**Branching:**
+| Variable | Description | Default |
+|---|---|---|
+| `SSO_GOOGLE_OAUTH2_CLIENT_ID` | Google OAuth client ID, for Google sign-in. | Unset |
+| `SSO_GIT_OAUTH2_CLIENT_ID` | GitHub OAuth client ID, for GitHub sign-in. | Unset |
+| `SSO_GIT_OAUTH2_CLIENT_SECRET` | GitHub OAuth client secret. | Unset |
+| `SSO_GIT_OAUTH2_HOST` | Your GitHub host, if it's self-hosted. | Unset |
+| `SSO_ACCEPTED_DOMAINS` | Email domains that can sign in, comma-separated. | Unset |
+| `SSO_DISABLE_SIGNUPS` | `true` lets only existing users sign in with SSO. | Unset |
 
-- `GIT_BRANCHING_ENABLED`: `true` for multi-branch mode, `false` for single-branch mode.
+### OIDC {#oidc}
 
-To apply the variables, turn on **Apply configurations from environment variables** in the GitSync settings. For the steps, see [GitHub](/docs/development-lifecycle/gitsync/connect-to-git-repo/github-config#using-environment-variables) or [GitLab](/docs/development-lifecycle/gitsync/connect-to-git-repo/gitlab-config#using-environment-variables).
+<Anchors ids="configure-sso-via-environment-variables" />
 
-#### Configure SSO via Environment Variables
+Set up OIDC, SAML and LDAP sign-in from the environment. ToolJet reads these variables when it starts, and every value inside the JSON variables must be a string. Set the OIDC keys directly for the instance's OIDC provider:
 
-OIDC, SAML and LDAP SSO can be configured using environment variables. They are read at server startup. All values inside the JSON variables must be strings.
+| Variable | Description | Default |
+|---|---|---|
+| `OIDC_NAME` | The provider's name. Required. | Unset |
+| `OIDC_CLIENT_ID` | The client ID. Required. | Unset |
+| `OIDC_CLIENT_SECRET` | The client secret. Required unless `OIDC_GRANT_TYPE` is `pkce`. | Unset |
+| `OIDC_WELL_KNOWN_URL` | The identity provider's well-known URL. Required. | Unset |
+| `OIDC_GRANT_TYPE` | `authorization_code` or `pkce`. Required. | Unset |
+| `OIDC_CODE_VERIFIER` | The PKCE code verifier. | Unset |
+| `OIDC_CUSTOM_SCOPES` | More scopes, comma-separated. | Unset |
+| `OIDC_ENABLE_GROUP_SYNC` | `true` or `false`. | Unset |
+| `OIDC_CLAIM_NAME` | The claim that holds the user's groups. | Unset |
+| `OIDC_GROUP_MAPPING` | A JSON object that maps identity provider groups to ToolJet groups. | Unset |
+| `WORKSPACE_OIDC_CONFIG` | OIDC for workspaces: a JSON object keyed by workspace name, slug or UUID. Each value is an array with one object of OIDC keys per provider. With more than one provider, prefix each key with a provider name, for example `OIDC_OKTA_CLIENT_ID`. | Unset |
 
-**OIDC:**
-
-- `OIDC_NAME`: Provider name. Required.
-- `OIDC_CLIENT_ID`: Client ID. Required.
-- `OIDC_CLIENT_SECRET`: Client secret. Required unless `OIDC_GRANT_TYPE` is `pkce`.
-- `OIDC_WELL_KNOWN_URL`: Well-known URL of the identity provider. Required.
-- `OIDC_GRANT_TYPE`: `authorization_code` or `pkce`. Required.
-- `OIDC_CODE_VERIFIER`: PKCE code verifier.
-- `OIDC_CUSTOM_SCOPES`: Comma-separated additional scopes.
-- `OIDC_ENABLE_GROUP_SYNC`: `true` or `false`.
-- `OIDC_CLAIM_NAME`: Claim that holds the user's groups.
-- `OIDC_GROUP_MAPPING`: JSON object mapping identity provider groups to ToolJet groups.
-
-Set these keys directly for the instance-level OIDC provider. For instance-level group sync in a specific workspace, use `OIDC_GROUP_SYNC_<WORKSPACE>_CLAIM_NAME` and `OIDC_GROUP_SYNC_<WORKSPACE>_MAPPING`, where `<WORKSPACE>` is the workspace name in uppercase with spaces and hyphens replaced by underscores.
-
-- `WORKSPACE_OIDC_CONFIG`: Workspace-level OIDC. JSON object keyed by workspace name, slug or UUID. Each value is an array with one object of OIDC keys per provider. With more than one provider, prefix each key with a provider name, for example `OIDC_OKTA_CLIENT_ID`.
+For group sync with the instance's provider in one workspace, use `OIDC_GROUP_SYNC_<WORKSPACE>_CLAIM_NAME` and `OIDC_GROUP_SYNC_<WORKSPACE>_MAPPING`, where `<WORKSPACE>` is the workspace's name in uppercase, with spaces and hyphens replaced by underscores.
 
 ```bash
 WORKSPACE_OIDC_CONFIG='{"my-workspace":[{"OIDC_OKTA_NAME":"Okta","OIDC_OKTA_CLIENT_ID":"...","OIDC_OKTA_CLIENT_SECRET":"...","OIDC_OKTA_WELL_KNOWN_URL":"...","OIDC_OKTA_GRANT_TYPE":"authorization_code"},{"OIDC_AUTH0_NAME":"Auth0","OIDC_AUTH0_CLIENT_ID":"...","OIDC_AUTH0_WELL_KNOWN_URL":"...","OIDC_AUTH0_GRANT_TYPE":"pkce"}]}'
 ```
 
-**SAML:**
+### SAML and LDAP {#saml-and-ldap}
 
-- `WORKSPACE_SAML_CONFIG`: JSON object keyed by workspace name, slug or UUID. Each value is an object with the following keys:
-  - `SAML_NAME`: Provider name. Required.
-  - `SAML_IDP_METADATA`: Identity provider metadata XML. Required.
-  - `SAML_ENABLE_GROUP_SYNC`: `true` or `false`.
-  - `SAML_GROUP_SYNC_GROUP_ATTRIBUTE`: Attribute that holds the user's groups.
+| Variable | Description | Default |
+|---|---|---|
+| `WORKSPACE_SAML_CONFIG` | A JSON object keyed by workspace name, slug or UUID. Each value is an object of the SAML keys below. | Unset |
+| `WORKSPACE_LDAP_CONFIG` | A JSON object keyed by workspace name, slug or UUID. Each value is an object of the LDAP keys below. | Unset |
 
-**LDAP:**
+You can also put SAML and LDAP keys in a workspace's `.tj_env.<workspace>` file.
 
-- `WORKSPACE_LDAP_CONFIG`: JSON object keyed by workspace name, slug or UUID. Each value is an object with the following keys:
-  - `LDAP_NAME`: Provider name. Required.
-  - `LDAP_HOST_NAME`: LDAP server host name. Required.
-  - `LDAP_PORT`: LDAP server port. Required.
-  - `LDAP_BASE_DN`: Base DN. Required.
-  - `LDAP_SSL`: `true` or `false`.
-  - `LDAP_SSL_CERTIFICATE`: `Certificates` or `None`.
-  - `LDAP_CLIENT_KEY`, `LDAP_CLIENT_CERTIFICATE`, `LDAP_SERVER_CERTIFICATE`: Used when `LDAP_SSL_CERTIFICATE` is `Certificates`.
-  - `LDAP_ENABLE_GROUP_SYNC`: `true` or `false`.
-
-SAML and LDAP keys can also be added to a workspace's `.tj_env.<workspace>` file.
+| Key | Description |
+|---|---|
+| `SAML_NAME` | SAML: the provider's name. Required. |
+| `SAML_IDP_METADATA` | SAML: the identity provider's metadata XML. Required. |
+| `SAML_ENABLE_GROUP_SYNC` | SAML: `true` or `false`. |
+| `SAML_GROUP_SYNC_GROUP_ATTRIBUTE` | SAML: the attribute that holds the user's groups. |
+| `LDAP_NAME` | LDAP: the provider's name. Required. |
+| `LDAP_HOST_NAME` | LDAP: the server's host name. Required. |
+| `LDAP_PORT` | LDAP: the server's port. Required. |
+| `LDAP_BASE_DN` | LDAP: the base DN. Required. |
+| `LDAP_SSL` | LDAP: `true` or `false`. |
+| `LDAP_SSL_CERTIFICATE` | LDAP: `Certificates` or `None`. |
+| `LDAP_CLIENT_KEY` | LDAP: used when `LDAP_SSL_CERTIFICATE` is `Certificates`. |
+| `LDAP_CLIENT_CERTIFICATE` | LDAP: used when `LDAP_SSL_CERTIFICATE` is `Certificates`. |
+| `LDAP_SERVER_CERTIFICATE` | LDAP: used when `LDAP_SSL_CERTIFICATE` is `Certificates`. |
+| `LDAP_ENABLE_GROUP_SYNC` | LDAP: `true` or `false`. |
 
 To apply the variables, turn on **Apply configurations from environment variables** in the provider's configuration modal. For the steps, see [OIDC](/docs/user-management/sso/oidc/setup#using-environment-variables), [SAML](/docs/user-management/sso/saml/setup#using-environment-variables) or [LDAP](/docs/user-management/sso/ldap#using-environment-variables).
 
-#### Configure License Key via Environment Variable
+### OIDC with a Non-Email Identifier {#configuring-non-email-identifier-for-tooljet-oidc}
 
-- `TJ_LICENSE`: ToolJet license key.
+To sign users in with OIDC by an identifier other than their email, such as an employee ID, set both variables. To learn more, see [Configuring ToolJet OIDC with a non-email identifier](/docs/user-management/sso/oidc/setup#configuring-tooljet-oidc-with-non-email-identifier).
 
-To apply it, turn on **Apply configuration from environment variable** in the license key tab of **Settings**. For the steps, see [Updating License Key](/docs/tj-setup/licensing/self-hosted#using-environment-variables).
+| Variable | Description | Default |
+|---|---|---|
+| `SSO_UNIQUE_ID_FIELD` | The field your identity provider sends that uniquely identifies each user. | Unset |
+| `SSO_CUSTOM_EMAIL_DOMAIN` | The domain ToolJet uses to build a placeholder email address for each user. | Unset |
 
-#### Version Reviews
+### Group Sync {#group-synchronization}
+
+| Variable | Description | Default |
+|---|---|---|
+| `DISABLE_LDAP_GROUP_SYNC` | `true` skips group sync for LDAP when users sign in. | Unset |
+| `DISABLE_SAML_GROUP_SYNC` | `true` skips group sync for SAML when users sign in. | Unset |
+
+</EnvGroup>
+
+<EnvGroup id="smtp-configuration" label="Email" icon="mail" summary="The SMTP server ToolJet sends email through.">
+
+## Email (SMTP) {#smtp-configuration}
+
+ToolJet sends emails through SMTP. A super admin configures SMTP under **Settings > Email protocol (SMTP)**. To read the values from the environment instead, set the variables below and turn on **Apply configuration from environment variables** there. On a new installation that already has these variables, the toggle is on by default. For the full steps, see [Setting Up Outgoing Emails (SMTP)](/docs/tj-setup/smtp-setup/configuration).
+
+| Variable | Description |
+|---|---|
+| `DEFAULT_FROM_EMAIL` | The address ToolJet sends email from. |
+| `SMTP_DOMAIN` | SMTP host. |
+| `SMTP_PORT` | SMTP port. |
+| `SMTP_USERNAME` | SMTP username. |
+| `SMTP_PASSWORD` | SMTP password. |
+
+</EnvGroup>
+
+<EnvGroup id="tooljet-ai" label="ToolJet AI" icon="ai" summary="The AI builder on private or closed networks.">
+
+## ToolJet AI {#tooljet-ai}
+
+<Anchors ids="ai-builder-on-closed-networks" />
+
+| Variable | Description | Default |
+|---|---|---|
+| `ENABLE_MCP_SOCKET_RELAY` | Set `true` if your instance can't be reached from the internet, for example on a private network or behind a firewall that blocks inbound traffic, and you use ToolJet Managed AI Server. ToolJet then runs the MCP server the AI builder uses inside its own container and relays its requests over the outbound connection to the AI server, so the AI builder can create and update apps without inbound access. See [Closed or Private Networks](/docs/setup/tooljet-ai/managed-with-self-hosted#closed-or-private-networks). | `false` |
+| `TOOLJET_MCP_API_URL` | Where the MCP server reaches ToolJet. If AI builder saves fail with `fetch failed` because your `TOOLJET_HOST` URL can't be reached from inside the container, set `http://127.0.0.1:<PORT>`, where `<PORT>` is the port ToolJet listens on inside the container: `3000` by default, `80` with the standard Docker Compose setup. See [Point the MCP Server at ToolJet Inside the Container](/docs/setup/tooljet-ai/managed-with-self-hosted#point-the-mcp-server-at-tooljet-inside-the-container). | Unset |
+
+</EnvGroup>
+
+<EnvGroup id="apps-and-releases" label="Apps and Releases" icon="apps" summary="Multiplayer editing, version reviews, embedding, language and GitSync.">
+
+## Apps and Releases {#apps-and-releases}
+
+### Multiplayer Editing {#multiplayer-editing}
+
+| Variable | Description | Default |
+|---|---|---|
+| `ENABLE_MULTIPLAYER_EDITING` | The starting value of the **Multiplayer editing** instance setting, which lets several builders edit an app at the same time. ToolJet reads it only when it first sets up the instance. After that, change the setting from **Settings > Manage instance settings**. Multiplayer editing also needs a paid license. | `true` |
+
+### Version Reviews {#version-reviews}
 
 Require an approved [version review](../../development-lifecycle/release/compare-versions.md#request-a-review) before a version is released or promoted.
 
-| **Variable** | **Description** | **Default** |
-|:--- |:--- |:--- |
+| Variable | Description | Default |
+|---|---|---|
 | `TOOLJET_VERSION_REVIEW_REQUIRED` | `release` requires an approved review to release a version. `promote` requires one to promote into production. `release,promote` or `all` requires both. With `off`, no review is required, but a version with an open, unapproved review still can't move on. | `off` |
 
 Good to know:
@@ -386,16 +313,101 @@ Good to know:
 - Below the Pro plan, nothing waits for a review.
 - A review needs exactly one approval.
 
-### React Builder
+### Embedding Private Apps {#embedding-private-apps}
+
+| Variable | Description | Default |
+|---|---|---|
+| `ENABLE_PRIVATE_APP_EMBED` | `true` lets you embed private apps. Without it, only public apps can be embedded. | Unset |
+
+### Default Language {#default-language}
+
+| Variable | Description | Default |
+|---|---|---|
+| `LANGUAGE` | The default language, as a language code, for example `fr` for French. Not available on ToolJet Cloud. | Unset |
+
+The supported codes are English (`en`), French (`fr`), Spanish (`es`), Italian (`it`), Indonesian (`id`), Ukrainian (`uk`), Russian (`ru`) and German (`de`).
+
+### GitSync {#configure-gitsync-via-environment-variables}
+
+Configure GitSync for each workspace from the environment, in either of two ways. ToolJet reads both when it starts.
+
+| Variable | Description | Default |
+|---|---|---|
+| `WORKSPACE_GIT_CONFIGS` | A JSON object keyed by workspace name, slug or UUID. Each value is an object of the keys below, and every value must be a string. | Unset |
+
+Or put the keys in a dotenv file for each workspace, named `.tj_env.<workspace>` after the workspace's name, slug or UUID, in `/app/` inside the container.
+
+```bash
+WORKSPACE_GIT_CONFIGS='{"my-workspace":{"GITHUB_URL":"https://github.com/acme-corp/internal-tools","GITHUB_BRANCH":"main","GITHUB_APP_ID":"123456","GITHUB_INSTALLATION_ID":"98765432","GITHUB_PRIVATE_KEY":"-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----"}}'
+```
+
+| Key | Description |
+|---|---|
+| `GITHUB_URL` | GitHub (HTTPS): the repository's HTTPS URL. Required. |
+| `GITHUB_BRANCH` | GitHub: the branch to sync with. Required. |
+| `GITHUB_APP_ID` | GitHub: the GitHub App ID. Required. |
+| `GITHUB_INSTALLATION_ID` | GitHub: the GitHub App's installation ID. Required. |
+| `GITHUB_PRIVATE_KEY` | GitHub: the GitHub App's private key. Required. |
+| `GITHUB_ENTERPRISE_URL` | GitHub: your GitHub Enterprise URL. |
+| `GITHUB_ENTERPRISE_API_URL` | GitHub: your GitHub Enterprise API URL. |
+| `GITLAB_URL` | GitLab: the repository's URL. Required. |
+| `GITLAB_BRANCH` | GitLab: the branch to sync with. Required. |
+| `GITLAB_PROJECT_ID` | GitLab: the project ID. Required. |
+| `GITLAB_PROJECT_ACCESS_TOKEN` | GitLab: a project access token. |
+| `GITLAB_ENTERPRISE_URL` | GitLab: your self-hosted GitLab URL. |
+| `GIT_BRANCHING_ENABLED` | `true` for multi-branch mode, `false` for single-branch mode. |
+
+To apply the variables, turn on **Apply configurations from environment variables** in the GitSync settings. For the steps, see [GitHub](/docs/development-lifecycle/gitsync/connect-to-git-repo/github-config#using-environment-variables) or [GitLab](/docs/development-lifecycle/gitsync/connect-to-git-repo/gitlab-config#using-environment-variables).
+
+</EnvGroup>
+
+<EnvGroup id="limits" label="Limits" icon="limits" summary="Query rate limits, import size and ToolJet Database uploads.">
+
+## Limits {#limits}
+
+### Data Query Runs {#rate-limiting-data-query-runs}
+
+ToolJet limits how often a data query can run, from the query editor's **Run** or **Preview** or from a released app, to protect against a runaway loop, such as a recursive `onChange` handler or a scripted client, that could flood the connection pool and your data sources. It's on by default.
+
+The limit applies per user and app: signed-in users are counted by user ID, and anonymous viewers of public apps by IP address. Runs from the builder and from viewers share one limit, so a runaway app can't starve other apps, or other users of the same app. Requests over the limit get an HTTP `429` response.
+
+| Variable | Description | Default |
+|---|---|---|
+| `DISABLE_DATA_QUERY_RUN_THROTTLE` | `true` turns the limit off completely. | Unset |
+| `DATA_QUERY_RUN_TTL` | The length of the rate-limit window, in milliseconds. | `1000` |
+| `DATA_QUERY_RUN_LIMIT` | The most query runs allowed in each window, per user and app. | `50` |
+
+:::info
+Rate-limit counters are tracked per pod. In a multi-pod deployment, the effective limit is `DATA_QUERY_RUN_LIMIT` multiplied by the number of pods, until shared (Redis-backed) counter storage is added.
+:::
+
+### Import Size {#tooljet-api-import-application}
+
+| Variable | Description | Default |
+|---|---|---|
+| `MAX_JSON_SIZE` | The largest JSON body the server accepts, for example when you import an application through the ToolJet API. To raise it, set a size such as `150mb`. | `50mb` |
+
+### ToolJet Database Uploads {#tooljet-database-uploads}
+
+| Variable | Description | Default |
+|---|---|---|
+| `TOOLJET_DB_BULK_UPLOAD_MAX_ROWS` | The most rows in one bulk upload to ToolJet Database. | `5000` |
+| `TOOLJET_DB_BULK_UPLOAD_MAX_CSV_FILE_SIZE_MB` | The largest CSV file for a bulk upload, in MB. | `5` |
+
+</EnvGroup>
+
+<EnvGroup id="react-builder" label="React Builder" icon="react" summary="App isolation, security checks, code storage and the CLI.">
+
+## React Builder {#react-builder}
 
 These variables configure apps built in [React Builder](../../app-builder/react-builder/overview.md).
 
-#### React Builder App Isolation
+### App Isolation {#react-builder-app-isolation}
 
 A React Builder app's code runs in a frame that the browser treats as a separate origin. It reaches ToolJet only through a message channel that the page checks, so it can't read the viewer's session, cookies or the ToolJet page, and it runs queries with the viewer's permissions. Isolation is on by default.
 
-| **Variable** | **Description** | **Default** |
-|:--- |:--- |:--- |
+| Variable | Description | Default |
+|---|---|---|
 | `CODE_MODE_ISOLATION` | `on`: released apps, Preview, the editor canvas and version comparisons all run isolated. `viewer`: only released apps and Preview run isolated; the editor and comparisons, where admins and builders open other people's code, run on the ToolJet origin. `off`: no isolation. `viewer` and `off` are for self-hosted instances where every app builder is trusted, and log a warning at startup. Any other value means `on`, with a warning. ToolJet Cloud always runs `on`. The in-browser build always runs in its own sandboxed frame. | `on` |
 | `CODE_MODE_SANDBOX_URL` | An optional second domain for the app frame. It must use `https`, must not share a site with `TOOLJET_HOST`, and must route to this server. `https://sandbox.example.com` serves the frame from that domain, and every app still runs on the browser's `null` origin. `https://*.example-usercontent.com` gives each app an origin of its own, `a<app id without dashes>.example-usercontent.com`, which needs wildcard DNS and a wildcard certificate. When unset, the frame comes from this server on the `null` origin. An invalid value is ignored with a warning in the server log. Has no effect while isolation is `off`. | Unset |
 | `CODE_MODE_STRICT_BINDINGS` | Strict mode for isolated React Builder apps. Set `false` to turn it off, only for a self-hosted pilot with trusted authors. ToolJet Cloud ignores it. Visual apps are never affected. See [Isolation](../../app-builder/react-builder/runtime-api.md#isolation) for what strict mode blocks. | On whenever the app is isolated |
@@ -407,12 +419,12 @@ The second domain serves only the frame document. Every other path on it returns
 Isolation protects the viewer's session, not the data the app is given. App code still sees what its queries return, and it can send that out by opening a popup or by navigating its own frame. It isn't data-loss prevention. What an app may read and write is controlled by query permissions on the server. Popups an app opens stay sandboxed; web links in an app open in a normal new tab, with no opener and no referrer.
 :::
 
-#### React Builder Security Checks
+### Security Checks {#react-builder-security-checks}
 
 ToolJet checks every React Builder app version before release. See [App Security](../../app-builder/react-builder/security.md) and, for the rules an admin sets, [Security Policy](../../app-builder/react-builder/security-policy.md).
 
-| **Variable** | **Description** | **Default** |
-|:--- |:--- |:--- |
+| Variable | Description | Default |
+|---|---|---|
 | `TOOLJET_APP_SCANNER_BIN` | Path to the security scanner's `tj-app-scan.js`. Set it when the scanner isn't installed next to the server. Without a scanner, server-side checks fail and React Builder versions can't pass the release gate. | Found next to the server |
 | `TOOLJET_APP_SCAN_OFFLINE` | `true` makes the scanner contact no network. Checks that need the network report as not run. | `false` |
 | `TOOLJET_APP_SCAN_OSV_URL` | A mirror of the OSV vulnerability database. | `https://api.osv.dev` |
@@ -425,167 +437,130 @@ ToolJet checks every React Builder app version before release. See [App Security
 | `TOOLJET_APP_SCAN_MAX_CONCURRENT_PER_WORKSPACE` | Automatic checks that run at once for each workspace. | `2` |
 | `TOOLJET_APP_SCAN_RECHECK_MINUTES` | Re-check released versions' packages for new advisories every this many minutes (minimum 5). | Off |
 
-#### React Builder Code Storage and Packages
+### Code Storage and Packages {#react-builder-code-storage-and-packages}
 
-| **Variable** | **Description** | **Default** |
-|:--- |:--- |:--- |
+| Variable | Description | Default |
+|---|---|---|
 | `TOOLJET_CODE_SOURCE_REVISIONS_KEEP` | Code revisions kept for each app version. Older revisions leave App history and can't be restored. `0` keeps all. | `500` |
 | `TOOLJET_CODE_BUILDS_KEEP` | Saved builds kept for each React Builder app, in addition to every build a version uses. `0` keeps all. | `50` |
 | `TOOLJET_CODE_NPM_REGISTRIES` | Extra npm registries, comma-separated, that a React Builder project's lockfile may resolve packages from. These are always allowed: `registry.npmjs.org`, `registry.yarnpkg.com`, the registry set in `npm_config_registry`, and `TOOLJET_APP_SCAN_REGISTRY_URL`. On an air-gapped instance, list your internal registries here. | Unset |
 
-#### ToolJet CLI
+### ToolJet CLI {#tooljet-cli}
 
-| **Variable** | **Description** | **Default** |
-|:--- |:--- |:--- |
+Browser sign-in for the CLI (`tooljet auth login`) needs [Redis](#redis-configuration).
+
+| Variable | Description | Default |
+|---|---|---|
 | `TOOLJET_CLI_TOKEN_DAYS` | How long a personal access token created by `tooljet auth login` lasts, in days. Values above `90` are capped at `90`, and an invalid value falls back to `30`. | `30` |
 | `TOOLJET_CLI_TARBALL` | Path to the CLI package the server offers at `/api/code-mode/cli/tooljet-cli.tgz`. | The package built into the image |
 | `TOOLJET_SDK_TARBALL` | Path to the component SDK package the server offers at `/api/code-mode/cli/custom-component-sdk.tgz`. Production images don't include the SDK, so set this to offer it. | Unset |
 
-Browser sign-in for the CLI (`tooljet auth login`) needs [Redis](#redis-configuration).
+</EnvGroup>
 
-### Third-Party Integrations
+<EnvGroup id="third-party-integrations" label="Integrations" icon="plug" summary="Slack, Google services and Google Maps.">
 
-#### Slack
+## Integrations {#third-party-integrations}
 
-To use Slack as a data source in ToolJet, create a Slack app and set:
+### Slack {#slack}
 
-- `SLACK_CLIENT_ID`: Slack app client ID
-- `SLACK_CLIENT_SECRET`: Slack app client secret
+To use Slack as a data source, create a Slack app and set:
 
-#### Google OAuth
+| Variable | Description | Default |
+|---|---|---|
+| `SLACK_CLIENT_ID` | Your Slack app's client ID. | Unset |
+| `SLACK_CLIENT_SECRET` | Your Slack app's client secret. | Unset |
 
-To connect ToolJet with Google services like Google Sheets, create OAuth credentials in Google Cloud Console.
+### Google OAuth {#google-oauth}
 
-- `GOOGLE_CLIENT_ID`: Google OAuth client ID
-- `GOOGLE_CLIENT_SECRET`: Google OAuth client secret
+To connect ToolJet to Google services such as Google Sheets, create OAuth credentials in Google Cloud Console and set:
 
-#### Google Maps API
+| Variable | Description | Default |
+|---|---|---|
+| `GOOGLE_CLIENT_ID` | Google OAuth client ID. | Unset |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret. | Unset |
 
-To use the Map component in ToolJet, create a Google Maps API key and set:
+### Google Maps {#google-maps-api}
 
-- `GOOGLE_MAPS_API_KEY`: Google Maps API key
+To use the Map component, create a Google Maps API key and set:
 
-#### Application Monitoring (APM)
+| Variable | Description | Default |
+|---|---|---|
+| `GOOGLE_MAPS_API_KEY` | Your Google Maps API key. | Unset |
 
-- `APM_VENDOR=sentry`: Set APM vendor.
-- `SENTRY_DNS`: Sentry project DSN.
-- `SENTRY_DEBUG=true/false`: Enable/disable Sentry debugging.
+</EnvGroup>
 
-#### Security & Authentication
+<EnvGroup id="instance-and-network" label="Instance and Network" icon="network" summary="The license key, proxy, subpath, certificates and assets.">
 
-By default, ToolJet sends user count updates every 24 hours. To disable this, use:
+## Instance and Network {#instance-and-network}
 
-- `DISABLE_TOOLJET_TELEMETRY=true`: Disables telemetry.(Enabled by default)
+<Anchors ids="additional-configurations" />
 
-#### Single Sign-On (SSO)
+### License Key {#configure-license-key-via-environment-variable}
 
-Enable Google or GitHub SSO with these environment variables:
+Set the license key in the environment, so you don't have to enter it in the UI on every new instance.
 
-**Google SSO:**
+| Variable | Description | Default |
+|---|---|---|
+| `TJ_LICENSE` | Your ToolJet license key. | Unset |
 
-- `SSO_GOOGLE_OAUTH2_CLIENT_ID`: Google OAuth client ID
+To apply it, turn on **Apply configuration from environment variable** in the license key tab of **Settings**. For the steps, see [Updating License Key](/docs/tj-setup/licensing/self-hosted#using-environment-variables).
 
-**GitHub SSO:**
+### Network and Assets {#network-and-assets}
 
-- `SSO_GIT_OAUTH2_CLIENT_ID`: GitHub OAuth client ID
-- `SSO_GIT_OAUTH2_CLIENT_SECRET`: GitHub OAuth client secret
-- `SSO_GIT_OAUTH2_HOST`: GitHub host if self-hosted
+<Anchors ids="custom-ca-certificate rest-api-cookie-forwarding asset-path" />
 
-**General SSO Settings:**
+| Variable | Description | Default |
+|---|---|---|
+| `TOOLJET_HTTP_PROXY` | The HTTP proxy ToolJet sends its outgoing HTTP and HTTPS requests through, such as `http://proxy.example.com:8080`. See [Connecting via HTTP proxy](/docs/setup/http-proxy). | Unset |
+| `GLOBAL_AGENT_NO_PROXY` | Hosts ToolJet reaches directly instead of through the proxy, comma-separated. | Unset |
+| `SUB_PATH` | The path ToolJet is served at, such as `/apps/tooljet/`, when it runs on a subpath of your domain. It must start and end with `/`. See [Deploying ToolJet on a Subpath](/docs/setup/tooljet-subpath). | Unset |
+| `NODE_EXTRA_CA_CERTS` | Absolute path to a PEM file of CA certificates, so ToolJet can connect to HTTPS endpoints with self-signed certificates. The file can hold several certificates, for example `/path/to/cert.pem`. | Unset |
+| `FORWARD_RESTAPI_COOKIES` | `true` forwards cookies with REST API requests. Self-hosted only. | Unset |
+| `ASSET_PATH` | Where the browser loads ToolJet's frontend assets from, when they're served from elsewhere, such as a CDN. An absolute URL, or a path relative to the main HTML file, for example `https://app.tooljet.com/`. | Unset |
 
-- `SSO_ACCEPTED_DOMAINS`: Comma-separated list of allowed email domains
-- `SSO_DISABLE_SIGNUPS=true`: Restricts signups to existing users
+</EnvGroup>
 
-#### Group Synchronization
+<EnvGroup id="monitoring-and-logs" label="Monitoring and Logs" icon="activity" summary="OpenTelemetry, Sentry, audit logs and telemetry.">
 
-If any of the following environment variables are set to true, group synchronization will be skipped during the login process for the respective SSO provider:
+## Monitoring and Logs {#monitoring-and-logs}
 
-- `DISABLE_LDAP_GROUP_SYNC=true` – Disables group sync for LDAP during login.
-- `DISABLE_SAML_GROUP_SYNC=true` – Disables group sync for SAML during login.
+### OpenTelemetry {#observability}
 
-#### REST API Cookie Forwarding
+ToolJet supports OpenTelemetry (OTEL) for monitoring application performance, query runs and system health. For setup steps, the metrics ToolJet reports and Grafana dashboards, see [OpenTelemetry Observability](/docs/tj-setup/observability/observability-otel).
 
-By default, ToolJet does not forward cookies with REST API requests. To enable this (self-hosted only), set:
-
-- `FORWARD_RESTAPI_COOKIES=true`: Allows forwarding cookies with REST API requests.
-
-#### Asset Path
-
-This is required when the assets for the client are to be loaded from elsewhere (eg: CDN). This can be an absolute path, or relative to main HTML file.
-
-- `ASSET_PATH`: Path for loading frontend assets (e.g., `https://app.tooljet.com/`)
-
-## Additional Configurations
-
-#### Log File Path
-
-- `LOG_FILE_PATH`: Path to store audit logs (e.g., `tooljet/log/tooljet-audit.log`)
-
-#### Embedding Private Apps
-
-By default, only public apps can be embedded. To allow embedding of private ToolJet apps, set:
-
-- `ENABLE_PRIVATE_APP_EMBED=true/false`: Allows embedding of private ToolJet apps.
-
-**Note: Available in ToolJet Enterprise 2.8.0+ and Community/Cloud 2.10.0+.**
-
-#### Default Language
-
-Set the default language using the `LANGUAGE` variable. Supported options:
-
-<div style={{ display: 'flex' }} >
-
-<div style = {{ width:'40%' }} >
-
-| Language | Code | Native Name |
-| -------- | ---- | ----------- |
-| English  | en   | English     |
-| French   | fr   | Français    |
-| Spanish  | es   | Español     |
-| Italian  | it   | Italiano    |
-
-</div>
-
-<div style = {{ width:'5%' }} > </div>
-
-<div style = {{ width:'50%' }} >
-
-| Language   | Code | Native Name      |
-| ---------- | ---- | ---------------- |
-| Indonesian | id   | Bahasa Indonesia |
-| Ukrainian  | uk   | Українська       |
-| Russian    | ru   | Русский          |
-| German     | de   | Deutsch          |
-
-</div>
-
-</div>
-
-Example: `LANGUAGE=fr` (for French).
-
-**Note:** This setting is not available in ToolJet Cloud.
-
-#### Observability
-
-ToolJet supports OpenTelemetry (OTEL) for comprehensive observability and monitoring. Enable metrics collection to monitor application performance, query executions, and system health.
-
-**Basic Configuration:**
-
-- `ENABLE_OTEL`: Set to `true` to enable OpenTelemetry metrics collection (default: `false`)
-- `OTEL_EXPORTER_OTLP_TRACES`: OTLP traces endpoint URL (default: `http://localhost:4318/v1/traces`)
-- `OTEL_EXPORTER_OTLP_METRICS`: OTLP metrics endpoint URL (default: `http://localhost:4318/v1/metrics`)
-- `OTEL_SERVICE_NAME`: Service identifier for metrics (default: `tooljet`)
-- `OTEL_EXPORTER_OTLP_HEADERS`: Authentication headers for OTLP endpoint (optional, format: `key1=value1,key2=value2`)
-
-**Advanced Configuration:**
-
-- `OTEL_LOG_LEVEL`: Debug logging level for OTEL (use `debug` for detailed logs)
-- `OTEL_ACTIVE_USER_WINDOW_MINUTES`: Activity window for concurrent user tracking in minutes (default: `5`)
-- `OTEL_MAX_TRACKED_USERS`: Maximum number of tracked users/sessions (default: `10000`)
-- `OTEL_INCLUDE_QUERY_TEXT`: Include actual query text in metrics - **WARNING:** Creates high cardinality (default: `false`)
+| Variable | Description | Default |
+|---|---|---|
+| `ENABLE_OTEL` | `true` turns on OpenTelemetry metrics collection. | `false` |
+| `OTEL_EXPORTER_OTLP_TRACES` | The OTLP traces endpoint. | `http://localhost:4318/v1/traces` |
+| `OTEL_EXPORTER_OTLP_METRICS` | The OTLP metrics endpoint. | `http://localhost:4318/v1/metrics` |
+| `OTEL_SERVICE_NAME` | The service name for the metrics. | `tooljet` |
+| `OTEL_EXPORTER_OTLP_HEADERS` | Headers for authenticating with the OTLP endpoint, as `key1=value1,key2=value2`. | Unset |
+| `OTEL_LOG_LEVEL` | OpenTelemetry's own log level. Use `debug` for detailed logs. | Unset |
+| `OTEL_ACTIVE_USER_WINDOW_MINUTES` | The activity window for counting concurrent users, in minutes. | `5` |
+| `OTEL_MAX_TRACKED_USERS` | The most users and sessions tracked. | `10000` |
+| `OTEL_INCLUDE_QUERY_TEXT` | `true` includes the query text in metrics. Use it only for debugging: see the warning below. | `false` |
 
 :::warning High Cardinality
 Only enable `OTEL_INCLUDE_QUERY_TEXT=true` for debugging. This creates high cardinality metrics that can impact Prometheus performance. Use an OTEL Collector to filter this label in production.
 :::
 
-For comprehensive setup instructions, metrics details, and Grafana dashboard integration, see the [OpenTelemetry Observability](/docs/tj-setup/observability/observability-otel) documentation.
+### Sentry {#application-monitoring-apm}
+
+| Variable | Description | Default |
+|---|---|---|
+| `APM_VENDOR` | Set `sentry` to send errors to Sentry. | Unset |
+| `SENTRY_DNS` | Your Sentry project's DSN. | Unset |
+| `SENTRY_DEBUG` | `true` turns on Sentry's debug mode. | Unset |
+
+### Logs and Telemetry {#logs-and-telemetry}
+
+<Anchors ids="log-file-path security--authentication" />
+
+| Variable | Description | Default |
+|---|---|---|
+| `LOG_FILE_PATH` | Where ToolJet writes audit logs, for example `tooljet/log/tooljet-audit.log`. | Unset |
+| `DISABLE_TOOLJET_TELEMETRY` | `true` stops ToolJet sending its user count, which it otherwise does every 24 hours. | Unset |
+
+</EnvGroup>
+
+</EnvExplorer>

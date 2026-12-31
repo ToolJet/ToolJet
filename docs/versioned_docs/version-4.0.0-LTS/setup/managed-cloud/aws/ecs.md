@@ -5,275 +5,107 @@ slug: /setup/ecs/
 sidebar_label: ECS
 ---
 
-:::info
-You should setup a PostgreSQL database manually to be used by ToolJet. We recommend using an **RDS PostgreSQL database**. You can find the system requirements [here](/docs/setup/system-requirements#postgresql).
+import { PlatformMap, SetupBuilder, Workers, Steps } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-ToolJet runs with **built-in Redis** for multiplayer editing and background jobs. When running **separate worker containers** or **multi-pod setup**, an **external Redis instance** is **required** for job queue coordination.
+Amazon ECS runs ToolJet as a container on AWS Fargate, so there are no servers for you to manage. An Application Load Balancer sends people to it, and Amazon RDS for PostgreSQL holds your data. AWS keeps the container running and replaces it if it fails.
 
-:::warning
-To use ToolJet AI features in your deployment, make sure to whitelist `https://api-gateway.tooljet.ai` and `https://python-server.tooljet.ai` in your network settings.
-:::
+<PlatformMap platform="ecs" />
 
-## Automated Deployment Options
+## Before You Begin {#before-you-begin}
 
-ToolJet provides Infrastructure as Code (IaC) templates for automated ECS deployment.
+- **An Amazon RDS for PostgreSQL 16 database**, in the VPC the tasks will run in. Its user needs permission to create databases, because ToolJet creates its two databases the first time it starts. For its size, see [System Requirements](/docs/setup/system-requirements#postgresql).
+- **Outbound access to ToolJet's AI domains**, to use ToolJet AI. See [Whitelisting Network Access](/docs/setup/tooljet-ai/managed-with-self-hosted#whitelisting-network-access).
 
-### Deploy using Terraform
+## Deploy Automatically {#automated-deployment-options}
 
-**Use Terraform if:** You manage infrastructure with version-controlled Terraform configurations.
+<Anchors ids="deploy-using-terraform deploy-using-cloudformation complete-infrastructure-setup-recommended-for-new-deployments deploy-into-existing-infrastructure" />
 
-ToolJet provides Terraform modules that provision all required AWS resources including VPC, ECS cluster, task definitions, load balancers, and security groups.
+ToolJet's templates create everything ToolJet needs on ECS for you:
 
-[_ToolJet Terraform for ECS_](https://github.com/ToolJet/ToolJet/tree/develop/terraform/ECS)
+- **Terraform**, if you keep your infrastructure in Terraform: the [ToolJet Terraform for ECS](https://github.com/ToolJet/ToolJet/tree/develop/terraform/ECS) module creates the VPC, cluster, task definition, load balancer and security groups.
+- **CloudFormation, with everything included**, for a new deployment: the VPC, subnets, security groups, load balancer, ECS cluster, RDS and ElastiCache.
+  <!-- TODO verify: this S3 object returned 403 (Requester Pays) on 2026-12-29 -->
+  ```bash
+  curl -LO https://tooljet-deployments.s3.us-west-1.amazonaws.com/cloudformation/Cloudformation-template-one-click.yml
+  ```
+- **CloudFormation, into what you have**, if you already have a VPC, an RDS database or an ElastiCache cluster:
+  <!-- TODO verify: this S3 object returned 403 (Requester Pays) on 2026-12-29 -->
+  ```bash
+  curl -LO https://tooljet-deployments.s3.us-west-1.amazonaws.com/cloudformation/Cloudformation-deploy.yml
+  ```
 
-### Deploy using CloudFormation
+## Deploy Manually {#deploying-tooljet}
 
-**Use CloudFormation if:** You prefer AWS-native infrastructure automation or need one-click deployments.
+<Anchors ids="application-configuration database-1-application-database-pg_db database-2-internal-database-tooljet_db postgrest-configuration-required ssl-configuration-for-aws-rds-postgresql" />
 
-ToolJet provides [_CloudFormation templates_](https://aws.amazon.com/cloudformation/) to automate resource provisioning and configuration.
+These steps set up one ToolJet task. Change the sizes and settings to suit you.
 
-#### Complete Infrastructure Setup (Recommended for new deployments)
+### 1. Create the Load Balancer {#create-the-load-balancer}
 
-Use this template to deploy ToolJet with all infrastructure components (VPC, subnets, security groups, load balancers, ECS cluster, RDS, ElastiCache):
+Create a target group with the **IP addresses** target type, on port `3000`, with `/api/health` as its health check path. Then create an Application Load Balancer that forwards to it. For the details, see [AWS's guide](https://docs.aws.amazon.com/AmazonECS/latest/userguide/create-application-load-balancer.html).
 
-```bash
-curl -LO https://tooljet-deployments.s3.us-west-1.amazonaws.com/cloudformation/Cloudformation-template-one-click.yml
-```
+### 2. Create the Task Definition {#create-the-task-definition}
 
-#### Deploy into Existing Infrastructure
+1. Create a task definition for **AWS Fargate**, on **Linux/X86_64**, with **1 vCPU** and **4 GB** of memory, and choose its IAM roles.
+   <!-- TODO screenshot: recapture with 4 GB of memory -->
+   <img className="screenshot-full img-full screenshot-cropped" src="/img/setup/ecs/ecs-4-cropped.png" alt="Creating an ECS task definition for Fargate" />
+2. Add the container: name it, for example `tooljet`, set the image to `tooljet/tooljet:ee-lts-latest`, and map container port `3000` over TCP.
+   <img className="screenshot-full img-full screenshot-cropped" src="/img/setup/ecs/ecs-5-cropped.png" alt="Adding the ToolJet container with port 3000" />
+3. Add the environment variables. Enter your address and database here, then add the variables one by one, or paste the JSON into the task definition's JSON editor.
 
-Use this template if you have an existing VPC, RDS database, or ElastiCache cluster:
+   <SetupBuilder platform="ecs" />
 
-```bash
-curl -LO https://tooljet-deployments.s3.us-west-1.amazonaws.com/cloudformation/Cloudformation-deploy.yml
-```
+   Keep the keys and passwords in [AWS Secrets Manager or Systems Manager Parameter Store](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/specifying-sensitive-data-secrets.html) rather than as plain values, or load the variables from an [environment file in S3](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/taskdef-envfiles.html).
+   <img className="screenshot-full img-full screenshot-cropped" src="/img/setup/ecs/ecs-6-cropped.png" alt="Environment variables for the ToolJet container" />
+4. Under **Docker configuration**, set the command to `npm,run,start:prod`, and turn on **Use log collection**.
+   <img className="screenshot-full img-full screenshot-cropped" src="/img/setup/ecs/ecs-8-cropped.png" alt="The container command and log collection" />
 
-## Deploying ToolJet
+The image includes the Amazon RDS certificate bundle at `/home/appuser/certs/global-bundle.pem`, and refreshes it each time the container starts. To connect over SSL, set `NODE_EXTRA_CA_CERTS` to it, as the builder does.
 
-:::info
-The setup below is just a template. Feel free to update the task definition and configure parameters for resources and environment variables according to your needs.
-:::
+### 3. Create the Service {#create-the-service}
 
-Follow the steps below to deploy ToolJet on an ECS cluster.
+1. In your cluster, create a service with the **Fargate** launch type, choose the task definition, and name the service. <br />
+   <img className="screenshot-full img-m screenshot-cropped" src="/img/setup/ecs/ecs-9-cropped.png" alt="Choosing Fargate for the ECS service" />
+2. Set **Desired tasks** to `1`. To run more, first connect every task to a shared Redis, as in [Workflows and More Tasks](#workflows). <br />
+   <!-- TODO screenshot: recapture with 1 desired task -->
+   <img className="screenshot-full img-l screenshot-cropped" src="/img/setup/ecs/ecs-10-cropped.png" alt="The service's deployment configuration" />
+3. Choose your VPC, subnets and security group. The security group must let the load balancer reach the task on port `3000`.
+   <img className="screenshot-full img-l screenshot-cropped" src="/img/setup/ecs/ecs-11-cropped.png" alt="The service's networking settings" />
+4. Under **Load balancing**, choose your Application Load Balancer and the target group you created. Set the **Health check grace period** to `900` seconds, because ToolJet sets up its databases each time it starts, before it answers health checks.
 
-1. **Setup PostgreSQL databases**
+When the task is running and healthy, open your address and create the first admin account. If people will use the load balancer's own DNS name, set `TOOLJET_HOST` to it and update the service.
 
-   ToolJet requires **two separate PostgreSQL databases** - one for core application data and one for ToolJet Database feature data.
+## Workflows and More Tasks {#workflows}
 
-2. Create a target group and an application load balancer to route traffic onto ToolJet containers. You can [_reference_](https://docs.aws.amazon.com/AmazonECS/latest/userguide/create-application-load-balancer.html) AWS docs to set it up. Please note that ToolJet server exposes `/api/health`, which you can configure for health checks.
+<Anchors ids="enabling-workflow-scheduling setting-up-redis-for-workflows" />
 
-3. Create task definition for deploying ToolJet app as a service on your preconfigured cluster.
-   1. Select Fargate as launch type compatibility
-   2. Configure IAM roles and set operating system family as Linux.
-   3. Select task size to have 3GB of memory and 1vCpu
-      <img className="screenshot-full img-full" src="/img/setup/ecs/ecs-4.png" alt="ECS Setup" />
-   4. Add container details that is shown: <br/>
-      Specify your container name ex: `ToolJet` <br/>
-      Set the image you intend to deploy. ex: `tooljet/tooljet:ee-lts-latest` <br/>
-      Update port mappings at container port `3000` for tcp protocol.
-      <img className="screenshot-full img-full" src="/img/setup/ecs/ecs-5.png" alt="ECS Setup" />
-      Specify environmental values for the container. You'd want to make use of secrets to store sensitive information or credentials, kindly refer the AWS [_docs_](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/specifying-sensitive-data-secrets.html) to set it up. You can also store the env in S3 bucket, kindly refer the AWS [_docs_](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/taskdef-envfiles.html) .
-      <img className="screenshot-full img-full" src="/img/setup/ecs/ecs-6.png" alt="ECS Setup" />
+Workflow schedules, and ToolJet's other background jobs, run only in tasks with `WORKER=true`. One task can run them itself, with the Redis built into its image. To run two or more tasks, or separate workers, connect them all to one shared Redis, so they can coordinate the jobs.
 
-      **Configure all required environment variables:**
+<Workers platform="ecs" />
 
-      #### Application Configuration
+For the shared Redis, we recommend an Amazon ElastiCache for Redis cluster:
 
-      ```bash
-      TOOLJET_HOST=<Endpoint url>
-      LOCKBOX_MASTER_KEY=<generate using openssl rand -hex 32>
-      SECRET_KEY_BASE=<generate using openssl rand -hex 64>
-      ```
+- A `cache.t3.medium` node or larger, with at least one replica and automatic failover.
+- `maxmemory-policy` set to `noeviction` in its parameter group, so no workflow jobs are lost.
+- A security group that lets the tasks reach it on port `6379`.
+- With in-transit encryption on, set `REDIS_TLS=true`.
 
-      #### Database 1: Application Database (PG_DB)
+Moving from Temporal-based workflows? See the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration/).
 
-      This database stores ToolJet's core application data including users, apps, and configurations.
+## Upgrading to the Latest LTS Version {#upgrading-to-the-latest-lts-version}
 
-      ```bash
-      PG_USER=<username>
-      PG_HOST=<postgresql-instance-ip>
-      PG_PASS=<password>
-      PG_DB=tooljet_production # Must be a unique database name (do not reuse across deployments)
-      ```
+<Anchors ids="prerequisites-for-upgrading" />
 
-      #### Database 2: Internal Database (TOOLJET_DB)
+<Steps items={[
+  ['Back up', 'Take a snapshot of your RDS database, so you can go back if you need to.'],
+  ['New revision', 'Create a revision of the task definition with the image tag you want.'],
+  ['Update the service', 'Update the service to the new revision. ECS replaces the task with a new one.'],
+]} />
 
-      This database stores ToolJet's internal metadata and tables created within ToolJet Database feature.
-
-      ```bash
-      TOOLJET_DB=tooljet_db # Must be a unique database name (separate from PG_DB and not shared)
-      TOOLJET_DB_HOST=<postgresql-database-host>
-      TOOLJET_DB_USER=<username>
-      TOOLJET_DB_PASS=<password>
-      ```
-
-      :::warning
-      **Critical**: `TOOLJET_DB` and `PG_DB` must be **different database names**. Using the same database for both will cause deployment failure.
-      :::
-
-      <details  id="tj-dropdown">
-      <summary>Why does ToolJet require two databases?</summary>
-
-      ToolJet requires **two separate database names** for optimal functionality:
-      - **PG_DB (Application Database)**: Stores ToolJet's core application data including user accounts, application definitions, permissions, and configurations
-      - **TOOLJET_DB (Internal Database)**: Stores ToolJet Database feature data including internal metadata and tables created by users within the ToolJet Database feature
-
-      This separation ensures data isolation and optimal performance for both application operations and user-created database tables.
-
-      **Deployment Flexibility:**
-      - **Same PostgreSQL instance** (recommended for most use cases): Create both databases within a single PostgreSQL server
-      - **Separate PostgreSQL instances** (optional, for scale): Host each database on different PostgreSQL servers based on your performance and isolation requirements
-
-      </details>
-
-      #### PostgREST Configuration (Required)
-
-      PostgREST provides the REST API layer for ToolJet Database. These variables are **mandatory**:
-
-      :::tip
-      Use `openssl rand -hex 32` to generate a secure value for `PGRST_JWT_SECRET`. PostgREST will refuse authentication requests if this parameter is not set.
-      :::
-
-      ```bash
-      PGRST_HOST=localhost:3001
-      PGRST_LOG_LEVEL=info
-      PGRST_DB_PRE_CONFIG=postgrest.pre_config
-      PGRST_SERVER_PORT=3001
-      PGRST_JWT_SECRET=<generate using openssl rand -hex 32>
-      PGRST_DB_URI=postgres://TOOLJET_DB_USER:TOOLJET_DB_PASS@TOOLJET_DB_HOST:5432/TOOLJET_DB
-      ```
-
-      #### SSL Configuration for AWS RDS PostgreSQL
-
-      :::warning
-
-      When connecting to AWS RDS PostgreSQL with SSL enabled, set the following environment variable:
-
-      ```bash
-      PGSSLMODE=require
-      ```
-
-      :::
-
-      :::note NOTE
-
-      - `NODE_EXTRA_CA_CERTS` is configured automatically and points to `/home/appuser/certs/global-bundle.pem`.
-      - The AWS RDS global certificate bundle is downloaded automatically during container startup.
-      - No manual SSL certificate download or certificate volume mounts are required.
-
-      :::
-      
-
-   5. Make sure `Use log collection checked` and `Docker configuration` with the command `npm run start:prod`
-      <img className="screenshot-full img-full" src="/img/setup/ecs/ecs-8.png" alt="ECS Setup" />
-
-4. Create a service to run your task definition within your cluster.
-   - Select the cluster which you have created
-   - Select launch type as Fargate
-     <br />
-     <img className="screenshot-full img-m" src="/img/setup/ecs/ecs-9.png" alt="ECS Setup" />
-     <br />
-   - Select the cluster and set the service name
-   - You can set the number of tasks to start with as two
-   - Rest of the values can be kept as default
-     <br />
-     <img className="screenshot-full img-l" src="/img/setup/ecs/ecs-10.png" alt="ECS Setup" />
-     <br />
-   - Click on next step to configure networking options
-   - Select your designated VPC, Subnets and Security groups. Kindly ensure that the security group allows for inbound traffic to http port 3000 for the task.
-     <br />
-     <img className="screenshot-full img-l" src="/img/setup/ecs/ecs-11.png" alt="ECS Setup" />
-     <br />
-   - Since migrations are run as a part of container boot, please specify health check grace period for 900 seconds. Select the application loadbalancer option and set the target group name to the one we had created earlier. This will auto populate the health check endpoints.
-
-:::info Note on ToolJet Database
-ToolJet Database is a built-in feature that allows you to build apps faster and manage data with ease. Learn more about this feature [_here_](/docs/tooljet-db/tooljet-database).
-:::
-
-## Workflows
-
-ToolJet Workflows allows users to design and execute complex, data-centric automations using a visual, node-based interface. This feature enhances ToolJet's functionality beyond building secure internal tools, enabling developers to automate complex business processes.
-
-:::info
-For users migrating from Temporal-based workflows, please refer to the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration/).
-:::
-
-### Enabling Workflow Scheduling
-
-To activate workflow scheduling, set the following environment variables in your ECS task definition:
-
-```bash
-# Worker Mode (required)
-# Set to 'true' to enable job processing
-# Set to 'false' or unset for HTTP-only mode (scaled deployments)
-WORKER=true
-
-# Workflow Processor Concurrency (optional)
-# Number of workflow jobs processed concurrently per worker
-# Default: 5
-TOOLJET_WORKFLOW_CONCURRENCY=5
-```
-
-**Environment Variable Details:**
-
-- **WORKER** (required): Enables job processing. Set to `true` to activate workflow scheduling
-- **TOOLJET_WORKFLOW_CONCURRENCY** (optional): Controls the number of workflow jobs processed concurrently per worker instance. Default is 5 if not specified
+Pick the image tag from [Deployment Version](/docs/setup/choose-your-tooljet), for example `tooljet/tooljet:v4.x.x-lts`. ToolJet updates its databases when the new task starts. If your task definition uses `ee-lts-latest`, update the service with **Force new deployment** to get the newest LTS version.
 
 :::warning
-**External Redis Requirement**: When running separate worker containers or multiple instances, an external stateful Redis instance is **required** for job queue coordination. The built-in Redis only works when the server and worker are in the same container instance (single instance deployment).
+- **Coming from ToolJet 3?** Read the [v4 Migration Guide](/docs/setup/upgrade-to-v4/) first, for the breaking changes.
+- **On a version earlier than v2.23.0-ee2.10.2?** Upgrade to v2.23.0-ee2.10.2 first.
 :::
-
-#### Setting Up Redis for Workflows
-
-We recommend using **Amazon ElastiCache for Redis** with the following configuration:
-
-:::info
-For production deployments, ensure your ElastiCache Redis cluster is in the same VPC as your ECS tasks and configure security groups to allow traffic on port 6379.
-:::
-
-1. **Create an ElastiCache Redis cluster** with these settings:
-   - Engine version: Redis 7.x
-   - Node type: cache.t3.medium or higher
-   - Number of replicas: At least 1 (for high availability)
-   - Automatic failover: Enabled
-2. **Configure Redis settings**:
-   - **maxmemory-policy**: Must be set to `noeviction` (critical for BullMQ)
-   - **appendonly**: Set to `yes` for AOF persistence
-   - **appendfsync**: Set to `everysec`
-3. **Add Redis environment variables** to your ECS task definition:
-   ```bash
-   REDIS_HOST=<your-elasticache-endpoint>
-   REDIS_PORT=6379
-   REDIS_PASSWORD=<your-redis-password>  # If auth is enabled
-   ```
-
-**Optional Redis Configuration:**
-
-- `REDIS_USERNAME=` - Redis username (ACL)
-- `REDIS_DB=0` - Redis database number (default: 0)
-- `REDIS_TLS=true` - Enable TLS/SSL for secure connections
-
-**For additional environment variables, refer to our [environment variables documentation](/docs/setup/env-vars).**
-
-## Upgrading to the Latest LTS Version
-
-:::info
-If this is a new installation of the application, you may start directly with the latest version. This upgrade guide is only for existing installations.
-:::
-
-New LTS versions are released every 3-5 months with an end-of-life of at least 18 months. To check the latest LTS version, visit the [_ToolJet Docker Hub_](https://hub.docker.com/r/tooljet/tooljet/tags) page. The LTS tags follow a naming convention with the prefix `LTS-` followed by the version number, for example `tooljet/tooljet:ee-lts-latest`.
-
-### Prerequisites for Upgrading
-
-:::warning Critical: Backup Your PostgreSQL Instance
-
-Before starting the upgrade process, perform a **comprehensive backup of your PostgreSQL instance** to prevent data loss. Your backup must include both required databases:
-
-1. **PG_DB** (Application Database) - Contains users, apps, and configurations
-2. **TOOLJET_DB** (Internal Database) - Contains ToolJet Database feature data
-
-Ensure both databases are included in your backup before proceeding with the upgrade.
-:::
-
-- Users on versions earlier than **v2.23.0-ee2.10.2** must first upgrade to this version before proceeding to the latest LTS version.
-- **ToolJet 3.0+ Requirement:** Deploying ToolJet Database is mandatory from ToolJet 3.0 onwards. For information about breaking changes, see the [_ToolJet 3.0 Migration Guide_](/docs/setup/upgrade-to-v3/).

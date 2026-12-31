@@ -4,94 +4,67 @@ title: DigitalOcean
 slug: /setup/digitalocean/
 ---
 
-Follow the steps below to deploy ToolJet on a DigitalOcean Droplet.
+import { PlatformMap, PortRules, Steps } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-:::warning
-To use ToolJet AI features in your deployment, make sure to whitelist `https://api-gateway.tooljet.ai` and `https://python-server.tooljet.ai` in your network settings.
-:::
+A DigitalOcean Droplet makes a simple home for ToolJet. You create an Ubuntu Droplet, open the ports ToolJet needs, install Docker, and then run ToolJet with the [Docker Compose](/docs/setup/docker) setup, with PostgreSQL on the same Droplet.
 
-**1. Navigate to the Droplets section in DigitalOcean.**
-<img className="screenshot-full" src="/img/setup/digitalocean/droplet_1.png" alt="create a Droplet" />
+<PlatformMap platform="digitalocean" />
 
-**2. Configure the **Droplet** with the following options:**
+To use ToolJet AI, the Droplet needs outbound access to ToolJet's AI domains. See [Whitelisting Network Access](/docs/setup/tooljet-ai/managed-with-self-hosted#whitelisting-network-access).
 
-- **Image**: Ubuntu
-- **Plan**: Choose a plan (e.g., Basic, 4GB RAM, 2 vCPU)
-  <img className="screenshot-full img-full" src="/img/setup/digitalocean/droplet_plan.png" alt="use a droplet plan" />
-- **Auth**: For authentication, use password or ssh
-- Click **Create Droplet** and note the assigned public IP
+## Create the Droplet {#create-the-droplet}
 
-**3. Create a Firewall for the Droplets to allow required ports:** <br/>
-**Required Inbound Firewall Rules**
+1. In DigitalOcean, open **Droplets** and click **Create Droplet**.
+   <img className="screenshot-full img-full" src="/img/setup/digitalocean/droplets-page.png" alt="The DigitalOcean Droplets page with the Create Droplet button" />
+2. Choose these options:
+   - **Image**: Ubuntu.
+   - **Size**: 2 vCPUs and 4 GB of memory or more. For example, select **Bundled**, then **Basic**, and choose a suitable plan. See [System Requirements](/docs/setup/system-requirements).
+     <img className="screenshot-full img-full" src="/img/setup/digitalocean/bundled-basic-plan.png" alt="A Bundled Basic Droplet plan with 2 vCPUs and 4 GB of memory selected" />
+   - **Authentication**: an SSH key, or a password.
+3. Click **Create Droplet**, and note the public IP address it gets.
 
-- **Port 22 (SSH)** - TCP
-  - Allowed CIDR: Your IP address only
-  - Purpose: Secure administrative access to the Droplet
-- **Port 80 (HTTP)** - TCP
-  - Allowed CIDR: `0.0.0.0/0` (all sources)
-  - Purpose: Public web access to ToolJet
-- **Port 443 (HTTPS)** - TCP
-  - Allowed CIDR: `0.0.0.0/0` (all sources)
-  - Purpose: Secure public web access to ToolJet
+## Open the Ports {#open-the-ports}
 
-:::tip
-For enhanced security, restrict SSH access (port 22) to your specific IP address only. HTTP and HTTPS ports should remain open to all sources for public access to your ToolJet instance.
-:::
+Create a Cloud Firewall for the Droplet, with these inbound rules. Keep SSH open only to your own IP address, and HTTP and HTTPS open to everyone, so people can reach ToolJet.
 
-**4. Connect to the **Droplets** via SSH.**
+<PortRules />
 
-**5. Install Docker and Docker Compose using the following commands:**
+## Install Docker {#install-docker}
+
+Connect to the Droplet over SSH, then install Docker and Docker Compose:
 
 ```bash
 apt update && apt upgrade -y
-apt install -y docker.io
-```
-
-Enable and start Docker:
-
-```bash
-systemctl enable docker
-systemctl start docker
-```
-
-Install Docker Compose:
-
-```bash
-apt install -y curl
+apt install -y docker.io curl
+systemctl enable --now docker
 curl -SL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 -o /usr/local/bin/docker-compose
 chmod +x /usr/local/bin/docker-compose
 ```
 
-Verify installation:
+Check that both work:
 
 ```bash
 docker --version
 docker-compose --version
 ```
 
-**6. Update the `TOOLJET_HOST` in the `.env` file:** <br/>
-`TOOLJET_HOST=http://<public_ip>:80`
+These commands install Compose as the `docker-compose` command, so type `docker-compose` wherever the Docker Compose guide says `docker compose`.
 
-**7. Use the [Docker Documentation](https://docs.tooljet.com/docs/setup/docker) to deploy ToolJet.**
+## Deploy ToolJet {#deploy-tooljet}
 
-## Upgrading to the Latest LTS Version
+Follow [Docker Compose](/docs/setup/docker#deployment-options), from creating the files onwards. For the address, use your domain if you have one pointing at the Droplet, or the Droplet's IP address, such as `http://203.0.113.10`.
 
-:::info
-If this is a new installation of the application, you may start directly with the latest version. This upgrade guide is only for existing installations.
-:::
+## Upgrading to the Latest LTS Version {#upgrading-to-the-latest-lts-version}
 
-New LTS versions are released every 3-5 months with an end-of-life of atleast 18 months. To check the latest LTS version, visit the [ToolJet Docker Hub](https://hub.docker.com/r/tooljet/tooljet/tags) page. The LTS tags follow a naming convention with the prefix `LTS-` followed by the version number, for example `tooljet/tooljet:ee-lts-latest`.
+<Anchors ids="prerequisites-for-upgrading" />
 
-### Prerequisites for Upgrading
+ToolJet on a Droplet upgrades the same way as any Docker Compose setup:
 
-:::warning Critical: Backup Your PostgreSQL Instance
+<Steps items={[
+  ['Back up', 'Save both databases, so you can go back if you need to.'],
+  ['Choose the version', 'Set the ToolJet image in docker-compose.yaml to the version you want.'],
+  ['Restart', 'Download the new image and re-create the containers.'],
+]} />
 
-Before starting the upgrade process, perform a **comprehensive backup of your PostgreSQL instance** to prevent data loss. Your backup must include both required databases:
-
-1. **PG_DB** (Application Database) - Contains users, apps, and configurations
-2. **TOOLJET_DB** (Internal Database) - Contains ToolJet Database feature data
-
-Ensure both databases are included in your backup before proceeding with the upgrade.
-:::
-
-- Users on versions earlier than **v2.23.0-ee2.10.2** must first upgrade to this version before proceeding to the latest LTS version.
+For the commands, see [Upgrading](/docs/setup/docker#upgrading-to-the-latest-lts-version) in the Docker Compose guide.

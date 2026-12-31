@@ -5,218 +5,82 @@ slug: /setup/kubernetes/
 sidebar_label: Kubernetes
 ---
 
-:::info
-You should setup a **PostgreSQL database** manually to be used by ToolJet. You can find the system requirements [here](/docs/setup/system-requirements#postgresql).
+import { PlatformMap, SetupBuilder, Workers, Steps } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-ToolJet runs with **built-in Redis** for multiplayer editing and background jobs. When running **separate worker containers** or **multi-pod setup**, an **external Redis instance** is **required** for job queue coordination.
+Kubernetes runs ToolJet as a Deployment in your cluster, with its settings in a Secret and an Ingress in front. This guide works on any cluster. On GKE, AKS, EKS or OpenShift, follow their own guides, which add the load balancer each one uses. To install with one command instead, use the [Helm chart](/docs/setup/helm).
+
+<PlatformMap platform="kubernetes" />
+
+## Before You Begin {#before-you-begin}
+
+- **A Kubernetes cluster** you can reach with `kubectl`, with room for a pod with 1 vCPU and 4 GB of memory. See [System Requirements](/docs/setup/system-requirements).
+- **A PostgreSQL 16 database** the cluster can reach. Its user needs permission to create databases, because ToolJet creates its two databases the first time it starts.
+- **An ingress controller**, such as [ingress-nginx](https://kubernetes.github.io/ingress-nginx/), and a domain name. For HTTPS, put your certificate in a TLS Secret, or let a tool such as [cert-manager](https://cert-manager.io/) create one.
+- **Outbound access to ToolJet's AI domains**, to use ToolJet AI. See [Whitelisting Network Access](/docs/setup/tooljet-ai/managed-with-self-hosted#whitelisting-network-access).
+
+## Deploy ToolJet {#deploy-tooljet}
+
+<Anchors ids="application-configuration database-1-application-database-pg_db database-2-tooljet-database-tooljet_db postgrest-configuration-required" />
+
+### 1. Create the Manifests {#create-the-manifests}
+
+Enter your address and database, and you get three files:
+
+- `tooljet-secret.yaml` holds ToolJet's settings in a Secret named `tooljet-server`.
+- `tooljet.yaml` runs one ToolJet pod and a Service for it.
+- `ingress.yaml` sends your domain to that Service through ingress-nginx. For another controller, change `ingressClassName`. For HTTPS, it expects your certificate in a Secret named `tooljet-tls`.
+
+<SetupBuilder platform="kubernetes" />
+
+For other settings, such as email or single sign-on, add variables from [Environment Variables](/docs/setup/env-vars) under `stringData`. If ToolJet connects to HTTPS services with self-signed certificates, mount the certificates from a Secret, and set [`NODE_EXTRA_CA_CERTS`](/docs/setup/env-vars#NODE_EXTRA_CA_CERTS) to the file.
+
+### 2. Apply Them {#apply-the-manifests}
+
+```bash
+kubectl apply -f tooljet-secret.yaml -f tooljet.yaml -f ingress.yaml
+```
+
+The first start takes a few minutes, while ToolJet sets up its databases. Follow along with its log:
+
+```bash
+kubectl logs -f deployment/tooljet
+```
+
+When the log says `TOOLJET APPLICATION STARTED SUCCESSFULLY`, point your domain at your ingress controller's address, open ToolJet and create the first admin account.
+
+The Deployment runs one pod and uses the `Recreate` strategy, so it stops the old pod before it starts a new one. Each pod has its own built-in Redis, and two of them at once would each run the workflow schedules. To run more pods, add a shared Redis first, as in [Workflows and More Pods](#workflows).
+
+## Workflows and More Pods {#workflows}
+
+<Anchors ids="enabling-workflow-scheduling deploying-redis-for-workflows" />
+
+Workflow schedules, and ToolJet's other background jobs, run only in pods with `WORKER=true`. One pod can run them itself, with the Redis built into its image. To run two or more pods, or separate workers, connect them all to one shared Redis, so they can coordinate the jobs.
+
+<Workers platform="kubernetes" />
+
+With a shared Redis in place, you can raise `replicas` in `tooljet.yaml` and change its strategy to `RollingUpdate`. Moving from Temporal-based workflows? See the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration/).
+
+## Upgrading to the Latest LTS Version {#upgrading-to-the-latest-lts-version}
+
+<Anchors ids="prerequisites-for-upgrading" />
+
+<Steps items={[
+  ['Back up', 'Back up both databases, so you can go back if you need to.'],
+  ['Change the image', 'Set the ToolJet image to the version you want.'],
+  ['Roll it out', 'Kubernetes replaces the pod, and ToolJet updates its databases when it starts.'],
+]} />
+
+Pick the version from [Deployment Version](/docs/setup/choose-your-tooljet):
+
+```bash
+kubectl set image deployment/tooljet tooljet=tooljet/tooljet:v4.x.x-lts
+kubectl rollout status deployment/tooljet
+```
+
+If you keep `ee-lts-latest`, restart the Deployment instead, and it pulls the newest LTS version: `kubectl rollout restart deployment/tooljet`. Do the same for `tooljet-worker` if you run workers.
 
 :::warning
-To use ToolJet AI features in your deployment, make sure to whitelist `https://api-gateway.tooljet.ai` and `https://python-server.tooljet.ai` in your network settings.
+- **Coming from ToolJet 3?** Read the [v4 Migration Guide](/docs/setup/upgrade-to-v4/) first, for the breaking changes.
+- **On a version earlier than v2.23.0-ee2.10.2?** Upgrade to v2.23.0-ee2.10.2 first.
 :::
-
-Follow the steps below to deploy ToolJet on a Kubernetes cluster.
-
-1. **Setup PostgreSQL databases**
-
-   ToolJet requires **two separate PostgreSQL databases**. We do not have plans to support other databases such as MySQL.
-
-2. **Create a Kubernetes secret with name `server`**
-
-   Configure all required environment variables for ToolJet deployment:
-
-   #### Application Configuration
-
-   ```bash
-   TOOLJET_HOST=<Endpoint url>
-   LOCKBOX_MASTER_KEY=<generate using openssl rand -hex 32>
-   SECRET_KEY_BASE=<generate using openssl rand -hex 64>
-   ```
-
-   #### Database 1: Application Database (PG_DB)
-
-   This database stores ToolJet's core application data including users, apps, and configurations.
-
-   ```bash
-   PG_USER=<username>
-   PG_HOST=<postgresql-database-host>
-   PG_PASS=<password>
-   PG_DB=tooljet_production # Must be a unique database name (do not reuse across deployments)
-   ```
-
-   #### Database 2: ToolJet Database (TOOLJET_DB)
-
-   ToolJet Database is a built-in feature that allows you to build apps faster and manage data with ease. Learn more about this feature [here](/docs/tooljet-db/tooljet-database).
-
-   ```bash
-   TOOLJET_DB=tooljet_db # Must be a unique database name (separate from PG_DB and not shared)
-   TOOLJET_DB_HOST=<postgresql-database-host>
-   TOOLJET_DB_USER=<username>
-   TOOLJET_DB_PASS=<password>
-   ```
-
-   :::warning
-   **Critical**: `TOOLJET_DB` and `PG_DB` must be **different database names**. Using the same database for both will cause deployment failure.
-   :::
-
-   <details id="tj-dropdown">
-   <summary>Why does ToolJet require two databases?</summary>
-
-   ToolJet requires **two separate database names** for optimal functionality:
-   - **PG_DB (Application Database)**: Stores ToolJet's core application data including user accounts, application definitions, permissions, and configurations
-   - **TOOLJET_DB (Internal Database)**: Stores ToolJet Database feature data including internal metadata and tables created by users within the ToolJet Database feature
-
-   This separation ensures data isolation and optimal performance for both application operations and user-created database tables.
-
-   **Deployment Flexibility:**
-   - **Same PostgreSQL instance** (recommended for most use cases): Create both databases within a single PostgreSQL server
-   - **Separate PostgreSQL instances** (optional, for scale): Host each database on different PostgreSQL servers based on your performance and isolation requirements
-
-   </details>
-
-   #### PostgREST Configuration (Required)
-
-   PostgREST provides the REST API layer for ToolJet Database. These variables are **mandatory**:
-
-   ```bash
-   PGRST_HOST=localhost:3001
-   PGRST_LOG_LEVEL=info
-   PGRST_DB_PRE_CONFIG=postgrest.pre_config
-   PGRST_SERVER_PORT=3001
-   PGRST_JWT_SECRET=<generate using openssl rand -hex 32>
-   PGRST_DB_URI=postgres://TOOLJET_DB_USER:TOOLJET_DB_PASS@TOOLJET_DB_HOST:5432/TOOLJET_DB
-   ```
-
-   :::tip
-   Use `openssl rand -hex 32` to generate a secure value for `PGRST_JWT_SECRET`. PostgREST will refuse authentication requests if this parameter is not set.
-   :::
-
-3. Create a Kubernetes deployment
-
-   ```bash
-   kubectl apply -f https://tooljet-deployments.s3.us-west-1.amazonaws.com/kubernetes/deployment.yaml
-   ```
-
-   :::info
-   The file given above is just a template and might not suit production environments. You should download the file and configure parameters such as the replica count and environment variables according to your needs.
-
-   If there are self signed HTTPS endpoints that ToolJet needs to connect to, please make sure that `NODE_EXTRA_CA_CERTS` environment variable is set to the absolute path containing the certificates. You can make use of kubernetes secrets to mount the certificate file onto the containers.
-   :::
-
-4. Verify if ToolJet is running
-   ```bash
-   kubectl get pods
-   ```
-5. Create a Kubernetes services to publish the Kubernetes deployment that you've created. This step varies with cloud providers. We have a [template](https://tooljet-deployments.s3.us-west-1.amazonaws.com/kubernetes/service.yaml) for exposing the ToolJet server as a service using an AWS loadbalancer. <br/>
-   **Examples:**
-   - [Application load balancing on Amazon EKS](https://docs.aws.amazon.com/eks/latest/userguide/alb-ingress.html)
-   - [GKE Ingress for HTTP(S) Load Balancing](https://cloud.google.com/kubernetes-engine/docs/concepts/ingress)
-
-## Workflows
-
-ToolJet Workflows allows users to design and execute complex, data-centric automations using a visual, node-based interface. This feature enhances ToolJet's functionality beyond building secure internal tools, enabling developers to automate complex business processes.
-
-:::info
-For users migrating from Temporal-based workflows, please refer to the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration/).
-:::
-
-### Enabling Workflow Scheduling
-
-To activate workflow scheduling, set the following environment variables in your ToolJet deployment:
-
-```bash
-# Worker Mode (required)
-# Set to 'true' to enable job processing
-# Set to 'false' or unset for HTTP-only mode (scaled deployments)
-WORKER=true
-
-# Workflow Processor Concurrency (optional)
-# Number of workflow jobs processed concurrently per worker
-# Default: 5
-TOOLJET_WORKFLOW_CONCURRENCY=5
-```
-
-**Environment Variable Details:**
-
-- **WORKER** (required): Enables job processing. Set to `true` to activate workflow scheduling
-- **TOOLJET_WORKFLOW_CONCURRENCY** (optional): Controls the number of workflow jobs processed concurrently per worker instance. Default is 5 if not specified
-
-:::warning
-**External Redis Requirement**: When running separate worker containers or multiple instances, an external stateful Redis instance is **required** for job queue coordination. The built-in Redis only works when the server and worker are in the same container instance (single instance deployment).
-:::
-
-#### Deploying Redis for Workflows
-
-Deploy a stateful Redis instance using the following example configuration:
-
-```bash
-kubectl apply -f https://tooljet-deployments.s3.us-west-1.amazonaws.com/kubernetes/redis-stateful.yaml
-```
-
-<details id="tj-dropdown">
-
-<summary>Built-in Redis vs External Redis</summary>
-
-ToolJet images include a built-in Redis instance for development. When deploying workflows in production, you must update your deployment configuration to use the external stateful Redis:
-
-Change **REDIS_HOST** from **localhost** to **redis-service** in your deployment YAML:
-
-```yaml
-- name: REDIS_HOST
-  value: redis-service # Changed from localhost
-- name: REDIS_PORT
-  value: "6379"
-```
-
-</details>
-
-This example deployment creates:
-
-- A StatefulSet with persistent storage for Redis
-- A headless Service for stable network identity
-- ConfigMap with production-ready Redis configuration
-- A Secret for optional password authentication
-
-:::info
-Update the **redis-secret** in the Redis deployment YAML with a secure password before deploying to production.
-
-This is an example configuration that you can customize to your needs. However, **AOF (Append Only File) persistence** and **`maxmemory-policy noeviction`** are critical settings that must be maintained for BullMQ job queue reliability.
-:::
-
-After deploying Redis, configure ToolJet to connect to it using these environment variables in your deployment:
-
-```bash
-REDIS_HOST=redis-service.default.svc.cluster.local
-REDIS_PORT=6379
-REDIS_PASSWORD=your-secure-redis-password-here  # Match the password in redis-secret
-```
-
-**Optional Redis Configuration:**
-
-- `REDIS_USERNAME=` - Redis username (ACL)
-- `REDIS_DB=0` - Redis database number (default: 0)
-- `REDIS_TLS=false` - Enable TLS/SSL (set to 'true')
-
-**Note:** Ensure that these environment variables are added to your Kubernetes deployment configuration (e.g., in your deployment.yaml file or Kubernetes secret). **For additional environment variables, refer to our [environment variables documentation](/docs/setup/env-vars).**
-
-## Upgrading to the Latest LTS Version
-
-:::info
-If this is a new installation of the application, you may start directly with the latest version. This upgrade guide is only for existing installations.
-:::
-
-New LTS versions are released every 3-5 months with an end-of-life of atleast 18 months. To check the latest LTS version, visit the [ToolJet Docker Hub](https://hub.docker.com/r/tooljet/tooljet/tags) page. The LTS tags follow a naming convention with the prefix `LTS-` followed by the version number, for example `tooljet/tooljet:ee-lts-latest`.
-
-### Prerequisites for Upgrading
-
-:::warning Critical: Backup Your PostgreSQL Instance
-
-Before starting the upgrade process, perform a **comprehensive backup of your PostgreSQL instance** to prevent data loss. Your backup must include both required databases:
-
-1. **PG_DB** (Application Database) - Contains users, apps, and configurations
-2. **TOOLJET_DB** (Internal Database) - Contains ToolJet Database feature data
-
-Ensure both databases are included in your backup before proceeding with the upgrade.
-:::
-
-- Users on versions earlier than **v2.23.0-ee2.10.2** must first upgrade to this version before proceeding to the latest LTS version.
-- **ToolJet 3.0+ Requirement:** Deploying ToolJet Database is mandatory from ToolJet 3.0 onwards. For information about breaking changes, see the [ToolJet 3.0 Migration Guide](/docs/setup/upgrade-to-v3/).

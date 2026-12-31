@@ -1,0 +1,83 @@
+/* The Environment Variables page: category cards, a sticky search bar, and one look for every
+   variable table. Colours use the docs' own tokens, so light and dark follow the site. */
+
+/* The same content width as the rest of the Deployment section. */
+@media (min-width: 997px) {
+  .docs-doc-id-setup\/configuration\/env-vars article { padding-left: 32px; padding-right: 32px; }
+  .docs-doc-id-setup\/configuration\/env-vars .pagination-nav { margin-left: 32px; margin-right: 32px; }
+}
+
+/* ---------- category cards ---------- */
+.ev-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 8px; margin: 20px 0 16px; }
+a.ev-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 11px; border: 1px solid var(--ifm-toc-border-color); border-radius: 10px; background: var(--tj-surface, #fff); color: inherit; text-decoration: none !important; transition: border-color 0.2s, box-shadow 0.2s, opacity 0.2s; }
+a.ev-card:hover { border-color: #4d72fa; box-shadow: 0 4px 12px rgba(77, 114, 250, 0.1); color: inherit; }
+.ev-card[data-dim] { opacity: 0.45; }
+.ev-card__head { display: flex; align-items: center; gap: 8px; }
+.ev-card__head i { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: rgba(67, 104, 227, 0.1); color: #4368e3; }
+.ev-card__head b { font-size: 13.5px; font-weight: 600; line-height: 1.3; color: var(--ifm-font-color-base); }
+.ev-card__head em { margin-left: auto; padding-left: 6px; font-size: 12px; font-style: normal; font-weight: 600; color: var(--ifm-color-emphasis-600); }
+.ev-card__text { font-size: 12.5px; line-height: 1.45; color: var(--ifm-color-emphasis-700); }
+
+/* ---------- search bar ---------- */
+.ev-bar { position: sticky; top: var(--ifm-navbar-height, 60px); z-index: 4; display: flex; align-items: center; gap: 12px; margin: 0 0 8px; padding: 10px 0; background: var(--tj-bg, var(--ifm-background-color)); }
+.ev-search { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--ifm-toc-border-color); border-radius: 10px; background: var(--tj-surface, #fff); color: var(--ifm-color-emphasis-600); cursor: text; transition: border-color 0.2s, box-shadow 0.2s; }
+.ev-search:focus-within { border-color: #4368e3; box-shadow: 0 0 0 3px rgba(67, 104, 227, 0.14); }
+.ev-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; font-size: 14.5px; color: var(--ifm-font-color-base); outline: none; }
+.ev-search input::placeholder { color: var(--ifm-color-emphasis-500); }
+/* The bar shows focus around itself, so the input needs neither the site's own focus ring nor the
+   browser's clear button: the Clear button does that job. */
+.ev-search input:focus, .ev-search input:focus-visible { border-radius: 0; box-shadow: none; outline: none; }
+.ev-search input::-webkit-search-cancel-button, .ev-search input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.ev-count { flex: none; font-size: 13px; color: var(--ifm-color-emphasis-700); white-space: nowrap; }
+.ev-clear { flex: none; padding: 5px 10px; border: 1px solid var(--ifm-toc-border-color); border-radius: 7px; background: var(--tj-surface, #fff); font: inherit; font-size: 13px; color: var(--ifm-color-emphasis-800); cursor: pointer; }
+.ev-clear:hover { border-color: #4368e3; color: #3e63dd; }
+.ev-empty { margin: 24px 0; padding: 16px; border: 1px dashed var(--ifm-toc-border-color); border-radius: 10px; text-align: center; color: var(--ifm-color-emphasis-700); }
+
+/* ---------- groups ---------- */
+.ev-group > h2 { margin-top: 40px; }
+.ev-group:first-of-type > h2 { margin-top: 24px; }
+/* Headings, anchors and rows clear the navbar and the sticky search bar. */
+.ev :is(h2, h3, tr[id], .ev-anchor) { scroll-margin-top: calc(var(--ifm-navbar-height, 60px) + 76px); }
+.ev-anchor { display: block; height: 0; }
+.ev-group[hidden] { display: none; }
+/* While searching, a group shows its headings and the rows that match, and nothing else. */
+.ev-group[data-searching] > :not(h2, h3, table) { display: none !important; }
+.ev [data-ev-off] { display: none !important; }
+
+/* ---------- variable tables ---------- */
+.ev .ev-group table { display: table; width: 100%; table-layout: fixed; margin-bottom: 20px; }
+.ev .ev-group table th { font-size: 13px; text-align: left; }
+.ev .ev-group table :is(th, td) { padding: 9px 12px; vertical-align: top; }
+.ev .ev-group table td { font-size: 14px; line-height: 1.55; }
+.ev .ev-group table th:first-child { width: 34%; }
+.ev .ev-group table th:nth-child(3):last-child { width: 19%; }
+.ev .ev-group table td code { overflow-wrap: anywhere; }
+.ev td.ev-name { position: relative; }
+.ev td.ev-name > code { padding: 1px 5px; font-size: 12.5px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; cursor: copy; transition: border-color 0.2s, color 0.2s; }
+.ev td.ev-name > code:hover { border-color: #4368e3; color: #3e63dd; }
+.ev td.ev-name > code[data-copied]::after { content: 'Copied'; position: absolute; top: -22px; left: 12px; padding: 2px 7px; border-radius: 5px; background: #1b1f24; font: 600 11px/16px 'IBM Plex Sans', sans-serif; color: #fff; pointer-events: none; }
+.ev a.ev-link { margin-left: 6px; font-size: 13px; font-weight: 600; color: #4368e3 !important; text-decoration: none !important; opacity: 0; transition: opacity 0.15s; }
+.ev tr:hover a.ev-link, .ev a.ev-link:focus-visible { opacity: 0.7; }
+.ev a.ev-link:hover { opacity: 1; }
+.ev tr.ev-flash td { animation: ev-flash 2.4s ease; }
+@keyframes ev-flash { 0%, 40% { background: rgba(67, 104, 227, 0.14); } 100% { background: transparent; } }
+
+/* ---------- dark ---------- */
+[data-theme='dark'] .ev-card__head i { background: rgba(110, 140, 255, 0.16); color: #8fa4ff; }
+[data-theme='dark'] .ev-search:focus-within { border-color: #7b97f0; box-shadow: 0 0 0 3px rgba(110, 140, 255, 0.18); }
+[data-theme='dark'] .ev td.ev-name > code:hover, [data-theme='dark'] .ev-clear:hover { border-color: #7b97f0; color: #a9b8ff; }
+[data-theme='dark'] .ev td.ev-name > code[data-copied]::after { background: #e4e4e7; color: #16171c; }
+[data-theme='dark'] .ev a.ev-link { color: #8fa4ff !important; }
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 600px) {
+  .ev-cards { grid-template-columns: 1fr 1fr; }
+  .ev-card__text { display: none; }
+  .ev-count { display: none; }
+  .ev .ev-group table th:first-child { width: 40%; }
+  .ev .ev-group table :is(th, td) { padding: 8px; }
+  .ev .ev-group table td { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ev tr.ev-flash td { animation: none; background: rgba(67, 104, 227, 0.14); }
+}

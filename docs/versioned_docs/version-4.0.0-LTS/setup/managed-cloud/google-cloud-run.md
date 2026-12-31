@@ -5,185 +5,72 @@ slug: /setup/google-cloud-run/
 sidebar_label: Google Cloud Run
 ---
 
-:::info
-You should manually set up a **PostgreSQL database** to be used by ToolJet. We recommend using **Cloud SQL** for this purpose.
+import { PlatformMap, SetupBuilder, Workers, Steps } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-ToolJet runs with **built-in Redis** for multiplayer editing and background jobs. When running **separate worker containers** or **multi-pod setup**, an **external Redis instance** is **required** for job queue coordination.
+Google Cloud Run runs the ToolJet container for you, with no servers to manage, and gives it an HTTPS address. Cloud SQL for PostgreSQL holds your data. You create one Cloud Run service, give it ToolJet's settings, and connect it to your database.
+
+<PlatformMap platform="google-cloud-run" />
+
+## Before You Begin {#before-you-begin}
+
+- **A Cloud SQL for PostgreSQL 16 instance with a private IP address**, in a VPC network the service can reach. Its user needs permission to create databases, because ToolJet creates its two databases the first time it starts. For its size, see [System Requirements](/docs/setup/system-requirements).
+- **Outbound access to ToolJet's AI domains**, to use ToolJet AI. See [Whitelisting Network Access](/docs/setup/tooljet-ai/managed-with-self-hosted#whitelisting-network-access).
+
+## Deploy ToolJet {#deploying-tooljet-application}
+
+<Anchors ids="application-configuration database-1-application-database-pg_db database-2-internal-database-tooljet_db postgrest-configuration-required" />
+
+1. **Create a service.** In Cloud Run, create a service that deploys one revision from the container image `tooljet/tooljet:ee-lts-latest`.
+   <img className="screenshot-full img-m" src="/img/cloud-run/google-cloud-run-setup-V3.png" alt="Creating a Cloud Run service from the ToolJet image" />
+2. **Choose how it runs.**
+   - Under **CPU allocation and pricing**, choose **CPU is always allocated**, so workflow schedules and background jobs keep running between requests.
+   - Under **Service scaling**, set the minimum number of instances to `1`, and the maximum to `1` too. Each instance has its own built-in Redis, so more than one instance needs a shared Redis first, as in [Workflows and More Instances](#workflows).
+   - Under **Ingress control**, choose **All**, so people can reach ToolJet from the internet. You can tighten this later.
+   <!-- TODO screenshot: recapture with CPU always allocated -->
+   <img className="screenshot-full img-l" src="/img/cloud-run/ingress-auth-V3.png" alt="CPU allocation, scaling and ingress for the service" />
+3. **Set up the container.** Set the container port to `3000`. Leave **Container command** empty, and enter `npm`, `run` and `start:prod` as **Container arguments**. Give it **1** CPU and **4 GiB** of memory.
+
+   Leaving the command empty lets the image's own entrypoint run. It starts PostgREST and Redis and sets up the databases, before it starts ToolJet.
+   <!-- TODO screenshot: recapture with 4 GiB of memory -->
+   <img className="screenshot-full img-m screenshot-cropped" src="/img/cloud-run/port-and-capacity-postgrest-v2-cropped.png" alt="Container port, arguments and resources" />
+4. **Add the variables.** Enter your address and your Cloud SQL instance's private IP address, then add these under **Variables & Secrets**. You can keep the keys and passwords in [Secret Manager](https://cloud.google.com/run/docs/configuring/services/secrets).
+
+   <SetupBuilder platform="google-cloud-run" />
+
+   :::tip
+   Don't know your address yet? Deploy once, then set `TOOLJET_HOST` to the URL Cloud Run gives the service, and deploy again.
+   :::
+5. **Connect to your VPC.** Under **Networking**, connect the service to the VPC network of your Cloud SQL instance, for outbound traffic, so it can reach the instance's private IP address. See [Connect from Cloud Run](https://cloud.google.com/sql/docs/postgres/connect-run).
+   <!-- TODO screenshot: the Networking tab, with the service connected to a VPC network for outbound traffic -->
+   <!-- TODO verify: Cloud SQL socket paths (/cloudsql/...) as PG_HOST don't work in v4.0.18: the entrypoint's wait-for-it check splits the host on ":" and exits after 300 seconds -->
+6. **Create the service.** When it's live, open its URL and create the first admin account. To let anyone open it, see [Allowing public access](https://cloud.google.com/run/docs/securing/managing-access).
+
+ToolJet Database, where you build tables inside ToolJet, uses the `TOOLJET_DB` database. [Learn more about ToolJet Database](/docs/tooljet-db/tooljet-database).
+
+## Workflows and More Instances {#workflows}
+
+<Anchors ids="enabling-workflow-scheduling" />
+
+Workflow schedules, and ToolJet's other background jobs, run only in instances with `WORKER=true`. One instance can run them itself, with the Redis built into its image. To run two or more instances, or separate workers, connect them all to one shared Redis, so they can coordinate the jobs.
+
+<Workers platform="google-cloud-run" />
+
+Moving from Temporal-based workflows? See the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration/). For other settings, see [Environment Variables](/docs/setup/env-vars).
+
+## Upgrading to the Latest LTS Version {#upgrading-to-the-latest-lts-version}
+
+<Anchors ids="prerequisites-for-upgrading" />
+
+<Steps items={[
+  ['Back up', 'Back up your Cloud SQL instance, so you can go back if you need to.'],
+  ['New revision', 'Choose Edit and deploy new revision, and change the image tag.'],
+  ['Deploy', 'Cloud Run switches to the new revision once it starts.'],
+]} />
+
+Pick the image tag from [Deployment Version](/docs/setup/choose-your-tooljet), for example `tooljet/tooljet:v4.x.x-lts`. ToolJet updates its databases when the new revision starts.
 
 :::warning
-To use ToolJet AI features in your deployment, make sure to whitelist `https://api-gateway.tooljet.ai` and `https://python-server.tooljet.ai` in your network settings.
+- **Coming from ToolJet 3?** Read the [v4 Migration Guide](/docs/setup/upgrade-to-v4/) first, for the breaking changes.
+- **On a version earlier than v2.23.0-ee2.10.2?** Upgrade to v2.23.0-ee2.10.2 first.
 :::
-
-<!-- Follow the steps below to deploy ToolJet on Cloud run with `gcloud` CLI. -->
-
-## Deploying ToolJet application
-
-:::info **Architecture Overview**: This deployment uses the following Google Cloud services:
-
-- **Cloud Run**: Hosts the ToolJet application container (**tooljet-app**)
-- **Cloud SQL**: Provides two separate PostgreSQL databases
-  - **PG_DB** - Application database for users, apps, and configurations
-  - **TOOLJET_DB** - Internal database for ToolJet Database feature data
-    :::
-
-1. **Create a new Google Cloud Run Service:**
-   <img className="screenshot-full img-m" src="/img/cloud-run/google-cloud-run-setup-V3.png" alt="Google Cloud Run New Setup" />
-2. **Ingress and Authentication can be set as shown below, to begin with. Feel free to change the security configurations as per your requirements.**
-   <img className="screenshot-full img-l"  src="/img/cloud-run/ingress-auth-V3.png" alt="ingress-auth" />
-3. **Under the containers tab, please make sure the port is set to 3000 and command `npm, run, start:prod` is entered in container argument field with CPU capacity set to 2GiB:**
-   <img className="screenshot-full img-m" src="/img/cloud-run/port-and-capacity-postgrest-v2.png" alt="port-and-capacity-tooljet" />
-   - If the above command is not compatible, please use the following command structure instead: <br/>
-     <img className="screenshot-full img-m"  src="/img/cloud-run/port-and-capacity-postgrest-alternative-command.png" alt="port-and-capacity-tooljet-alternative-command" />
-   - If you encounter any migration issues, please execute the following command. Be aware that executing this command may cause the revision to break. However, modifying the command back to `npm, run, start:prod` will successfully reboot the instance:
-     <img className="screenshot-full img-m" src="/img/cloud-run/port-and-capacity-postgrest-migration-fix-command.png" alt="port-and-capacity-tooljet-migration-fix-command" />
-4. **Configure all required environment variables:**
-
-   #### Application Configuration
-
-   ```bash
-   TOOLJET_HOST=<Endpoint url>
-   LOCKBOX_MASTER_KEY=<generate using openssl rand -hex 32>
-   SECRET_KEY_BASE=<generate using openssl rand -hex 64>
-   ```
-
-   :::tip
-   Update `TOOLJET_HOST` environment variable if you want to use the default url assigned with Cloud Run after the initial deploy.
-   :::
-
-   #### Database 1: Application Database (PG_DB)
-
-   This database stores ToolJet's core application data including users, apps, and configurations.
-
-   ```bash
-   PG_USER=<username>
-   PG_HOST=<postgresql-instance-ip>
-   PG_PASS=<password>
-   PG_DB=tooljet_production # Must be a unique database name (do not reuse across deployments)
-   ```
-
-   #### Database 2: Internal Database (TOOLJET_DB)
-
-   This database stores ToolJet's internal metadata and tables created within ToolJet Database feature.
-
-   ```bash
-   TOOLJET_DB=tooljet_db # Must be a unique database name (separate from PG_DB and not shared)
-   TOOLJET_DB_HOST=<postgresql-database-host>
-   TOOLJET_DB_USER=<username>
-   TOOLJET_DB_PASS=<password>
-   ```
-
-   :::warning
-   **Critical**: `TOOLJET_DB` and `PG_DB` must be **different database names**. Using the same database for both will cause deployment failure.
-   :::
-
-   <details id="tj-dropdown">
-   <summary>Why does ToolJet require two databases?</summary>
-
-   ToolJet requires **two separate database names** for optimal functionality:
-   - **PG_DB (Application Database)**: Stores ToolJet's core application data including user accounts, application definitions, permissions, and configurations
-   - **TOOLJET_DB (Internal Database)**: Stores ToolJet Database feature data including internal metadata and tables created by users within the ToolJet Database feature
-
-   This separation ensures data isolation and optimal performance for both application operations and user-created database tables.
-
-   **Deployment Flexibility:**
-   - **Same PostgreSQL instance** (recommended for most use cases): Create both databases within a single PostgreSQL server
-   - **Separate PostgreSQL instances** (optional, for scale): Host each database on different PostgreSQL servers based on your performance and isolation requirements
-
-   </details>
-
-   #### PostgREST Configuration (Required)
-
-   PostgREST provides the REST API layer for ToolJet Database. These variables are **mandatory**:
-
-   ```bash
-   PGRST_HOST=localhost:3001
-   PGRST_LOG_LEVEL=info
-   PGRST_DB_PRE_CONFIG=postgrest.pre_config
-   PGRST_SERVER_PORT=3001
-   PGRST_JWT_SECRET=<generate using openssl rand -hex 32>
-   PGRST_DB_URI=postgres://TOOLJET_DB_USER:TOOLJET_DB_PASS@TOOLJET_DB_HOST:5432/TOOLJET_DB
-   ```
-
-   :::tip
-   Use `openssl rand -hex 32` to generate a secure value for `PGRST_JWT_SECRET`. PostgREST will refuse authentication requests if this parameter is not set.
-   :::
-
-   :::tip
-   **Cloud SQL Public IP Connection**: If you are using [Public IP](https://cloud.google.com/sql/docs/postgres/connect-run) for Cloud SQL, then database host connection (value for `PG_HOST` and `TOOLJET_DB_HOST`) needs to be set using unix socket format: `/cloudsql/<CLOUD_SQL_CONNECTION_NAME>`
-   :::
-
-:::info Note on ToolJet Database
-ToolJet Database is a built-in feature that allows you to build apps faster and manage data with ease. Learn more about this feature [here](/docs/tooljet-db/tooljet-database).
-:::
-
-5. **Please go to the connection tab. Under the Cloud SQL instance please select the PostgreSQL database which you have set-up.**
-   <img className="screenshot-full img-m" style={{ marginTop: '15px' }} src="/img/cloud-run/cloud-SQL-tooljet.png" alt="cloud-SQL-tooljet" /> <br/>
-   Click on deploy once the above parameters are set.
-   :::info
-   Once the Service is created and live, to make the Cloud Service URL public. Please follow the steps [**here**](https://cloud.google.com/run/docs/securing/managing-access) to make the service public.
-   :::
-
-## Workflows
-
-ToolJet Workflows allows users to design and execute complex, data-centric automations using a visual, node-based interface. This feature enhances ToolJet's functionality beyond building secure internal tools, enabling developers to automate complex business processes.
-
-:::info
-For users migrating from Temporal-based workflows, please refer to the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration/).
-:::
-
-### Enabling Workflow Scheduling
-
-To activate workflow scheduling, set the following environment variables:
-
-```bash
-# Worker Mode (required)
-# Set to 'true' to enable job processing
-# Set to 'false' or unset for HTTP-only mode (scaled deployments)
-WORKER=true
-
-# Workflow Processor Concurrency (optional)
-# Number of workflow jobs processed concurrently per worker
-# Default: 5
-TOOLJET_WORKFLOW_CONCURRENCY=5
-```
-
-**Environment Variable Details:**
-
-- **WORKER** (required): Enables job processing. Set to `true` to activate workflow scheduling
-- **TOOLJET_WORKFLOW_CONCURRENCY** (optional): Controls the number of workflow jobs processed concurrently per worker instance. Default is 5 if not specified
-
-:::warning
-**External Redis Requirement**: When running separate worker containers or multiple instances, an external stateful Redis instance is **required** for job queue coordination. The built-in Redis only works when the server and worker are in the same container instance (single instance deployment). Configure the Redis connection using the following environment variables:
-
-- `REDIS_HOST=localhost` - Default: localhost
-- `REDIS_PORT=6379` - Default: 6379
-- `REDIS_USERNAME=` - Optional: Redis username (ACL)
-- `REDIS_PASSWORD=` - Optional: Redis password
-- `REDIS_DB=0` - Optional: Redis database number (default: 0)
-- `REDIS_TLS=false` - Optional: Enable TLS/SSL (set to 'true')
-  :::
-
-**For additional environment variables, refer to our [environment variables documentation](/docs/setup/env-vars).**
-
-## Upgrading to the Latest LTS Version
-
-:::info
-If this is a new installation of the application, you may start directly with the latest version. This upgrade guide is only for existing installations.
-:::
-
-New LTS versions are released every 3-5 months with an end-of-life of atleast 18 months. To check the latest LTS version, visit the [ToolJet Docker Hub](https://hub.docker.com/r/tooljet/tooljet/tags) page. The LTS tags follow a naming convention with the prefix `LTS-` followed by the version number, for example `tooljet/tooljet:ee-lts-latest`.
-
-### Prerequisites for Upgrading
-
-:::warning Critical: Backup Your PostgreSQL Instance
-
-Before starting the upgrade process, perform a **comprehensive backup of your PostgreSQL instance** to prevent data loss. Your backup must include both required databases:
-
-1. **PG_DB** (Application Database) - Contains users, apps, and configurations
-2. **TOOLJET_DB** (Internal Database) - Contains ToolJet Database feature data
-
-Ensure both databases are included in your backup before proceeding with the upgrade.
-:::
-
-- Users on versions earlier than **v2.23.0-ee2.10.2** must first upgrade to this version before proceeding to the latest LTS version.
-- **ToolJet 3.0+ Requirement:** Deploying ToolJet Database is mandatory from ToolJet 3.0 onwards. For information about breaking changes, see the [ToolJet 3.0 Migration Guide](/docs/setup/upgrade-to-v3/).

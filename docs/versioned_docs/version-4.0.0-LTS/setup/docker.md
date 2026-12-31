@@ -5,323 +5,140 @@ slug: /setup/docker/
 sidebar_label: Docker
 ---
 
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
+import { PlatformMap, SetupBuilder, Workers, Steps } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-Follow the steps below to deploy ToolJet on a server using Docker Compose. ToolJet requires a PostgreSQL database to store applications definitions, (encrypted) credentials for datasources and user authentication data.
+Docker Compose is the quickest way to run ToolJet on a server of your own. You need one Linux server and two files, and ToolJet runs in a container, with PostgreSQL in a second container next to it. If you already run a managed PostgreSQL, such as Amazon RDS or Cloud SQL, ToolJet can use that instead.
 
-::::info
-If you rather want to try out ToolJet on your local machine with Docker, you can follow the steps [here](/docs/setup/try-tooljet/).
+Just want to see ToolJet on your own computer first? [Try ToolJet](/docs/setup/try-tooljet/) runs it with a single command.
 
-:::warning
-To use ToolJet AI features in your deployment, make sure to whitelist `https://api-gateway.tooljet.ai` and `https://python-server.tooljet.ai` in your network settings.
+<PlatformMap platform="docker" />
+
+## Before You Begin {#before-you-begin}
+
+<Anchors ids="installing-docker-and-docker-compose provisioning-vms-with-terraform-optional" />
+
+- **A Linux server** with Docker Engine and the Docker Compose plugin. For its size, see [System Requirements](/docs/setup/system-requirements). To install Docker, follow [Docker's installation guide](https://docs.docker.com/engine/install/).
+- **A domain name**, if you want people to open ToolJet at an address such as `https://tooljet.example.com`. You can also use the server's IP address.
+- **Your own PostgreSQL 16**, only if you don't want PostgreSQL in Compose. Its user needs permission to create databases, because ToolJet creates its two databases the first time it starts. If it can't have that permission, see [`PG_DB_OWNER`](/docs/setup/env-vars#PG_DB_OWNER).
+- **Outbound access to ToolJet's AI domains**, to use ToolJet AI. See [Whitelisting Network Access](/docs/setup/tooljet-ai/managed-with-self-hosted#whitelisting-network-access).
+
+:::tip Don't have a server yet?
+ToolJet's Terraform scripts create a virtual machine with Docker installed on [AWS EC2](https://github.com/ToolJet/ToolJet/tree/develop/terraform/EC2), [Azure](https://github.com/ToolJet/ToolJet/tree/develop/terraform/Azure_VM) or [Google Cloud](https://github.com/ToolJet/ToolJet/tree/develop/terraform/GCP).
 :::
 
-::::
+## Deploy ToolJet {#deployment-options}
 
-### Provisioning VMs with Terraform (Optional)
+<Anchors ids="1-download-our-production-docker-compose-file-into-the-server 2-create-env-file-in-the-current-directory-where-the-docker-composeyaml-file-is-downloaded-as-in-step-1" />
 
-If you don’t already have a server, you can use Terraform scripts to quickly spin up a VM on AWS, Azure or GCP and then deploy ToolJet with Docker.
+### 1. Create the Files {#create-the-files}
 
-- Deploy on [AWS EC2](https://github.com/ToolJet/ToolJet/tree/develop/terraform/EC2)
-- Deploy on [Azure VM](https://github.com/ToolJet/ToolJet/tree/develop/terraform/Azure_VM)
-- Deploy on [GCP VM](https://github.com/ToolJet/ToolJet/tree/develop/terraform/GCP)
+Choose where your database runs, and enter the address people will open ToolJet at. For PostgreSQL in Compose, also type the password you want for it. You get both files ToolJet needs: `docker-compose.yaml`, which describes the containers, and `.env`, which holds ToolJet's settings.
 
-### Installing Docker and Docker Compose
+<SetupBuilder platform="docker" />
 
-Install docker and docker-compose on the server.
-
-- Docs for [Docker Installation](https://docs.docker.com/engine/install/)
-- Docs for [Docker Compose Installation](https://docs.docker.com/compose/install/)
-
-### Deployment Options
-
-There are two options to deploy ToolJet using Docker Compose:
-
-1. **With in-built PostgreSQL database (recommended)**. This setup uses the official Docker image of PostgreSQL.
-2. **With external PostgreSQL database**. This setup is recommended if you want to use a managed PostgreSQL service such as AWS RDS or Google Cloud SQL.
-
-Confused about which setup to select? Feel free to ask the community via [Slack](https://join.slack.com/t/tooljet/shared_invite/zt-2rk4w42t0-ZV_KJcWU9VL1BBEjnSHLCA).
-
-<!--
-<Tabs>
-  <TabItem value="with-in-built-postgres" label="With in-built PostgreSQL" default> -->
-
-#### 1. Download our production docker-compose file into the server.
-
-  <Tabs>
-
-    <TabItem value="with-in-built-postgres" label="With in-built PostgreSQL" default>
-      ```bash
-      curl -LO https://tooljet-deployments.s3.us-west-1.amazonaws.com/docker/docker-compose-db.yaml
-      mv docker-compose-db.yaml docker-compose.yaml
-      mkdir postgres_data
-      ```
-    </TabItem>
-    <TabItem value="with-external-postgres" label="With external PostgreSQL">
-      ```bash
-      curl -LO https://tooljet-deployments.s3.us-west-1.amazonaws.com/docker/docker-compose.yaml
-      ```
-    </TabItem>
-
-  </Tabs>
-
-#### 2. Create `.env` file in the current directory (where the docker-compose.yaml file is downloaded as in step 1):
-
-  <Tabs>
-
-    <TabItem value="with-in-built-postgres" label="With in-built PostgreSQL" default>
-      ```bash
-      curl -LO https://tooljet-deployments.s3.us-west-1.amazonaws.com/docker/.env.internal.example
-      curl -LO https://tooljet-deployments.s3.us-west-1.amazonaws.com/docker/internal.sh && chmod +x internal.sh
-      mv .env.internal.example .env && ./internal.sh
-      ```
-
-      `internal.sh` helps to generate the basic .env variables such as the LOCKBOX_MASTER_KEY, SECRET_KEY_BASE, and the password for postgreSQL database.
-
-    </TabItem>
-    <TabItem value="with-external-postgres" label="With external PostgreSQL">
-      Kindly set the postgresql database credentials according to your external database. Please enter the database details with the help of the bash as shown below.
-      <img className="screenshot-full img-full" src="/img/setup/docker/bash.gif"/>
-      ```bash
-      curl -LO https://tooljet-deployments.s3.us-west-1.amazonaws.com/docker/.env.external.example
-      curl -LO https://tooljet-deployments.s3.us-west-1.amazonaws.com/docker/external.sh && chmod +x external.sh
-      mv .env.external.example .env && ./external.sh
-      ```
-    </TabItem>
-
-  </Tabs>
-
-#### 3. To start the docker container, use the following command:
+On the server, make a folder for ToolJet and save both files in it:
 
 ```bash
-docker-compose up -d
+mkdir tooljet && cd tooljet
+nano docker-compose.yaml   # paste the Compose file and save
+nano .env                  # paste the .env file and save
+chmod 600 .env             # only you can read the keys
 ```
 
-#### 4. `TOOLJET_HOST` environment variable can either be the public ipv4 address of your server or a custom domain that you want to use. Which can be modified in the .env file.
+### 2. Start ToolJet {#start-tooljet}
 
-Examples:
-`TOOLJET_HOST=http://12.34.56.78` or
-`TOOLJET_HOST=https://tooljet.yourdomain.com`
+<Anchors ids="3-to-start-the-docker-container-use-the-following-command" />
 
-If you've set a custom domain for `TOOLJET_HOST`, add a `A record` entry in your DNS settings to point to the IP address of the server.
+```bash
+docker compose up -d
+```
 
-<Tabs>
+Docker downloads the images and starts the containers. The first start takes a few minutes, while ToolJet creates its databases and sets them up. To follow along, watch the log:
 
-    <TabItem value="with-in-built-postgres" label="With in-built PostgreSQL" default>
-      :::info
-      i. Please make sure that `TOOLJET_HOST` starts with either `http://` or `https://`
+```bash
+docker compose logs -f tooljet
+```
 
-      ii. Setup docker to run without root privileges by following the instructions written here https://docs.docker.com/engine/install/linux-postinstall/
-
-      iii. If you're running on a linux server, `docker` might need sudo permissions. In that case you can either run:
-      `sudo docker-compose up -d`
-      :::
-    </TabItem>
-    <TabItem value="with-external-postgres" label="With external PostgreSQL">
-      :::info
-      i. Please make sure that `TOOLJET_HOST` starts with either `http://` or `https://`
-
-      ii. If there are self signed HTTPS endpoints that ToolJet needs to connect to, please make sure that `NODE_EXTRA_CA_CERTS` environment variable is set to the absolute path containing the certificates.
-
-      iii. If you're running a linux server, `docker` might need sudo permissions. In that case you can either run:
-      `sudo docker-compose up -d`
-
-      iv. Setup docker to run without root privileges by following the instructions written here https://docs.docker.com/engine/install/linux-postinstall/
-      :::
-    </TabItem>
-
-</Tabs>
-
-Also, for setting up additional environment variables in the .env file, please check our documentation on [environment variable](/docs/setup/env-vars)
-
-### Docker Backup (Only For In-Built PostgreSQL)
-
-The below bash script will help with taking back-up and as well as restoring:
-
-1. Download the script:
-   ```bash
-   curl -LO https://tooljet-deployments.s3.us-west-1.amazonaws.com/docker/backup-restore.sh && chmod +x backup-restore.sh
-   ```
-2. Run the script with the following command:
-   ```bash
-   ./backup-restore.sh
-   ```
-   <img className="screenshot-full img-full" src="/img/setup/docker/backup-and-restore.gif" alt="Docker - Backup and Restore" />
-
-## Workflows
-
-ToolJet Workflows allows users to design and execute complex, data-centric automations using a visual, node-based interface. This feature enhances ToolJet's functionality beyond building secure internal tools, enabling developers to automate complex business processes.
+When the log says `TOOLJET APPLICATION STARTED SUCCESSFULLY`, open your address in a browser and create the first admin account.
 
 :::info
-For users migrating from Temporal-based workflows, please refer to the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration/).
+If your user isn't in the `docker` group, put `sudo` in front of each command, or [let your user run Docker](https://docs.docker.com/engine/install/linux-postinstall/).
 :::
 
-### Enabling Workflow Scheduling
+### 3. Point Your Address at the Server {#set-up-your-address}
 
-To activate workflow scheduling, set the following environment variables:
+<Anchors ids="4-tooljet_host-environment-variable-can-either-be-the-public-ipv4-address-of-your-server-or-a-custom-domain-that-you-want-to-use-which-can-be-modified-in-the-env-file" />
+
+`TOOLJET_HOST` must be exactly the address people type, starting with `http://` or `https://`.
+
+- **With a domain**, add a DNS `A` record that points it at the server's IP address.
+- **For HTTPS**, put a reverse proxy or load balancer that handles TLS in front of ToolJet, such as nginx, Caddy or your cloud's load balancer. The Compose file serves plain HTTP on port 80.
+- **With only an IP address**, use `http://`, for example `TOOLJET_HOST=http://203.0.113.10`.
+
+For everything else, such as email or single sign-on, add variables from [Environment Variables](/docs/setup/env-vars) to `.env`, then run `docker compose up -d` again. If ToolJet connects to HTTPS services with self-signed certificates, set [`NODE_EXTRA_CA_CERTS`](/docs/setup/env-vars#NODE_EXTRA_CA_CERTS) to a file of their certificates.
+
+## Back Up and Restore {#docker-backup-only-for-in-built-postgresql}
+
+With PostgreSQL in Compose, your data is in the `postgres_data` folder. To back it up, save the database roles and both databases to files, from the folder with `docker-compose.yaml`:
 
 ```bash
-# Worker Mode (required)
-WORKER=true
-
-# Workflow Processor Concurrency (optional)
-TOOLJET_WORKFLOW_CONCURRENCY=5
+docker compose exec -T postgres pg_dumpall -U postgres --roles-only > roles.sql
+docker compose exec -T postgres pg_dump -U postgres -Fc tooljet_production > tooljet_production.dump
+docker compose exec -T postgres pg_dump -U postgres -Fc tooljet_db > tooljet_db.dump
 ```
 
-**Environment Variable Details:**
+To restore, stop ToolJet, load the files, and start it again:
 
-- **WORKER** (required): Enables job processing. Set to `true` to activate workflow scheduling
-- **TOOLJET_WORKFLOW_CONCURRENCY** (optional): Controls the number of workflow jobs processed concurrently per worker instance. Default is 5 if not specified
+```bash
+docker compose stop tooljet
+docker compose exec -T postgres psql -U postgres < roles.sql
+docker compose exec -T postgres pg_restore -U postgres --clean --if-exists --create -d postgres < tooljet_production.dump
+docker compose exec -T postgres pg_restore -U postgres --clean --if-exists --create -d postgres < tooljet_db.dump
+docker compose start tooljet
+```
 
-:::warning
-**External Redis Requirement**: When running separate worker containers or multiple instances, an external stateful Redis instance is **required** for job queue coordination. The built-in Redis only works when the server and worker are in the same container instance (single instance deployment).
-:::
+`psql` reports that the roles that already exist, such as `postgres`, can't be created again. That's expected. With your own PostgreSQL, back it up with your provider's tools instead.
 
-### Running Multiple Workers with External Redis
+## Workflows and Background Jobs {#workflows}
 
-<details id="tj-dropdown">
+<Anchors ids="enabling-workflow-scheduling running-multiple-workers-with-external-redis" />
 
-<summary>Docker Compose Example with Multiple Workers and External Redis</summary>
+Workflow schedules, and ToolJet's other background jobs, run only in containers with `WORKER=true`. Run them in the ToolJet container, or move them to workers of their own when you have many workflows to run.
 
-This example shows how to run ToolJet with multiple workers and external Redis for scalable workflow processing:
+<Workers platform="docker" />
+
+Moving from Temporal-based workflows? See the [Workflow Migration Guide](/docs/setup/workflow-temporal-to-bullmq-migration/).
+
+## Upgrading to the Latest LTS Version {#upgrading-to-the-latest-lts-version}
+
+<Anchors ids="prerequisites-for-upgrading upgrade-steps" />
+
+<Steps items={[
+  ['Back up', 'Save both databases, as in Back Up and Restore, so you can go back if you need to.'],
+  ['Choose the version', 'Set the ToolJet image in docker-compose.yaml to the version you want.'],
+  ['Restart', 'Download the new image and re-create the containers.'],
+]} />
+
+The image tag decides your version. `ee-lts-latest` always means the newest LTS version. To decide yourself when to upgrade, use a version tag from [Deployment Version](/docs/setup/choose-your-tooljet) instead:
 
 ```yaml
 services:
   tooljet:
-    tty: true
-    stdin_open: true
-    container_name: Tooljet-app
-    image: tooljet/tooljet:ee-lts-latest
-    platform: linux/amd64
-    restart: always
-    env_file: .env
-    ports:
-      - 80:80
-    environment:
-      SERVE_CLIENT: "true"
-      PORT: "80"
-    command: npm run start:prod
-
-  tooljet-worker-1:
-    container_name: tooljet-worker-1
-    image: tooljet/tooljet:ee-lts-latest
-    env_file: .env
-    environment:
-      WORKER: "true"
-      TOOLJET_WORKFLOW_CONCURRENCY: 10
-    command: npm run start:prod
-    depends_on:
-      - redis
-
-  tooljet-worker-2:
-    container_name: tooljet-worker-2
-    image: tooljet/tooljet:ee-lts-latest
-    env_file: .env
-    environment:
-      WORKER: "true"
-      TOOLJET_WORKFLOW_CONCURRENCY: 10
-    command: npm run start:prod
-    depends_on:
-      - redis
-
-  redis:
-    image: redis:7
-    container_name: redis
-    ports:
-      - 6379:6379
-    volumes:
-      - redis-data:/data
-    command: redis-server --appendonly yes --maxmemory-policy noeviction
-
-volumes:
-  redis-data:
+    image: tooljet/tooljet:v4.x.x-lts   # the version you're upgrading to
 ```
 
-**Architecture:**
-
-- **tooljet**: Web server that handles HTTP requests and processes jobs (WORKER=true, Port 80)
-- **tooljet-worker-1 & tooljet-worker-2**: Dedicated workers that only process workflow jobs (WORKER=true, no ports)
-- **redis**: External stateful Redis with persistence for the job queue
-
-**Redis Environment Variables:**
-
-Add these to your **.env** file to connect to the external Redis:
+Then, from the folder with `docker-compose.yaml`:
 
 ```bash
-# Redis - Note: Only REDIS_HOST and REDIS_PORT are required. Authentication and TLS are optional.
-REDIS_HOST=redis
-REDIS_PORT=6379
-REDIS_USER=default
-REDIS_PASSWORD=
-# REDIS_DB=0                   # Optional: Redis database number (default: 0)
-# REDIS_TLS=false              # Optional: Enable TLS/SSL (set to 'true')
+docker compose pull
+docker compose up -d
 ```
 
-**Critical Redis Configuration:**
+Docker keeps your volumes and data, and ToolJet updates its databases when it starts.
 
-- **--appendonly yes**: Enables AOF (Append Only File) persistence
-- **--maxmemory-policy noeviction**: Required by BullMQ to prevent job loss
-
-</details>
-
-## Upgrading to the Latest LTS Version
-
-:::info
-If this is a new installation of the application, you may start directly with the latest version. This upgrade guide is only for existing installations.
+:::warning
+- **Change only the ToolJet image.** If your Compose file runs an older PostgreSQL, such as `postgres:13`, keep it as it is: PostgreSQL 16 can't open its data folder. To move to PostgreSQL 16, [back up](#docker-backup-only-for-in-built-postgresql) with the old image, then start `postgres:16` with an empty `postgres_data` folder and restore.
+- **Coming from ToolJet 3?** Read the [v4 Migration Guide](/docs/setup/upgrade-to-v4/) first, for the breaking changes.
+- **On a version earlier than v2.23.0-ee2.10.2?** Upgrade to v2.23.0-ee2.10.2 first.
 :::
-
-New LTS versions are released every 3-5 months with an end-of-life of atleast 18 months. To check the latest LTS version, visit the [ToolJet Docker Hub](https://hub.docker.com/r/tooljet/tooljet/tags) page. The LTS tags follow a naming convention with the prefix `LTS-` followed by the version number, for example `tooljet/tooljet:ee-lts-latest`.
-
-### Prerequisites for Upgrading
-
-:::warning Critical: Backup Your PostgreSQL Instance
-
-Before starting the upgrade process, perform a **comprehensive backup of your PostgreSQL instance** to prevent data loss. Your backup must include both required databases:
-
-1. **PG_DB** (Application Database) - Contains users, apps, and configurations
-2. **TOOLJET_DB** (Internal Database) - Contains ToolJet Database feature data
-
-Ensure both databases are included in your backup before proceeding with the upgrade.
-:::
-
-:::warning Critical
-Users on versions earlier than **v2.23.0-ee2.10.2** must first upgrade to this version before proceeding to the latest LTS version.
-:::
-
-### Upgrade Steps
-
-After completing the PostgreSQL backup, follow the steps below to upgrade to the latest LTS version:
-
-1. **Stop the Running Containers**  
-   Run the following command on your server (in the directory where your _docker-compose.yml_ file is located):
-
-   ```bash
-   docker compose down
-   ```
-
-   This will stop the running containers while preserving your volumes and data.
-
-2. **Get the Latest LTS Tag from Docker Hub**  
-   You can visit the official [ToolJet Docker Hub](https://hub.docker.com/r/tooljet/tooljet/tags) page to get the latest image tag.
-3. **Update the _docker-compose.yml_ File**  
-   Open your _docker-compose.yml_ file and update the _image_ field under the _tooljet_ service:
-
-   ```yaml
-   services:
-     tooljet:
-       image: tooljet/tooljet:v3.x.x-lts # Replace with the latest LTS tag
-   ```
-
-   :::note
-   Replace v3.x.x-lts with the exact LTS version tag copied from Docker Hub.
-   :::
-
-4. **Start ToolJet with the New Version**  
-   After updating the image tag in your _docker-compose.yml_ file, run the following command on your server (in the same directory):
-
-   ```bash
-   docker compose up -d
-   ```
-
-   Docker will pull the new image and recreate the containers using the updated version.
