@@ -1335,6 +1335,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
         'confluence',
         'smartsheet',
         'docusign',
+        'zohosign',
       ].includes(dataSource.kind)
     ) {
       const newTokenData = await this.fetchAPITokenFromPlugins(

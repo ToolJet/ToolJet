@@ -1,0 +1,127 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ToolJet/ToolJet/develop/plugins/schemas/manifest.schema.json",
+  "title": "Zoho Sign datasource",
+  "description": "A schema defining Zoho Sign datasource",
+  "type": "api",
+  "source": {
+    "name": "Zoho Sign",
+    "kind": "zohosign",
+    "exposedVariables": {
+      "isLoading": false,
+      "data": {},
+      "rawData": {}
+    },
+    "customTesting": true,
+    "options": {
+      "data_center": {
+        "type": "string"
+      },
+      "client_id": {
+        "type": "string"
+      },
+      "client_secret": {
+        "type": "string",
+        "encrypted": true
+      },
+      "scopes": {
+        "type": "string"
+      },
+      "access_token": {
+        "type": "string",
+        "encrypted": true
+      },
+      "refresh_token": {
+        "type": "string",
+        "encrypted": true
+      }
+    }
+  },
+  "defaults": {
+    "auth_type": {
+      "value": "oauth2"
+    },
+    "grant_type": {
+      "value": "authorization_code"
+    },
+    "data_center": {
+      "value": "us"
+    },
+    "scopes": {
+      "value": "ZohoSign.documents.ALL,ZohoSign.templates.ALL"
+    },
+    "multiple_auth_enabled": {
+      "value": false
+    }
+  },
+  "properties": {
+    "data_center": {
+      "label": "Data center",
+      "key": "data_center",
+      "type": "dropdown",
+      "description": "Region of your Zoho account, shown in the address bar when you open Zoho Sign",
+      "list": [
+        {
+          "name": "United States (zoho.com)",
+          "value": "us"
+        },
+        {
+          "name": "Europe (zoho.eu)",
+          "value": "eu"
+        },
+        {
+          "name": "India (zoho.in)",
+          "value": "in"
+        },
+        {
+          "name": "Japan (zoho.jp)",
+          "value": "jp"
+        },
+        {
+          "name": "Australia (zoho.com.au)",
+          "value": "au"
+        },
+        {
+          "name": "Canada (zohocloud.ca)",
+          "value": "ca"
+        },
+        {
+          "name": "Saudi Arabia (zoho.sa)",
+          "value": "sa"
+        },
+        {
+          "name": "United Kingdom (zoho.uk)",
+          "value": "uk"
+        },
+        {
+          "name": "Singapore (zoho.sg)",
+          "value": "sg"
+        },
+        {
+          "name": "United Arab Emirates (zoho.ae)",
+          "value": "ae"
+        }
+      ]
+    },
+    "oauth": {
+      "key": "oauth",
+      "type": "react-component-oauth",
+      "description": "OAuth 2.0 configuration for Zoho Sign",
+      "oauth_configs": {
+        "allowed_field_groups": {
+          "authorization_code": [
+            "client_id",
+            "client_secret"
+          ]
+        },
+        "allowed_auth_types": [
+          "oauth2"
+        ],
+        "allowed_grant_types": [
+          "authorization_code"
+        ],
+        "allowed_scope_field": true
+      }
+    }
+  },
+  "required": []
+}

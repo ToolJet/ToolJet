@@ -1,0 +1,1284 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Zoho Sign API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://sign.zoho.com/api"
+    }
+  ],
+  "security": [
+    {
+      "apiKey": []
+    }
+  ],
+  "paths": {
+    "/v1/requests": {
+      "post": {
+        "summary": "Create a new document",
+        "description": "This will create a new document.",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "A File Picker file object, a list of them, or a base64 string."
+                  },
+                  "request_name": {
+                    "type": "string",
+                    "description": "Required. Name of the document."
+                  },
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Recipients, as JSON. Each has recipient_name, recipient_email, action_type (SIGN, VIEW, INPERSONSIGN or APPROVER), signing_order and verify_recipient. Add \"is_embedded\": true to sign inside your app."
+                  },
+                  "notes": {
+                    "type": "string",
+                    "description": "Message sent to all recipients."
+                  },
+                  "expiration_days": {
+                    "type": "integer",
+                    "description": "Number of days after which the document expires."
+                  },
+                  "is_sequential": {
+                    "type": "boolean",
+                    "description": "true to collect signatures in signing_order, false to collect them in parallel."
+                  },
+                  "email_reminders": {
+                    "type": "boolean",
+                    "description": "Send automatic reminders."
+                  },
+                  "reminder_period": {
+                    "type": "integer",
+                    "description": "Days between reminders."
+                  },
+                  "folder_id": {
+                    "type": "string",
+                    "description": "ID of the folder to file it in."
+                  },
+                  "request_type_id": {
+                    "type": "string",
+                    "description": "ID of the document type."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Description, visible to the sender."
+                  },
+                  "self_sign": {
+                    "type": "boolean",
+                    "description": "true to sign the document yourself."
+                  },
+                  "redirect_pages": {
+                    "type": "object",
+                    "description": "Pages to open after embedded signing. JSON with sign_success, sign_completed, sign_declined and sign_later URLs."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "get": {
+        "summary": "Get the list of all the documents in your account",
+        "description": "This will help you to fetch the list of documents in your account.",
+        "parameters": [
+          {
+            "name": "request_status",
+            "in": "query",
+            "description": "all, completed, scheduled, inprogress, correction, rejected, expired, recalled or draft.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "row_count",
+            "in": "query",
+            "description": "Number of rows to return.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "start_index",
+            "in": "query",
+            "description": "Position of the first row, starting at 1.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "sort_column",
+            "in": "query",
+            "description": "Column to sort by: request_name, folder_name, owner_full_name, recipient_email, form_name or created_time.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "description": "ASC or DESC.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search_columns",
+            "in": "query",
+            "description": "Search filters as JSON. Columns: request_name, folder_name, owner_full_name, recipient_email, recipient_name, form_name, template_name.",
+            "schema": {
+              "type": "object"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}": {
+      "put": {
+        "summary": "Update an existing document",
+        "description": "This will help you to update an existing document.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "A File Picker file object, a list of them, or a base64 string."
+                  },
+                  "request_name": {
+                    "type": "string",
+                    "description": "Name of the document."
+                  },
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Recipients to change, as JSON. Include action_id for existing ones. Put signature fields in fields, for example { \"image_fields\": [...], \"text_fields\": [...] }."
+                  },
+                  "deleted_actions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "action_id values of recipients to remove, as a JSON list."
+                  },
+                  "notes": {
+                    "type": "string",
+                    "description": "Message sent to all recipients."
+                  },
+                  "expiration_days": {
+                    "type": "integer",
+                    "description": "Number of days after which the document expires."
+                  },
+                  "is_sequential": {
+                    "type": "boolean",
+                    "description": "true to collect signatures in signing_order, false to collect them in parallel."
+                  },
+                  "email_reminders": {
+                    "type": "boolean",
+                    "description": "Send automatic reminders."
+                  },
+                  "reminder_period": {
+                    "type": "integer",
+                    "description": "Days between reminders."
+                  },
+                  "folder_id": {
+                    "type": "string",
+                    "description": "ID of the folder to file it in."
+                  },
+                  "request_type_id": {
+                    "type": "string",
+                    "description": "ID of the document type."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Description, visible to the sender."
+                  },
+                  "validity": {
+                    "type": "integer",
+                    "description": "Validity of the document, in days."
+                  },
+                  "redirect_pages": {
+                    "type": "object",
+                    "description": "Pages to open after embedded signing. JSON with sign_success, sign_completed, sign_declined and sign_later URLs."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "get": {
+        "summary": "Get details of particular document",
+        "description": "Get the details of a particular document which tells the details of the document including the status of the document.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}/submit": {
+      "post": {
+        "summary": "Send an existing document for signature",
+        "description": "This will help you to send a document to your recipients for signature.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Recipients with their fields, as JSON. Each needs action_id and action_type. Put signature fields in fields, for example { \"image_fields\": [...], \"text_fields\": [...] }."
+                  },
+                  "request_name": {
+                    "type": "string",
+                    "description": "Name of the document."
+                  },
+                  "notes": {
+                    "type": "string",
+                    "description": "Message sent to all recipients."
+                  },
+                  "expiration_days": {
+                    "type": "integer",
+                    "description": "Number of days after which the document expires."
+                  },
+                  "is_sequential": {
+                    "type": "boolean",
+                    "description": "true to collect signatures in signing_order, false to collect them in parallel."
+                  },
+                  "email_reminders": {
+                    "type": "boolean",
+                    "description": "Send automatic reminders."
+                  },
+                  "reminder_period": {
+                    "type": "integer",
+                    "description": "Days between reminders."
+                  },
+                  "folder_id": {
+                    "type": "string",
+                    "description": "ID of the folder to file it in."
+                  },
+                  "request_type_id": {
+                    "type": "string",
+                    "description": "ID of the document type."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}/pdf": {
+      "get": {
+        "summary": "Retrieve the downloadable PDF content",
+        "description": "Retrieves the PDF content that can be downloaded.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "with_coc",
+            "in": "query",
+            "description": "true to include the completion certificate.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "merge",
+            "in": "query",
+            "description": "true to merge all files into one PDF.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "password",
+            "in": "query",
+            "description": "Password of the document, if it has one.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}/documents/{document_id}/pdf": {
+      "get": {
+        "summary": "Retrieve the PDF content of a particular file",
+        "description": "Retrieves the PDF content of a particular file.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}/completioncertificate": {
+      "get": {
+        "summary": "Retrieves the completion certificate",
+        "description": "Retrieves the completion certificate pdf content.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}/fielddata": {
+      "get": {
+        "summary": "Retrieve the filled field data for a particular document",
+        "description": "Retrieves the filled field data for a particular document.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}/recall": {
+      "post": {
+        "summary": "Recall a document to cancel the signing process",
+        "description": "Recalling a document cancels the signing process. Once you recall a document, recipients can no longer view or sign it. You can recall a document if you send an incorrect document, or if you send it to an incorrect email address.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}/remind": {
+      "post": {
+        "summary": "Reminder is sent to the person who needs to sign",
+        "description": "A reminder is sent to the person who needs to sign.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}/delete": {
+      "put": {
+        "summary": "Deleting a document moves it to trash",
+        "description": "Deleting a document moves it to trash.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recall_inprogress": {
+                    "type": "boolean",
+                    "description": "true to recall the document first if it is still being signed."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Reason for recalling the document."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/folders": {
+      "post": {
+        "summary": "Create a new folder",
+        "description": "This will help you to create a new folder.",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "folder_name": {
+                    "type": "string",
+                    "description": "Required. Name of the folder."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "get": {
+        "summary": "Fetch the list of folders in your account",
+        "description": "This will fetch the list of folders in your account.",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/fieldtypes": {
+      "get": {
+        "summary": "Retrieve all field types",
+        "description": "This will help you to retrieve field type.",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/requesttypes": {
+      "get": {
+        "summary": "Find the document type",
+        "description": "This will help you to find the document type.",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a new document type",
+        "description": "This will help you to create a new document type.",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_type_name": {
+                    "type": "string",
+                    "description": "Required. Name of the document type."
+                  },
+                  "request_type_description": {
+                    "type": "string",
+                    "description": "Description of the document type."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/requesttypes/{request_type_id}": {
+      "put": {
+        "summary": "Update the existing document type",
+        "description": "This will help you to update an existing document type.",
+        "parameters": [
+          {
+            "name": "request_type_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_type_name": {
+                    "type": "string",
+                    "description": "Required. Name of the document type."
+                  },
+                  "request_type_description": {
+                    "type": "string",
+                    "description": "Description of the document type."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/templates": {
+      "post": {
+        "summary": "Create a template",
+        "description": "This will help you to create a new template.",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "A File Picker file object, a list of them, or a base64 string."
+                  },
+                  "template_name": {
+                    "type": "string",
+                    "description": "Required. Name of the template."
+                  },
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Recipient roles, as JSON. Each has role, action_type, signing_order and verify_recipient."
+                  },
+                  "notes": {
+                    "type": "string",
+                    "description": "Message sent to all recipients."
+                  },
+                  "expiration_days": {
+                    "type": "integer",
+                    "description": "Number of days after which the document expires."
+                  },
+                  "is_sequential": {
+                    "type": "boolean",
+                    "description": "true to collect signatures in signing_order, false to collect them in parallel."
+                  },
+                  "email_reminders": {
+                    "type": "boolean",
+                    "description": "Send automatic reminders."
+                  },
+                  "reminder_period": {
+                    "type": "integer",
+                    "description": "Days between reminders."
+                  },
+                  "folder_id": {
+                    "type": "string",
+                    "description": "ID of the folder to file it in."
+                  },
+                  "request_type_id": {
+                    "type": "string",
+                    "description": "ID of the document type."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Description, visible to the sender."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "get": {
+        "summary": "Get the list of templates",
+        "description": "This will help you to fetch the list of templates in your account.",
+        "parameters": [
+          {
+            "name": "row_count",
+            "in": "query",
+            "description": "Number of rows to return.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "start_index",
+            "in": "query",
+            "description": "Position of the first row, starting at 1.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "sort_column",
+            "in": "query",
+            "description": "Column to sort by: template_name, created_time or modified_time.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "description": "ASC or DESC.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search_columns",
+            "in": "query",
+            "description": "Search filters as JSON. Columns: template_name.",
+            "schema": {
+              "type": "object"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/templates/{template_id}": {
+      "put": {
+        "summary": "Update an existing template",
+        "description": "This will help you to update an existing template.",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "template_name": {
+                    "type": "string",
+                    "description": "Name of the template."
+                  },
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Recipient roles to change, as JSON. Include action_id for existing ones. Put signature fields in fields, for example { \"image_fields\": [...], \"text_fields\": [...] }."
+                  },
+                  "document_fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Fields the sender fills in, as JSON. Each entry has document_id and fields."
+                  },
+                  "notes": {
+                    "type": "string",
+                    "description": "Message sent to all recipients."
+                  },
+                  "expiration_days": {
+                    "type": "integer",
+                    "description": "Number of days after which the document expires."
+                  },
+                  "is_sequential": {
+                    "type": "boolean",
+                    "description": "true to collect signatures in signing_order, false to collect them in parallel."
+                  },
+                  "email_reminders": {
+                    "type": "boolean",
+                    "description": "Send automatic reminders."
+                  },
+                  "reminder_period": {
+                    "type": "integer",
+                    "description": "Days between reminders."
+                  },
+                  "folder_id": {
+                    "type": "string",
+                    "description": "ID of the folder to file it in."
+                  },
+                  "request_type_id": {
+                    "type": "string",
+                    "description": "ID of the document type."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Description, visible to the sender."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "get": {
+        "summary": "Get the details of particular template",
+        "description": "Get the details of a particular template using its id - specifically lists the pre fill fields that need to be sent in order to convert the template into a document.",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/templates/{template_id}/createdocument": {
+      "post": {
+        "summary": "Send an existing template for signing",
+        "description": "In order to use the template, the recipient details need to be given. In previous call the actions array contains number of recipients. It may or may not have an email address. When using the template, the actions need to be sent along with email id and name for all. Number of actions cannot be changed. In case there are document fields to be filled (document_fields array) then the value for those also needs to be filled. If the “is_mandatory” is true for a field then it must have a value. Else value need not be sent.",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Recipients for each role, as JSON. Each needs action_id, recipient_name and recipient_email."
+                  },
+                  "field_data": {
+                    "type": "object",
+                    "description": "Values for the prefilled fields, as JSON with field_text_data, field_boolean_data and field_date_data."
+                  },
+                  "request_name": {
+                    "type": "string",
+                    "description": "Name of the document. Defaults to the template name."
+                  },
+                  "notes": {
+                    "type": "string",
+                    "description": "Message sent to all recipients."
+                  },
+                  "is_quicksend": {
+                    "type": "boolean",
+                    "description": "true to send right away, false to keep it as a draft."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/templates/{template_id}/delete": {
+      "put": {
+        "summary": "Delete a particular template",
+        "description": "Deleting a template moves it to trash.",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}/markforcorrection": {
+      "post": {
+        "summary": "Correct a sent document",
+        "description": "Reopens a sent document so it can be changed. Only works before any recipient has signed.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}/extend": {
+      "put": {
+        "summary": "Extend a document",
+        "description": "Moves the expiry date of a document.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expire_by": {
+                    "type": "string",
+                    "description": "Required. New expiry date, for example 30 November 2027."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}/actions/{action_id}/embedtoken": {
+      "post": {
+        "summary": "Get an embedded signing link",
+        "description": "Returns a one-time link to sign inside your app. It must be opened within two minutes, and the recipient must have is_embedded set.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "description": "Address of the page that shows the signing screen in an iframe, such as https://example.com.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/requests/{request_id}/embedsendtoken": {
+      "post": {
+        "summary": "Get an embedded sending link for a document",
+        "description": "Returns a link to place fields on a draft and send it. It must be opened within two minutes.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/templates/{template_id}/embedsendtoken": {
+      "post": {
+        "summary": "Get an embedded sending link for a template",
+        "description": "Returns a link to edit the fields of a template. It must be opened within two minutes.",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/signgroups": {
+      "get": {
+        "summary": "List signer groups",
+        "description": "Lists signer groups.",
+        "parameters": [
+          {
+            "name": "row_count",
+            "in": "query",
+            "description": "Number of rows to return.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "start_index",
+            "in": "query",
+            "description": "Position of the first row, starting at 1.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "sort_column",
+            "in": "query",
+            "description": "Column to sort by: created_time, modified_time or signing_group_name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort_order",
+            "in": "query",
+            "description": "ASC or DESC.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search_columns",
+            "in": "query",
+            "description": "Search filters as JSON. Columns: signing_group_name.",
+            "schema": {
+              "type": "object"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a signer group",
+        "description": "Creates a named group of recipients that documents can be sent to.",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "signing_group_name": {
+                    "type": "string",
+                    "description": "Required. Name of the signer group."
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Required. At least two members, as JSON. Each has recipient_name and recipient_email."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/signgroups/{signing_group_id}": {
+      "put": {
+        "summary": "Update a signer group",
+        "description": "Renames a group, or adds and removes members.",
+        "parameters": [
+          {
+            "name": "signing_group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "signing_group_name": {
+                    "type": "string",
+                    "description": "Required. Name of the signer group, even if it does not change."
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Members to add, as JSON. Each has recipient_name and recipient_email."
+                  },
+                  "delete_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "recipient_id values of members to remove, as a JSON list."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    },
+    "/v1/signgroups/{signing_group_id}/recipients": {
+      "get": {
+        "summary": "Get the members of a signer group",
+        "description": "Lists the members of a group.",
+        "parameters": [
+          {
+            "name": "signing_group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "Zoho-oauthtoken {access_token}"
+      }
+    }
+  }
+}
