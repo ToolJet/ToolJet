@@ -23,10 +23,6 @@ The folder is added to the list with the name **New folder**. To change the name
 
 There are three ways to add queries to a folder.
 
-:::info
-You can also use ToolJet AI's [Auto-sort Queries](/docs/build-with-ai/generate-queries#auto-sort-queries) feature to add queries inside the folder using AI.
-:::
-
 - **Create directly inside a folder**: Click the three-dot menu on a folder and select **Add new query**. The new query will be created inside that folder.
 
   <img className="screenshot-full img-m" src="/img/app-builder/connecting-with-datasouces/query-folder-add-query-v2.png" alt="App Builder: Add query to folder"/>

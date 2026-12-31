@@ -3,9 +3,7 @@ id: generate-applications
 title: App Generation
 ---
 
-ToolJet AI generates an application from a description: it plans the application, builds it on the canvas with its data and queries, and checks that it works. The build is shown stage by stage in the AI chat. The AI asks a question when it needs a decision, and each change can be reviewed or undone afterwards.
-
-<img className="screenshot-full img-full" src="/img/tooljet-ai/generate-app/app-v2.png" alt="An app built by ToolJet AI on the canvas, with the AI chat beside it" />
+Describe the app you need, and ToolJet AI builds it for you: it plans the app, builds its screens, queries and data, and checks that everything works. You can follow the build stage by stage in the AI chat. When your prompt leaves a decision open, the AI asks you first, and you can review or undo each change it makes afterwards.
 
 <img className="screenshot-full img-full" src="/img/tooljet-ai/generate-app/app-v3.png" alt="An app that ToolJet AI just built on the canvas, with the AI chat beside it showing the build's summary, what it built and suggested next steps" />
 
@@ -19,7 +17,7 @@ Creating an application from a prompt has five steps. The steps are the same for
 
 <CardGrid columns={3}>
   <FlowStep number="1" title="Describe" description="Describe what the application should do, and mention datasources with @." href="#describing-the-app" />
-  <FlowStep number="2" title="Choose" description="Select Visual or React Builder as the build mode." href="#choosing-how-the-app-is-built" />
+  <FlowStep number="2" title="Choose" description="Pick Visual builder or React builder the first time you build." href="#choosing-how-the-app-is-built" />
   <FlowStep number="3" title="Answer" description="The AI asks a question when the prompt leaves a decision open." href="#answering-questions-during-a-build" />
   <FlowStep number="4" title="Watch" description="The build runs in three stages: Data, Build and Check." href="#watching-the-build" />
   <FlowStep number="5" title="Review" description="The summary lists what was built. Each edit can be compared or undone." href="#reading-the-summary" />
@@ -27,22 +25,25 @@ Creating an application from a prompt has five steps. The steps are the same for
 
 ### Describing the App
 
-1. Open the Home page, or click **Start with a prompt** on the apps dashboard.
-2. Describe the business application. To build on an existing datasource, type `@` and [mention a datasource](./referencing-app-resources.md#mentioning-data-sources). Up to 5 files can also be attached.
-3. Click the build button.
+1. Open the Home page, or click **Start with a prompt** on the Applications page.
+2. Describe the app. To build on a data source you've already connected, type `@` and [mention it](./referencing-app-resources.md#mentioning-data-sources). To use the suggested prompt shown in the box, press **Tab**.
+3. Optionally, attach up to 5 files of up to 10 MB each, such as a screenshot or a design to follow. If you attach design files while a lower-cost model is selected, ToolJet offers to use a more capable model for that request.
+4. Click the build button, or press **Cmd/Ctrl + Enter**.
 
-<img className="screenshot-full img-full" src="/img/tooljet-ai/generate-app/prompt-v2.png" alt="The prompt box on the Home page, with a description of the app to build" />
+<img className="screenshot-full img-full" src="/img/build-with-ai/home/home-prompt.png" alt="The prompt box on the Home page under What do you want to build today?, with the model picker, the attach button and Example prompts" />
 
-ToolJet creates the app, opens it in the App Builder and sends the prompt as the first message in the AI chat.
+ToolJet creates the app, opens it in the App Builder and sends your prompt as the first message in the AI chat.
+
+For a React builder app, the prompt box also has a **Tests** switch. With it on, the AI writes and runs tests for what it builds, which uses more credits. Running the tests yourself later is free. An admin can turn tests off for the workspace in **Workspace settings > App security**.
 
 ### Choosing How the App Is Built
 
-When a prompt for a new app is sent, ToolJet asks how it should build the app. Click a card, and the build starts.
+The first time you send a prompt, ToolJet asks **How should we build this app?** Click a card, or press **1** or **2**, and the build starts.
 
-- **Visual** builds the app from components on a drag-and-drop canvas, suited to most internal tools. See the [Visual Builder overview](../app-builder/visual-builder/overview.md).
-- **React Builder** writes the app as React code that can be edited in ToolJet or in a local code editor. See the [React Builder overview](../app-builder/react-builder/overview.md).
+- **Visual builder** builds the app from components on a drag-and-drop canvas, which suits most internal tools. See the [Visual Builder overview](../app-builder/visual-builder/overview.md).
+- **React builder** writes the app as React code that you can edit in ToolJet or in a local code editor. See the [React Builder overview](../app-builder/react-builder/overview.md).
 
-ToolJet keeps asking for each new app until **Don't ask again** is selected. After the first choice, the prompt box also shows the build mode it will use, and the mode can be switched there. An app keeps the mode it was created in.
+ToolJet remembers your choice. From then on, the prompt box shows the build mode it will use, and you can switch it there before you send a prompt. An app keeps the mode it was created in.
 
 ### Answering Questions During a Build
 
@@ -63,7 +64,7 @@ The chat shows the build's stage, a running clock and the step it's working on. 
 
 On the canvas, a visual app fills in as each change lands. A React Builder app's screens appear once their code is built, near the end of the build.
 
-The build keeps going if the page is reloaded or another chat is opened. To change course, click the stop button that replaces the send button. To get a notification when the build is done, click **Allow notifications** when the chat offers it.
+The build keeps going if the page is reloaded or another chat is opened. To change course, click the stop button that replaces the send button. To get a notification when the build is done, click **Allow notifications** when the chat offers it, or use the bell in the chat's header.
 
 ### Reading the Summary
 
@@ -75,7 +76,7 @@ Below it, the AI lists what it built and suggests next steps. Click a suggestion
 
 ToolJet AI can change any app, whether the AI built it or not. Open **AI chat** in the left sidebar and describe the change. To change one specific component or query, [@mention it in the chat](./referencing-app-resources.md).
 
-<img className="screenshot-full img-full" src="/img/tooljet-ai/generate-app/modify.png" alt="An app in the App Builder that was changed with a prompt" />
+<!-- TODO screenshot: /img/build-with-ai/ai-chat/edit-in-progress.png | img-full | alt: The Work Order Console in the App Builder while ToolJet AI applies a change, with the AI chat showing the Build and Check stages | shows: an AI edit running on an existing visual app (Nexon Inc. Work Order Console on the platform test instance); needs AI credits on the instance -->
 
 An edit shows two stages, Build and Check. While it runs, a visual app's canvas can't be clicked. A React Builder app's canvas stays live.
 
@@ -86,15 +87,15 @@ An edit shows two stages, Build and Check. While it runs, a visual app's canvas 
 After an edit, click **See what changed** under the AI's reply to compare the app before and after it. It opens the same view as [Compare Versions](../development-lifecycle/release/compare-versions.md).
 
 - In a visual app, **Undo this edit** beside it reverses the newest edit. Both buttons appear on edits after the first build, which has nothing to compare with.
-- In a React Builder app, the comparison has three views: Screens, Code and Access. **Undo this edit** is inside the comparison, and **Redo** brings the edit back.
+- In a React Builder app, the comparison shows the app's Screens and Code, and also Access when the edit changed who can reach what. **Undo this edit** is inside the comparison, and **Redo** brings the edit back.
 
 <img className="screenshot-full img-s" src="/img/build-with-ai/ai-chat/turn-summary-see-what-changed.png" alt="A finished AI edit in the chat: the summary line with its time and steps, then See what changed with a count of what changed, and Undo this edit" />
 
 ## Creating Modules
 
-ToolJet AI also generates [modules](../app-builder/modules/overview.md), which can be reused across multiple applications. Describe the UI in the prompt box on the Modules dashboard, or in the AI chat of the Module Builder.
+ToolJet AI also builds [modules](../app-builder/modules/overview.md), pieces of UI and logic that you reuse across apps. On the Modules page, click **Build with AI** and describe the module in **Build module with AI assistant**. To change a module you already have, open it and use the AI chat in the Module Builder.
 
-<img className="screenshot-full img-full" src="/img/tooljet-ai/modules/generate.png" alt="A module generated by ToolJet AI in the Module Builder" />
+<img className="screenshot-full img-l" src="/img/build-with-ai/modules/build-module-with-ai.png" alt="The Build module with AI assistant dialog, with a prompt box, the model picker, an attach button and Example prompts" />
 
 ## Chat History
 
@@ -108,22 +109,18 @@ Each app keeps its AI chats, and each chat is private to the user who started it
 Besides a question, the AI can pause a build and wait for one of these actions:
 
 - Pick a datasource. The card asks to **Select data source(s)** for the app's data. If the prompt [@mentioned datasources](./referencing-app-resources.md#mentioning-data-sources), only those are offered.
-- Connect a data source. If the app needs a data source that isn't connected yet, click **Connect** followed by the data source name to set up the connection without leaving the chat, then click **I've connected** followed by the name to continue the build. The AI can also be told to use another datasource or sample data. On self-hosted deployments, a marketplace plugin that isn't installed shows **Install** instead, which opens the Marketplace in a new tab.
+- Connect a data source. If the app needs a data source that isn't connected yet, click **Connect** followed by the data source name to set up the connection without leaving the chat, then click **I've connected** followed by the name to continue the build. The AI can also be told to use another datasource or sample data. On a self-hosted instance, a marketplace plugin that isn't installed shows **Install** followed by its name instead, which opens the Marketplace in a new tab.
 - Review the specs. See [Reviewing the Specs](#reviewing-the-specs).
 
 #### Reviewing the Specs
 
-<PlanBadge type="pro" />
-
 When the AI writes a specification for the app, the chat shows a **Specs** card. Click it to open the document next to the chat. Each time the specification changes, ToolJet keeps the earlier version. Use the version dropdown (**Version 1**, **Version 2 - latest**, and so on) to switch between them.
 
-To edit the latest version, click **Edit**, make the changes, then click **Save & continue**. The AI reads the changes and updates the specification. Click **Cancel** to discard the changes.
+To edit the latest version, click **Edit**, make the changes, then click **Save & continue**. The AI reads the changes and updates the specification. Click **Cancel** to discard the changes. Anyone can read the specs; editing them needs a paid plan.
 
 #### Implementation Phases
 
-<PlanBadge type="pro" />
-
-For a larger app, the AI can split the build into phases. A panel above the message box lists the implementation phases and how many steps of each are done, for example 2 of 5. When a phase is done, click **Next phase** to build the next one, or click **Start** on a later phase to build that one.
+For a larger app, the AI can split the build into phases. A panel above the message box lists the implementation phases and how many steps of each are done, for example 2 of 5. When a phase is done, click **Next phase** to build the next one, or click **Start** on a later phase to build that one. On the free plan, the AI builds the first phase only.
 
 #### If a Build Stops or Fails
 
@@ -140,14 +137,15 @@ For a larger app, the AI can split the build into phases. A panel above the mess
 #### Keyboard Shortcuts
 
 - In a question, press an option's number to select it and **Enter** to send it.
-- In the prompt box on the Home page, press **Cmd/Ctrl + Enter** to start the build.
+- In the prompt box on the Home page, press **Cmd/Ctrl + Enter** to start the build, and **Tab** to use the suggested prompt.
+- In the build mode dialog, press **1** or **2** to pick a card.
 
 </details>
 
 ## Related
 
 <CardGrid min={190}>
-  <NextStepCard title="Query Generation" description="Generate queries and code, and organize the query panel." href="/docs/build-with-ai/generate-queries" />
+  <NextStepCard title="Query Generation" description="Have the AI write or change a query." href="/docs/build-with-ai/generate-queries" />
   <NextStepCard title="@mention in AI Chat" description="Target an exact data source, component or query." href="/docs/build-with-ai/referencing-app-resources" />
   <NextStepCard title="Create a React Builder App" description="Start a React app from a prompt or from a blank app." href="/docs/app-builder/react-builder/create-app" />
   <NextStepCard title="Understanding AI Credits" description="How much an operation costs." href="/docs/build-with-ai/ai-credits" />

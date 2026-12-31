@@ -3,36 +3,43 @@ id: referencing-app-resources
 title: "@mention in AI Chat"
 ---
 
-When working with the AI chat in ToolJet, you can use `@` to reference specific data sources, components, and queries in your app. This lets the AI precisely target what you want to create or modify, instead of inferring it from context alone.
+import { Anchors } from '@site/src/components/EnvVars';
 
-## Ways to Reference App Resources
+When you ask ToolJet AI for a change, it works out from your words which part of the app you mean. An @mention removes the guesswork: you point at the exact component, query or data source, and the AI works on that one. Mentions are most useful in a busy app, where several components have similar names, and when you want the AI to leave everything else alone.
 
-### Typing @ in Chat
+<Anchors ids="ways-to-reference-app-resources" />
 
-Type `@` directly in the AI chat input to bring up a list of data sources, components, and queries available in your app. Select the one you want, and it will be pinned to your message. The AI then scopes its action to that exact resource.
+## Typing @ in the Chat {#typing--in-chat}
 
-- **Components**: Reference a button, table, form, or any other component to ask the AI to update it.
-- **Queries**: Reference a specific query to ask the AI to modify it or build on top of it.
-- **Transformations**: Reference a query as `<query name>.transformation` to ask the AI to change only that query's transformation and nothing else about the query. Only queries that support transformations are listed.
-- **Data sources**: Reference a connected data source, or a single table in a database, to tell the AI which data to build with. See [Mentioning Data Sources](#mentioning-data-sources).
+Type `@` in the AI chat's message box to see what you can mention: the app's data sources, its components with the page each one is on, and its queries. Keep typing to filter the list, then press **Enter** or click an item to add it to your message.
 
-<img className="screenshot-full img-m" src="/img/tooljet-ai/ref-app-resources/mention.png" alt="mention component/queries in the chat" />
+<img className="screenshot-full img-s" src="/img/build-with-ai/mentions/mention-list.png" alt="The mention list in the AI chat filtered by work, showing the workOrdersTable component and the listWorkOrders and updateWorkOrder queries" />
 
-### Selecting from the Canvas or Query Panel
+What you can mention:
 
-You can also mention a component or query without typing in chat:
+- **Components**, such as a table, a form or a button, to ask the AI to change them.
+- **Queries**, to ask the AI to change a query or build on it.
+- **Transformations**, written as `<query name>.transformation`, to change only that query's transformation and nothing else about the query. Only queries that support transformations are listed.
+- **Data sources**, or a single table in a database, to tell the AI which data to build with. See [Mentioning Data Sources](#mentioning-data-sources).
 
-- **For components**: Select a component on the canvas. An option to mention it in the AI chat will appear. Clicking it adds the component reference to the chat input. <br/>
-    <img className="screenshot-full img-m" style={{ marginTop: '15px' }} src="/img/tooljet-ai/ref-app-resources/select-comp.png" alt="mention component/queries in the chat" />
-- **For queries** — Select a query in the query panel. Similarly, you'll see an option to mention it in the AI chat. <br/>
-    <img className="screenshot-full img-full" style={{ marginTop: '15px' }} src="/img/tooljet-ai/ref-app-resources/select-query.png" alt="mention component/queries in the chat" />
+Hover over a mention in your message to see what it refers to.
 
-This is useful when you can see the component or query you want to work with but don't remember its exact name.
+## Mentioning a Component From the Canvas {#selecting-from-the-canvas-or-query-panel}
+
+When you can see the component but don't remember its name, select it on the canvas and click **Mention in chat** in the toolbar above it. You can also select several components and mention them together.
+
+<img className="screenshot-full img-s" src="/img/build-with-ai/mentions/mention-in-chat-toolbar.png" alt="The toolbar above a selected component on the canvas, with the Mention in chat tooltip on its AI icon" />
+
+The mention is added to the message box, and you type the rest of your request after it.
+
+<img className="screenshot-full img-s" src="/img/build-with-ai/mentions/mention-in-message.png" alt="The AI chat message box starting with the mention @kpiOverdue, followed by the change request" />
 
 ## Mentioning Data Sources
 
-You can @mention data sources in the AI chat in the App Builder, in the prompt on the home page, and in the prompt in the Module Builder. On the home page and in the Module Builder, data sources are the only resources you can mention.
+You can mention data sources in the AI chat of the App Builder and the Module Builder, and in the prompt boxes on the Home page and the Modules page. In those two prompt boxes, data sources are the only things you can mention, because the app or module doesn't exist yet.
 
-When you mention a data source, the AI uses it for the app instead of asking you which data source to use, and skips exploring data you have already pointed it to. If the AI still needs you to pick the app's main data source, it offers only the data sources you mentioned.
+When you mention a data source, the AI builds with it instead of asking you which one to use, and it skips exploring data you've already pointed it to. If the AI still needs you to pick the app's main data source, it offers only the ones you mentioned.
 
-To mention a single table, type `@`, select a database in the list, then select the table. Mentioning a table also brings its data source into scope. You can drill into tables for PostgreSQL, MySQL, MS SQL Server, Snowflake, Databricks, and MongoDB (collections). Other data sources are mentioned as a whole. Hover over a mention in your message to see what it refers to.
+To mention a single table, type `@`, select the database in the list, then select the table. Mentioning a table also brings its data source into scope. You can pick tables in PostgreSQL, MySQL, MS SQL Server, Snowflake and Databricks, and collections in MongoDB. Other data sources are mentioned as a whole.
+
+These data sources can be mentioned: PostgreSQL, MySQL, MS SQL Server, MongoDB, Snowflake, Databricks, BigQuery, OpenAPI, Google Calendar, Gmail, HubSpot, ServiceNow, QuickBooks and OpenAI. ToolJet Database and REST API data sources can't be mentioned; to build on them, name the tables or the API in your prompt instead.

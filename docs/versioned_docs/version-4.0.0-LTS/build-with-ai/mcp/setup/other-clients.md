@@ -8,7 +8,7 @@ import TabItem from '@theme/TabItem';
 
 Connect ToolJet MCP to another MCP client, such as Cursor or Cline, so your agent can build and modify applications in your ToolJet workspace, whether that's ToolJet Cloud or your own self-hosted domain.
 
-You can connect with OAuth on ToolJet Cloud, or with a personal access token on ToolJet Cloud or a self-hosted instance. To compare the two, see [Choose an Authentication Method](/docs/build-with-ai/mcp/setup#choose-an-authentication-method).
+You can connect with OAuth, on ToolJet Cloud and on self-hosted instances with Hosted MCP turned on, or with a personal access token. To compare the two, see [Choose an Authentication Method](/docs/build-with-ai/mcp/setup#choose-an-authentication-method).
 
 ## Prerequisites
 
@@ -18,8 +18,8 @@ You can connect with OAuth on ToolJet Cloud, or with a personal access token on 
 
 ## Connect with OAuth
 
-:::info Available on ToolJet Cloud
-OAuth is available on ToolJet Cloud only. On a self-hosted instance, [connect with a personal access token](#connect-with-a-personal-access-token).
+:::info Where OAuth is available
+OAuth is available on ToolJet Cloud, and on self-hosted instances where a super admin has turned on [Hosted MCP](/docs/build-with-ai/mcp/setup#turning-on-oauth-for-a-self-hosted-instance). Otherwise, [connect with a personal access token](#connect-with-a-personal-access-token).
 :::
 
 **Your MCP client > ToolJet's hosted MCP server > ToolJet workspace**
@@ -28,10 +28,10 @@ Your client connects to the MCP server that ToolJet hosts, and you authorize it 
 
 ### Step 1: Copy the Server URL
 
-1. In ToolJet Cloud, open the workspace you want the agent to build in.
-2. Open the **Build ToolJet apps from your coding agent** dialog.
+1. In ToolJet, open the workspace you want the agent to build in.
+2. Open the **Build ToolJet apps from your coding agent** dialog, from the coding-agent cards on the Home page or the **Connect** button in the AI chat.
 3. Under **Connect your agent**, select **OAuth**, then select **Cursor** or **Others**.
-4. Copy the configuration or URL shown. The server URL ends with your workspace ID, so each workspace has its own URL.
+4. Copy the configuration or URL shown. On ToolJet Cloud, the server URL ends with your workspace ID, so each workspace has its own URL. On a self-hosted instance, you can also copy the **Team MCP URL** from **Profile settings > Connected AI clients**.
 
 ### Step 2: Add the Server
 

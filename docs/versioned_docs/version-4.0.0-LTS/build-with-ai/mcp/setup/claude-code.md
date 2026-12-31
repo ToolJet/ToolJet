@@ -3,12 +3,11 @@ id: claude-code
 title: Claude Code
 ---
 
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
+import { Anchors } from '@site/src/components/EnvVars';
 
 Connect ToolJet MCP to Claude Code so your agent can build and modify applications in your ToolJet workspace, whether that's ToolJet Cloud or your own self-hosted domain.
 
-You can connect with OAuth on ToolJet Cloud, or with a personal access token on ToolJet Cloud or a self-hosted instance. To compare the two, see [Choose an Authentication Method](/docs/build-with-ai/mcp/setup#choose-an-authentication-method).
+You can connect with OAuth, on ToolJet Cloud and on self-hosted instances with Hosted MCP turned on, or with a personal access token. To compare the two, see [Choose an Authentication Method](/docs/build-with-ai/mcp/setup#choose-an-authentication-method).
 
 ## Prerequisites
 
@@ -18,8 +17,8 @@ You can connect with OAuth on ToolJet Cloud, or with a personal access token on 
 
 ## Connect with OAuth
 
-:::info Available on ToolJet Cloud
-OAuth is available on ToolJet Cloud only. On a self-hosted instance, [connect with a personal access token](#connect-with-a-personal-access-token).
+:::info Where OAuth is available
+OAuth is available on ToolJet Cloud, and on self-hosted instances where a super admin has turned on [Hosted MCP](/docs/build-with-ai/mcp/setup#turning-on-oauth-for-a-self-hosted-instance). Otherwise, [connect with a personal access token](#connect-with-a-personal-access-token).
 :::
 
 **Claude Code > ToolJet's hosted MCP server > ToolJet workspace**
@@ -28,10 +27,10 @@ Claude Code connects to the MCP server that ToolJet hosts, and you authorize it 
 
 ### Step 1: Copy the Server Command
 
-1. In ToolJet Cloud, open the workspace you want the agent to build in.
-2. Open the **Build ToolJet apps from your coding agent** dialog.
+1. In ToolJet, open the workspace you want the agent to build in.
+2. Open the **Build ToolJet apps from your coding agent** dialog, from the coding-agent cards on the Home page or the **Connect** button in the AI chat.
 3. Under **Connect your agent**, select **OAuth**, then select **Claude Code**.
-4. Copy the command. The server URL in it ends with your workspace ID, so each workspace has its own URL.
+4. Copy the command. On ToolJet Cloud, the server URL in it ends with your workspace ID, so each workspace has its own URL. On a self-hosted instance, you can also copy the **Team MCP URL** from **Profile settings > Connected AI clients**.
 
 ### Step 2: Add the Server
 
@@ -73,7 +72,7 @@ The agent should confirm the connection and name your workspace. To see or revok
 
 **Claude Code > ToolJet MCP server > ToolJet workspace**
 
-The ToolJet plugin runs the ToolJet MCP server on your machine and installs the `tooljet-app-builder` skill, which teaches the agent ToolJet's app model and build recipe. The server reads your ToolJet URL and personal access token from the environment Claude Code is launched from.
+The `tooljet-app-builder` plugin runs the ToolJet MCP server on your machine and installs the `tooljet-app-builder` skill, which teaches the agent ToolJet's app model and build recipe. When you install it, Claude Code asks for your ToolJet URL and personal access token, and keeps the token in its secure credential store.
 
 A token only works in the workspace it was created in, and every tool call runs with the permissions of the token's owner. The token you choose decides what the agent can see and change.
 
@@ -85,174 +84,40 @@ A token only works in the workspace it was created in, and every tool call runs 
 
 <img className="screenshot-full img-full" src="/img/tooljet-ai/mcp/pat-v2.png" alt="Personal access tokens in Workspace settings, with the Create new token button and a list of tokens" />
 
-### Step 2: Set Your Environment Variables
+<Anchors ids="step-3-install-the-plugin install-through-the-marketplace install-directly-from-the-repository" />
 
-The server reads two variables from the environment Claude Code is launched from.
+### Step 2: Install the Plugin
 
-| Variable | Required | Description | Default |
-| ---------| -------- | ----------- | --------|
-| `TOOLJET_DEPLOYMENT_URL` | Yes | URL of your ToolJet instance | `http://localhost:3000` |
-| `TOOLJET_PAT` | Yes | The personal access token from Step 1 | |
-
-Most deployments serve the API and the UI from the same origin, so `TOOLJET_DEPLOYMENT_URL` covers both and is the only URL you need. It defaults to localhost, so you can omit it only when you are running ToolJet locally on the default ports.
-
-:::note If your API and UI are on different origins
-Set `TOOLJET_URL` to the API origin as well. The common case is a local ToolJet checkout, where the frontend runs on `:8082` and the backend on `:3000`: point `TOOLJET_DEPLOYMENT_URL` at the frontend and `TOOLJET_URL` at the backend. An explicit `TOOLJET_URL` always wins over the fallback.
-:::
-
-:::warning Treat your token as a secret
-The agent acts with the permissions of the token's owner in that workspace, so create the token in the workspace you actually want the agent to touch rather than in one with broader access. The token sits in plain text in your shell profile or settings file, so keep that file out of version control, and always use an `https://` instance URL, since the token is sent to your instance on every call.
-:::
-
-Set the variables in one of these two places, **before** launching Claude Code.
-
-#### Option 1: Your Shell Profile
-
-The right choice if you launch Claude Code from a terminal. Adding the variables to your shell profile makes them persist across sessions.
-
-<Tabs>
-
-<TabItem value="zsh" label="zsh" default>
-
-Replace the placeholder values with your own, then run the command. It appends the variables to `~/.zshrc`:
-
-```bash
-cat >> ~/.zshrc <<'EOF'
-export TOOLJET_PAT="tj_pat_..."
-export TOOLJET_DEPLOYMENT_URL="https://your-tooljet-instance.com"
-EOF
-```
-
-Load the variables into your current terminal:
-
-```bash
-source ~/.zshrc
-```
-
-</TabItem>
-
-<TabItem value="bash" label="bash">
-
-Replace the placeholder values with your own, then run the command. It appends the variables to `~/.bashrc`:
-
-```bash
-cat >> ~/.bashrc <<'EOF'
-export TOOLJET_PAT="tj_pat_..."
-export TOOLJET_DEPLOYMENT_URL="https://your-tooljet-instance.com"
-EOF
-```
-
-Load the variables into your current terminal:
-
-```bash
-source ~/.bashrc
-```
-
-</TabItem>
-
-<TabItem value="powershell" label="PowerShell">
-
-Replace the placeholder values with your own, then run the commands. They set the variables for your Windows user account:
-
-```powershell
-[Environment]::SetEnvironmentVariable("TOOLJET_PAT", "tj_pat_...", "User")
-[Environment]::SetEnvironmentVariable("TOOLJET_DEPLOYMENT_URL", "https://your-tooljet-instance.com", "User")
-```
-
-Close and reopen PowerShell to load the variables.
-
-</TabItem>
-
-</Tabs>
-
-Launch Claude Code from that same terminal once the variables are set.
-
-#### Option 2: Claude Code Settings File
-
-More reliable than a shell profile if you launch Claude Code from VS Code, the desktop app, or an application icon, since those may never read your shell profile. Set the variables for every project, or for one project only.
-
-##### All Projects
-
-Add this `env` block to `~/.claude/settings.json`. If the file already contains other settings, add `env` alongside them rather than replacing the file:
-
-```json
-{
-  "env": {
-    "TOOLJET_PAT": "tj_pat_...",
-    "TOOLJET_DEPLOYMENT_URL": "https://your-tooljet-instance.com"
-  }
-}
-```
-
-##### A Single Project
-
-Use this when different projects connect to different ToolJet instances. The variables apply only when Claude Code runs in that directory.
-
-Add the same block to `.claude/settings.local.json` inside the project:
-
-```json
-{
-  "env": {
-    "TOOLJET_PAT": "tj_pat_...",
-    "TOOLJET_DEPLOYMENT_URL": "https://your-tooljet-instance.com"
-  }
-}
-```
-
-Restart Claude Code for the change to take effect. Note that `/config` manages common settings such as theme and model, but does not expose `env`; that block is edited by hand.
-
-#### Verify Before You Continue
-
-If you used your shell profile, confirm the variables are set in the terminal you'll launch Claude Code from. Both must print a value; if either is empty, the server reports a missing-variable error at startup.
-
-<Tabs>
-
-<TabItem value="unix" label="macOS / Linux" default>
-
-```bash
-echo $TOOLJET_DEPLOYMENT_URL
-echo $TOOLJET_PAT
-```
-
-</TabItem>
-
-<TabItem value="powershell" label="PowerShell">
-
-```powershell
-echo $env:TOOLJET_DEPLOYMENT_URL
-echo $env:TOOLJET_PAT
-```
-
-</TabItem>
-
-</Tabs>
-
-### Step 3: Install the Plugin
-
-The plugin registers two things together: the MCP server and the `tooljet-app-builder` skill. Claude Code offers two ways to install it, and the difference is whether the source is registered for future updates.
-
-#### Install Through the Marketplace
-
-Run these two commands in order. The first registers the ToolJet repository as a plugin marketplace, and the second installs the plugin from its catalog:
+In Claude Code, run these two commands in order. The first adds ToolJet's repository as a plugin marketplace, and the second installs the plugin from it:
 
 ```
 /plugin marketplace add ToolJet/tooljet-mcp
 /plugin install tooljet-app-builder@tooljet
 ```
 
-Because the marketplace stays registered, you can pull newer versions later with `/plugin marketplace update tooljet`. This is the recommended option.
+Because the marketplace stays registered, you can get newer versions later with `/plugin marketplace update tooljet`.
 
-#### Install Directly From the Repository
+<Anchors ids="step-2-set-your-environment-variables option-1-your-shell-profile option-2-claude-code-settings-file all-projects a-single-project verify-before-you-continue" />
 
-This is a single command, and no marketplace is registered:
+### Step 3: Enter Your ToolJet Details
 
-```
-/plugin install github:ToolJet/tooljet-mcp
-```
+Claude Code opens the plugin's configuration dialog. Fill in:
 
-The install is a one-time snapshot. There is no registered source to refresh, so updating means uninstalling and installing again. Use this for a quick trial.
+| Field | What to enter |
+| ----- | ------------- |
+| **ToolJet deployment URL** | The address where you open ToolJet, for example `https://tooljet.example.com`. Use `https://` for anything other than a local instance. |
+| **ToolJet API URL (optional)** | Leave it blank when ToolJet's API and UI share one address, which is the usual case. Set it only when your API runs on a separate origin. |
+| **ToolJet personal access token** | The token from Step 1. |
 
-Restart Claude Code after installing either way.
+Enter the token only in this masked field, never in a chat with your agent. The token is sent only to your ToolJet instance.
+
+To change these values later, run `/plugin configure tooljet-app-builder@tooljet`, then restart Claude Code. The plugin doesn't read `TOOLJET_PAT` or other environment variables, so values set in your shell profile have no effect on it.
+
+:::note
+The Claude Code tab in ToolJet's **Build ToolJet apps from your coding agent** dialog still shows environment variables to export. With the current plugin, enter the same values in the configuration dialog instead.
+:::
+
+<!-- TODO verify: whether the dialog's Claude Code tab has been updated to the plugin configuration dialog (still shows export commands in v4.0.20, BuildFromEditorModal.jsx:97) -->
 
 ### Step 4: Verify the Connection
 
@@ -260,13 +125,13 @@ Ask your agent whether it can reach ToolJet:
 
 > Can you connect to ToolJet?
 
-The agent should confirm the connection and name the workspace your token is pinned to.
+The agent should confirm the connection and name the workspace your token belongs to.
 
 Once that works, try a build:
 
 > Build me a tickets dashboard on my ToolJet DB.
 
-The agent should inspect your datasources, create an app, add a query, bind a table to it, and hand back links for editing and testing the finished application.
+The agent should inspect your data sources, create an app, add a query, bind a table to it, and hand back links for editing and testing the finished app.
 
 ## Troubleshooting
 
