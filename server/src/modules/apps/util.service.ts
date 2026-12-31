@@ -1978,65 +1978,66 @@ export class AppsUtilService implements IAppsUtilService {
   async overlayAppMetadata(app: App, branchId?: string): Promise<void> {
     if (!app) return;
 
-    return dbTransactionWrap(async (manager: EntityManager) => {
-      const { options } = await this.gitSyncConfigsUtilService.getDetails(app.organizationId);
-      const defaultBranchId = options.defaultBranch?.id;
-      if (!defaultBranchId) return;
+    // Read-only, so no transaction: holding one while a read below waits for a second connection
+    // lets concurrent requests exhaust the pool.
+    const manager = getConnectionInstance().manager;
+    const { options } = await this.gitSyncConfigsUtilService.getDetails(app.organizationId, undefined, { manager });
+    const defaultBranchId = options.defaultBranch?.id;
+    if (!defaultBranchId) return;
 
-      const versionRepo = manager.getRepository(AppVersion);
-      const isWorkflow = app.type === APP_TYPES.WORKFLOW;
+    const versionRepo = manager.getRepository(AppVersion);
+    const isWorkflow = app.type === APP_TYPES.WORKFLOW;
 
-      // Default-branch canonical row (used when no feature-branch row applies, below).
-      // is_synced=true sorts first (the
-      // authoritative row when git is on); git-off falls back to the latest such row.
-      // This mirrors the DB metadata trigger's own canonical-row selection.
-      //
-      // The status=DRAFT requirement holds for regular apps (a published/released snapshot
-      // must never shadow the current draft's metadata), but workflows aren't git-synced and
-      // can be imported with every version PUBLISHED and no DRAFT at all (e.g. a workflow that
-      // was released and never re-edited in its source workspace) — requiring DRAFT there would
-      // leave name/slug/icon permanently blank. Workflows have only one branch's worth of
-      // versions, so there's no published-shadowing-a-draft risk to guard against; match any
-      // non-stub VERSION-type row regardless of status.
-      const qb = versionRepo
+    // Default-branch canonical row (used when no feature-branch row applies, below).
+    // is_synced=true sorts first (the
+    // authoritative row when git is on); git-off falls back to the latest such row.
+    // This mirrors the DB metadata trigger's own canonical-row selection.
+    //
+    // The status=DRAFT requirement holds for regular apps (a published/released snapshot
+    // must never shadow the current draft's metadata), but workflows aren't git-synced and
+    // can be imported with every version PUBLISHED and no DRAFT at all (e.g. a workflow that
+    // was released and never re-edited in its source workspace) — requiring DRAFT there would
+    // leave name/slug/icon permanently blank. Workflows have only one branch's worth of
+    // versions, so there's no published-shadowing-a-draft risk to guard against; match any
+    // non-stub VERSION-type row regardless of status.
+    const qb = versionRepo
+      .createQueryBuilder('av')
+      .where('av.app_id = :appId', { appId: app.id })
+      .andWhere('av.branch_id = :branchId', { branchId: defaultBranchId })
+      .andWhere('av.version_type = :versionType', { versionType: AppVersionType.VERSION })
+      .andWhere('av.is_stub = false');
+    if (!isWorkflow) {
+      qb.andWhere('av.status = :status', { status: AppVersionStatus.DRAFT });
+    }
+    // A feature branch's own non-stub row wins: a rename there is written to that row only,
+    // so reading the default branch first showed the old name. Mirrors
+    // AppsRepository.resolveMetadataVersion so the guard overlay and this response agree.
+    let source: AppVersion | null = null;
+    if (branchId && branchId !== defaultBranchId) {
+      source = await versionRepo
         .createQueryBuilder('av')
         .where('av.app_id = :appId', { appId: app.id })
-        .andWhere('av.branch_id = :branchId', { branchId: defaultBranchId })
-        .andWhere('av.version_type = :versionType', { versionType: AppVersionType.VERSION })
-        .andWhere('av.is_stub = false');
-      if (!isWorkflow) {
-        qb.andWhere('av.status = :status', { status: AppVersionStatus.DRAFT });
-      }
-      // A feature branch's own non-stub row wins: a rename there is written to that row only,
-      // so reading the default branch first showed the old name. Mirrors
-      // AppsRepository.resolveMetadataVersion so the guard overlay and this response agree.
-      let source: AppVersion | null = null;
-      if (branchId && branchId !== defaultBranchId) {
-        source = await versionRepo
-          .createQueryBuilder('av')
-          .where('av.app_id = :appId', { appId: app.id })
-          .andWhere('av.branch_id = :branchId', { branchId })
-          .andWhere('av.is_stub = false')
-          .orderBy('av.is_synced', 'DESC')
-          .addOrderBy('av.updated_at', 'DESC')
-          .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
-          .getOne();
-      }
+        .andWhere('av.branch_id = :branchId', { branchId })
+        .andWhere('av.is_stub = false')
+        .orderBy('av.is_synced', 'DESC')
+        .addOrderBy('av.updated_at', 'DESC')
+        .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
+        .getOne();
+    }
 
-      // Fallback: the default-branch canonical row (e.g. the branch row is still a stub).
-      if (!source) {
-        source = await qb
-          .orderBy('av.is_synced', 'DESC')
-          .addOrderBy('av.updated_at', 'DESC')
-          .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
-          .getOne();
-      }
+    // Fallback: the default-branch canonical row (e.g. the branch row is still a stub).
+    if (!source) {
+      source = await qb
+        .orderBy('av.is_synced', 'DESC')
+        .addOrderBy('av.updated_at', 'DESC')
+        .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
+        .getOne();
+    }
 
-      if (!source) return;
-      if (source.appName != null) app.name = source.appName;
-      if (source.slug != null) app.slug = source.slug;
-      if (source.icon != null) app.icon = source.icon;
-      if (source.isPublic != null) app.isPublic = source.isPublic;
-    });
+    if (!source) return;
+    if (source.appName != null) app.name = source.appName;
+    if (source.slug != null) app.slug = source.slug;
+    if (source.icon != null) app.icon = source.icon;
+    if (source.isPublic != null) app.isPublic = source.isPublic;
   }
 }
