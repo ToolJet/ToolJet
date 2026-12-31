@@ -156,6 +156,10 @@ Full reference: `docs/testing.md` — part 1 is judgment (behavior matrix across
 - Run: `npm test`, `npm run test:e2e` (`--testPathPatterns`, `-t`, `--group=` filters). `DEBUG_TESTS=true` restores console output.
 - Test DB: a stale schema fails with `column ... does not exist`. Use `tools/tj/bin/tj db migrate --test`. `NODE_ENV=test npm run db:migrate` is a silent no-op, and the root `.env` overrides shell vars. In a `tj wt add` worktree the test DB is isolated per branch.
 
+## Telemetry
+
+Adding a span, metric or log, or finding out why something was slow: `../.agents/context/telemetry.md`. Production dashboards use the current names, so don't rename them.
+
 ## Module context files
 
 Per-module context lives in `src/modules/<module>/AGENTS.md`. Existing: app, app-usage-analytics, apps, auth, custom-domains, data-queries, data-query-folders, data-sources, folder-data-sources, git-sync, group-permissions, licensing, personal-access-tokens, scim, ssrf, templates, tooljet-db, versions, workflows.

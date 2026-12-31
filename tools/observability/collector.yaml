@@ -1,0 +1,19 @@
+# Merged over the image's own collector config.
+connectors:
+  spanmetrics:
+    namespace: traces.span.metrics
+    metrics_flush_interval: 5s
+    histogram: { unit: s }
+    dimensions:
+      - name: gen_ai.tool.name
+      - name: http.route
+processors:
+  # The server sends delta metrics; Prometheus silently drops those.
+  deltatocumulative: {}
+service:
+  pipelines:
+    traces:
+      exporters: [otlp_http/traces, spanmetrics]
+    metrics:
+      receivers: [otlp, spanmetrics]
+      processors: [deltatocumulative, batch]

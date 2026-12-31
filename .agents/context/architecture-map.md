@@ -133,7 +133,7 @@ Built-in plugins under `plugins/packages/` cover SQL/NoSQL databases, REST/Graph
 - Production assets support CE images plus Docker Compose, Kubernetes, Helm, and OpenShift (`docker/`; `deploy/`). Nest can serve `frontend/build` or run with `SERVE_CLIENT=false`.
 - `/health` and `/api/health` are prefix-exempt health endpoints (`AppController.healthCheck`).
 - Pino supplies structured/redacted HTTP logs and transaction IDs (`AppModuleLoader`).
-- Optional Prometheus-format metrics use `ENABLE_METRICS`; optional Sentry uses `APM_VENDOR=sentry`. Public OTLP instrumentation is configured through `ENABLE_OTEL` and `server/src/otel/tracing.ts`; `server/src/otel/instrumentation-config.ts` decides what spans may carry (no bound SQL values, no query strings in URLs, secret-named params hidden; `OTEL_REQUEST_BODY` controls what failed requests say about their body), while `server/src/helpers/bootstrap.helper.ts::initializeOtel` currently limits initialization to EE/Cloud editions.
+- Optional Prometheus-format metrics use `ENABLE_METRICS`; optional Sentry uses `APM_VENDOR=sentry`. Telemetry overview and local setup: `.agents/context/telemetry.md`. Public OTLP instrumentation is configured through `ENABLE_OTEL` and `server/src/otel/tracing.ts`, while `server/src/helpers/bootstrap.helper.ts::initializeOtel` currently limits initialization to EE/Cloud editions.
 - Recent history shows active work in viewer isolation, deployment certificates, connector validation, migrations, and agent context. Architecture claims should be revalidated as `main` evolves.
 
 ## Tests and fixtures
