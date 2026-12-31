@@ -443,5 +443,17 @@
     "tags": [
       "Collaboration"
     ]
+  },
+  {
+    "name": "Zoho Sign",
+    "description": "Send, sign and manage documents and templates with the Zoho Sign API",
+    "version": "1.0.0",
+    "id": "zohosign",
+    "author": "Tooljet",
+    "timestamp": "Thu, 31 Dec 2026 13:49:05 GMT",
+    "repo": "",
+    "tags": [
+      "Collaboration"
+    ]
   }
 ]

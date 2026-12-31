@@ -414,7 +414,8 @@ const sidebars = {
                 'marketplace/plugins/marketplace-plugin-weaviate',
                 'marketplace/plugins/marketplace-plugin-qdrant',
                 'marketplace/plugins/marketplace-plugin-smartsheet',
-                'marketplace/plugins/marketplace-plugin-docusign'
+                'marketplace/plugins/marketplace-plugin-docusign',
+                'marketplace/plugins/marketplace-plugin-zohosign'
               ],
             },
           ],

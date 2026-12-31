@@ -1121,6 +1121,7 @@ export class DataSourceManagerComponent extends React.Component {
       'gmail',
       'confluence',
       'docusign',
+      'zohosign',
     ];
 
     const shouldRenderFooterComponent = this.checkShouldRenderFooterComponent(selectedDataSource?.kind, options);
