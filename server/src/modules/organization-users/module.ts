@@ -1,3 +1,4 @@
+import { RateLimitModule } from '@modules/rate-limit/module';
 import { DynamicModule } from '@nestjs/common';
 import { EncryptionModule } from '@modules/encryption/module';
 import { UserRepository } from '@modules/users/repositories/repository';
@@ -30,6 +31,7 @@ export class OrganizationUsersModule extends SubModule {
     return this.cacheModule(cacheKey, {
       module: OrganizationUsersModule,
       imports: [
+        RateLimitModule,
         await EncryptionModule.register(configs),
         await SessionModule.register(configs),
         await InstanceSettingsModule.register(configs),

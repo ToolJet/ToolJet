@@ -1,3 +1,4 @@
+import { IdentityLimit } from '@modules/rate-limit/identity.guard';
 import {
   Controller,
   Param,
@@ -52,6 +53,7 @@ export class OrganizationUsersController implements IOrganizationUsersController
   // Endpoint for inviting new organization users
   @InitFeature(FEATURE_KEY.USER_INVITE)
   @Post()
+  @IdentityLimit('adminInvite')
   async create(@User() user, @Body() inviteNewUserDto: InviteNewUserDto) {
     await this.organizationUsersService.inviteNewUser(user, inviteNewUserDto);
     return;
@@ -60,6 +62,7 @@ export class OrganizationUsersController implements IOrganizationUsersController
   @InitFeature(FEATURE_KEY.USER_BULK_UPLOAD)
   @UseInterceptors(FileInterceptor('file'))
   @Post('upload-csv')
+  @IdentityLimit('adminInvite')
   async bulkUploadUsers(
     @User() user: UserEntity,
     @UploadedFile(
@@ -116,6 +119,7 @@ export class OrganizationUsersController implements IOrganizationUsersController
 
   @InitFeature(FEATURE_KEY.USER_UNARCHIVE)
   @Post(':id/unarchive')
+  @IdentityLimit('adminInvite')
   async unarchive(@User() user, @Param('id') id: string, @Body() body: ArchiveOrgUserDto) {
     const organizationId = user.isPATLogin
       ? user.organizationId

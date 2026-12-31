@@ -231,14 +231,19 @@ ToolJet needs to be configured for custom CA certificate to be able to trust and
 
 Pings our server to update the total user count every 24 hours. You can disable this by setting the value of `DISABLE_TOOLJET_TELEMETRY` environment variable to `true`. This feature is enabled by default.
 
-### Password Retry Limit (Optional)
+### Password login and account recovery
 
-The maximum retry limit of login password for a user is by default set to 5, account will be locked after 5 unsuccessful login attempts. Use the variables mentioned below to control this behavior:
+| Variable | Default | Behavior |
+| --- | --- | --- |
+| `PASSWORD_RETRY_LIMIT` | 5 | Consecutive incorrect passwords before password login is temporarily locked. |
+| `PASSWORD_LOCKOUT_MINUTES` | 15 | Time before another password attempt is allowed. A completed password reset clears the lock immediately. |
+| `DISABLE_PASSWORD_RETRY_LIMIT` | `false` | Set to `true` to disable the failed-password lock. Request limits still apply. |
+| `LINK_EXPIRY_MINUTES` | Unset | Reset links last 30 minutes. Account setup and workspace invitations last 24 hours. A positive whole number overrides both defaults. Missing, invalid or nonpositive values use the defaults. |
+| `AUTH_TRUSTED_PROXIES` | Unset | Comma-separated IPs or CIDRs of trusted forwarding proxies. Without this setting ToolJet counts requests by the direct peer address. |
 
-| variable                     | description                                                                                            |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------ |
-| DISABLE_PASSWORD_RETRY_LIMIT | (true/false) To disable the password retry check, if value is `true` then no limits for password retry |
-| PASSWORD_RETRY_LIMIT         | To change the default password retry limit (5)                                                         |
+Behind a reverse proxy, configure only the addresses of the proxies that set or sanitize the forwarded client address. Otherwise users behind the same proxy share an IP limit.
+
+If ToolJet returns HTTP 429, wait for the number of seconds in the `Retry-After` header before you try again.
 
 ### SSO Configurations (Optional)
 

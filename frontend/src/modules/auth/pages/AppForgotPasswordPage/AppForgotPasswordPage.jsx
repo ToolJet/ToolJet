@@ -1,3 +1,4 @@
+import { recoveryRedirect, recoverySlug } from '../../recoveryRedirect';
 import React, { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -9,14 +10,14 @@ import { ForgotPasswordForm, ForgotPasswordInfoScreen } from '../ForgotPasswordP
 
 const AppForgotPasswordPage = () => {
   const { t } = useTranslation();
-  const { slug } = useParams();
+  const { slug: rawSlug } = useParams();
+  const slug = recoverySlug(rawSlug);
   const [showInfoScreen, setShowInfoScreen] = useState(false);
   const [email, setEmail] = useState('');
 
   // Preserve app redirect context through the password reset flow
   const searchParams = new URLSearchParams(window.location.search);
-  const redirectToParam = searchParams.get('redirectTo');
-  const redirectTo = redirectToParam?.startsWith('/applications/') ? redirectToParam : `/applications/${slug}`;
+  const redirectTo = recoveryRedirect(searchParams.get('redirectTo'), slug);
 
   const handleForgotPassword = async (email) => {
     try {

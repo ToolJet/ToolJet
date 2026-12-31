@@ -1,3 +1,4 @@
+import { linkExpired, newInvitation } from '@helpers/account-links';
 import {
   BadRequestException,
   ForbiddenException,
@@ -12,7 +13,7 @@ import {
 import { User } from '@entities/user.entity';
 import { Organization } from 'src/entities/organization.entity';
 import { ConfigService } from '@nestjs/config';
-import { EntityManager } from 'typeorm';
+import { EntityManager, Raw } from 'typeorm';
 import { OrganizationUser } from 'src/entities/organization_user.entity';
 import { CreateAdminDto, OnboardUserDto } from '@modules/onboarding/dto/user.dto';
 import { AcceptInviteDto } from '@modules/onboarding/dto/accept-organization-invite.dto';
@@ -219,6 +220,8 @@ export class OnboardingService implements IOnboardingService {
         where: { invitationToken: token },
         relations: ['organizationUsers'],
       });
+      if (!user) throw new BadRequestException('Invalid token');
+      if (linkExpired(user.invitationTokenExpiry)) throw new GoneException('INVITATION_LINK_EXPIRED');
       let organizationUser: OrganizationUser;
       let isSSOVerify: boolean;
 
@@ -233,9 +236,12 @@ export class OnboardingService implements IOnboardingService {
       }
       if (organizationToken) {
         organizationUser = await manager.findOne(OrganizationUser, {
-          where: { invitationToken: organizationToken },
+          where: { invitationToken: organizationToken, userId: user.id },
           relations: ['user'],
         });
+        if (!organizationUser) throw new BadRequestException('Invalid invitation link');
+        if (linkExpired(organizationUser.invitationTokenExpiry))
+          throw new GoneException('WORKSPACE_INVITE_LINK_EXPIRED');
       }
 
       if (!password && source === URL_SSO_SOURCE) {
@@ -320,8 +326,12 @@ export class OnboardingService implements IOnboardingService {
             ? new Date(Date.now() + rawExpiryDays * 24 * 60 * 60 * 1000)
             : null;
 
-        await this.userRepository.updateOne(
-          user.id,
+        const activated = await this.userRepository.updateIf(
+          {
+            id: user.id,
+            invitationToken: token,
+            invitationTokenExpiry: Raw<Date>((column) => `${column} > clock_timestamp()`),
+          },
           {
             companyName,
             onboardingStatus,
@@ -334,6 +344,7 @@ export class OnboardingService implements IOnboardingService {
           },
           manager
         );
+        if (!activated) throw new GoneException('INVITATION_LINK_EXPIRED');
         await this.onboardingUtilService.updateOnboardingDetails(user.id, onboardingDetails, manager);
       } else {
         throw new BadRequestException('Invalid invitation link');
@@ -393,7 +404,7 @@ export class OnboardingService implements IOnboardingService {
         throw new BadRequestException('Invalid invitation link');
       }
 
-      if (organizationUser.invitationTokenExpiry && new Date() > organizationUser.invitationTokenExpiry) {
+      if (linkExpired(organizationUser.invitationTokenExpiry)) {
         const activeWorkspacesCount = await this.organizationUsersRepository.getActiveWorkspacesCount(
           organizationUser.user.id
         );
@@ -411,6 +422,7 @@ export class OnboardingService implements IOnboardingService {
       }
 
       if (user.invitationToken) {
+        if (linkExpired(user.invitationTokenExpiry)) throw new GoneException('INVITATION_LINK_EXPIRED');
         // User sign up link send - not activated account
         this.eventEmitter.emit('emailEvent', {
           type: EMAIL_EVENTS.SEND_WELCOME_EMAIL,
@@ -479,7 +491,9 @@ export class OnboardingService implements IOnboardingService {
   }
 
   async verifyInviteToken(token: string, organizationToken?: string) {
-    const user: User = await this.userRepository.findOne({ where: { invitationToken: token } });
+    if (!token && !organizationToken) throw new BadRequestException('Invalid token');
+    const user: User = token ? await this.userRepository.findOne({ where: { invitationToken: token } }) : null;
+    if (user && linkExpired(user.invitationTokenExpiry)) throw new GoneException('INVITATION_LINK_EXPIRED');
     let organizationUser: OrganizationUser;
 
     if (organizationToken) {
@@ -489,7 +503,7 @@ export class OnboardingService implements IOnboardingService {
       });
 
       if (!user && organizationUser) {
-        if (organizationUser.invitationTokenExpiry && new Date() > organizationUser.invitationTokenExpiry) {
+        if (linkExpired(organizationUser.invitationTokenExpiry)) {
           throw new GoneException({
             message: 'WORKSPACE_INVITE_LINK_EXPIRED',
             organizationSlug: organizationUser.organization?.slug,
@@ -504,7 +518,7 @@ export class OnboardingService implements IOnboardingService {
         };
       }
 
-      if (organizationUser?.invitationTokenExpiry && new Date() > organizationUser.invitationTokenExpiry) {
+      if (organizationUser && linkExpired(organizationUser.invitationTokenExpiry)) {
         throw new GoneException({
           message: 'WORKSPACE_INVITE_LINK_EXPIRED',
           organizationSlug: organizationUser.organization?.slug,
@@ -514,10 +528,6 @@ export class OnboardingService implements IOnboardingService {
 
     if (!user) {
       throw new BadRequestException('Invalid token');
-    }
-
-    if (user.invitationTokenExpiry && new Date() > user.invitationTokenExpiry) {
-      throw new GoneException('INVITATION_LINK_EXPIRED');
     }
 
     if (user.status === USER_STATUS.ARCHIVED) {
@@ -546,17 +556,13 @@ export class OnboardingService implements IOnboardingService {
     const invitedUser = await this.organizationUsersUtilService.findByWorkspaceInviteToken(organizationToken);
 
     // Re-verify expiry at submit time — the guard only checks at page load
-    if (invitedUser.orgUserInvitationTokenExpiry && new Date() > invitedUser.orgUserInvitationTokenExpiry) {
+    if (linkExpired(invitedUser.orgUserInvitationTokenExpiry)) {
       throw new GoneException({
         message: 'WORKSPACE_INVITE_LINK_EXPIRED',
         organizationSlug: invitedUser.invitedOrganizationId,
       });
     }
-    if (
-      getTooljetEdition() === 'cloud' &&
-      signupUser?.invitationTokenExpiry &&
-      new Date() > signupUser.invitationTokenExpiry
-    ) {
+    if (signupUser?.invitationToken && linkExpired(signupUser.invitationTokenExpiry)) {
       throw new GoneException('INVITATION_LINK_EXPIRED');
     }
 
@@ -652,9 +658,10 @@ export class OnboardingService implements IOnboardingService {
   async getInviteeDetails(token: string) {
     const organizationUser: OrganizationUser = await this.organizationUsersRepository.findOneOrFail({
       where: { invitationToken: token },
-      select: ['id', 'user'],
+      select: ['id', 'user', 'invitationTokenExpiry'],
       relations: ['user'],
     });
+    if (linkExpired(organizationUser.invitationTokenExpiry)) throw new GoneException('WORKSPACE_INVITE_LINK_EXPIRED');
     return { email: organizationUser.user.email };
   }
 
@@ -668,6 +675,7 @@ export class OnboardingService implements IOnboardingService {
     if (!user) {
       throw new BadRequestException('Invalid token');
     }
+    if (linkExpired(organizationUser.invitationTokenExpiry)) throw new GoneException('WORKSPACE_INVITE_LINK_EXPIRED');
     if (user.status !== USER_STATUS.ACTIVE) {
       throw new BadRequestException(getUserErrorMessages(user.status));
     }
@@ -705,9 +713,10 @@ export class OnboardingService implements IOnboardingService {
     let organizationUser: OrganizationUser;
     if (organizationId) {
       /* Workspace signup invitation email */
-      organizationUser = existingUser.organizationUsers.find(
+      organizationUser = existingUser?.organizationUsers.find(
         (organizationUser) => organizationUser.organizationId === organizationId
       );
+      if (!organizationUser) return;
       if (organizationUser.status === WORKSPACE_USER_STATUS.ACTIVE) {
         throw new NotAcceptableException('User already exists in the workspace.');
       }
@@ -717,51 +726,29 @@ export class OnboardingService implements IOnboardingService {
     }
 
     if (organizationUser) {
-      // Regenerate workspace invite token if it has expired
-      if (organizationUser.invitationTokenExpiry && new Date() > organizationUser.invitationTokenExpiry) {
-        const newToken = uuid.v4();
-        const linkExpiryMinutes = parseInt(process.env.LINK_EXPIRY_MINUTES || '0', 10);
-        const newExpiry =
-          !isNaN(linkExpiryMinutes) && linkExpiryMinutes > 0
-            ? new Date(Date.now() + linkExpiryMinutes * 60 * 1000)
-            : null;
-        await this.organizationUsersRepository.update(organizationUser.id, {
-          invitationToken: newToken,
-          invitationTokenExpiry: newExpiry,
-        });
-        organizationUser.invitationToken = newToken;
-        organizationUser.invitationTokenExpiry = newExpiry;
-      }
+      const invite = newInvitation();
+      await this.organizationUsersRepository.update(organizationUser.id, invite);
+      Object.assign(organizationUser, invite);
 
       const invitedOrganization = await this.organizationRepository.findOne({
         where: { id: organizationUser.organizationId },
         select: ['name', 'id'],
       });
       if (existingUser.invitationToken) {
-        /* Not activated. Regenerate User-level token on re-invite. */
-        const isCloud = getTooljetEdition() === 'cloud';
-        const newUserToken = uuid.v4();
-        const linkExpiryMinutes = parseInt(process.env.LINK_EXPIRY_MINUTES || '0', 10);
-        const newUserTokenExpiry =
-          isCloud && !isNaN(linkExpiryMinutes) && linkExpiryMinutes > 0
-            ? new Date(Date.now() + linkExpiryMinutes * 60 * 1000)
-            : null;
-        await this.userRepository.updateOne(existingUser.id, {
-          invitationToken: newUserToken,
-          ...(isCloud && { invitationTokenExpiry: newUserTokenExpiry }),
-        });
+        const setup = newInvitation();
+        await this.userRepository.updateOne(existingUser.id, setup);
         this.eventEmitter.emit('emailEvent', {
           type: EMAIL_EVENTS.SEND_WELCOME_EMAIL,
           payload: {
             to: existingUser.email,
             name: existingUser.firstName,
-            invitationtoken: newUserToken,
+            invitationtoken: setup.invitationToken,
             organizationInvitationToken: organizationUser.invitationToken,
             organizationId: organizationUser.organizationId,
             organizationName: invitedOrganization.name,
             sender: senderName || null,
             redirectTo: redirectTo,
-            invitationTokenExpiry: isCloud ? newUserTokenExpiry : organizationUser.invitationTokenExpiry,
+            invitationTokenExpiry: organizationUser.invitationTokenExpiry,
           },
         });
         return;
@@ -785,24 +772,16 @@ export class OnboardingService implements IOnboardingService {
     }
 
     if (existingUser?.invitationToken) {
-      const linkExpiryMinutes = parseInt(process.env.LINK_EXPIRY_MINUTES || '0', 10);
-      const newUserTokenExpiry =
-        !isNaN(linkExpiryMinutes) && linkExpiryMinutes > 0
-          ? new Date(Date.now() + linkExpiryMinutes * 60 * 1000)
-          : null;
-      const newUserToken = uuid.v4();
-      await this.userRepository.updateOne(existingUser.id, {
-        invitationToken: newUserToken,
-        invitationTokenExpiry: newUserTokenExpiry,
-      });
+      const setup = newInvitation();
+      await this.userRepository.updateOne(existingUser.id, setup);
       this.eventEmitter.emit('emailEvent', {
         type: EMAIL_EVENTS.SEND_WELCOME_EMAIL,
         payload: {
           to: existingUser.email,
           name: existingUser.firstName,
-          invitationtoken: newUserToken,
+          invitationtoken: setup.invitationToken,
           organizationId: existingUser.defaultOrganizationId,
-          invitationTokenExpiry: newUserTokenExpiry,
+          invitationTokenExpiry: setup.invitationTokenExpiry,
         },
       });
       return;

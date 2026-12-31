@@ -1,6 +1,6 @@
 import * as request from 'supertest';
 import { INestApplication } from '@nestjs/common';
-import { createUser, initTestApp, closeTestApp, login, findEntityOrFail } from 'test-helper';
+import { createUser, initTestApp, closeTestApp, login, findEntityOrFail, updateEntity } from 'test-helper';
 import { User } from 'src/entities/user.entity';
 import * as path from 'path';
 
@@ -30,6 +30,15 @@ describe('UsersController', () => {
       const loggedUser = await login(app);
       userData['tokenCookie'] = loggedUser.tokenCookie;
 
+      await updateEntity(User, user.id, {
+        forgotPasswordToken: 'ordinary',
+        forgotPasswordTokenExpiry: new Date(Date.now() + 60000),
+        expiredPasswordToken: 'expired-password',
+        expiredPasswordTokenExpiry: new Date(Date.now() + 60000),
+        passwordRetryCount: 5,
+        passwordLockedUntil: new Date(Date.now() + 60000),
+      });
+
       const response = await request(app.getHttpServer())
         .patch('/api/profile/password')
         .set('tj-workspace-id', user.defaultOrganizationId)
@@ -39,6 +48,14 @@ describe('UsersController', () => {
       expect(response.statusCode).toBe(200);
       const updatedUser = await findEntityOrFail(User, { email: user.email } as any);
       expect(updatedUser.password).not.toEqual(oldPassword);
+      expect(updatedUser).toMatchObject({
+        forgotPasswordToken: null,
+        forgotPasswordTokenExpiry: null,
+        expiredPasswordToken: null,
+        expiredPasswordTokenExpiry: null,
+        passwordRetryCount: 0,
+        passwordLockedUntil: null,
+      });
     });
 
     it('should not allow users to update their password if entered current password is wrong', async () => {

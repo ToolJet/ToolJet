@@ -4,6 +4,7 @@ import { SSOType, SSOConfigs } from '@entities/sso_config.entity';
 import UserResponse from '../oauth/models/user_response';
 
 export interface IAuthUtilService {
+  checkPassword(user: User, password: string): Promise<void>;
   validateLoginUser(email: string, password: string, organizationId?: string): Promise<User>;
   getSignupUserOnboardingDetails(user: User): Promise<{
     userId: string;

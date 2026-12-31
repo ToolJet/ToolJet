@@ -1,3 +1,4 @@
+import { recoveryRedirect, recoverySlug } from '../../recoveryRedirect';
 import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { OnboardingBackgroundWrapper } from '@/modules/onboarding/components';
@@ -11,8 +12,8 @@ import { LinkExpiredCard } from '@/modules/common/components';
 const ResetPasswordPage = () => {
   const { token } = useParams();
   const [searchParams] = useSearchParams();
-  const redirectTo = searchParams.get('redirectTo') || null;
-  const orgSlug = searchParams.get('oid') || null;
+  const redirectTo = recoveryRedirect(searchParams.get('redirectTo'));
+  const orgSlug = recoverySlug(searchParams.get('oid'));
   const [showResponseScreen, setShowResponseScreen] = useState(false);
   const [tokenStatus, setTokenStatus] = useState('loading'); // 'loading' | 'valid' | 'expired' | 'invalid'
 

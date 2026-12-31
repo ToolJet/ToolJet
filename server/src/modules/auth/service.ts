@@ -10,7 +10,8 @@ import {
 import { User } from '@entities/user.entity';
 import { Organization } from 'src/entities/organization.entity';
 import { SSOConfigs } from 'src/entities/sso_config.entity';
-import { EntityManager } from 'typeorm';
+import { linkDeadline, linkExpired, resetTokenDigest } from '@helpers/account-links';
+import { EntityManager, LessThan, Raw } from 'typeorm';
 import { USER_STATUS, WORKSPACE_USER_STATUS } from '@modules/users/constants/lifecycle';
 import { isSuperAdmin, generateNextNameAndSlug, validatePasswordDomain } from 'src/helpers/utils.helper';
 import { dbTransactionWrap } from 'src/helpers/database.helper';
@@ -66,10 +67,7 @@ export class AuthService implements IAuthService {
       if (!user || !user.password) {
         throw new UnauthorizedException('Invalid credentials');
       }
-      const isPasswordMatching = await bcrypt.compare(password, user?.password);
-      if (!isPasswordMatching) {
-        throw new UnauthorizedException('Invalid credentials');
-      }
+      await this.authUtilService.checkPassword(user, password);
       if (user.passwordExpiry && new Date() > user.passwordExpiry) {
         throw new ForbiddenException({ message: 'PASSWORD_EXPIRED', email: user.email });
       }
@@ -168,6 +166,7 @@ export class AuthService implements IAuthService {
       const updateData = {
         ...(shouldUpdateDefaultOrgId && { defaultOrganizationId: organization?.id }),
         passwordRetryCount: 0,
+        passwordLockedUntil: null,
         forgotPasswordToken: null,
         forgotPasswordTokenExpiry: null,
       };
@@ -256,50 +255,49 @@ export class AuthService implements IAuthService {
     return await this.sessionUtilService.switchOrganization(response, newOrganizationId, user, isNewOrganization);
   }
 
+  private async findReset(token: string) {
+    if (typeof token !== 'string' || !token) return null;
+    const digest = resetTokenDigest(token);
+    const ordinary = await this.userRepository.getUser({ forgotPasswordToken: digest });
+    const user = ordinary ?? (await this.userRepository.getUser({ expiredPasswordToken: digest }));
+    if (user?.status !== USER_STATUS.ACTIVE || (!ordinary && !this.passwordExpired(user))) return null;
+    const deadline = ordinary ? user.forgotPasswordTokenExpiry : user.expiredPasswordTokenExpiry;
+    return { user, digest, expiredPasswordFlow: !ordinary, expired: linkExpired(deadline) };
+  }
+
+  private passwordExpired(user: User): boolean {
+    return !!user.passwordExpiry && user.passwordExpiry.getTime() < Date.now();
+  }
+
   async resetPassword(token: string, password: string) {
     validatePasswordServer(password);
-
-    // Try forgot password token first
-    let user = await this.userRepository.getUser({ forgotPasswordToken: token });
-    let isExpiredPasswordFlow = false;
-
-    if (!user) {
-      // Try expired password token (no link expiry for this flow)
-      user = await this.userRepository.getUser({ expiredPasswordToken: token });
-      isExpiredPasswordFlow = true;
-    }
-
-    if (!user) {
-      throw new NotFoundException(
-        'Invalid Reset Password URL. Please ensure you have the correct URL for resetting your password.'
-      );
-    }
-
-    if (!isExpiredPasswordFlow && user.forgotPasswordTokenExpiry && new Date() > user.forgotPasswordTokenExpiry) {
-      throw new GoneException('Reset password link has expired. Please request a new one.');
-    }
-
-    if (isExpiredPasswordFlow) {
-      const isSamePassword = await bcrypt.compare(password, user.password);
-      if (isSamePassword) {
-        throw new BadRequestException('New password must be different from your current password.');
-      }
+    const reset = await this.findReset(token);
+    const invalidLink =
+      'Invalid Reset Password URL. Please ensure you have the correct URL for resetting your password.';
+    if (!reset) throw new NotFoundException(invalidLink);
+    if (reset.expired) throw new GoneException('Reset password link has expired. Please request a new one.');
+    const { user, digest, expiredPasswordFlow } = reset;
+    if (expiredPasswordFlow && (await bcrypt.compare(password, user.password))) {
+      throw new BadRequestException('New password must be different from your current password.');
     }
 
     const rawExpiryDays = parseInt(process.env.PASSWORD_EXPIRY_DAYS || '0', 10);
     const passwordExpiry =
       !isNaN(rawExpiryDays) && rawExpiryDays > 0 ? new Date(Date.now() + rawExpiryDays * 24 * 60 * 60 * 1000) : null;
 
-    await this.userRepository.updateOne(user.id, {
-      password,
-      forgotPasswordToken: null,
-      forgotPasswordTokenExpiry: null,
-      ...(isExpiredPasswordFlow && { expiredPasswordToken: null }),
-      passwordRetryCount: 0,
-      passwordExpiry,
+    await dbTransactionWrap(async (manager: EntityManager) => {
+      const unexpired = Raw<Date>((column) => `${column} > clock_timestamp()`);
+      const condition = expiredPasswordFlow
+        ? { expiredPasswordToken: digest, expiredPasswordTokenExpiry: unexpired, passwordExpiry: LessThan(new Date()) }
+        : { forgotPasswordToken: digest, forgotPasswordTokenExpiry: unexpired };
+      const changed = await this.userRepository.updateIf(
+        { id: user.id, status: USER_STATUS.ACTIVE, ...condition },
+        { password, passwordExpiry },
+        manager
+      );
+      if (!changed) throw new NotFoundException(invalidLink);
+      await this.sessionUtilService.terminateAllSessions(user.id, undefined, manager);
     });
-
-    await this.sessionUtilService.terminateAllSessions(user.id);
 
     RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, {
       userId: user.id,
@@ -310,20 +308,39 @@ export class AuthService implements IAuthService {
   }
 
   async forgotPassword(email: string, redirectTo?: string, orgSlug?: string) {
-    const user = await this.userRepository.findByEmail(email);
-    if (!user) {
-      // No need to throw error - To prevent Username Enumeration vulnerability
-      return;
-    }
-    if (user.status === USER_STATUS.ARCHIVED) {
-      throw new BadRequestException('You have been archived from this instance. Contact super admin to know more');
-    }
-    const forgotPasswordToken = uuid.v4();
-    const linkExpiryMinutes = parseInt(process.env.LINK_EXPIRY_MINUTES || '0', 10);
-    const forgotPasswordTokenExpiry =
-      !isNaN(linkExpiryMinutes) && linkExpiryMinutes > 0 ? new Date(Date.now() + linkExpiryMinutes * 60 * 1000) : null;
+    return this.sendReset('forgot', email, redirectTo, orgSlug);
+  }
 
-    await this.userRepository.updateOne(user.id, { forgotPasswordToken, forgotPasswordTokenExpiry });
+  async verifyResetToken(token: string): Promise<{ valid: boolean; reason?: string }> {
+    const reset = await this.findReset(token);
+    if (!reset) return { valid: false, reason: 'invalid' };
+    return reset.expired ? { valid: false, reason: 'expired' } : { valid: true };
+  }
+
+  async passwordExpiredReset(email: string, redirectTo?: string, orgSlug?: string): Promise<void> {
+    return this.sendReset('expired', email, redirectTo, orgSlug);
+  }
+
+  private async sendReset(flow: 'forgot' | 'expired', email: string, redirectTo?: string, orgSlug?: string) {
+    const user = await this.userRepository.findByEmail(email);
+    const expired = flow === 'expired';
+    if (user?.status !== USER_STATUS.ACTIVE || (expired && !this.passwordExpired(user))) return;
+
+    const token = uuid.v4();
+    const digest = resetTokenDigest(token);
+    const deadline = linkDeadline('reset');
+    const saved = await this.userRepository.updateIf(
+      {
+        id: user.id,
+        status: USER_STATUS.ACTIVE,
+        password: user.password,
+        ...(expired && { passwordExpiry: LessThan(new Date()) }),
+      },
+      expired
+        ? { expiredPasswordToken: digest, expiredPasswordTokenExpiry: deadline }
+        : { forgotPasswordToken: digest, forgotPasswordTokenExpiry: deadline }
+    );
+    if (!saved) return;
 
     RequestContext.setLocals(AUDIT_LOGS_REQUEST_CONTEXT_KEY, {
       userId: user.id,
@@ -331,60 +348,14 @@ export class AuthService implements IAuthService {
       resourceId: user.id,
       resourceName: user.email,
     });
-
     this.eventEmitter.emit('emailEvent', {
-      type: EMAIL_EVENTS.SEND_PASSWORD_RESET_EMAIL,
+      type: expired ? EMAIL_EVENTS.SEND_PASSWORD_EXPIRED_RESET_EMAIL : EMAIL_EVENTS.SEND_PASSWORD_RESET_EMAIL,
       payload: {
-        to: email,
-        token: forgotPasswordToken,
-        firstName: user.firstName,
-        organizationId: user.defaultOrganizationId,
-        forgotPasswordTokenExpiry,
-        ...(redirectTo && { redirectTo }),
-        ...(orgSlug && { orgSlug }),
-      },
-    });
-  }
-
-  async verifyResetToken(token: string): Promise<{ valid: boolean; reason?: string }> {
-    // Check forgot password token (has expiry)
-    const userByForgot = await this.userRepository.getUser({ forgotPasswordToken: token });
-    if (userByForgot) {
-      if (userByForgot.forgotPasswordTokenExpiry && new Date() > userByForgot.forgotPasswordTokenExpiry) {
-        return { valid: false, reason: 'expired' };
-      }
-      return { valid: true };
-    }
-
-    // Check expired password token (no expiry)
-    const userByExpired = await this.userRepository.getUser({ expiredPasswordToken: token });
-    if (userByExpired) return { valid: true };
-
-    // Token not found — already used or never existed
-    return { valid: false, reason: 'invalid' };
-  }
-
-  async passwordExpiredReset(email: string, redirectTo?: string, orgSlug?: string): Promise<void> {
-    const user = await this.userRepository.findByEmail(email);
-    if (!user) {
-      // Prevent username enumeration
-      return;
-    }
-
-    // Re-use existing token if present to support re-send without invalidating the link
-    let token = user.expiredPasswordToken;
-    if (!token) {
-      token = uuid.v4();
-      await this.userRepository.updateOne(user.id, { expiredPasswordToken: token });
-    }
-
-    this.eventEmitter.emit('emailEvent', {
-      type: EMAIL_EVENTS.SEND_PASSWORD_EXPIRED_RESET_EMAIL,
-      payload: {
-        to: email,
+        to: user.email,
         token,
         firstName: user.firstName,
         organizationId: user.defaultOrganizationId,
+        forgotPasswordTokenExpiry: deadline,
         ...(redirectTo && { redirectTo }),
         ...(orgSlug && { orgSlug }),
       },

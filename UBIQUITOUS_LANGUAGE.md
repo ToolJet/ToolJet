@@ -18,6 +18,7 @@ The "Also appears as" column maps only names that genuinely occur in code, docs,
 | **User Source** | How a user was created: signup, invite, google, git, openid, ldap, saml, workspace_signup | Auth method (that's the protocol, not the creation path) |
 | **Super Admin** | An instance-level administrator with unrestricted access across all workspaces, ToolJet Database, and instance settings | — |
 | **Session** | An authenticated login session tied to a user, device, and expiry | Token (a session contains tokens, but is not one) |
+| **Password lockout** | Temporary pause on password sign-in after repeated failures (`User.passwordLockedUntil`). Users can still reset their password. | Account suspension, link expiry |
 | **MFA** | Multi-factor authentication via OTP at login, per user (`UserMfaRepository`; EE feature) | 2FA (acceptable informal) |
 | **Onboarding** | The first-run setup flow for new users | — |
 

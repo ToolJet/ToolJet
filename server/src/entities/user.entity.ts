@@ -117,6 +117,9 @@ export class User extends BaseEntity {
   @Column({ name: 'expired_password_token', nullable: true, default: null })
   expiredPasswordToken: string;
 
+  @Column({ name: 'expired_password_token_expiry', type: 'timestamptz', nullable: true })
+  expiredPasswordTokenExpiry: Date | null;
+
   @Column({ name: 'password_digest' })
   password: string;
 
@@ -145,6 +148,9 @@ export class User extends BaseEntity {
 
   @Column({ name: 'password_retry_count' })
   passwordRetryCount: number;
+
+  @Column({ name: 'password_locked_until', type: 'timestamptz', nullable: true })
+  passwordLockedUntil: Date | null;
 
   @Column({ name: 'mfa_enabled', default: false })
   mfaEnabled: boolean;

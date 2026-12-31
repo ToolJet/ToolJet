@@ -66,11 +66,14 @@ export class AppForgotPasswordDto {
 
   @IsString()
   @IsOptional()
-  @Matches(/^\/applications\//, { message: 'redirectTo must be a relative /applications/ path' })
+  @Matches(/^\/applications\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/?(?:[?#][^\\\s]*)?$/, {
+    message: 'redirectTo must be a relative /applications/ path',
+  })
   redirectTo?: string;
 
   @IsString()
   @IsOptional()
+  @Matches(/^[a-zA-Z0-9_-]+$/)
   orgSlug?: string;
 }
 

@@ -1,6 +1,7 @@
 /** App factory with caching, license mocking, and DB lifecycle for tests. */
 import { DynamicModule, INestApplication, ValidationPipe, VersioningType, VERSION_NEUTRAL } from '@nestjs/common';
 import { RedisService } from '@modules/redis/service';
+import { RedisThrottlerStorage } from '@modules/rate-limit/redis-throttler-storage';
 import { getQueueToken } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { WORKFLOW_EXECUTION_QUEUE } from '@modules/workflows/constants';
@@ -450,6 +451,14 @@ export interface InitTestAppResult {
   app: INestApplication;
 }
 
+// Each test reuses the same loopback IP and seeded accounts. Isolate their
+// counters just like the rows inside the test savepoint, including the local fallback.
+class TestThrottlerStorage extends RedisThrottlerStorage {
+  override increment(key: string, ...args: [number, number, number, string]) {
+    return super.increment(key.startsWith('auth:') ? `${key}:${_testSavepointId}` : key, ...args);
+  }
+}
+
 /** Creates or reuses a cached NestJS test app for the given edition, configured with the specified license plan. */
 export async function initTestApp(options?: InitTestAppOptions): Promise<InitTestAppResult> {
   const { edition = 'ce', plan = 'basic', freshApp = false, extraModules } = options ?? {};
@@ -493,6 +502,7 @@ export async function initTestApp(options?: InitTestAppOptions): Promise<InitTes
     ],
   });
 
+  moduleBuilder.overrideProvider(RedisThrottlerStorage).useClass(TestThrottlerStorage);
   moduleBuilder.overrideProvider(LicenseTermsService).useValue(createResilientLicenseTermsMock(plan));
 
   const moduleRef = await moduleBuilder.compile();

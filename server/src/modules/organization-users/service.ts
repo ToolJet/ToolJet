@@ -17,7 +17,7 @@ import { OrganizationUsersRepository } from '@modules/organization-users/reposit
 import { isSuperAdmin } from '@helpers/utils.helper';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InviteNewUserDto } from '@modules/organization-users/dto/invite-new-user.dto';
-import * as uuid from 'uuid';
+import { linkExpired, newInvitation } from '@helpers/account-links';
 import * as csv from 'fast-csv';
 import { EMAIL_EVENTS } from '@modules/email/constants';
 import { LicenseUserService } from '@modules/licensing/services/user.service';
@@ -252,12 +252,14 @@ export class OrganizationUsersService implements IOrganizationUsersService {
       throw new BadRequestException('User status must be archived to unarchive');
     }
 
-    const invitationToken = uuid.v4();
-    const linkExpiryMinutes = parseInt(process.env.LINK_EXPIRY_MINUTES || '0', 10);
-    const invitationTokenExpiry =
-      !isNaN(linkExpiryMinutes) && linkExpiryMinutes > 0 ? new Date(Date.now() + linkExpiryMinutes * 60 * 1000) : null;
-
+    const { invitationToken, invitationTokenExpiry } = newInvitation();
     await dbTransactionWrap(async (manager: EntityManager) => {
+      const account = organizationUser.user;
+      if (account.invitationToken && linkExpired(account.invitationTokenExpiry)) {
+        const replacement = newInvitation();
+        await this.userRepository.updateOne(account.id, replacement, manager);
+        Object.assign(account, replacement);
+      }
       await updateSecurityEntity(manager, OrganizationUser, id, {
         status: WORKSPACE_USER_STATUS.INVITED,
         source: WORKSPACE_USER_SOURCE.INVITE,

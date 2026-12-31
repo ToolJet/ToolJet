@@ -1,3 +1,4 @@
+import { positiveMinutes } from '@helpers/account-links';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
@@ -104,24 +105,25 @@ export class AuthUtilService implements IAuthUtilService {
       }
     }
 
-    const passwordRetryConfig = this.configService.get<string>('PASSWORD_RETRY_LIMIT');
-    const passwordRetryAllowed = passwordRetryConfig ? parseInt(passwordRetryConfig) : 5;
+    await this.checkPassword(user, password);
+    return user;
+  }
 
-    if (
-      this.configService.get<string>('DISABLE_PASSWORD_RETRY_LIMIT') !== 'true' &&
-      user.passwordRetryCount >= passwordRetryAllowed
-    ) {
-      throw new UnauthorizedException(
-        'Maximum password retry limit reached, please reset your password using forgot password option'
-      );
+  async checkPassword(user: User, password: string): Promise<void> {
+    const limit = Number(this.configService.get<string>('PASSWORD_RETRY_LIMIT') || 5);
+    const retryLimit = Number.isInteger(limit) && limit > 0 && limit <= 32767 ? limit : 5;
+    const enforceLimit = this.configService.get<string>('DISABLE_PASSWORD_RETRY_LIMIT') !== 'true';
+    if (enforceLimit && user.passwordRetryCount >= retryLimit && user.passwordLockedUntil > new Date()) {
+      throw new UnauthorizedException('Maximum password retry limit reached. Try again later or use Forgot Password.');
     }
 
     if (!(await bcrypt.compare(password, user.password))) {
-      await this.userRepository.update(user.id, { passwordRetryCount: user.passwordRetryCount + 1 });
+      if (enforceLimit) {
+        const minutes = positiveMinutes(this.configService.get<string>('PASSWORD_LOCKOUT_MINUTES'), 15);
+        await this.userRepository.recordFailedPassword(user, retryLimit, minutes);
+      }
       throw new UnauthorizedException('Invalid credentials');
     }
-
-    return user;
   }
 
   async getSignupUserOnboardingDetails(user: User) {

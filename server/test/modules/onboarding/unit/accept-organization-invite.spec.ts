@@ -32,7 +32,7 @@ function makeService(userRepository: any) {
 function makeOrganizationUser(userEmail: string) {
   return {
     invitationToken: 'org-invite-token',
-    invitationTokenExpiry: null,
+    invitationTokenExpiry: new Date(Date.now() + 60000),
     organizationId: 'org-1',
     user: { id: 'victim-1', email: userEmail, invitationToken: null } as unknown as User,
   };

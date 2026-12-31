@@ -31,14 +31,7 @@ export interface SendPasswordResetEmailPayload {
   forgotPasswordTokenExpiry?: Date | null;
 }
 
-export interface SendPasswordExpiredResetEmailPayload {
-  to: string;
-  token: string;
-  firstName?: string;
-  organizationId: string;
-  redirectTo?: string;
-  orgSlug?: string;
-}
+export type SendPasswordExpiredResetEmailPayload = SendPasswordResetEmailPayload;
 
 export interface SendEmailOtpPayload {
   name: string;

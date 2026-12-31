@@ -19,6 +19,12 @@ When password login is enabled then there are two ways through which a user can 
 
     <img className="screenshot-full" src="/img/user-management/profile-management/reset-password/mail.png" alt="General Settings: Reset Password" />
 
+5. Enter your new password. Sign in again on each device.
+
+Reset links expire after 30 minutes by default. Use the most recent email for the reset you requested. If you reach the email request limit, you can still use your latest valid link. Wait for the time shown before requesting another email.
+
+If a link stops working after an upgrade, request another email. For a workspace invitation, ask the workspace admin to send it again.
+
 ## Super Admin Reset Password
 
 If a user forgets their password or it needs to be updated, the super admin can easily reset the password for any user in the instance by following these steps:

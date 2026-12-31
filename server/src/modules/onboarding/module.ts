@@ -1,3 +1,4 @@
+import { RateLimitModule } from '@modules/rate-limit/module';
 import { DynamicModule } from '@nestjs/common';
 import { MetaModule } from '@modules/meta/module';
 import { InstanceSettingsModule } from '@modules/instance-settings/module';
@@ -27,6 +28,7 @@ export class OnboardingModule extends SubModule {
     return this.cacheModule(cacheKey, {
       module: OnboardingModule,
       imports: [
+        RateLimitModule,
         await MetaModule.register(configs),
         await RolesModule.register(configs),
         await InstanceSettingsModule.register(configs),
