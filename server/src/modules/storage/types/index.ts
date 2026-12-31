@@ -11,12 +11,15 @@ export interface FeaturesConfig {
 export interface StorageSettingsView {
   allowedTypes: string[];
   maxFileBytes: number;
+  /** Refuse a ZIP that holds a program, another archive or a password. Not a virus scan. */
+  blockRiskyArchives: boolean;
   connected: boolean;
 }
 
 export interface StorageSettingsInput {
   allowedTypes?: string[];
   maxFileBytes?: number;
+  blockRiskyArchives?: boolean;
 }
 
 /** A key with more access than Storage needs, found by the connection test. Saving still works with `acceptWarnings`. */
