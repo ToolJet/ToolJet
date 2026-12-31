@@ -1,3 +1,5 @@
+import { getTooljetEdition } from '@helpers/utils.helper';
+import { TOOLJET_EDITIONS } from '@modules/app/constants';
 import { isCodeModeAllowed } from '@modules/code-mode-source/constants';
 import {
   DEFAULT_PAGES_LIMIT,
@@ -68,6 +70,7 @@ export default class LicenseBase {
   private _isMfaEnabled: boolean;
   private _isCustomDomains: boolean;
   private _isAppUsageAnalytics: boolean;
+  private _isStorage: boolean;
   private _isGoogle: boolean;
   private _isGithub: boolean;
   private _isObservability: object;
@@ -106,6 +109,7 @@ export default class LicenseBase {
       this._isAppWhiteLabelling = true;
       this._isCustomDomains = true;
       this._isAppUsageAnalytics = true;
+      this._isStorage = true;
       this._plan = plan;
       return;
     }
@@ -177,6 +181,8 @@ export default class LicenseBase {
     this._isMfaEnabled = (this._features as any)?.mfa === true;
     this._isCustomDomains = this.getFeatureValue('customDomains');
     this._isAppUsageAnalytics = this.getFeatureValue('appUsageAnalytics');
+    // No feature flag: any active licence has Storage. Basic plan and Cloud are decided in the getter.
+    this._isStorage = true;
     this._isEnvMapping = this.getFeatureValue('workspaceEnv');
     this._aiPlan = (licenseData?.ai as any)?.plan || 'credits';
   }
@@ -648,6 +654,15 @@ export default class LicenseBase {
     return isEnterpriseOrTrial && this._isAppUsageAnalytics;
   }
 
+  public get storage(): boolean {
+    // Storage is EE only for now; Cloud stored terms predate the key and would read as on.
+    if (getTooljetEdition() === TOOLJET_EDITIONS.Cloud) return false;
+    if (this.IsBasicPlan) {
+      return !!this.BASIC_PLAN_TERMS.features?.storage;
+    }
+    return this._isStorage;
+  }
+
   public get multiPlayerEdit(): boolean {
     if (this.IsBasicPlan) {
       return !!this.BASIC_PLAN_TERMS.features?.multiPlayerEdit;
@@ -743,6 +758,7 @@ export default class LicenseBase {
       workflowsEnabled: this.getWorkflowsEnabled(),
       customDomain: this.customDomains,
       appUsageAnalytics: this.appUsageAnalytics,
+      storage: this.storage,
       promote: this.canPromote,
       release: this.canRelease,
       google: this.google,

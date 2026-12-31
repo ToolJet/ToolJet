@@ -37,3 +37,35 @@ describe('BaseLogoNavDropdown back link', () => {
     expect(link).toHaveAttribute('href', href);
   });
 });
+
+describe('BaseLogoNavDropdown Storage link', () => {
+  const storageLinkFor = (session, props) => {
+    // The component and the access helper import the service from different paths; both are mocked above.
+    require('@/_services').authenticationService.currentSessionValue = session;
+    require('@/_services/authentication.service').authenticationService.currentSessionValue = session;
+    const { unmount } = render(
+      <MemoryRouter>
+        <BaseLogoNavDropdown {...props} />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByTestId('app-logo'));
+    const href = screen.queryByText('Storage')?.closest('a').getAttribute('href') ?? null;
+    unmount();
+    return href;
+  };
+
+  it('links to Storage for builders and admins when the App Builder says Storage is on', () => {
+    expect([
+      storageLinkFor({ admin: true, role: { name: 'admin' }, current_organization_slug: 'ws1' }, { showStorage: true }),
+      storageLinkFor({ role: { name: 'builder' }, current_organization_slug: 'ws1' }, { showStorage: true }),
+    ]).toEqual(['/ws1/storage', '/ws1/storage']);
+  });
+
+  it('leaves Storage out without the license, for end users, and by default', () => {
+    expect([
+      storageLinkFor({ admin: true, role: { name: 'admin' } }, { showStorage: false }),
+      storageLinkFor({ role: { name: 'end-user' } }, { showStorage: true }),
+      storageLinkFor({ admin: true, role: { name: 'admin' } }, {}),
+    ]).toEqual([null, null, null]);
+  });
+});

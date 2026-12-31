@@ -175,6 +175,9 @@ export function getLicenseFieldValue(type: LICENSE_FIELD, licenseInstance: Licen
     case LICENSE_FIELD.APP_USAGE_ANALYTICS:
       return licenseInstance.appUsageAnalytics;
 
+    case LICENSE_FIELD.STORAGE:
+      return licenseInstance.storage;
+
     case LICENSE_FIELD.GOOGLE:
       return licenseInstance.google;
 

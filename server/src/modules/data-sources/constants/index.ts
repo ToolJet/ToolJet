@@ -35,6 +35,7 @@ export const DefaultDataSourceKinds: DefaultDataSourceKind[] = [
   'tooljetdb',
   'workflows',
   'library',
+  'tooljetstorage',
 ];
 
 // Set on sample data source options when no restricted role could be provisioned.

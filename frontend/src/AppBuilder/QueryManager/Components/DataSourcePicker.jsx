@@ -62,10 +62,14 @@ function DataSourcePicker({ darkMode }) {
   const staticDataSourcesFullObject = useStore((state) => state.globalDataSources)?.filter(
     (gds) => gds.type === DATA_SOURCE_TYPE.STATIC
   );
+  const storageEnabled = useStore((state) => !!state.license?.featureAccess?.storage);
   const updatedStaticDataSources = staticDataSources
     .filter((source) => source.kind !== 'library' || isQueryLibraryEnabled(queryLibraryAccess))
     .filter((source) => !isQueryLibrary || !LIBRARY_UNSUPPORTED_KINDS.includes(source.kind))
     .filter((source) => {
+      if (source.kind === 'tooljetstorage') {
+        return storageEnabled && staticDataSourcesFullObject?.some((gds) => gds.kind === 'tooljetstorage');
+      }
       if (source.kind === 'workflows') {
         return staticDataSourcesFullObject?.some((gds) => gds.kind === 'workflows');
       }

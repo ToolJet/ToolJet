@@ -434,8 +434,11 @@ async function readThroughRepositories(database: string): Promise<RepositoryRead
     [MODULES.GLOBAL_DATA_SOURCE]: { isAllConfigurable: true, isAllUsable: true },
   } as unknown as UserPermissions;
   const ids = (rows: { id: string }[]) => rows.map(({ id }) => id).sort();
-  // The data phase gives every workspace the new static library data source; 3.21.58 never reads it.
-  const existingSources = (rows: { id: string; kind: string }[]) => ids(rows.filter(({ kind }) => kind !== 'library'));
+  // The data phase gives every workspace the new static library and ToolJet Storage data sources; 3.21.58 never
+  // reads them. They are new rows, not changed reads of existing ones, so they stay out of the comparison.
+  const ADDED_BY_DATA_PHASE = ['library', 'tooljetstorage'];
+  const existingSources = (rows: { id: string; kind: string }[]) =>
+    ids(rows.filter(({ kind }) => !ADDED_BY_DATA_PHASE.includes(kind)));
   try {
     const reads: RepositoryReads = {};
     for (const { id: organizationId } of await db.query('SELECT id FROM organizations ORDER BY id')) {
@@ -473,8 +476,8 @@ async function readThroughRepositories(database: string): Promise<RepositoryRead
         };
       }
       for (const { id } of await db.query(
-        'SELECT id FROM data_sources WHERE organization_id = $1 AND kind <> $2 ORDER BY id',
-        [organizationId, 'library']
+        'SELECT id FROM data_sources WHERE organization_id = $1 AND kind <> ALL($2) ORDER BY id',
+        [organizationId, ADDED_BY_DATA_PHASE]
       )) {
         read[`default version of data source ${id}`] = (
           await DataSourcesRepository.findDefaultDsvForDataSource(db.manager, id, { activeOnly: true })

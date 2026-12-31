@@ -3,6 +3,7 @@ import { getSvgIcon } from '@/_helpers/appUtils';
 import { libraryIconSource } from '@/AppBuilder/_utils/libraryQuery';
 import RunjsIcon from '@/AppBuilder/QueryManager/Icons/Icons/runjs.svg';
 import RunTooljetDbIcon from '@/AppBuilder/QueryManager/Icons/Icons/tooljetdb.svg';
+import TooljetStorageIcon from '@/AppBuilder/QueryManager/Icons/Icons/tooljetstorage.svg';
 import RunpyIcon from '@/AppBuilder/QueryManager/Icons/Icons/runpy.svg';
 import IfIcon from '@assets/images/icons/if.svg';
 import LoopIcon from '@assets/images/icons/loop.svg';
@@ -21,6 +22,8 @@ const DataSourceIcon = ({ source: given, height = 25, styles }) => {
       return <RunpyIcon style={{ height: height, width: height, marginTop: '-3px' }} />;
     case 'tooljetdb':
       return <RunTooljetDbIcon style={{ height: height, width: height, marginTop: '-3px' }} />;
+    case 'tooljetstorage':
+      return <TooljetStorageIcon style={{ height: height, width: height, marginTop: '-3px' }} />;
     case 'If condition':
       return <IfIcon style={{ height: height, width: height, marginTop: '-3px' }} />;
     case 'loop':

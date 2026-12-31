@@ -54,6 +54,7 @@ function DataSourceSelect({
   const defaultStaticDataSources = useStore((state) => state.globalDataSources)?.filter(
     (gds) => gds.type === DATA_SOURCE_TYPE.STATIC
   );
+  const storageEnabled = useStore((state) => !!state.license?.featureAccess?.storage);
   const sampleDataSource = useStore((state) => state.sampleDataSource);
   const isQueryLibrary = useStore((state) => isQueryLibraryMode(state));
   const storeDataSourceFolders = useStore((state) => state.dataSourceFolders);
@@ -153,7 +154,10 @@ function DataSourceSelect({
     const term = searchTerm.toLowerCase();
 
     // Defaults section
-    const staticSources = dataSources?.filter((gds) => gds.type === DATA_SOURCE_TYPE.STATIC) || [];
+    const staticSources =
+      dataSources?.filter(
+        (gds) => gds.type === DATA_SOURCE_TYPE.STATIC && (gds.kind !== 'tooljetstorage' || storageEnabled)
+      ) || [];
     // A query library can't hold library/runpy/workflows queries. Callback-driven menus (component Add query,
     // folder Add query) can't wait for the staged library picker; the workflow node list stages it itself.
     // A React builder app hides the script queries (RunJS, RunPy).
@@ -243,6 +247,7 @@ function DataSourceSelect({
     dataSourceFolders,
     expandedFolders,
     scriptQueriesHidden,
+    storageEnabled,
   ]);
 
   const listHeight = useMemo(

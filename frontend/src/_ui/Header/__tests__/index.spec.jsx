@@ -31,4 +31,13 @@ describe('Header section title', () => {
       expect(container.querySelector('[data-cy="dashboard-section-header"]')).toHaveTextContent('Workflows');
     }
   );
+
+  it.each(['/ws-1/storage', '/ws-1/storage/file'])(
+    'leaves the section title out on %s, which shows its own, so the header bar runs full width',
+    (path) => {
+      const { container } = renderAt(path);
+
+      expect(container.querySelector('[data-cy="dashboard-section-header"]')).toBeNull();
+    }
+  );
 });

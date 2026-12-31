@@ -6,7 +6,8 @@ import { getPrivateRoute, redirectToDashboard, routes } from '@/_helpers/routes'
 import { appendBranchName } from '@/_helpers/active-branch';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import AppLogo from '@/_components/AppLogo';
-import { canAccessTooljetDbDashboard } from '@/_helpers/utils';
+import { HardDrive } from 'lucide-react';
+import { canAccessStorage, canAccessTooljetDbDashboard } from '@/_helpers/utils';
 import { isWorkflowsFeatureEnabled } from '@/modules/common/helpers/utils';
 
 // App type -> where the "Back to ..." link goes (key in `routes`) and how it reads.
@@ -14,7 +15,7 @@ const GO_BACK_TARGETS = {
   'front-end': { routeKey: 'dashboard', label: 'apps' },
 };
 
-const BaseLogoNavDropdown = ({ darkMode, showWorkflows = false, type = 'front-end' }) => {
+const BaseLogoNavDropdown = ({ darkMode, showWorkflows = false, showStorage = false, type = 'front-end' }) => {
   const { admin } = authenticationService?.currentSessionValue ?? {};
   const isWorkflows = type === 'workflow';
   const workflowsEnabled = admin && isWorkflowsFeatureEnabled();
@@ -100,6 +101,17 @@ const BaseLogoNavDropdown = ({ darkMode, showWorkflows = false, type = 'front-en
           <SolidIcon name="workspaceconstants" width="20" viewBox="0 0 20 20" />
           <span>Workspace constants</span>
         </Link>
+        {showStorage && canAccessStorage() && (
+          <Link
+            to={getPrivateRoute('storage')}
+            className="dropdown-item tj-text tj-text-xsm"
+            target="_blank"
+            data-cy="storage-option"
+          >
+            <HardDrive size={20} color="var(--slate8)" aria-hidden="true" />
+            <span>Storage</span>
+          </Link>
+        )}
       </div>
     );
   };

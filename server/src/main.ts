@@ -23,6 +23,7 @@ import { Reflector } from '@nestjs/core';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { migrateSchemaBeforeBoot } from './migration-helpers/migrate-before-boot';
 import { MigrationRunsService } from '@modules/app/migration-runs/service';
+import { applyTrustProxy } from '@helpers/trust-proxy.helper';
 
 // Import helper functions
 import {
@@ -71,6 +72,8 @@ async function bootstrap() {
     });
     if (secretProblems.fatal) throw new Error(secretProblems.fatal);
     if (secretProblems.warning) appLogger.warn(secretProblems.warning);
+    const trustProxy = applyTrustProxy(app);
+    if (trustProxy !== undefined) appLogger.log(`✅ trust proxy set: ${JSON.stringify(trustProxy)}`);
 
     // Validate edition
     appLogger.log('Validating ToolJet edition...');

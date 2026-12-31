@@ -423,7 +423,7 @@ describe('library-query.util', () => {
   });
 
   describe('assertSupportedLibraryKind', () => {
-    it.each(['runpy', 'workflows', 'library'])('rejects %s library queries', (kind) => {
+    it.each(['runpy', 'workflows', 'library', 'tooljetstorage'])('rejects %s library queries', (kind) => {
       expect(() => assertSupportedLibraryKind(kind)).toThrow(BadRequestException);
     });
     it.each(['postgresql', 'restapi', 'runjs'])('allows %s', (kind) => {

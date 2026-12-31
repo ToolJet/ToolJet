@@ -116,7 +116,8 @@ type DefaultDataSourceName =
   | 'runjsdefault'
   | 'runpydefault'
   | 'tooljetdbdefault'
-  | 'workflowsdefault';
+  | 'workflowsdefault'
+  | 'tooljetstoragedefault';
 
 type PartialRevampedComponent =
   | 'CodeEditor'
@@ -182,6 +183,7 @@ const DefaultDataSourceNames: DefaultDataSourceName[] = [
   'runpydefault',
   'tooljetdbdefault',
   'workflowsdefault',
+  'tooljetstoragedefault',
 ];
 const NewRevampedComponents: NewRevampedComponent[] = [
   'Text',

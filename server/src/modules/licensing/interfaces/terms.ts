@@ -40,6 +40,7 @@ export interface Terms {
     aiCreditLimits?: boolean;
     customDomains?: boolean;
     appUsageAnalytics?: boolean;
+    storage?: boolean;
     google?: boolean;
     github?: boolean;
     observability?: boolean;

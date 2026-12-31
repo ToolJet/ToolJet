@@ -14,7 +14,7 @@ function selectorWith(code: string): PluginsServiceSelector {
   const pluginsRepository = {
     findById: jest.fn().mockResolvedValue({ indexFile: { data: Buffer.from(encode(code)) } }),
   };
-  return new PluginsServiceSelector(pluginsRepository as any, {} as any);
+  return new PluginsServiceSelector(pluginsRepository as any, {} as any, {} as any);
 }
 
 describe('PluginsServiceSelector | marketplace plugin sandbox', () => {

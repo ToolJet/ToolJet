@@ -3,6 +3,7 @@ import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from
 import { SentryExceptionCaptured } from '@sentry/nestjs';
 import { Logger } from 'nestjs-pino';
 import { QueryFailedError } from 'typeorm';
+import { sanitizeOAuthUrl } from '@otel/sanitize';
 import { scrubSecretsIn } from '@helpers/secret-scrub.helper';
 
 interface ErrorResponse {
@@ -43,12 +44,21 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const response = ctx.getResponse();
       const request = ctx.getRequest();
 
+      // Same redaction as the request log: file links and OAuth flows carry credentials in the URL.
+      const url = sanitizeOAuthUrl(request.url);
+      // Such a request's failed query was bound to that credential, so its parameters are hidden too.
+      const carriedSecret = url !== request.url && exception?.parameters !== undefined;
       this.logger.error(
         {
           method: request.method,
-          url: request.url,
-          headers: pickLoggableHeaders(request.headers),
-          exception,
+          url,
+          headers: {
+            ...pickLoggableHeaders(request.headers),
+            ...(request.headers?.referer && { referer: sanitizeOAuthUrl(request.headers.referer) }),
+          },
+          exception: carriedSecret
+            ? { name: exception.name, message: exception.message, ...exception, parameters: '[REDACTED]' }
+            : exception,
         },
         exception.stack
       );

@@ -37,3 +37,8 @@ test('transaction logging removes bootstrap credentials before stringifying obje
   expect(logged).not.toContain('synthetic-browser-nonce');
   expect(logged).toContain('[REDACTED]');
 });
+
+test('the storage connection secret is redacted', () => {
+  const saved = sanitizeTraceObject({ bucket: 'files', accessKeyId: 'AKIA', secretAccessKey: 'synthetic-secret' });
+  expect(saved).toEqual({ bucket: 'files', accessKeyId: 'AKIA', secretAccessKey: '[REDACTED]' });
+});
