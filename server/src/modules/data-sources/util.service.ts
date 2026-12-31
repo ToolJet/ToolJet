@@ -1802,13 +1802,17 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     fields.forEach(({ holder, key }, index) => (holder[key] = resolvedFields[index]));
 
     const parsedOptions: Record<string, any> = {};
+    const credentialIds = Object.values<any>(options)
+      .filter((option) => option['encrypted'] && option['credential_id'])
+      .map((option) => option['credential_id']);
+    const credentialValues = credentialIds.length ? await this.credentialService.getValues(credentialIds) : new Map();
 
     for (const key of Object.keys(options)) {
       const option = options[key];
       const encrypted = option['encrypted'];
       if (encrypted) {
         const credentialId = option['credential_id'];
-        const value = await this.credentialService.getValue(credentialId);
+        const value = credentialId ? credentialValues.get(credentialId) : '';
 
         if (value.includes('{{constants') || value.includes('{{secrets')) {
           const resolved = await this.resolveConstants(
