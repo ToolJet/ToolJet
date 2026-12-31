@@ -1,6 +1,8 @@
 import { CONSOLE_METHODS, consoleLevel, evalLineOf, formatConsoleArgs } from './consoleValues';
 import type { ConsoleMethod } from './consoleValues';
 import { querySource } from './logSource';
+import { stepRef } from './trace';
+import type { TraceStepContext } from './trace';
 
 /*
   The `console` RunJS code and JavaScript transformations get in the editor: every call still goes to the browser's
@@ -19,9 +21,18 @@ interface QueryConsoleOptions {
   field: 'code' | 'transformation';
   log: DebuggerLog;
   target?: Console;
+  /**
+   * Told of each call that becomes an entry, with its method, text and place: a trace lists it as a step, and the step
+   * it returns is named on the entry.
+   */
+  onLog?: (call: {
+    method: ConsoleMethod;
+    text: string;
+    source: ReturnType<typeof querySource>;
+  }) => TraceStepContext | null | undefined | void;
 }
 
-export const createQueryConsole = ({ query, field, log, target = console }: QueryConsoleOptions): Console => {
+export const createQueryConsole = ({ query, field, log, target = console, onLog }: QueryConsoleOptions): Console => {
   const name = `${query?.name ?? 'Query'}${field === 'transformation' ? ', transformation' : ''}`;
   const wrapped: Record<string, unknown> = {};
   // The rest of the console (table, group, time…) as it is.
@@ -64,12 +75,20 @@ export const createQueryConsole = ({ query, field, log, target = console }: Quer
       }
       const line = evalLineOf(new Error().stack);
       const { text, values } = formatConsoleArgs(args);
+      const source = querySource(query?.id as string, field, line);
+      let step: TraceStepContext | undefined;
+      try {
+        step = stepRef(onLog?.({ method: method as ConsoleMethod, text, source }) || undefined);
+      } catch {
+        /* a trace that can't take the step never breaks the app's code */
+      }
       write({
         logLevel: consoleLevel(method as ConsoleMethod),
         key: line ? `${name}, line ${line}` : name,
         description: text,
         error: values ? { values } : {},
-        source: querySource(query?.id as string, field, line),
+        source,
+        ...(step ? { traceStep: step } : {}),
       });
     };
   }

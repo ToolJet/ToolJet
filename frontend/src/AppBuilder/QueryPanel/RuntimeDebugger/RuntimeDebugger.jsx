@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import cx from 'classnames';
 import { shallow } from 'zustand/shallow';
 import {
@@ -26,8 +26,10 @@ import {
   LOG_LEVELS,
   SCOPE_ALL,
   SCOPE_PAGE,
+  TRACE_FILTER,
   countLogsByLevel,
   filterLogs,
+  findTraceLog,
   formatLogDateTime,
   formatLogTime,
   getLogAction,
@@ -35,10 +37,14 @@ import {
   getLogMessage,
   getLogSource,
   getLogTitle,
+  groupKeyOf,
   groupLogs,
   hasLogDetails,
   isLogInScope,
+  isTraceLog,
 } from './runtimeDebuggerUtils';
+import TraceDetail, { TraceIcon } from './TraceDetail';
+import { formatTraceText, traceRows } from './traceView';
 import { canNavigateTo, navigateToLog } from './navigateToLog';
 // Toolbar, search, filter chips, detail header, and value styles are shared with the Inspector.
 import '@/AppBuilder/QueryPanel/RuntimeInspector/styles.scss';
@@ -74,15 +80,29 @@ const useLogAction = (log) => {
   return { label: action.label, run: () => navigateToLog(target) };
 };
 
-const LogDetail = ({ log, pageName, count = 1, firstTimestamp }) => {
+const FILTERS = [ALL_LEVELS, ...LOG_LEVELS, TRACE_FILTER];
+const filterLabel = (item) => (item === TRACE_FILTER ? 'Traces' : LEVEL_FILTER_LABELS[item]);
+
+const copyText = (log, message) => {
+  if (isTraceLog(log)) return formatTraceText(log.trace, getLogTitle(log));
+  return hasLogDetails(log) ? log.error : message;
+};
+
+const LogDetail = ({ log, pageName, count = 1, firstTimestamp, onShowLog }) => {
   const action = useLogAction(log);
   const level = getLogLevel(log);
   const message = getLogMessage(log);
+  const trace = isTraceLog(log) ? log.trace : null;
+  // The trace of the step that made this entry, and that step's number in it.
+  const partOf = useStore((state) => findTraceLog(state.debugger.logs, log.traceStep));
+  const stepNumber = partOf && traceRows(partOf.trace).find((row) => row.step.id === log.traceStep.stepId)?.number;
 
   return (
     <>
       <div className="runtime-inspector__detail-header runtime-debugger__detail-header">
-        <span className={cx('runtime-debugger__badge', `is-${level}`)}>{LEVEL_LABELS[level]}</span>
+        <span className={cx('runtime-debugger__badge', `is-${trace ? 'info' : level}`)}>
+          {trace ? 'Trace' : LEVEL_LABELS[level]}
+        </span>
         <span className="runtime-debugger__detail-title" title={getLogTitle(log)}>
           {getLogTitle(log)}
         </span>
@@ -97,7 +117,7 @@ const LogDetail = ({ log, pageName, count = 1, firstTimestamp }) => {
             <button
               type="button"
               className="runtime-inspector__icon-btn"
-              onClick={() => copyToClipboard(hasLogDetails(log) ? log.error : message)}
+              onClick={() => copyToClipboard(copyText(log, message))}
               aria-label="Copy details"
               data-cy="debugger-copy-details"
             >
@@ -107,42 +127,61 @@ const LogDetail = ({ log, pageName, count = 1, firstTimestamp }) => {
         </div>
       </div>
       <div className="runtime-inspector__values runtime-debugger__detail-body">
-        {message && <p className="runtime-debugger__message">{message}</p>}
-        <dl className="runtime-debugger__meta">
-          {log.timestamp && (
-            <>
-              <dt>Time</dt>
-              <dd>{formatLogDateTime(log.timestamp)}</dd>
-            </>
-          )}
-          {count > 1 && (
-            <>
-              <dt>Happened</dt>
-              <dd>{count} times</dd>
-              <dt>First</dt>
-              <dd>{formatLogDateTime(firstTimestamp)}</dd>
-            </>
-          )}
-          {pageName && (
-            <>
-              <dt>Page</dt>
-              <dd>{pageName}</dd>
-            </>
-          )}
-          {getLogSource(log) && (
-            <>
-              <dt>Source</dt>
-              <dd>{getLogSource(log)}</dd>
-            </>
-          )}
-          {log.kind && (
-            <>
-              <dt>Kind</dt>
-              <dd>{log.kind}</dd>
-            </>
-          )}
-        </dl>
-        {hasLogDetails(log) && (
+        {trace && <TraceDetail trace={trace} traceId={log.traceId} pageName={pageName} onShowLog={onShowLog} />}
+        {!trace && message && <p className="runtime-debugger__message">{message}</p>}
+        {!trace && (
+          <dl className="runtime-debugger__meta">
+            {log.timestamp && (
+              <>
+                <dt>Time</dt>
+                <dd>{formatLogDateTime(log.timestamp)}</dd>
+              </>
+            )}
+            {count > 1 && (
+              <>
+                <dt>Happened</dt>
+                <dd>{count} times</dd>
+                <dt>First</dt>
+                <dd>{formatLogDateTime(firstTimestamp)}</dd>
+              </>
+            )}
+            {pageName && (
+              <>
+                <dt>Page</dt>
+                <dd>{pageName}</dd>
+              </>
+            )}
+            {partOf && (
+              <>
+                <dt>Trace</dt>
+                <dd>
+                  <button
+                    type="button"
+                    className="runtime-debugger__meta-link"
+                    onClick={() => onShowLog?.(partOf)}
+                    data-cy="debugger-log-trace"
+                  >
+                    {getLogTitle(partOf)}
+                    {stepNumber ? ` · step ${stepNumber}` : ''}
+                  </button>
+                </dd>
+              </>
+            )}
+            {getLogSource(log) && (
+              <>
+                <dt>Source</dt>
+                <dd>{getLogSource(log)}</dd>
+              </>
+            )}
+            {log.kind && (
+              <>
+                <dt>Kind</dt>
+                <dd>{log.kind}</dd>
+              </>
+            )}
+          </dl>
+        )}
+        {!trace && hasLogDetails(log) && (
           <>
             <div className="runtime-debugger__section-label">Details</div>
             <CustomJSONViewer absolutePath="error" data={log.error} showPathCopy={false} />
@@ -158,15 +197,19 @@ const LogDetail = ({ log, pageName, count = 1, firstTimestamp }) => {
  * One page scope applies to every level filter (the sidebar version mixed page-scoped errors with
  * all-page logs).
  */
-const RuntimeDebugger = ({ darkMode, onClose }) => {
+const RuntimeDebugger = ({ darkMode, onClose, filtersRef }) => {
   const logs = useStore((state) => state.debugger.logs, shallow);
   const clearLogs = useStore((state) => state.debugger.clear, shallow);
   const currentPageId = useStore((state) => state.modules.canvas.currentPageId);
   const pages = useStore((state) => state.modules.canvas.pages, shallow);
 
-  const [scope, setScope] = useState(SCOPE_PAGE);
-  const [level, setLevel] = useState(ALL_LEVELS);
-  const [query, setQuery] = useState('');
+  // Remember filters between drawer tabs without keeping the log subscriptions mounted.
+  const [scope, setScope] = useState(() => filtersRef?.current?.scope ?? SCOPE_PAGE);
+  const [level, setLevel] = useState(() => filtersRef?.current?.level ?? ALL_LEVELS);
+  const [query, setQuery] = useState(() => filtersRef?.current?.query ?? '');
+  useEffect(() => {
+    if (filtersRef) filtersRef.current = { scope, level, query };
+  }, [filtersRef, scope, level, query]);
   // The selected row, by its group key: a repeat arriving replaces the group's latest entry, not the selection.
   const [selectedKey, setSelectedKey] = useState(null);
   useRelativeTimeTick();
@@ -183,6 +226,23 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
   const groups = useMemo(() => groupLogs(visibleLogs), [visibleLogs]);
   const activeGroup = groups.find((group) => group.key === selectedKey) ?? groups[0];
   const activeLog = activeGroup?.log;
+
+  // Opens an entry (a trace step's, or a step's trace): clears the level filter and search when they hide it, then
+  // the page scope, and selects its row.
+  const listRef = useRef(null);
+  const showLog = (target) => {
+    let next = { scope, currentPageId, level, query };
+    const shown = () => filterLogs([target], next).length > 0;
+    if (!shown()) next = { ...next, level: ALL_LEVELS, query: '' };
+    if (!shown()) next = { ...next, scope: SCOPE_ALL };
+    setLevel(next.level);
+    setQuery(next.query);
+    setScope(next.scope);
+    setSelectedKey(groupKeyOf(target));
+  };
+  useEffect(() => {
+    listRef.current?.querySelector('.is-selected')?.scrollIntoView?.({ block: 'nearest' });
+  }, [selectedKey]);
 
   return (
     <div className={cx('runtime-inspector runtime-debugger', { 'dark-theme': darkMode })} data-cy="runtime-debugger">
@@ -203,7 +263,7 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
           )}
         </label>
         <div className="runtime-inspector__filters" role="tablist" aria-label="Filter by level">
-          {[ALL_LEVELS, ...LOG_LEVELS].map((item) => (
+          {FILTERS.map((item) => (
             <button
               key={item}
               type="button"
@@ -216,7 +276,7 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
               onClick={() => setLevel(item)}
               data-cy={`debugger-filter-${item}`}
             >
-              {item === ALL_LEVELS ? 'All' : LEVEL_FILTER_LABELS[item]}
+              {item === ALL_LEVELS ? 'All' : filterLabel(item)}
               <span className="runtime-debugger__count">{scopedCounts[item]}</span>
             </button>
           ))}
@@ -226,9 +286,9 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
           onChange={setLevel}
           ariaLabel="Filter by level"
           dataCy="debugger-filter-select"
-          options={[ALL_LEVELS, ...LOG_LEVELS].map((item) => ({
+          options={FILTERS.map((item) => ({
             value: item,
-            label: item === ALL_LEVELS ? 'All levels' : LEVEL_FILTER_LABELS[item],
+            label: item === ALL_LEVELS ? 'All levels' : filterLabel(item),
             count: scopedCounts[item],
           }))}
         />
@@ -265,11 +325,14 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
       </div>
 
       <div className="runtime-inspector__body">
-        <ul className="runtime-debugger__list" aria-label="Logs">
+        <ul className="runtime-debugger__list" aria-label="Logs" ref={listRef}>
           {groups.map(({ key, log, count }) => {
             const logLevel = getLogLevel(log);
             const pageName = scope === SCOPE_ALL && pageNames[log.page];
-            const sourceLine = `${getLogSource(log) ?? ''}${log.key ? ` · ${log.key}` : ''}${pageName ? ` · ${pageName}` : ''}`;
+            // A trace's row leads with what started it (its title); its line under it says how it went.
+            const headline = isTraceLog(log) ? getLogTitle(log) : getLogMessage(log) || getLogTitle(log);
+            const detail = isTraceLog(log) ? getLogMessage(log) : log.key;
+            const sourceLine = `${getLogSource(log) ?? ''}${detail ? ` · ${detail}` : ''}${pageName ? ` · ${pageName}` : ''}`;
             return (
               <li key={key}>
                 <button
@@ -278,17 +341,17 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
                   onClick={() => setSelectedKey(key)}
                   data-cy="debugger-log-row"
                 >
-                  <LevelIcon level={logLevel} />
+                  {isTraceLog(log) ? <TraceIcon trace={log.trace} /> : <LevelIcon level={logLevel} />}
                   <span className="runtime-debugger__row-text">
-                    <span className="runtime-debugger__row-message" title={getLogMessage(log) || getLogTitle(log)}>
-                      {getLogMessage(log) || getLogTitle(log)}
+                    <span className="runtime-debugger__row-message" title={headline}>
+                      {headline}
                     </span>
                     <span className="runtime-debugger__row-source" title={sourceLine}>
                       {getLogSource(log)}
-                      {log.key && (
+                      {detail && (
                         <>
                           {' · '}
-                          <span>{log.key}</span>
+                          <span>{detail}</span>
                         </>
                       )}
                       {pageName && ` · ${pageName}`}
@@ -328,6 +391,7 @@ const RuntimeDebugger = ({ darkMode, onClose }) => {
               pageName={pageNames[activeLog.page]}
               count={activeGroup.count}
               firstTimestamp={activeGroup.firstTimestamp}
+              onShowLog={showLog}
             />
           ) : (
             <div className="runtime-inspector__empty">

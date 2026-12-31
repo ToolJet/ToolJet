@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { ToolTip } from '@/_components/ToolTip';
 import { getRuntimeToggleLabel } from '@/AppBuilder/panelLayout';
 
-// Collapses the bottom runtime panel; sits at the right end of the Inspector and Debugger toolbars.
+// Collapses the bottom drawer from the toolbar of the active tab.
 const RuntimePanelCloseButton = ({ tab, onClose, dataCy, className }) => {
   const label = getRuntimeToggleLabel(true, tab);
   return (

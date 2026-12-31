@@ -7,6 +7,25 @@ export const LOG_LEVELS = ['error', 'warning', 'info', 'success'];
 export const LEVEL_LABELS = { error: 'Error', warning: 'Warning', info: 'Info', success: 'Success' };
 export const LEVEL_FILTER_LABELS = { error: 'Errors', warning: 'Warnings', info: 'Info', success: 'Success' };
 
+// Traces (a click's or a page load's steps, see _stores/utils/trace.ts) have a filter of their own, beside the levels.
+export const TRACE_FILTER = 'trace';
+export const isTraceLog = (log) => log?.type === 'trace';
+
+/**
+ * The entry a trace's step made (its error, console output, query result), from the step named on the entry
+ * (`log.traceStep`). An error first when it made several.
+ */
+export const findStepLog = (logs = [], traceId, stepId) => {
+  const made = logs.filter(
+    (log) => !isTraceLog(log) && log.traceStep?.traceId === traceId && log.traceStep.stepId === stepId
+  );
+  return made.find((log) => getLogLevel(log) === 'error') ?? made[0];
+};
+
+/** The trace an entry's step belongs to, while it is still in the Debugger. */
+export const findTraceLog = (logs = [], traceStep) =>
+  traceStep ? logs.find((log) => isTraceLog(log) && log.traceId === traceStep.traceId) : undefined;
+
 export const SCOPE_PAGE = 'page';
 export const SCOPE_ALL = 'all';
 
@@ -30,6 +49,7 @@ export const getLogTitle = (log) => {
 };
 
 export const getLogSource = (log) => {
+  if (isTraceLog(log)) return 'Trace';
   if (log?.errorTarget) return log.errorTarget;
   if (log?.type === 'Custom Log') return 'Custom log';
   if (log?.type === 'navToDisablePage') return 'Navigation';
@@ -73,24 +93,40 @@ export const hasLogDetails = (log) => {
 
 export const isLogInScope = (log, scope, currentPageId) => scope === SCOPE_ALL || log?.page === currentPageId;
 
+// A trace is found by its steps too: searching "saveOrder" finds the click that ran it.
+const searchText = (log) => {
+  const text = `${getLogTitle(log)} ${getLogMessage(log)} ${getLogSource(log)}`;
+  if (!isTraceLog(log)) return text;
+  const steps = (log.trace?.steps ?? []).map((step) =>
+    [step.label, step.reason, step.condition, step.summary].filter(Boolean).join(' ')
+  );
+  return `${text} ${steps.join(' ')}`;
+};
+
+const matchesLevel = (log, level) => {
+  if (level === ALL_LEVELS) return true;
+  if (level === TRACE_FILTER) return isTraceLog(log);
+  return !isTraceLog(log) && getLogLevel(log) === level;
+};
+
 export const filterLogs = (logs = [], { scope = SCOPE_PAGE, currentPageId, level = ALL_LEVELS, query = '' } = {}) => {
   const needle = query.trim().toLowerCase();
   return logs.filter(
     (log) =>
       isLogInScope(log, scope, currentPageId) &&
-      (level === ALL_LEVELS || getLogLevel(log) === level) &&
-      (!needle || `${getLogTitle(log)} ${getLogMessage(log)} ${getLogSource(log)}`.toLowerCase().includes(needle))
+      matchesLevel(log, level) &&
+      (!needle || searchText(log).toLowerCase().includes(needle))
   );
 };
 
 export const countLogsByLevel = (logs = []) =>
   logs.reduce(
     (counts, log) => {
-      counts[getLogLevel(log)] += 1;
+      counts[isTraceLog(log) ? TRACE_FILTER : getLogLevel(log)] += 1;
       counts[ALL_LEVELS] += 1;
       return counts;
     },
-    { [ALL_LEVELS]: 0, error: 0, warning: 0, info: 0, success: 0 }
+    { [ALL_LEVELS]: 0, error: 0, warning: 0, info: 0, success: 0, [TRACE_FILTER]: 0 }
   );
 
 // A log's time in the viewer's timezone (`timeZone` undefined: the browser's), in English like the rest of the panel.
@@ -127,15 +163,19 @@ export const formatLogDateTime = (timestamp, { timeZone } = {}) => {
 };
 
 // What makes two entries the same: what they say, how bad, where from, and on which page. Not their time.
-const groupKeyOf = (log) =>
-  JSON.stringify([
-    getLogLevel(log),
-    log?.kind ?? '',
-    getLogTitle(log),
-    getLogMessage(log),
-    log?.source ?? null,
-    log?.page ?? '',
-  ]);
+// A trace is never the same as another: each run has its own steps and timing, and its key must not change while its
+// summary does, or a trace picked while it runs would lose its place.
+export const groupKeyOf = (log) =>
+  isTraceLog(log)
+    ? `trace:${log.traceId}`
+    : JSON.stringify([
+        getLogLevel(log),
+        log?.kind ?? '',
+        getLogTitle(log),
+        getLogMessage(log),
+        log?.source ?? null,
+        log?.page ?? '',
+      ]);
 
 /**
  * The list's rows: repeats of the same entry (a timer, a loop, a render that logs) in one group at the place of the

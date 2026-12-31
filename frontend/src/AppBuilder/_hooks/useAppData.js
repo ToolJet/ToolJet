@@ -56,6 +56,8 @@ import * as isolationConfig from '@ee/modules/CodeMode/AppBuilder/Widgets/Librar
 import { getCachedAppDefinition, setCachedAppDefinition } from '@/AppBuilder/_helpers/appDefinitionCache';
 import { prefetchPacksForPages } from '@/_stores/builtinPacksStore';
 import { setOnBrandColors } from '@/AppBuilder/_helpers/onBrandText';
+import { planPageLoadActions } from '@/AppBuilder/_stores/utils/tracePlan';
+import { pageLoadTrigger } from '@/AppBuilder/_stores/utils/traceLabels';
 
 const useAppData = (
   appId,
@@ -1099,6 +1101,17 @@ const useAppData = (
         }
 
         const currentPageEvents = events.filter((event) => event.target === 'page' && event.sourceId === currentPageId);
+        // The page load's trace in the Debugger: the queries it runs and its On page load actions (utils/trace.ts).
+        const { debugger: debuggerSlice } = useStore.getState();
+        const pageTrace =
+          moduleId === 'canvas'
+            ? debuggerSlice.startTrace(pageLoadTrigger(useStore.getState(), currentPageId, moduleId), moduleId)
+            : null;
+        const releasePageTrace = debuggerSlice.holdTrace(pageTrace);
+        if (pageTrace) {
+          const actions = planPageLoadActions(useStore.getState(), currentPageEvents, moduleId);
+          debuggerSlice.planTraceSteps(pageTrace, actions);
+        }
         if (isPageSwitchRef.current) {
           // Page switch: skip runOnLoadQueries and only fire onPageLoad.
           // Running runOnLoadQueries here would create an infinite loop if any
@@ -1107,11 +1120,14 @@ const useAppData = (
           // Apps that need data refresh on navigation should trigger queries from the
           // onPageLoad event instead of relying on runOnPageLoad.
           isPageSwitchRef.current = false;
-          handleEvent('onPageLoad', currentPageEvents, {}, moduleId);
+          handleEvent('onPageLoad', currentPageEvents, { trace: pageTrace }, moduleId);
+          releasePageTrace();
         } else {
-          runOnLoadQueries(moduleId).then(() => {
-            handleEvent('onPageLoad', currentPageEvents, {}, moduleId);
-          });
+          runOnLoadQueries(moduleId, null, pageTrace)
+            .then(() => {
+              handleEvent('onPageLoad', currentPageEvents, { trace: pageTrace }, moduleId);
+            })
+            .finally(releasePageTrace);
         }
       };
 

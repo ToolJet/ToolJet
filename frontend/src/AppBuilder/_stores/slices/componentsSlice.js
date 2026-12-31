@@ -41,6 +41,7 @@ import {
   resolveInputCanvasLabelLength,
 } from './componentsSliceUtils';
 import { extractQueryReferences } from '@/AppBuilder/_utils/queryPanel';
+import { dependencyTrigger } from '@/AppBuilder/QueryPanel/Performance/runtime';
 import { createDefaultFlexChildLayout } from '@/AppBuilder/Widgets/FlexContainer/flexContainer.utils';
 import { isSdkComponentType } from '@/AppBuilder/_helpers/sdkComponentTypes';
 import { packSlotRestrictionType, restrictedTypeOf } from '@/AppBuilder/_helpers/packDropRestrictions';
@@ -71,7 +72,7 @@ const suppressedQueryRerunModules = new Set();
 
 // Debounce delay for dependency-triggered query re-runs.
 // RunJS/RunPy are blocked at registerQueryDependencies and never reach here.
-function scheduleQueryRerun(queryId, queryName, kind, moduleId, getStore) {
+function scheduleQueryRerun(queryId, queryName, path, moduleId, getStore) {
   // Skip re-runs cascading from the initial-load / page-switch settle for this module.
   if (suppressedQueryRerunModules.has(moduleId)) return;
   if (queryRerunTimers.has(queryId)) {
@@ -83,7 +84,21 @@ function scheduleQueryRerun(queryId, queryName, kind, moduleId, getStore) {
     const store = getStore();
     const query = store.dataQuery?.queries?.modules?.[moduleId]?.find((q) => q.id === queryId);
     if (query?.options?.runOnDependencyChange) {
-      store.queryPanel.runQuery(queryId, queryName, undefined, undefined, {}, false, false, moduleId);
+      const trigger = dependencyTrigger(store, moduleId, path);
+      store.queryPanel.runQuery(
+        queryId,
+        queryName,
+        undefined,
+        undefined,
+        {},
+        false,
+        undefined,
+        false,
+        false,
+        moduleId,
+        undefined,
+        trigger ? { profile: { trigger } } : undefined
+      );
     }
   }, delay);
   queryRerunTimers.set(queryId, timerId);
@@ -3316,7 +3331,7 @@ export const createComponentsSlice = (set, get) => ({
         if (query?.options?.runOnDependencyChange) {
           // Use live name from store (queryIdNameMapping is updated on rename)
           const queryName = get().modules[moduleId]?.queryIdNameMapping?.[nodeData.queryId] || query.name;
-          scheduleQueryRerun(nodeData.queryId, queryName, query.kind, moduleId, get);
+          scheduleQueryRerun(nodeData.queryId, queryName, path, moduleId, get);
         }
       }
       return;

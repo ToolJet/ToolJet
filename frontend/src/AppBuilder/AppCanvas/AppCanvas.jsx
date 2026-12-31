@@ -33,6 +33,7 @@ import useCanvasResizing from './Hooks/useCanvasResizing';
 import { EDITOR_CANVAS_WIDTH, getRightPanelReservedWidth } from '@/AppBuilder/panelLayout';
 import { CodeCanvasViewport, useCodePage, useRoutePageRedirect } from '@/AppBuilder/_helpers/codeModeHooks';
 import { useIsAppPreview } from '@/AppBuilder/_hooks/useIsAppPreview';
+import { isRecording, markDisplay } from '@/AppBuilder/QueryPanel/Performance/recorder';
 
 export const AppCanvas = ({ appId, switchDarkMode, darkMode }) => {
   const { moduleId, isModuleMode, appType } = useModuleContext();
@@ -142,10 +143,14 @@ export const AppCanvas = ({ appId, switchDarkMode, darkMode }) => {
   // This is added to notify when all Suspense components have resolved
   // If everything is ready, we set the isComponentLayoutReady to true which runs the onLoadQueries
   const handleAllSuspenseResolved = useCallback(() => {
+    // Approximate display after the root canvas has had a paint opportunity, not data readiness.
+    if (isRecording() && !isCodePage && moduleId === 'canvas') {
+      requestAnimationFrame(() => requestAnimationFrame(markDisplay));
+    }
     // Need to remove this if we shift setExposedVariable Logic outside of components
     // Currently present to run onLoadQueries after the component is mounted
     setIsComponentLayoutReady(true, moduleId);
-  }, [setIsComponentLayoutReady, moduleId]);
+  }, [setIsComponentLayoutReady, moduleId, isCodePage]);
 
   // Cleanup on unmount
   useEffect(() => {
