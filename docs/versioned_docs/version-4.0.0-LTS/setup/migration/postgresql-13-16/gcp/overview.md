@@ -4,290 +4,113 @@ title: GCP PostgreSQL 13 to 16 Upgrade
 slug: /setup/postgresql-13-16/gcp/overview/
 ---
 
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
+import { PgPlan, Checklist, Steps, StartCheck } from '@site/src/components/DeployOverview';
 
-This comprehensive guide covers upgrading your Google Cloud SQL PostgreSQL from version 13 to 16 and configuring SSL certificates for ToolJet across different GCP deployment methods: Docker on GCE, Google Kubernetes Engine (GKE), and Google Cloud Run.
+PostgreSQL 13 reached its end of life in November 2025, so it no longer gets security fixes. This guide upgrades your Cloud SQL for PostgreSQL instance from version 13 to 16, and checks ToolJet's connection to it, with Docker on Compute Engine, Google Kubernetes Engine (GKE) or Cloud Run. You try the upgrade on a clone first, so production keeps running until you know it works.
 
-## Pre Requisites
+:::info What changes for ToolJet
+Cloud SQL upgrades the instance in place, so it keeps its connection details, and ToolJet keeps connecting the same way. You don't change ToolJet's settings, unless you also change how the instance accepts connections. The [deployment pages](/docs/setup/postgresql-13-16/gcp/deployment/docker/) show how to check that ToolJet is running.
+:::
 
-- Existing ToolJet deployment with PostgreSQL 13 on Google Cloud SQL
-- Google Cloud SQL PostgreSQL 13 instance
-- Administrative access to your deployment environment
-- Backup of your existing database
-- Google Cloud SDK (`gcloud`) installed and configured
-- Appropriate IAM permissions for Cloud SQL operations
+<!-- TODO verify: Cloud SQL in-place major version upgrade keeps the instance's IP addresses and SSL settings -->
 
-## Critical Safety Measures and Testing Strategy
+## Before You Begin {#pre-requisites}
 
-⚠️ **MANDATORY**: Before upgrading your production database, follow this comprehensive safety and testing approach:
+- ToolJet running on Cloud SQL for PostgreSQL 13.
+- IAM permission to clone, back up and upgrade Cloud SQL instances, and to change your ToolJet deployment.
+- The [Google Cloud CLI](https://cloud.google.com/sdk/docs/install), if you want to use the commands below instead of the console.
 
-### Phase 1: Production Database Clone Testing
+## The Upgrade Plan {#critical-safety-measures-and-testing-strategy}
 
-1. Create Production Database Clone
+<Steps items={[
+  ['Test on a clone', 'Clone production, and upgrade the clone.'],
+  ['Try ToolJet on it', 'Point a staging ToolJet at the clone, and check everything works.'],
+  ['Upgrade production', 'In a planned window, upgrade production the same way.'],
+]} />
 
-    <Tabs>
+### Phase 1: Test the Upgrade on a Clone {#phase-1-production-database-clone-testing}
 
-        <TabItem value="console" label="Google Cloud Console"> 
+Enter your names, and copy the commands. They clone production as a new instance, and upgrade the clone to PostgreSQL 16. Production isn't touched.
 
-            1. Navigate to **Cloud SQL** in the Google Cloud Console
-            2. Select your production PostgreSQL 13 instance
-            3. Click **Create Clone**
-            4. Configure clone settings:
-                - **Clone ID**: `production-pg13-clone-test`
-                - **Description**: `Test clone for PostgreSQL 16 upgrade testing`
-                - **Region**: Same as production (or different for isolation)
-                - **Zone**: Same as production or different
-                - **Machine type**: Same as production (or smaller for testing)
-                - **Storage**: Keep same settings as production
-            5. Click **Create Clone**
-            6. Wait for clone creation (10-30 minutes depending on database size)
+<PgPlan cloud="gcp" mode="test" />
 
-        </TabItem>
+<details id="tj-dropdown">
+<summary>Do it in the Google Cloud console instead</summary>
 
-        <TabItem value="CLI" label="GCloud CLI"> 
+1. **Clone production.** In **Cloud SQL**, select your PostgreSQL 13 instance, and click **Create clone**. Name the clone, for example `production-pg13-clone-test`, keep the same region and machine type, or a smaller one for testing, and click **Create clone**. It takes 10 to 30 minutes, depending on the size of the database.
+2. **Upgrade the clone.** Select the clone, and click **Upgrade**, or **Edit** and then **Go to upgrade page**. Under **Database version to upgrade**, choose **PostgreSQL 16**, and click **Continue**. Review the summary, and click **Upgrade instance**. The instance shows **Maintenance** for 15 to 45 minutes. When it's done, **Database version** shows PostgreSQL 16.
 
-            ```bash
-            # Create a clone of your production database for testing
-            gcloud sql instances clone production-instance-id \
-            production-pg13-clone-test \
-            --async
+</details>
 
-            # Monitor clone creation progress
-            gcloud sql operations list \
-            --instance=production-pg13-clone-test \
-            --limit=5
-            
-            # Wait for clone to be ready
-            gcloud sql instances describe production-pg13-clone-test \
-            --format="value(state)"
-            ```
+### Phase 2: Test ToolJet on Staging {#phase-2-staging-environment-testing}
 
-        </TabItem>
+1. **Deploy a staging ToolJet** the way you deploy production, and point it at the clone's IP address.
+2. **Check that ToolJet starts**, with no database errors in its logs:
+   <StartCheck platforms={['docker', 'kube', 'google-cloud-run']} />
+3. **Test the features you rely on**, with realistic amounts of data, and keep an eye on response times and memory:
 
-    </Tabs>
+<Checklist id="pg16-gcp-staging" title="Test on staging" items={[
+  ['login', 'Sign in, with every sign-in method you use'],
+  ['workspaces', 'Open and create workspaces'],
+  ['build', 'Build and edit apps'],
+  ['sources', 'Connect to data sources, and run queries'],
+  ['tjdb', 'Open ToolJet Database tables'],
+  ['users', 'Manage users and permissions'],
+  ['release', 'Release and share apps'],
+  ['workflows', 'Run workflows'],
+  ['api', 'Call the API, if you use it'],
+  ['files', 'Upload and download files'],
+  ['email', 'Send email, if you set it up'],
+]} />
 
-2. Upgrade Test Database to PostgreSQL 16
+### Phase 3: Plan the Production Upgrade {#phase-3-production-upgrade-planning}
 
-    <Tabs>
+Write down what you tested, how long the upgrade took, and anything you had to change. Then plan a maintenance window:
 
-        <TabItem value="console" label="Google Cloud Console"> 
+| Step | Typical time |
+|:--|:--|
+| Upgrade the database | 15 to 45 minutes, depending on its size |
+| Change ToolJet's settings, if needed | 5 to 10 minutes |
+| Test and verify | 10 to 15 minutes |
+| **Total downtime** | **30 to 70 minutes** |
 
-            1. **Navigate to your test clone instance**:
-                - Go to **Cloud SQL** → **Instances**
-                - Select your test clone: `production-pg13-clone-test`
-            2. **Start the upgrade process**:
-                - Click **Edit** (or the **Upgrade** button if visible in the Instance info section)
-                - You'll see a dialog asking "Go to instance upgrade page?"
-                - Click **Go to upgrade page**
-            3. **Choose database version**:
-                - You'll be taken to the "Upgrade database version" page
-                - The page will show:
-                    - **Current database version**: PostgreSQL 13
-                    - **Database version to upgrade**: Dropdown menu
-                - Select **PostgreSQL 16** from the dropdown
-                - Click **Continue**
-            4. **Review and confirm upgrade**:
-                - Review the upgrade summary
-                - The system will show important notes:
-                    - Cloud SQL will create a backup for you to safeguard your data
-                    - It's always a good idea to take your own pre-upgrade backup too
-                    - Review important post-upgrade steps including running ANALYZE
-                - Click **Upgrade instance** to start the process
-            5. **Monitor upgrade progress**:
-                - Wait for upgrade completion (15-45 minutes depending on database size)
-                - Instance status will show "MAINTENANCE" during upgrade
-                - Verify **Database version** shows **PostgreSQL 16** in instance details once complete
+### Phase 4: Upgrade Production {#phase-4-production-upgrade-execution}
 
-        </TabItem>
+1. **Tell everyone who uses ToolJet** about the maintenance window, well in advance.
+2. **Upgrade production** with the same steps you tested: follow the [Database Upgrade Process](/docs/setup/postgresql-13-16/gcp/db-upgrade/), then check your deployment page.
 
-        <TabItem value="CLI" label="GCloud CLI"> 
+## Additional Safety Measures {#additional-safety-measures}
 
-            ```bash
-            # Upgrade the test clone to PostgreSQL 16
-            gcloud sql instances patch production-pg13-clone-test \
-            --database-version=POSTGRES_16 \
-            --async
+### Rollback Strategy {#rollback-strategy}
 
-            # Monitor upgrade progress
-            gcloud sql operations list \
-            --instance=production-pg13-clone-test \
-            --limit=5
+Cloud SQL backs the instance up before it upgrades, and you take a backup of your own too. To go back, restore one of these backups. Restoring onto the same instance replaces its data:
 
-            # Verify upgrade completion
-            gcloud sql instances describe production-pg13-clone-test \
-            --format="value(databaseVersion)"
-            ```
+```bash
+gcloud sql backups list --instance=<instance>
+gcloud sql backups restore <BACKUP_ID> --restore-instance=<instance>
+```
 
-        </TabItem>
+<!-- TODO verify: restoring a PostgreSQL 13 backup onto the upgraded instance returns it to PostgreSQL 13, or needs a new instance -->
 
-    </Tabs>
+### Post-Upgrade Monitoring {#post-upgrade-monitoring}
 
-### Phase 2: Staging Environment Testing
+- **In the Google Cloud console**, open your instance's **Monitoring** charts, and watch CPU, memory, connections and disk I/O.
+- **In ToolJet's logs**, look for database errors, especially in the first hours.
+- **Refresh the query planner's statistics.** A major upgrade doesn't carry them over, so run `ANALYZE` in both databases:
+  ```bash
+  psql "host=<instance-ip> dbname=<PG_DB> user=<user>" -c "ANALYZE;"
+  psql "host=<instance-ip> dbname=<TOOLJET_DB> user=<user>" -c "ANALYZE;"
+  ```
 
-3. Deploy Staging ToolJet Instance
+### Cleanup After a Successful Upgrade {#cleanup-after-successful-upgrade}
 
-    1. **Set up staging environment** using your preferred deployment method:
-        - **Docker on GCE**: Follow Docker deployment section below
-        - **GKE**: Follow GKE deployment section below  
-        - **Cloud Run**: Follow Cloud Run deployment section below
-    2. **Configure staging to use the upgraded test database**:
-        - Update your configuration files (.env, ConfigMaps, etc.)
-        - Use the test database connection details
-        - Configure SSL certificates as detailed in your deployment method section
+After a week or two of stable running:
 
-4. Comprehensive Staging Testing <br/>
-    **Test all critical functionality:**
-
-    1. **Application Startup**:
-        ```bash
-        # Verify ToolJet starts successfully (adjust command based on deployment method)
-        # Docker on GCE: sudo journalctl -u tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
-        # GKE: kubectl logs deployment/tooljet -n tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
-        # Cloud Run: gcloud logging read "resource.type=cloud_run_revision" --limit=50 | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
-        ```
-    2. **Database Connectivity Testing**:
-        ```bash
-        # Test connection to upgraded database
-        psql "postgresql://username:password@test-db-ip:5432/database" -c "SELECT version();"
-        # Should show: PostgreSQL 16.x
-        ```
-    3. **Feature Testing Checklist**:
-        - [ ] User login and authentication
-        - [ ] Workspace creation and access  
-        - [ ] Application building and editing
-        - [ ] Data source connections
-        - [ ] Query execution and data display
-        - [ ] User management and permissions
-        - [ ] Application deployment and sharing
-        - [ ] API functionality
-        - [ ] File uploads and downloads
-        - [ ] Email notifications (if configured)
-    4. **Performance Testing**:
-        - Monitor response times for common operations
-        - Check query performance improvements
-        - Verify memory usage is stable
-        - Test with realistic data volumes
-    5. **SSL Certificate Validation**:
-        - Verify no SSL connection errors in logs
-        - Test secure connections work properly
-        - Confirm certificate chain validation
-
-### Phase 3: Production Upgrade Planning
-
-5. Document Findings and Plan Production Upgrade
-
-    1. **Create test results document**:
-        ```
-        PostgreSQL 16 Upgrade Test Results - GCP
-        ========================================
-        
-        Test Environment:
-        - Database: production-pg13-clone-test (cloned from production)
-        - ToolJet Version: [version]
-        - Deployment Method: [Docker on GCE/GKE/Cloud Run]
-        - Test Date: [date]
-        - GCP Region: [region]
-        
-        Functionality Test Results:
-        - User Authentication: ✅ Working
-        - Workspace Access: ✅ Working  
-        - Application Building: ✅ Working
-        - Data Sources: ✅ Working
-        - [Add all test results...]
-        
-        Performance Observations:
-        - Query Response Time: [improvement/same/degradation]
-        - Application Load Time: [timing]
-        - Memory Usage: [stable/issues]
-        - CPU Usage: [stable/issues]
-        
-        Issues Found: [None / List any issues]
-        
-        Recommended Production Upgrade: ✅ Proceed / ❌ Needs fixes
-        ```
-    2. **Plan production maintenance window**:
-        ```bash
-        # Based on staging test results, plan for:
-        # - Database upgrade time: ~15-45 minutes (depending on size)
-        # - Application configuration updates: ~5-10 minutes  
-        # - SSL certificate setup: ~5 minutes
-        # - Testing and verification: ~10-15 minutes
-        # Total estimated downtime: 35-75 minutes
-        ```
-
-### Phase 4: Production Upgrade Execution
-
-6. Communicate and Execute Production Upgrade
-    1. **User Communication Requirements**:
-        - **Inform all users** about the planned maintenance window
-        - **Provide alternate contact methods** during downtime
-        - **Set status page updates** if available
-    2. **Execute production upgrade** following the exact same steps as tested in staging
-
-### Additional Safety Measures
-
-#### Rollback Strategy
-
-If issues are discovered during production upgrade:
-
-1. Point back to original database (Fastest)
-    - Create a read replica of the original PostgreSQL 13 database before upgrade
-    - Keep original database stopped but not deleted
-    - Update ToolJet configuration to point back to original database
-    - Promote read replica to standalone instance if needed
-2. Restore from automated backup
-    1. Using Google Cloud Console
-        1. Go to **Cloud SQL** → **Instances** → Your database
-        2. Click on **Backups** tab
-        3. Find the most recent backup before upgrade
-        4. Click **Restore**
-        5. Choose to restore to a new instance or current instance
-    2. Using gcloud CLI
-        ```bash
-        # List available backups
-        gcloud sql backups list --instance=your-instance-id
-
-        # Restore from specific backup
-        gcloud sql backups restore BACKUP_ID \
-        --restore-instance=your-instance-id \
-        --backup-instance=your-instance-id
-        ```
-
-#### Post-Upgrade Monitoring
-
-1. Google Cloud Console Monitoring
-    1. Go to **Cloud SQL** → **Instances** → Your database
-    2. Click on **Monitoring** tab
-    3. Watch these metrics:
-        - **CPU utilization**
-        - **Memory utilization**
-        - **Database connections**
-        - **Read/Write operations**
-        - **Network bytes sent/received**
-2. Application Monitoring (adjust commands based on deployment method):
-    ```bash
-    # Check application logs
-    # Docker on GCE: sudo journalctl -u tooljet | tail -50
-    # GKE: kubectl logs deployment/tooljet -n tooljet --tail=50
-    # Cloud Run: gcloud logging read "resource.type=cloud_run_revision" --limit=50
-
-    # Verify database version
-    psql "postgresql://user:pass@db-ip:5432/db" -c "SELECT version();"
-    ```
-
-#### Cleanup After Successful Upgrade
-
-After 1-2 weeks of stable operation:
-1. Using Google Cloud Console:
-    1. **Delete test clone**: Go to **Cloud SQL** → Select `production-pg13-clone-test` → **Delete**
-    2. **Review backup retention**: Ensure automated backups are configured appropriately
-2. Using gcloud CLI
-    ```bash
-    # Delete the test clone instance
-    gcloud sql instances delete production-pg13-clone-test
-
-    # Verify backup configuration
-    gcloud sql instances describe your-production-instance \
-    --format="value(settings.backupConfiguration)"
-    ```
+1. **Delete the clone:**
+   ```bash
+   gcloud sql instances delete <clone>
+   ```
+2. **Review backup retention**, so automated backups are kept for as long as you need:
+   ```bash
+   gcloud sql instances describe <instance> --format="value(settings.backupConfiguration)"
+   ```

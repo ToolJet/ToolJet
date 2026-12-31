@@ -4,61 +4,80 @@ title: Verification and Troubleshooting
 slug: /setup/postgresql-13-16/aws/verification/
 ---
 
-## Verification Steps
+import { StartCheck, Symptoms, Symptom } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-### Docker
+## Verification Steps {#verification-steps}
+
+<Anchors ids="docker ami ecs kubernetes-eks" />
+
+When ToolJet connects to the upgraded database and finishes starting, it logs `TOOLJET APPLICATION STARTED SUCCESSFULLY`. Choose where you run ToolJet, and look for that line:
+
+<StartCheck platforms={['docker', 'ami', 'ecs', 'kube']} />
+
+## Common Issues and Solutions {#common-issues-and-solutions}
+
+<Anchors ids="certificate-not-found still-getting-ssl-errors database-connection-fails" />
+
+Choose the error you see in ToolJet's logs:
+
+<Symptoms>
+
+<Symptom title="RDS refuses the connection" error="no pg_hba.conf entry for host … no encryption">
+
+PostgreSQL 16 on RDS accepts only SSL connections, and ToolJet connected without SSL.
+
+1. Set `PGSSLMODE=require` on ToolJet, and on every worker.
+2. Restart ToolJet, so it reads the new value.
+
+</Symptom>
+
+<Symptom title="ToolJet doesn't trust the certificate" error="self-signed certificate in certificate chain">
+
+ToolJet connected over SSL, but doesn't have the certificate authority that signed RDS's certificate.
+
+1. Set `NODE_EXTRA_CA_CERTS` to the RDS bundle: `/home/appuser/certs/global-bundle.pem` in the ToolJet image, or `/home/ubuntu/certs/global-bundle.pem` on the AMI.
+2. Restart ToolJet. Node.js reads this variable only when it starts.
+
+Don't turn off certificate checks with `NODE_TLS_REJECT_UNAUTHORIZED=0`: it turns them off for every connection ToolJet makes.
+
+</Symptom>
+
+<Symptom title="The certificate file isn't found" error="Ignoring extra certs from …, load failed">
+
+The path in `NODE_EXTRA_CA_CERTS` doesn't point at a file ToolJet can read, so Node.js skips it, and the connection then fails with a certificate error.
+
+1. Check the path: `/home/appuser/certs/global-bundle.pem` in the ToolJet image.
+2. If you mounted your own copy, check that the file is there inside the container, and readable.
+
+</Symptom>
+
+<Symptom title="The connection times out" error="A connection timeout">
+
+ToolJet can't reach the database at all.
+
+1. Check the RDS instance's security group: it must let ToolJet in on port `5432`.
+2. Check that `PG_HOST` is the instance's endpoint, and that the instance is **Available**.
+3. Test the connection yourself, as below.
+
+</Symptom>
+
+<Symptom title="The password is rejected" error="password authentication failed for user">
+
+1. Check `PG_USER` and `PG_PASS`, and `TOOLJET_DB_USER` and `TOOLJET_DB_PASS`.
+2. Check that the user exists on the upgraded instance, and can reach both databases.
+
+</Symptom>
+
+</Symptoms>
+
+## Manual Connection Test {#manual-connection-test}
+
+To test the connection outside ToolJet, use `psql` from a machine that can reach the database, with the RDS bundle downloaded there. `verify-full` checks both the certificate and the host name:
 
 ```bash
-docker-compose logs tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
+psql "host=tooljet-db.abc123xyz.us-east-1.rds.amazonaws.com port=5432 dbname=<PG_DB> user=<user> sslmode=verify-full sslrootcert=global-bundle.pem" \
+  -c "SELECT version();"
 ```
 
-### AMI
-
-```bash
-sudo journalctl -u tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
-```
-
-### ECS
-
-```bash
-aws logs filter-log-events \
-  --log-group-name /ecs/tooljet \
-  --filter-pattern "TOOLJET APPLICATION STARTED SUCCESSFULLY"
-```
-
-### Kubernetes EKS
-
-```bash
-kubectl logs deployment/tooljet -n tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
-```
-
-## Common Issues and Solutions
-
-### Certificate Not Found
-
-**Symptoms**: `ENOENT: no such file or directory`
-
-**Solution**: Verify certificate path and permissions
-
-### Still Getting SSL Errors
-
-**Symptoms**: `SELF_SIGNED_CERT_IN_CHAIN`
-
-**Solutions**:
-1. Verify `NODE_EXTRA_CA_CERTS` is correctly set
-2. Ensure certificate file is readable
-3. Restart the application after configuration changes
-
-### Database Connection Fails
-
-**Solutions**:
-1. Check RDS security groups
-2. Verify database credentials
-3. Test connection manually
-
-## Manual Connection Test
-
-```bash
-# Test PostgreSQL connection with SSL
-psql "postgresql://username:password@your-rds-endpoint.region.rds.amazonaws.com:5432/database?sslmode=require&sslrootcert=/path/to/global-bundle.pem"
-```
+It should show `PostgreSQL 16.9`.

@@ -4,40 +4,39 @@ title: Upgrading ToolJet to the LTS Version
 slug: /setup/upgrade-to-lts/
 ---
 
-ToolJet has released its first Long Term Support (LTS) version, which provides extended support and stability for your environments. Upgrading to this LTS version ensures you benefit from the latest features and security updates while maintaining a stable and supported environment.
+import { UpgradePath, UpgradeLinks } from '@site/src/components/DeployOverview';
 
-### Check the latest LTS Version
+ToolJet's Long Term Support (LTS) versions give you a stable, supported version to build on. ToolJet releases a new LTS version every three to five months, and supports each one for at least 18 months, so you get security fixes and improvements without changing versions all the time.
 
-ToolJet will be releasing new LTS versions every 3-5 months with an end-of-life of atleast 18 months. To check the latest LTS version, visit the [ToolJet Docker Hub](https://hub.docker.com/r/tooljet/tooljet/tags) page. The LTS tags follow a naming convention with the prefix `LTS-` followed by the version number, for example `tooljet/tooljet:ee-lts-latest`.
+How you upgrade depends on the version you run now. Some versions change how apps behave, and each of those has a migration guide to read first. Tell us where you're starting, and you'll see every step on the way.
 
-### Prerequisites
+## Find Your Upgrade Path {#upgrade-path}
 
-:::warning Critical: Backup Your PostgreSQL Instance
+<UpgradePath />
 
-Before starting the upgrade process, perform a **comprehensive backup of your PostgreSQL instance** to prevent data loss. Your backup must include both required databases:
+## Check the Latest LTS Version {#check-the-latest-lts-version}
 
-1. **PG_DB** (Application Database) - Contains users, apps, and configurations
-2. **TOOLJET_DB** (Internal Database) - Contains ToolJet Database feature data
+LTS images are published on [Docker Hub](https://hub.docker.com/r/tooljet/tooljet/tags). Two kinds of tag point at them:
 
-Ensure both databases are included in your backup before proceeding with the upgrade.
+- **`tooljet/tooljet:ee-lts-latest`** always means the newest LTS version, so you get it each time you pull the image.
+- **A version tag**, such as `tooljet/tooljet:v4.x.x-lts`, stays on one version, so you decide when to upgrade.
+
+To choose between them, see [Deployment Version](/docs/setup/choose-your-tooljet).
+
+## Before You Upgrade {#prerequisites}
+
+:::warning Back up your PostgreSQL databases
+Before you upgrade, back up **both** of ToolJet's databases, so you can go back if something goes wrong:
+
+1. **`PG_DB`**, the application database, with your users, apps and settings.
+2. **`TOOLJET_DB`**, the internal database, with your ToolJet Database tables.
 :::
 
-- **ToolJet 3.0+ Requirement:** Deploying ToolJet Database is mandatory from ToolJet 3.0 onwards. For information about breaking changes, see the [ToolJet 3.0 Migration Guide](/docs/setup/upgrade-to-v3/).
+- **On a version earlier than v2.23.0-ee2.10.2?** Upgrade to v2.23.0-ee2.10.2 first, then to the LTS.
+- **Coming from ToolJet 2?** From ToolJet 3.0, ToolJet Database is required, and with it PostgREST. Read the [ToolJet 3.0 Migration Guide](/docs/setup/upgrade-to-v3/) for this and the other breaking changes.
 
-- Users on versions earlier than **v2.23.0-ee2.10.2** must first upgrade to this version before proceeding to the LTS version.
+## Upgrade on Your Platform {#upgrade-process}
 
-### Upgrade Process
+Each deployment guide has its own upgrade steps. Choose where you run ToolJet:
 
-The upgrade process depends on your deployment method. You can follow the upgrade process under the respective setup guides:
-
-- [Upgrade ToolJet on DigitalOcean](/docs/setup/digitalocean#upgrading-to-the-latest-lts-version)
-- [Upgrade ToolJet on Docker](/docs/setup/docker#upgrading-to-the-latest-lts-version)
-- [Upgrade ToolJet on AWS AMI](/docs/setup/ami#upgrading-to-the-latest-lts-version)
-- [Upgrade ToolJet on AWS ECS](/docs/setup/ecs#upgrading-to-the-latest-lts-version)
-- [Upgrade ToolJet on OpenShift](/docs/setup/openshift#upgrading-to-the-latest-lts-version)
-- [Upgrade ToolJet on Helm](/docs/setup/helm#upgrading-to-the-latest-lts-version)
-- [Upgrade ToolJet on Kubernetes](/docs/setup/kubernetes#upgrading-to-the-latest-lts-version)
-- [Upgrade ToolJet on Kubernetes(GKE)](/docs/setup/kubernetes-gke#upgrading-to-the-latest-lts-version)
-- [Upgrade ToolJet on Kubernetes(AKS)](/docs/setup/kubernetes-aks#upgrading-to-the-latest-lts-version)
-- [Upgrade ToolJet on Azure Container Apps](/docs/setup/azure-container#upgrading-to-the-latest-lts-version)
-- [Upgrade ToolJet on Google Cloud Run](/docs/setup/google-cloud-run#upgrading-to-the-latest-lts-version)
+<UpgradeLinks />

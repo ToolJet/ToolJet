@@ -15,7 +15,7 @@ import './platforms.css';
 
 const HINT = 'Point at any part to see what it does.';
 
-const USERS = {
+export const USERS = {
   id: 'users',
   icon: <Users size={18} />,
   title: 'Your users',
@@ -23,7 +23,7 @@ const USERS = {
   say: 'People open ToolJet in a browser, at the address you set in TOOLJET_HOST.',
 };
 
-const tooljet = ({ title = 'ToolJet', sub, chips = ['Server', 'PostgREST', 'Redis'], say } = {}) => ({
+export const tooljet = ({ title = 'ToolJet', sub, chips = ['Server', 'PostgREST', 'Redis'], say } = {}) => ({
   id: 'tooljet',
   logo: true,
   title,
@@ -32,7 +32,7 @@ const tooljet = ({ title = 'ToolJet', sub, chips = ['Server', 'PostgREST', 'Redi
   say: say || 'The ToolJet container runs the server, which serves the web app and its API. It also starts PostgREST, which serves ToolJet Database, and the Redis that ToolJet uses.',
 });
 
-const database = (title, sub, say) => ({
+export const database = (title, sub, say) => ({
   id: 'db',
   icon: <Database size={18} />,
   title,
@@ -236,8 +236,8 @@ const colsOf = (items) => items.reduce((n, item) => n + (item.frame ? item.items
 const weightOf = (items) => items.reduce((n, item) => n + (item.frame ? weightOf(item.items) : item.stack ? STACK_GROW : 1), 0);
 
 /** What a deployment is made of. Point at a part to read what it does. */
-export function PlatformMap({ platform }) {
-  const map = MAPS[platform];
+export function PlatformMap({ platform, map: given }) {
+  const map = given || MAPS[platform];
   const [tab, setTab] = useState(map.tabs ? map.tabs[0][0] : null);
   const [hover, setHover] = useState(null);
   const view = map.view(tab);
@@ -532,7 +532,7 @@ const kubeExpose = (kind, host, https) => {
 const EXPOSE_FILE = { gke: 'ingress.yaml', alb: 'ingress.yaml', route: 'route.yaml', nginx: 'ingress.yaml' };
 
 /** Files to copy, one at a time, picked by name. */
-function Files({ files }) {
+export function Files({ files }) {
   const [at, setAt] = useState(0);
   const file = files[Math.min(at, files.length - 1)];
   return (
@@ -1036,7 +1036,7 @@ const WORKER_COMPOSE = [
 ].join('\n');
 
 /** One container that does everything, or separate workers that share one Redis. */
-export function Workers({ platform }) {
+export function Workers({ platform, alone }) {
   const [tab, setTab] = useState('one');
   const docker = platform === 'docker';
   const kube = KUBE.includes(platform);
@@ -1049,7 +1049,7 @@ export function Workers({ platform }) {
       </div>
       {tab === 'one' ? (
         <div className="pm-workers__body" role="tabpanel">
-          <p>The simplest setup. The ToolJet {kube ? 'pod' : 'container'} runs workflow jobs itself, with the Redis built into its image, so there’s nothing else to run. The setup above already adds <code>WORKER=true</code>; to run more jobs at once, raise <code>TOOLJET_WORKFLOW_CONCURRENCY</code>.</p>
+          <p>The simplest setup. The ToolJet {kube ? 'pod' : 'container'} runs workflow jobs itself, with the Redis built into its image, so there’s nothing else to run. {alone ? <>Set <code>WORKER=true</code> on it</> : <>The setup above already adds <code>WORKER=true</code></>}; to run more jobs at once, raise <code>TOOLJET_WORKFLOW_CONCURRENCY</code>.</p>
           <Output label="Environment variables" text={'WORKER=true\nTOOLJET_WORKFLOW_CONCURRENCY=5'} />
         </div>
       ) : (

@@ -5,784 +5,247 @@ slug: /setup/workflow-temporal-to-bullmq-migration/
 sidebar_label: Workflow Migration - Temporal to BullMQ
 ---
 
-This guide helps you migrate your ToolJet workflow scheduling system from the legacy Temporal-based architecture to the new BullMQ-based system.
+import { EngineMap, Steps, WorkerPlanner, Checklist, Symptoms, Symptom } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
+
+ToolJet used to schedule and run workflows with Temporal, which meant running a Temporal server and a separate workflow worker next to ToolJet. ToolJet now uses **BullMQ**, a job queue that runs on Redis. Your workflows work exactly as before, with fewer services to run: ToolJet runs workflows itself, using the Redis built into its image, or one shared Redis when you run more than one container.
+
+This guide moves an existing deployment from Temporal to BullMQ.
 
 :::note
-This migration guide is for ToolJet version **v3.20.37-LTS and later**. Versions prior to v3.20.37-LTS used a Temporal-based workflow system.
+This guide is for ToolJet **v3.20.37-LTS and later**. Versions before v3.20.37-LTS use Temporal.
 :::
 
-## Overview
+## What Changes {#overview}
 
-ToolJet has replaced Temporal with BullMQ for workflow scheduling, significantly simplifying deployment while maintaining all existing functionality. This change eliminates the need for separate Temporal server infrastructure and provides built-in monitoring capabilities.
+<Anchors ids="why-migrate benefits-of-bullmq-based-workflows architecture-comparison" />
 
-## Why Migrate?
+Switch between the two to see what you can remove. Point at any part to see what it does.
 
-### Benefits of BullMQ-based Workflows
+<EngineMap />
 
-- **Simplified Architecture**: No need for separate Temporal server deployment
-- **Existing Infrastructure**: Leverages your existing Redis instance
-- **Better Resource Management**: Flexible worker modes for optimized scaling
-- **Improved Visibility**: Real-time job status tracking and retry capabilities
+- **A simpler deployment.** There's no Temporal server to deploy and look after.
+- **The Redis you already have.** Workflows use ToolJet's built-in Redis, or the shared Redis you add to scale out.
+- **Flexible scaling.** Run workflows in the ToolJet container, or in dedicated workers you scale on their own.
+- **Better visibility.** Follow each run's status, and retry it.
 
-### Architecture Comparison
+## How It Works {#how-it-works}
 
-| Feature | Temporal (Old) | BullMQ (New) |
-|---------|---------------|--------------|
-| External Services | Temporal Server + Redis | Redis only |
-| Deployment Complexity | High (multi-service) | Low (single-service) |
-| Infrastructure Cost | Higher | Lower |
+1. **Scheduling.** When you schedule a workflow, ToolJet saves the schedule in PostgreSQL, and creates a matching job in Redis with BullMQ.
+2. **Queues.** Two BullMQ queues hold the work: `workflow-schedule-queue` for scheduled triggers, and `workflow-execution-queue` for runs.
+3. **Workers.** Every ToolJet container with `WORKER=true` takes jobs from these queues and runs them.
+4. **Recovery.** When a worker starts, ToolJet loads every active schedule from PostgreSQL and recreates it in Redis, so no schedule is lost in a deployment.
 
-## How It Works
+## Migration Steps {#migration-steps}
 
-The new BullMQ-based workflow system operates as follows:
+<Steps items={[
+  ['Review', 'Find the Temporal variables and services in your deployment.'],
+  ['Set up Redis', 'Use the built-in Redis, or a shared one for more than one container.'],
+  ['Set the variables', 'Set WORKER=true, and point ToolJet at your Redis.'],
+  ['Deploy', 'Apply the new settings, and restart ToolJet.'],
+  ['Remove Temporal', 'Once it works, delete the Temporal server and worker.'],
+  ['Verify', 'Schedule and run a workflow, and check the logs.'],
+]} />
 
-1. **Workflow Scheduling**: When you schedule a workflow, it's stored in PostgreSQL and a corresponding job is created in Redis using BullMQ
-2. **Job Queues**: Two BullMQ queues manage workflows:
-   - `workflow-schedule-queue`: Handles scheduled workflow triggers
-   - `workflow-execution-queue`: Manages workflow execution
-3. **Worker Processing**: ToolJet instances with `WORKER=true` pick up jobs from these queues and execute them
-4. **Schedule Recovery**: On startup, the Schedule Bootstrap Service automatically loads all active schedules from PostgreSQL and recreates them in Redis, ensuring no workflows are lost during deployments
-5. **State Updates**: The frontend polls workflow execution states every 3 seconds via batch API calls
+### 1. Review Your Current Setup {#1-review-current-setup}
 
-## Migration Steps
+Find these Temporal variables in your deployment. ToolJet no longer uses them, so you'll remove them:
 
-### 1. Review Current Setup
-
-Check your current deployment for Temporal-related configurations:
-
-**Environment Variables to Remove:**
 ```bash
-# Old Temporal variables - REMOVE THESE
 ENABLE_WORKFLOW_SCHEDULING=true
 WORKFLOW_WORKER=true
 TOOLJET_WORKFLOWS_TEMPORAL_NAMESPACE=default
 TEMPORAL_SERVER_ADDRESS=temporal:7233
 ```
 
-**Services to Remove:**
-- Temporal server containers/pods
-- Temporal worker containers/pods
+Also note the Temporal services you run, which you'll remove at the end: the **Temporal server**, and the **workflow worker**, a ToolJet container or pod with `WORKFLOW_WORKER=true`.
 
-### 2. Set Up Redis
+### 2. Set Up Redis {#2-set-up-redis}
 
-:::warning
-**External Redis Requirement**: When running separate worker containers or multiple instances, an external stateful Redis instance is **required** for job queue coordination. The built-in Redis only works when the server and worker are in the same container instance (single instance deployment).
+With **one** ToolJet container, you don't need to set up anything: workflows use the Redis built into the ToolJet image.
+
+:::warning A shared Redis for more than one container
+When you run separate workers, or more than one ToolJet container, every container must use **one external Redis**, so they share the same job queues. The built-in Redis works only when the server and the worker are the same container.
 :::
 
-**Redis Requirements:**
-- **Persistence**: AOF (Append Only File) must be enabled
-- **Memory Policy**: `maxmemory-policy` must be set to `noeviction` (required by BullMQ)
-- **Version**: Redis 6.x or higher (Redis 7.x recommended)
+A shared Redis needs:
 
-**Example Redis Configuration:**
+| Setting | Value |
+|:--|:--|
+| Version | Redis 6 or later. Redis 7 is recommended. |
+| `maxmemory-policy` | `noeviction`, which BullMQ requires, so Redis never drops a job to free memory. |
+| Persistence | Append-only file (AOF) turned on, so jobs survive a Redis restart. |
+
+If you run Redis yourself, this configuration covers all three:
+
 ```conf
 # Persistence
 appendonly yes
 appendfilename "appendonly.aof"
 appendfsync everysec
 
-# Memory Management
+# Memory: BullMQ needs noeviction
 maxmemory-policy noeviction
 
-# RDB Snapshots
+# RDB snapshots
 save 900 1
 save 300 10
 save 60 10000
 ```
 
-**Redis Setup by Platform:**
+With a managed Redis, such as Amazon ElastiCache, Azure Cache for Redis or Google Cloud Memorystore, set `maxmemory-policy` to `noeviction` in its settings, and turn on the persistence it offers. For what to run on your platform, see [Workers on Your Platform](#scaling-workflows-with-dedicated-workers) below.
 
-<details id="tj-dropdown">
+### 3. Update Environment Variables {#3-update-environment-variables}
 
-<summary>Kubernetes (EKS, AKS, GKE, OpenShift)</summary>
+| Variable | Description | Default |
+|:--|:--|:--|
+| `WORKER` | Set `true` on every container that should run workflow jobs. At least one container needs it. | Unset |
+| `REDIS_HOST` | Your Redis host. Leave it unset, or `localhost`, to use the built-in Redis. | `localhost` |
+| `REDIS_PORT` | Your Redis port. | `6379` |
+| `REDIS_PASSWORD` | Your Redis password, if it needs one. | Unset |
+| `REDIS_USERNAME`, `REDIS_USER` | A Redis ACL user, if it needs one. Set both to the same name. | Unset |
+| `REDIS_DB` | The Redis database number. | `0` |
+| `REDIS_TLS` | Set `true` to connect to Redis over TLS. | `false` |
+| `TOOLJET_WORKFLOW_CONCURRENCY` | How many workflow jobs each worker runs at the same time. | `5` |
+| `WORKFLOW_TIMEOUT_SECONDS` | The longest a workflow can run, in seconds. | `60` |
 
-Deploy stateful Redis:
+With the built-in Redis, `WORKER=true` is all you need to set.
 
-```bash
-kubectl apply -f https://tooljet-deployments.s3.us-west-1.amazonaws.com/kubernetes/redis-stateful.yaml
-```
+### 4. Deploy the New Configuration {#4-deploy-updated-configuration}
 
-This creates:
-- StatefulSet with persistent storage
-- Headless Service
-- ConfigMap with production-ready configuration
-- Secret for password authentication
+Remove the Temporal variables, add the new ones, and restart ToolJet:
 
-Configure environment variables:
+- **Docker Compose:** update `.env` and `docker-compose.yaml`, then run `docker compose up -d`.
+- **Kubernetes:** update your Secret or manifests, run `kubectl apply -f <file>`, then `kubectl rollout restart deployment/tooljet`.
+- **AWS ECS:** create a new revision of the task definition with the new variables, and update the service to it.
+- **Azure Container Apps** and **Google Cloud Run:** change the environment variables, and deploy a new revision.
 
-```bash
-REDIS_HOST=redis-service.default.svc.cluster.local
-REDIS_PORT=6379
-REDIS_PASSWORD=your-secure-password
-```
+### 5. Remove the Temporal Infrastructure {#5-remove-temporal-infrastructure}
 
-</details>
+Once workflows run on BullMQ, remove the Temporal services. Use the names from your own deployment. For example:
 
-<details id="tj-dropdown">
+- **Kubernetes:**
+  ```bash
+  kubectl delete deployment temporal-server temporal-worker
+  kubectl delete service temporal-service
+  ```
+- **Docker Compose:** delete the `temporal-server` and `temporal-worker` services from `docker-compose.yaml`, then run `docker compose up -d --remove-orphans`.
+- **AWS ECS:** stop and delete the Temporal services, and deregister their task definitions.
 
-<summary>AWS ECS</summary>
+### 6. Verify the Migration {#6-verify-migration}
 
-Use Amazon ElastiCache for Redis:
-1. Create Redis cluster with:
-   - Engine version: Redis 7.x
-   - Node type: cache.t3.medium or higher
-   - Automatic failover enabled
+<Checklist id="temporal-to-bullmq" title="Check that workflows run" items={[
+  ['schedule', 'Create a scheduled workflow, and see it run on time'],
+  ['run', 'Trigger a workflow, and see it finish'],
+  ['logs', 'Check the ToolJet logs for errors'],
+]} />
 
-2. Configure parameter group:
-   - Set **maxmemory-policy** to **noeviction**
-   - Set **appendonly** to **yes**
+## Scaling Workflows with Dedicated Workers {#scaling-workflows-with-dedicated-workers}
 
-3. Add environment variables:
+<Anchors ids="why-dedicated-workers architecture deployment-configuration kubernetes-example docker-compose-example aws-ecs-example" />
 
-```bash
-REDIS_HOST=your-elasticache-endpoint.cache.amazonaws.com
-REDIS_PORT=6379
-REDIS_PASSWORD=your-redis-password
-```
+When you run a lot of workflows, you can move them to **dedicated workers**: containers that run the same image with `WORKER=true`, take jobs from the shared Redis, and serve no web traffic. The ToolJet container that serves the app sets `WORKER=false`.
 
-</details>
+- **Better use of resources.** The app and the workflows each get their own compute.
+- **Independent scaling.** Add workers as the job queue grows.
+- **Reliability.** A busy web server doesn't hold up workflows, and the other way round.
+- **Cost.** Size the web containers and the workers differently.
 
-<details id="tj-dropdown">
+### Workers on Your Platform {#workers-on-your-platform}
 
-<summary>Azure Container Apps</summary>
+Choose where you run ToolJet, then how to run workflows there:
 
-Use Azure Cache for Redis:
-1. Create Redis instance (Standard or Premium tier)
-2. Configure Redis settings for AOF and noeviction policy
-3. Add environment variables:
+<WorkerPlanner />
 
-```bash
-REDIS_HOST=your-redis.redis.cache.windows.net
-REDIS_PORT=6379
-REDIS_PASSWORD=your-redis-password
-REDIS_TLS=true
-```
+Each deployment guide covers this in full: [Docker](/docs/setup/docker#workflows), [Kubernetes](/docs/setup/kubernetes#workflows), [AWS ECS](/docs/setup/ecs#workflows), [Google Cloud Run](/docs/setup/google-cloud-run#workflows) and [Azure Container Apps](/docs/setup/azure-container#workflows).
 
-</details>
+### Worker Scaling Considerations {#worker-scaling-considerations}
 
-<details id="tj-dropdown">
+**When to add capacity:** when the queue consistently holds more than 100 jobs, when jobs take longer to start, or when workflows time out.
 
-<summary>Google Cloud Run</summary>
+**How to add it:**
 
-Use Google Cloud Memorystore for Redis:
-1. Create Redis instance with:
-   - Redis version 7.x
-   - High availability enabled
-2. Configure Redis settings via **gcloud** CLI
-3. Add environment variables:
+- **Horizontally:** run more workers.
+- **Vertically:** raise `TOOLJET_WORKFLOW_CONCURRENCY`, so each worker runs more jobs at once.
+- **Both**, as you need.
 
-```bash
-REDIS_HOST=your-memorystore-ip
-REDIS_PORT=6379
-REDIS_PASSWORD=your-redis-password
-```
+**What to watch:** how long jobs take, how many fail, Redis memory use, and the ToolJet logs.
 
-</details>
+## Monitoring and Troubleshooting {#monitoring-and-troubleshooting}
 
-### 3. Update Environment Variables
+<Anchors ids="common-issues workflows-not-executing jobs-failing-repeatedly schedules-lost-after-restart" />
 
-Add the new BullMQ workflow environment variables:
+Choose what you see:
 
-**Required Variables:**
-```bash
-# Worker Mode (required)
-# Set to 'true' to enable job processing
-WORKER=true
+<Symptoms>
 
-# Redis connection settings
-REDIS_HOST=localhost         # Default: localhost
-REDIS_PORT=6379              # Default: 6379
-REDIS_USERNAME=              # Optional: Redis username (ACL)
-REDIS_PASSWORD=              # Optional: Redis password
-REDIS_DB=0                   # Optional: Redis database number (default: 0)
-REDIS_TLS=false              # Optional: Enable TLS/SSL (set to 'true')
-```
+<Symptom title="Workflows don't run" error="Scheduled, but never run">
 
-**Note:** Only `REDIS_HOST` and `REDIS_PORT` are required. Authentication and TLS are optional.
-
-**Optional Variables:**
-```bash
-# Workflow Processor Concurrency (optional)
-# Number of workflow jobs processed concurrently per worker
-# Default: 5
-TOOLJET_WORKFLOW_CONCURRENCY=5
-
-# Workflow Timeout (optional)
-# Maximum execution time for a workflow in seconds
-# Default: 60
-WORKFLOW_TIMEOUT_SECONDS=60
-
-# Redis Configuration (optional)
-REDIS_USERNAME=          # Redis username (ACL)
-REDIS_DB=0              # Redis database number (default: 0)
-REDIS_TLS=false         # Enable TLS/SSL (set to 'true')
-```
-
-### 4. Deploy Updated Configuration
-
-Update your ToolJet deployment with the new configuration:
-
-**For Kubernetes:**
-```bash
-# Update your deployment.yaml with new environment variables
-kubectl apply -f deployment.yaml
-
-# Restart pods to apply changes
-kubectl rollout restart deployment/tooljet
-```
-
-**For Docker/Docker Compose:**
-```bash
-# Update your .env file or docker-compose.yml
-docker-compose down
-docker-compose up -d
-```
-
-**For AWS ECS:**
-- Update task definition with new environment variables
-- Create new revision and update service
-
-**For Azure Container Apps:**
-- Update environment variables in container app settings
-- Save and restart
-
-### 5. Remove Temporal Infrastructure
-
-After confirming the new setup works:
-
-**For Kubernetes:**
-```bash
-# Remove Temporal deployments
-kubectl delete deployment temporal-server
-kubectl delete deployment temporal-worker
-kubectl delete service temporal-service
-```
-
-**For Docker Compose:**
-```yaml
-# Remove Temporal services from docker-compose.yml
-# - temporal-server
-# - temporal-worker
-```
-
-**For ECS:**
-- Stop and delete Temporal task definitions
-- Remove Temporal services
-
-### 6. Verify Migration
-
-1. **Check Workflow Scheduling**: Create a new scheduled workflow in ToolJet
-2. **Verify Execution**: Trigger a workflow and confirm it executes successfully
-3. **Check Logs**: Review application logs for any errors
-
-## Scaling Workflows with Dedicated Workers
-
-For production deployments with extensive workflow usage, it's recommended to deploy dedicated worker instances that only process jobs without serving HTTP traffic.
-
-### Why Dedicated Workers?
-
-- **Better Resource Allocation**: Separate compute resources for API and job processing
-- **Independent Scaling**: Scale workers based on job queue depth
-- **Improved Reliability**: HTTP server issues don't affect job processing
-- **Cost Optimization**: Use different instance sizes for API vs workers
-
-### Architecture
-
-```
-            ┌─────────────────────────────────────────────────────────────┐
-            │                    ToolJet Deployment                       │
-            ├─────────────────────────────────────────────────────────────┤
-            │                                                             │
-            │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐       │
-            │  │ Web Server   │  │  Worker 1    │  │  Worker 2    │       │
-            │  │              │  │              │  │              │       │
-            │  │ WORKER=true  │  │ WORKER=true  │  │ WORKER=true  │       │
-            │  │              │  │              │  │              │       │
-            │  │ HTTP Requests│  │ Process Jobs │  │ Process Jobs │       │
-            │  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘       │
-            │         │                 │                 │               │
-            │         └─────────────────┼─────────────────┘               │
-            │                           │                                 │
-            └───────────────────────────┼─────────────────────────────────┘
-                                        │
-                                        ▼
-                               ┌─────────────────┐
-                               │  External Redis │
-                               │   (Stateful)    │
-                               │                 │
-                               │  - Job Queue    │
-                               │  - Persistence  │
-                               └─────────────────┘
-```
-
-### Deployment Configuration
-
-#### Kubernetes Example
-
-<details id="tj-dropdown">
-
-<summary>ToolJet App Deployment (tooljet-deployment.yaml)</summary>
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: tooljet-deployment
-spec:
-  replicas: 1
-  strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 1
-      maxSurge: 1
-  selector:
-    matchLabels:
-      component: tooljet
-  template:
-    metadata:
-      labels:
-        component: tooljet
-    spec:
-      imagePullSecrets:
-        - name: docker-secret
-      containers:
-        - name: tooljet
-          image: tooljet/tooljet:ee-lts-latest
-          imagePullPolicy: Always
-          args: ["npm", "run", "start:prod"]
-          resources:
-            limits:
-              memory: "2000Mi"
-              cpu: "2000m"
-            requests:
-              memory: "1000Mi"
-              cpu: "1000m"
-          ports:
-            - containerPort: 3000
-          readinessProbe:
-            httpGet:
-              port: 3000
-              path: /api/health
-            successThreshold: 1
-            initialDelaySeconds: 10
-            periodSeconds: 5
-            failureThreshold: 6
-          env:
-            - name: PG_HOST
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: pg_host
-            - name: PG_USER
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: pg_user
-            - name: PG_PASS
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: pg_password
-            - name: PG_DB
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: pg_db
-            - name: LOCKBOX_MASTER_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: lockbox_key
-            - name: SECRET_KEY_BASE
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: secret_key_base
-            - name: TOOLJET_HOST
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: tj_host
-            - name: REDIS_HOST
-              value: redis-service.default.svc.cluster.local
-            - name: REDIS_PORT
-              value: "6379"
-            - name: TOOLJET_DB
-              value: "tooljet_db"
-            - name: TOOLJET_DB_USER
-              value: "replace_with_postgres_database_user"
-            - name: TOOLJET_DB_HOST
-              value: "replace_with_postgres_database_host"
-            - name: TOOLJET_DB_PASS
-              value: "replace_with_postgres_database_password"
-            - name: PGRST_HOST
-              value: localhost:3002
-            - name: PGRST_SERVER_PORT
-              value: "3002"
-            - name: PGRST_JWT_SECRET
-              value: "replace_jwt_secret_here"
-            - name: PGRST_DB_PRE_CONFIG
-              value: postgrest.pre_config
-            - name: PGRST_DB_URI
-              value: postgres://TOOLJET_DB_USER:TOOLJET_DB_PASS@TOOLJET_DB_HOST:port/tooljet_db
-            - name: PGRST_LOG_LEVEL
-              value: "info"
-            - name: DEPLOYMENT_PLATFORM
-              value: "k8s"
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: tooljet-service
-spec:
-  type: LoadBalancer
-  ports:
-  - port: 80
-    targetPort: 3000
-  selector:
-    component: tooljet
-```
-
-</details>
-
-<details id="tj-dropdown">
-
-<summary>Worker Deployment (tooljet-worker.yaml)</summary>
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: tooljet-worker
-spec:
-  replicas: 2  # Scale based on job queue depth
-  strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 1
-      maxSurge: 1
-  selector:
-    matchLabels:
-      component: tooljet-worker
-  template:
-    metadata:
-      labels:
-        component: tooljet-worker
-    spec:
-      imagePullSecrets:
-        - name: docker-secret
-      containers:
-        - name: tooljet-worker
-          image: tooljet/tooljet:ee-lts-latest
-          imagePullPolicy: Always
-          args: ["npm", "run", "start:prod"]
-          resources:
-            limits:
-              memory: "2000Mi"
-              cpu: "2000m"
-            requests:
-              memory: "1000Mi"
-              cpu: "1000m"
-          # No ports - workers don't serve HTTP
-          env:
-            # Worker-specific environment variables
-            - name: WORKER
-              value: "true"
-            - name: TOOLJET_WORKFLOW_CONCURRENCY
-              value: "10"
-            - name: REDIS_HOST
-              value: redis-service.default.svc.cluster.local
-            - name: REDIS_PORT
-              value: "6379"
-            # All other environment variables same as ToolJet app
-            - name: PG_HOST
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: pg_host
-            - name: PG_USER
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: pg_user
-            - name: PG_PASS
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: pg_password
-            - name: PG_DB
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: pg_db
-            - name: LOCKBOX_MASTER_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: lockbox_key
-            - name: SECRET_KEY_BASE
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: secret_key_base
-            - name: TOOLJET_HOST
-              valueFrom:
-                secretKeyRef:
-                  name: server
-                  key: tj_host
-            - name: TOOLJET_DB
-              value: "tooljet_db"
-            - name: TOOLJET_DB_USER
-              value: "replace_with_postgres_database_user"
-            - name: TOOLJET_DB_HOST
-              value: "replace_with_postgres_database_host"
-            - name: TOOLJET_DB_PASS
-              value: "replace_with_postgres_database_password"
-            - name: PGRST_HOST
-              value: localhost:3002
-            - name: PGRST_SERVER_PORT
-              value: "3002"
-            - name: PGRST_JWT_SECRET
-              value: "replace_jwt_secret_here"
-            - name: PGRST_DB_PRE_CONFIG
-              value: postgrest.pre_config
-            - name: PGRST_DB_URI
-              value: postgres://TOOLJET_DB_USER:TOOLJET_DB_PASS@TOOLJET_DB_HOST:port/tooljet_db
-            - name: PGRST_LOG_LEVEL
-              value: "info"
-            - name: DEPLOYMENT_PLATFORM
-              value: "k8s"
-```
-
-</details>
-
-**Key Points:**
-- **ToolJet App**: Serves HTTP traffic on port 3000, `WORKER` is unset (defaults to false)
-- **Worker**: Only processes jobs with `WORKER=true`, no ports exposed
-- Both deployments use the same secrets and database configuration
-- Worker has additional workflow-specific env var: `TOOLJET_WORKFLOW_CONCURRENCY`
-- Update `REDIS_HOST` to point to your deployed Redis service
-
-#### Docker Compose Example
-
-<details id="tj-dropdown">
-
-<summary>Docker Compose Configuration</summary>
-
-```yaml
-version: '3.8'
-
-services:
-  tooljet:
-    tty: true
-    stdin_open: true
-    container_name: Tooljet-app
-    image: tooljet/tooljet:ee-lts-latest
-    platform: linux/amd64
-    restart: always
-    env_file: .env
-    ports:
-      - 80:80
-    depends_on:
-      - postgres
-      - redis
-    environment:
-      SERVE_CLIENT: "true"
-      PORT: "80"
-    command: npm run start:prod
-
-  tooljet-worker-1:
-    tty: true
-    stdin_open: true
-    platform: linux/amd64
-    container_name: tooljet-worker-1
-    image: tooljet/tooljet:ee-lts-latest
-    restart: always
-    env_file: .env
-    depends_on:
-      - postgres
-      - redis
-    environment:
-      WORKER: "true"
-      TOOLJET_WORKFLOW_CONCURRENCY: 10
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    command: npm run start:prod
-
-  redis:
-    image: redis:7
-    volumes:
-      - redis-data:/data
-    command: redis-server --appendonly yes --maxmemory-policy noeviction
-
-volumes:
-  redis-data:
-```
-
-</details>
-
-**Key Points:**
-- `tooljet` service: Web server with `WORKER` unset (defaults to false), serves HTTP on port 80
-- `tooljet-worker-1` service: Dedicated worker with `WORKER=true`, no ports exposed
-- Both services use the same `.env` file for shared configuration
-- `env_file: .env` loads common environment variables (database credentials, secrets, etc.)
-- Environment-specific variables are set directly in the `environment` section
-- Redis configured with AOF persistence and `noeviction` policy
-
-#### AWS ECS Example
-
-<details id="tj-dropdown">
-
-<summary>ECS Task Definitions</summary>
-
-**Web Service Task Definition:**
-```json
-{
-  "family": "tooljet-web",
-  "containerDefinitions": [
-    {
-      "name": "tooljet",
-      "image": "tooljet/tooljet:ee-lts-latest",
-      "portMappings": [
-        {
-          "containerPort": 3000,
-          "protocol": "tcp"
-        }
-      ],
-      "environment": [
-        {"name": "WORKER", "value": "false"},
-        {"name": "REDIS_HOST", "value": "your-elasticache-endpoint"}
-      ]
-    }
-  ]
-}
-```
-
-**Worker Service Task Definition:**
-```json
-{
-  "family": "tooljet-worker",
-  "containerDefinitions": [
-    {
-      "name": "tooljet-worker",
-      "image": "tooljet/tooljet:ee-lts-latest",
-      "portMappings": [],  // No ports needed
-      "environment": [
-        {"name": "WORKER", "value": "true"},
-        {"name": "TOOLJET_WORKFLOW_CONCURRENCY", "value": "10"},
-        {"name": "REDIS_HOST", "value": "your-elasticache-endpoint"}
-      ]
-    }
-  ]
-}
-```
-
-</details>
-
-### Worker Scaling Considerations
-
-**When to scale workers:**
-- Queue depth consistently > 100 jobs
-- Job processing latency increases
-- Workflows timing out
-
-**Scaling strategies:**
-- **Horizontal**: Add more worker replicas
-- **Vertical**: Increase `TOOLJET_WORKFLOW_CONCURRENCY`
-- **Hybrid**: Combine both approaches
-
-**Monitoring metrics:**
-- Job completion time
-- Failed job count
-- Redis memory usage
-- Application logs
-
-## Monitoring and Troubleshooting
-
-### Common Issues
-
-#### Workflows Not Executing
-
-**Symptoms:** Workflows scheduled but not running
-
-**Solutions:**
-1. Check `WORKER=true` is set in at least one instance
-2. Verify Redis connection:
+1. Make sure at least one container has `WORKER=true`.
+2. Check that ToolJet can reach Redis. From a ToolJet container, run:
    ```bash
-   # From ToolJet container
-   redis-cli -h $REDIS_HOST -p $REDIS_PORT ping
+   redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" ping
    ```
-3. Check worker logs for errors
-4. Verify `maxmemory-policy noeviction` in Redis
+   Add `-a "$REDIS_PASSWORD"` if your Redis has a password. It should answer `PONG`.
+3. Look for errors in the worker's logs.
+4. Check that Redis has `maxmemory-policy` set to `noeviction`.
 
-#### Jobs Failing Repeatedly
+</Symptom>
 
-**Symptoms:** Workflow jobs fail repeatedly
+<Symptom title="Jobs keep failing" error="Workflow jobs fail repeatedly">
 
-**Solutions:**
-1. Check application logs for error messages
-2. Verify workflow node configurations
-3. Check Redis memory usage (may be full)
-4. Review `WORKFLOW_TIMEOUT_SECONDS` setting
+1. Read the error in the ToolJet logs.
+2. Check the settings of the workflow's nodes.
+3. Check Redis memory: a full Redis can't take new jobs.
+4. If workflows stop part-way, check `WORKFLOW_TIMEOUT_SECONDS`.
 
-#### Schedules Lost After Restart
+</Symptom>
 
-**Symptoms:** Scheduled workflows don't trigger after restart
+<Symptom title="Schedules stop after a restart" error="Schedules don't trigger">
 
-**Solutions:**
-1. Check Schedule Bootstrap Service logs
-2. Verify Redis persistence (AOF) is working
-3. Confirm PostgreSQL connection is stable
-4. Check Redis has sufficient memory
+1. Check the logs from when the worker started, when ToolJet loads the schedules from PostgreSQL.
+2. Check that Redis persistence (AOF) works.
+3. Make sure the connection to PostgreSQL is stable.
+4. Check that Redis has enough memory.
 
-## FAQ
+</Symptom>
+
+</Symptoms>
+
+## FAQ {#faq}
 
 <details id="tj-dropdown">
-
 <summary>Do I need to recreate my workflows?</summary>
 
-No. All existing workflow definitions and schedules are stored in PostgreSQL and will continue to work with the new BullMQ system. The Schedule Bootstrap Service automatically loads them on startup.
-
+No. Your workflows and their schedules are stored in PostgreSQL, and keep working with BullMQ. When a worker starts, ToolJet loads them by itself.
 </details>
 
 <details id="tj-dropdown">
-
 <summary>Can I use the built-in Redis for workflows?</summary>
 
-Yes, but only for **single instance deployments** where the server and worker are in the same container. When running separate worker containers or multiple instances, an external Redis instance with proper persistence (AOF) and **maxmemory-policy noeviction** is **required** for job queue coordination.
-
+Yes, when you run **one** container, which serves the app and runs workflows. With separate workers or more than one container, you need an external Redis with persistence (AOF) and `maxmemory-policy` set to `noeviction`, so every container shares the same queues.
 </details>
 
 <details id="tj-dropdown">
+<summary>What happens to workflows that are running when I migrate?</summary>
 
-<summary>What happens to in-flight workflows during migration?</summary>
-
-In-flight workflows in the old Temporal system will not be migrated. Complete or cancel them before migration. New schedules will trigger normally in the BullMQ system.
-
+Runs in progress in Temporal aren't moved over. Let them finish, or cancel them, before you migrate. Schedules start again on BullMQ as normal.
 </details>
 
 <details id="tj-dropdown">
+<summary>Can I run Temporal and BullMQ at the same time?</summary>
 
-<summary>Can I run both Temporal and BullMQ simultaneously?</summary>
-
-No. ToolJet only supports one workflow engine at a time. Choose either Temporal (legacy) or BullMQ (recommended).
-
+No. ToolJet uses one workflow engine at a time, and versions from v3.20.37-LTS use BullMQ.
 </details>
 
 <details id="tj-dropdown">
-
 <summary>How do I monitor workflow performance?</summary>
 
-Monitor workflow performance using:
-- Application logs for job execution details
-- Redis metrics for queue depth and processing rate
-- Workflow execution history in the ToolJet UI
-- Database queries for job success/failure rates
-
+Use the ToolJet logs for each job's details, your Redis metrics for queue length and throughput, and the workflow's run history in ToolJet.
 </details>
 
 <details id="tj-dropdown">
+<summary>Which Redis version do I need?</summary>
 
-<summary>What Redis version is required?</summary>
-
-Redis 6.x or higher is required. Redis 7.x is recommended for best performance and features.
-
+Redis 6 or later. Redis 7 is recommended.
 </details>

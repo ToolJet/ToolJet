@@ -43,6 +43,7 @@ ToolJet keeps two databases apart. `PG_DB` is ToolJet's own database: your appli
 | `PG_USER` | PostgreSQL username. |
 | `PG_PASS` | PostgreSQL password. |
 | `PG_DB` | Name of ToolJet's application database. |
+| `PGSSLMODE` | Optional. Set `require` to connect to PostgreSQL over SSL, as Amazon RDS for PostgreSQL 15 and later and Azure Database for PostgreSQL expect. ToolJet's server then checks the database's certificate against Node.js's trusted certificates and [`NODE_EXTRA_CA_CERTS`](#NODE_EXTRA_CA_CERTS). For Amazon RDS, set that to `/home/appuser/certs/global-bundle.pem`, which the image includes. It applies to `TOOLJET_DB` too. Use `require` rather than another value: the PostgREST that runs in the ToolJet container reads the same variable, and doesn't accept `no-verify`, or find a root certificate for `verify-ca` and `verify-full`. |
 | `DATABASE_URL` | Optional. The database as one connection URL, instead of the separate variables. If your database doesn't support SSL, add `?sslmode=disable`, for example `postgres://PG_USER:PG_PASS@PG_HOST:5432/PG_DB?sslmode=disable`. |
 | `PG_DB_OWNER` | Optional. When ToolJet starts, it creates the `PG_DB` database and the PostgreSQL extensions it needs, which takes the `CREATEDB` permission. If you can't grant that permission, set `false` and create them yourself. Default: `true`. |
 
@@ -275,7 +276,7 @@ ToolJet sends emails through SMTP. A super admin configures SMTP under **Setting
 
 </EnvGroup>
 
-<EnvGroup id="tooljet-ai" label="ToolJet AI" icon="ai" summary="The AI builder on private or closed networks.">
+<EnvGroup id="tooljet-ai" label="ToolJet AI" icon="ai" summary="Your own LLM key or AI server, and the AI builder on closed networks.">
 
 ## ToolJet AI {#tooljet-ai}
 
@@ -283,8 +284,14 @@ ToolJet sends emails through SMTP. A super admin configures SMTP under **Setting
 
 | Variable | Description | Default |
 |---|---|---|
-| `ENABLE_MCP_SOCKET_RELAY` | Set `true` if your instance can't be reached from the internet, for example on a private network or behind a firewall that blocks inbound traffic, and you use ToolJet Managed AI Server. ToolJet then runs the MCP server the AI builder uses inside its own container and relays its requests over the outbound connection to the AI server, so the AI builder can create and update apps without inbound access. See [Closed or Private Networks](/docs/setup/tooljet-ai/managed-with-self-hosted#closed-or-private-networks). | `false` |
-| `TOOLJET_MCP_API_URL` | Where the MCP server reaches ToolJet. If AI builder saves fail with `fetch failed` because your `TOOLJET_HOST` URL can't be reached from inside the container, set `http://127.0.0.1:<PORT>`, where `<PORT>` is the port ToolJet listens on inside the container: `3000` by default, `80` with the standard Docker Compose setup. See [Point the MCP Server at ToolJet Inside the Container](/docs/setup/tooljet-ai/managed-with-self-hosted#point-the-mcp-server-at-tooljet-inside-the-container). | Unset |
+| `LLM_PROVIDER` | The LLM provider whose API key ToolJet uses, for [Bring Your Own Key](/docs/setup/tooljet-ai/bring-your-own-key) or [ToolJet AI Enterprise](/docs/setup/tooljet-ai/tj-ai-enterprise): `anthropic`, `grok`, `openai`, `openrouter` or `tooljet_managed`. Read only after a super admin turns on **Apply configuration from environment variables** in **Settings → LLM key**. | Unset |
+| `ANTHROPIC_API_KEY` | Your Anthropic API key, when `LLM_PROVIDER` is `anthropic`. | Unset |
+| `GROK_API_KEY` | Your Grok API key, when `LLM_PROVIDER` is `grok`. | Unset |
+| `OPENAI_API_KEY` | Your OpenAI API key, when `LLM_PROVIDER` is `openai`. | Unset |
+| `OPENROUTER_API_KEY` | Your OpenRouter API key, when `LLM_PROVIDER` is `openrouter`. ToolJet then uses GPT-5. | Unset |
+| `AI_SERVER_URL` | The address of your own AI server, for [ToolJet AI Enterprise](/docs/setup/tooljet-ai/tj-ai-enterprise). ToolJet sends every AI request on the instance to it. Set it only when you run your own AI server. | Unset |
+| `ENABLE_MCP_SOCKET_RELAY` | Runs the MCP server the AI builder uses inside the ToolJet container, and relays its requests over the outbound connection to the ToolJet Managed AI Server. This lets the AI builder create and change apps when your instance can't be reached from the internet. On by default from v4.0.15 in the official image; on earlier v4 versions, set `true`. Set `false` to turn it off. See [Closed or Private Networks](/docs/setup/tooljet-ai/managed-with-self-hosted#closed-or-private-networks). | On from v4.0.15 |
+| `TOOLJET_MCP_API_URL` | Where the relayed MCP server calls ToolJet's API. By default it calls ToolJet inside the container, over the loopback address, at `PORT` and `SUB_PATH`. Set it only to send those calls elsewhere, such as your public address with its subpath. See [Point the MCP Server at ToolJet Inside the Container](/docs/setup/tooljet-ai/managed-with-self-hosted#point-the-mcp-server-at-tooljet-inside-the-container). | Inside the container |
 
 </EnvGroup>
 
@@ -514,7 +521,7 @@ To apply it, turn on **Apply configuration from environment variable** in the li
 | `TOOLJET_HTTP_PROXY` | The HTTP proxy ToolJet sends its outgoing HTTP and HTTPS requests through, such as `http://proxy.example.com:8080`. See [Connecting via HTTP proxy](/docs/setup/http-proxy). | Unset |
 | `GLOBAL_AGENT_NO_PROXY` | Hosts ToolJet reaches directly instead of through the proxy, comma-separated. | Unset |
 | `SUB_PATH` | The path ToolJet is served at, such as `/apps/tooljet/`, when it runs on a subpath of your domain. It must start and end with `/`. See [Deploying ToolJet on a Subpath](/docs/setup/tooljet-subpath). | Unset |
-| `NODE_EXTRA_CA_CERTS` | Absolute path to a PEM file of CA certificates, so ToolJet can connect to HTTPS endpoints with self-signed certificates. The file can hold several certificates, for example `/path/to/cert.pem`. | Unset |
+| `NODE_EXTRA_CA_CERTS` | Absolute path to a PEM file of CA certificates, so ToolJet can connect to HTTPS endpoints with self-signed certificates. The file can hold several certificates, for example `/path/to/cert.pem`. To connect to Amazon RDS over SSL, set it to `/home/appuser/certs/global-bundle.pem`, the RDS certificate bundle the image includes and refreshes each time it starts. | Unset |
 | `FORWARD_RESTAPI_COOKIES` | `true` forwards cookies with REST API requests. Self-hosted only. | Unset |
 | `ASSET_PATH` | Where the browser loads ToolJet's frontend assets from, when they're served from elsewhere, such as a CDN. An absolute URL, or a path relative to the main HTML file, for example `https://app.tooljet.com/`. | Unset |
 

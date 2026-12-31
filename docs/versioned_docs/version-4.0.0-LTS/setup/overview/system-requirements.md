@@ -28,7 +28,7 @@ ToolJet uses two databases: `PG_DB` holds your applications, users and settings,
 If you're on PostgreSQL 13, ToolJet keeps working with it. PostgreSQL 13 reached its end of life in November 2025, though, so we recommend moving to 16 for better performance and continued updates.
 
 <Links items={[
-  ['/docs/setup/migration/postgresql-13-16/aws/overview', 'PostgreSQL 13 to 16', 'Upgrade the database on AWS, Azure or GCP.'],
+  ['/docs/setup/postgresql-13-16/aws/overview/', 'PostgreSQL 13 to 16', 'Upgrade the database on AWS, Azure or GCP.'],
   ['/docs/setup/env-vars', 'Environment variables', 'Connect ToolJet to its two databases.'],
 ]} />
 

@@ -4,84 +4,84 @@ title: Verification and Troubleshooting
 slug: /setup/postgresql-13-16/azure/verification/
 ---
 
-## Verification Steps
+import { StartCheck, Symptoms, Symptom } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-### AKS
+## Verification Steps {#verification-steps}
+
+<Anchors ids="aks azure-container-instances" />
+
+When ToolJet connects to the upgraded database and finishes starting, it logs `TOOLJET APPLICATION STARTED SUCCESSFULLY`. Choose where you run ToolJet, and look for that line:
+
+<StartCheck platforms={['kube', 'azure-container']} />
+
+### Database Version Verification {#database-version-verification}
 
 ```bash
-kubectl logs deployment/tooljet -n tooljet | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
+psql "host=<server>.postgres.database.azure.com dbname=<database> user=<user> sslmode=require" -c "SELECT version();"
 ```
 
-### Azure Container Instances
+It should show PostgreSQL 16.
+
+## Common Issues and Solutions {#common-issues-and-solutions}
+
+<Anchors ids="ssl-connection-required authentication-errors network-connectivity container-startup-failures" />
+
+Choose what you see:
+
+<Symptoms>
+
+<Symptom title="Azure refuses the connection" error="no pg_hba.conf entry for host … no encryption">
+
+Azure accepts only encrypted connections, and ToolJet connected without SSL.
+
+1. Set `PGSSLMODE=require` on the ToolJet container, and on every worker.
+2. Restart ToolJet, or deploy a new revision, so it reads the value.
+
+</Symptom>
+
+<Symptom title="The password is rejected" error="password authentication failed for user">
+
+1. Check `PG_USER` and `PG_PASS`, and `TOOLJET_DB_USER` and `TOOLJET_DB_PASS`.
+2. Check that the user exists, and can reach both databases.
+3. Check the database names.
+4. Try the same credentials from Azure Cloud Shell, as below.
+
+</Symptom>
+
+<Symptom title="The connection times out" error="Timeout, or connection refused">
+
+1. Check the server's firewall rules, or, with private access, the virtual network and subnet.
+2. Check the network security group rules between ToolJet and the server.
+3. Make sure the server's status is **Available**.
+
+</Symptom>
+
+<Symptom title="ToolJet keeps restarting" error="Container restarts in a loop">
+
+1. Read the container's logs for the first error.
+2. Check that every required environment variable is set.
+3. Give the container enough CPU and memory. See [System Requirements](/docs/setup/system-requirements).
+4. Test the database connection on its own, as below.
+
+</Symptom>
+
+</Symptoms>
+
+## Manual Connection Testing {#manual-connection-testing}
+
+From Azure Cloud Shell:
 
 ```bash
-az container logs --resource-group your-rg --name tooljet-container | grep "TOOLJET APPLICATION STARTED SUCCESSFULLY"
-```
-
-### Database version verification
-
-```bash
-psql "postgresql://username:password@your-server.postgres.database.azure.com:5432/database?sslmode=require" -c "SELECT version();"
-```
-
-## Common Issues and Solutions
-
-### SSL Connection Required
-
-**Symptoms**: `connection requires SSL` or `SSL is required`
-
-**Solutions**:
-1. Ensure `PGSSLMODE=require` is set in environment variables
-2. Verify the connection string includes `?sslmode=require`
-3. Check that Azure PostgreSQL Flexible Server has SSL enforcement enabled
-
-### Authentication Errors
-
-**Symptoms**: `password authentication failed for user`
-
-**Solutions**:
-1. Verify database credentials are correct
-2. Check if the user exists and has proper permissions
-3. Confirm database name is correct
-4. Test connection from Azure Cloud Shell
-
-### Network Connectivity
-
-**Symptoms**: Connection timeouts or connection refused
-
-**Solutions**:
-1. Check Azure PostgreSQL Flexible Server firewall rules
-2. Verify VNet/subnet configuration if using private networking
-3. Ensure Azure PostgreSQL server is in **Available** state
-4. Check NSG (Network Security Group) rules
-
-### Container Startup Failures
-
-**Symptoms**: Container fails to start or restart loops
-
-**Solutions**:
-1. Check container logs for detailed error messages
-2. Verify all required environment variables are set
-3. Ensure adequate CPU/memory resources are allocated
-4. Test database connectivity separately
-
-## Manual Connection Testing
-
-```bash
-# Test Azure PostgreSQL connection from Azure Cloud Shell
 az postgres flexible-server connect \
-  --name your-server-name \
-  --admin-user your-username \
-  --database-name your-database
+  --name <server> \
+  --admin-user <user> \
+  --database-name <database>
+```
 
-# Test from local machine with SSL
-psql "postgresql://username:password@your-server.postgres.database.azure.com:5432/database?sslmode=require" -c "SELECT version();"
+From your own computer, over SSL:
 
-# Test using Azure CLI with psql
-az postgres flexible-server execute \
-  --name your-server-name \
-  --admin-user your-username \
-  --admin-password your-password \
-  --database-name your-database \
-  --querytext "SELECT version();"
+```bash
+psql "host=<server>.postgres.database.azure.com port=5432 dbname=<database> user=<user> sslmode=require" \
+  -c "SELECT version();"
 ```

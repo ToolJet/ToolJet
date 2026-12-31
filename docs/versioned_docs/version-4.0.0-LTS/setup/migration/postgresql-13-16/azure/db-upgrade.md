@@ -4,89 +4,50 @@ title: Database Upgrade Process
 slug: /setup/postgresql-13-16/azure/db-upgrade/
 ---
 
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
+import { PgPlan } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-Follow these steps to upgrade the database:
+These are the steps to upgrade your production server, once you've [tried them on a copy](/docs/setup/postgresql-13-16/azure/overview/#phase-1-production-database-point-in-time-restore-testing). The server stops while it upgrades, so ToolJet can't reach it: do this in your maintenance window.
 
-## Step 1: Prepare for Upgrade
+Enter your names, and copy the commands, or follow the portal steps below:
 
-Ensure you have recent backups and verify backup configuration:
+<PgPlan cloud="azure" mode="production" />
 
-### Using Azure Portal
+## Step 1: Prepare for the Upgrade {#step-1-prepare-for-upgrade}
 
-1. Navigate to **Azure Database for PostgreSQL Flexible Server** → **Servers**
-2. Select your PostgreSQL 13 instance
-3. Go to **Settings** → **Backup and restore**
-4. Verify **Automated backup retention period** (recommend 7-35 days)
-5. Note the backup schedule and ensure recent backups exist
+<Anchors ids="using-azure-portal using-azure-cli" />
 
-### Using Azure CLI
+Make sure you have recent backups you can restore from:
 
-```bash
-# Verify backup configuration
-az postgres flexible-server show \
-  --resource-group your-resource-group \
-  --name your-server-name \
-  --query "backup"
+1. In **Azure Database for PostgreSQL flexible server**, select your PostgreSQL 13 server.
+2. Go to **Settings** → **Backup and restore**.
+3. Check the backup retention period. Between 7 and 35 days is a good range.
+4. Check that recent backups exist, and note when the next one runs.
 
-# Create an on-demand backup (if needed)
-az postgres flexible-server backup \
-  --resource-group your-resource-group \
-  --name your-server-name \
-  --backup-name pre-upgrade-backup-$(date +%Y%m%d)
-```
+The upgrade also takes a backup of its own just before it starts. Note the time you begin, in case you need to restore to a point before it.
 
-## Step 2: Upgrade Azure PostgreSQL to 16
+## Step 2: Upgrade Azure PostgreSQL to 16 {#step-2-upgrade-azure-postgresql-to-16}
 
-### Using Azure Portal (Recommended)
+<Anchors ids="using-azure-portal-recommended using-azure-cli-1" />
 
-1. **Navigate to PostgreSQL Flexible Server**:
-   - Go to **Azure Portal** → **Azure Database for PostgreSQL Flexible Server**
-2. **Select Your Database Instance**:
-   - Click on your PostgreSQL 13 database instance
-3. **Verify Server Status**:
-   - Ensure server status is **Available**
-   - Verify no ongoing maintenance operations
-4. **Start Upgrade Process**:
-   - In the **Overview** section, look for upgrade notifications or **Upgrade** button
-   - Click **Upgrade**
-5. **Choose Database Version**:
-   - **Current version** will show: PostgreSQL 13.x
-   - **Target version**: Select **PostgreSQL 16**
-   - Review important upgrade notes:
-     - ⚠️ **The major version upgrade action is irreversible**
-     - Server name remains unchanged after upgrade
-     - Minor version will be set to the most recent supported
-6. **Confirm and Execute**:
-   - Review all settings and implications
-   - Click **Upgrade** to begin the process
-7. **Monitor Upgrade Progress**:
-   - Server status will show **Updating** during upgrade
-   - Upgrade typically takes 15-45 minutes depending on database size
-   - Wait for status to return to **Available**
-   - Verify **PostgreSQL version** shows **16.x** in server details
+1. Select your PostgreSQL 13 server, and check that its status is **Available**, with no maintenance running.
+2. On its **Overview**, click **Upgrade**.
+3. Choose **PostgreSQL 16** as the target version, and read the notes:
+   - The upgrade can't be undone.
+   - The server keeps its name, so connection strings stay the same.
+   - The server gets the newest supported minor version.
+4. Click **Upgrade**.
+5. Wait while the status shows **Updating**. Depending on the size of the database, it takes 15 to 45 minutes. When the status is **Available** again, the version shows `16`.
 
-### Using Azure CLI
+## Step 3: SSL Configuration {#step-3-ssl-configuration-required}
+
+Azure Database for PostgreSQL requires every connection to use TLS. ToolJet needs `PGSSLMODE=require` for that, which it should already have. Azure's certificates are ones Node.js already trusts, so you don't need a certificate file. To check the setting, see your deployment page: [AKS](/docs/setup/postgresql-13-16/azure/deployment/aks/) or [Azure Container Apps](/docs/setup/postgresql-13-16/azure/deployment/container/).
+
+## Step 4: Refresh the Statistics {#refresh-statistics}
+
+A major upgrade doesn't carry over the query planner's statistics. Until you refresh them, some queries can be slow. Run `ANALYZE` in both of ToolJet's databases:
 
 ```bash
-# Upgrade your Azure PostgreSQL Flexible Server to version 16
-az postgres flexible-server upgrade \
-  --resource-group your-resource-group \
-  --name your-server-name \
-  --version 16
-
-# Monitor upgrade progress
-az postgres flexible-server show \
-  --resource-group your-resource-group \
-  --name your-server-name \
-  --query "{name:name,state:state,version:version}"
+psql "host=<server>.postgres.database.azure.com dbname=<PG_DB> user=<user> sslmode=require" -c "ANALYZE;"
+psql "host=<server>.postgres.database.azure.com dbname=<TOOLJET_DB> user=<user> sslmode=require" -c "ANALYZE;"
 ```
-
-## Step 3: SSL Configuration (Required)
-
-:::note
-Azure Database for PostgreSQL Flexible Server requires SSL connections. The environment variable `PGSSLMODE=require` is mandatory for connecting to Azure PostgreSQL databases.
-:::
-
-Azure PostgreSQL Flexible Server automatically handles SSL/TLS encryption. No additional certificate files are required, but you must configure your application to require SSL connections.

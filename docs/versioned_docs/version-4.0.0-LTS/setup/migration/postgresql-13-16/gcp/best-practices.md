@@ -4,71 +4,45 @@ title: Best Practices and Additional Resources
 slug: /setup/postgresql-13-16/gcp/best-practices/
 ---
 
-## Post-Upgrade Checklist
+import { Checklist } from '@site/src/components/DeployOverview';
+import { Anchors } from '@site/src/components/EnvVars';
 
-- [ ] Database upgrade completed successfully to PostgreSQL 16
-- [ ] SSL certificate properly configured and accessible
-- [ ] SSL connections verified
-- [ ] Application starts without SSL errors
-- [ ] Database operations working correctly
-- [ ] SSL connection verified in logs
-- [ ] Performance testing completed
-- [ ] Backup verification completed
-- [ ] Monitoring and alerting updated
-- [ ] Documentation updated with new configuration
-- [ ] Team trained on new setup
+## Post-Upgrade Checklist {#post-upgrade-checklist}
 
-## Security Best Practices
+<Checklist id="pg16-gcp-done" title="After the upgrade" items={[
+  ['upgraded', 'The instance runs PostgreSQL 16'],
+  ['started', 'ToolJet starts, with no database errors in its logs'],
+  ['works', 'Apps, queries, ToolJet Database and workflows work'],
+  ['analyze', '`ANALYZE` has run in both databases', '/docs/setup/postgresql-13-16/gcp/db-upgrade/#refresh-statistics'],
+  ['performance', 'Response times are as good as before, or better'],
+  ['backups', 'Automated backups and point-in-time recovery are on'],
+  ['monitoring', 'Monitoring and alerts point at the upgraded instance'],
+  ['notes', 'Your team’s runbooks mention PostgreSQL 16'],
+]} />
 
-1. **Never disable SSL verification**: Avoid `NODE_TLS_REJECT_UNAUTHORIZED=0`
-2. **Use Cloud SQL Proxy when possible**: Automatically handles encryption and authentication
-3. **Secure certificate storage**: Use Google Secret Manager for certificates
-4. **Enable Cloud SQL audit logs**: Monitor database access and changes
-5. **Use IAM database authentication**: When supported, use IAM instead of passwords
-6. **Regular security audits**: Monitor connection logs for SSL issues
-7. **Network security**: Use Private IP for Cloud SQL when possible
-8. **Backup encryption**: Ensure backups are encrypted
+## Security Best Practices {#security-best-practices}
 
-## Performance Optimization
+1. **Never turn off certificate checks.** Don't set `NODE_TLS_REJECT_UNAUTHORIZED=0`: it turns them off for every connection ToolJet makes.
+2. **Use a private IP** for Cloud SQL where you can, so the database isn't on the internet.
+3. **Consider the Cloud SQL Auth Proxy**, which encrypts connections and authenticates with IAM.
+4. **Keep secrets in Secret Manager**, or as Kubernetes secrets, not in plain configuration.
+5. **Turn on Cloud SQL audit logs**, to see who connects and what changes.
+6. **Use IAM database authentication** where you can, instead of passwords.
+7. **Watch the logs** for connection errors.
+8. **Encrypt backups.** Google encrypts them by default.
 
-### Cloud SQL Performance Settings
+## Performance and Monitoring {#performance-optimization}
 
-```bash
-# Optimize Cloud SQL instance for PostgreSQL 16
-gcloud sql instances patch your-instance-id \
-  --database-flags=shared_preload_libraries=pg_stat_statements \
-  --database-flags=log_statement=all \
-  --database-flags=log_min_duration_statement=1000
-```
+<Anchors ids="cloud-sql-performance-settings monitoring-and-alerting" />
 
-### Monitoring and Alerting
+After the upgrade, run `ANALYZE` in both databases, as in [Refresh the Statistics](/docs/setup/postgresql-13-16/gcp/db-upgrade/#refresh-statistics). Then watch the instance's CPU, memory and connections in Cloud Monitoring for the first few days, and set an alert, for example when CPU stays above 80% for five minutes.
 
-```bash
-# Set up monitoring for Cloud SQL
-gcloud alpha monitoring policies create --policy-from-file=cloudsql-policy.yaml
-```
+To find slow queries, turn on [Query Insights](https://cloud.google.com/sql/docs/postgres/using-query-insights) for the instance. Avoid logging every statement in production: it slows the database down and fills your logs.
 
-Example monitoring policy (`cloudsql-policy.yaml`):
-```yaml
-displayName: "Cloud SQL PostgreSQL Monitoring"
-conditions:
-- displayName: "High CPU Utilization"
-  conditionThreshold:
-    filter: 'resource.type="cloudsql_database" AND metric.type="cloudsql.googleapis.com/database/cpu/utilization"'
-    comparison: COMPARISON_GT
-    thresholdValue: 0.8
-    duration: 300s
-```
+## Additional Resources {#additional-resources}
 
-## Additional Resources
-
-- [Google Cloud SQL PostgreSQL Documentation](https://cloud.google.com/sql/docs/postgres)
-- [Cloud SQL SSL/TLS Documentation](https://cloud.google.com/sql/docs/postgres/configure-ssl-instance)
-- [Google Cloud SQL Proxy Documentation](https://cloud.google.com/sql/docs/postgres/sql-proxy)
-- [ToolJet Environment Variables Documentation](https://docs.tooljet.com/docs/setup/env-vars/)
-- [GKE Workload Identity Documentation](https://cloud.google.com/kubernetes-engine/docs/how-to/workload-identity)
-- [Cloud Run Security Documentation](https://cloud.google.com/run/docs/securing/service-identity)
-
-:::note
-**Important Note**: The SSL certificate configuration is critical for secure connections to Cloud SQL PostgreSQL 16. Consider using Cloud SQL Proxy for simplified and secure database connections without manual SSL certificate management.
-:::
+- [Cloud SQL for PostgreSQL documentation](https://cloud.google.com/sql/docs/postgres)
+- [Upgrade the database major version in place](https://cloud.google.com/sql/docs/postgres/upgrade-major-db-version-inplace)
+- [Configure SSL/TLS certificates](https://cloud.google.com/sql/docs/postgres/configure-ssl-instance)
+- [Cloud SQL Auth Proxy](https://cloud.google.com/sql/docs/postgres/sql-proxy)
+- [ToolJet environment variables](/docs/setup/env-vars)

@@ -1,0 +1,46 @@
+/* The Setup ToolJet AI pages. Builds on the deployment guides' map and builders (platforms.css). */
+
+@media (min-width: 997px) {
+  :is(.docs-doc-id-setup\/tooljet-ai\/overview, .docs-doc-id-setup\/tooljet-ai\/managed-with-cloud, .docs-doc-id-setup\/tooljet-ai\/managed-with-self-hosted, .docs-doc-id-setup\/tooljet-ai\/bring-your-own-key, .docs-doc-id-setup\/tooljet-ai\/tj-ai-enterprise) article { padding-left: 32px; padding-right: 32px; }
+  :is(.docs-doc-id-setup\/tooljet-ai\/overview, .docs-doc-id-setup\/tooljet-ai\/managed-with-cloud, .docs-doc-id-setup\/tooljet-ai\/managed-with-self-hosted, .docs-doc-id-setup\/tooljet-ai\/bring-your-own-key, .docs-doc-id-setup\/tooljet-ai\/tj-ai-enterprise) .pagination-nav { margin-left: 32px; margin-right: 32px; }
+}
+
+/* ---------- which setup fits ---------- */
+.ai-pick { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
+.ai-pick .dp-choice__options { display: grid; align-self: stretch; background: var(--tj-surface, #fff); }
+.ai-pick .dp-choice__options button { text-align: left; }
+.ai-pick__qs { display: grid; gap: 16px; }
+.ai-q { animation: u-fade 0.3s ease both; }
+.ai-pick__result { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px; border: 1px solid var(--m-node-line); border-radius: 12px; background: var(--m-node); box-shadow: var(--m-shadow); animation: u-fade 0.3s ease both; }
+.ai-pick__eyebrow { font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--m-soft); }
+.ai-pick__title { font-size: 17px; line-height: 1.35; color: var(--m-text); }
+.ai-pick__plans { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-pick__plans .plan-badge { margin: 0; }
+.ai-pick__result p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--m-text); }
+.ai-pick__result .dp-ai__facts { grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 4px 0; }
+.ai-pick__result .dp-ai__facts div { padding: 7px 10px; background: var(--m-fill-2); }
+
+.theme-doc-markdown .ai-pick a.dp-ai__more { color: #3e63dd; }
+[data-theme='dark'] .theme-doc-markdown .ai-pick a.dp-ai__more { color: #7b97f0; }
+
+/* ---------- variables ---------- */
+.ai-env .dp-choice__options { background: var(--tj-surface, #fff); }
+.ai-env .dp-field-row__label code { padding: 0 4px; font-size: 11.5px; }
+
+/* ---------- domains to allow ---------- */
+.ai-domains { display: grid; gap: 12px; margin: 14px 0 24px; }
+.markdown .ai-domains__list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ai-domains__list li { display: grid; grid-template-columns: minmax(0, 15em) minmax(0, 1fr) auto; align-items: center; gap: 14px; margin: 0; padding: 10px 14px; border: 1px solid var(--ifm-toc-border-color); border-radius: 10px; background: var(--tj-surface, #fff); }
+.ai-domains__list code { padding: 0; border: 0; background: none; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.ai-domains__list span { font-size: 13.5px; line-height: 1.5; color: var(--ifm-color-emphasis-700); }
+.ai-domains__list em { padding: 1px 8px; border-radius: 99px; background: #e8f6ee; font: 600 11.5px/18px var(--ifm-font-family-monospace); font-style: normal; color: #18794e; }
+
+[data-theme='dark'] .ai-pick .dp-choice__options, [data-theme='dark'] .ai-env .dp-choice__options { background: #121317; }
+[data-theme='dark'] .ai-domains__list li { background: #16171c; }
+[data-theme='dark'] .ai-domains__list em { background: #1c3326; color: #6fd394; }
+
+@media (max-width: 760px) {
+  .ai-pick { grid-template-columns: minmax(0, 1fr); }
+  .ai-domains__list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .ai-domains__list span { grid-column: 1 / -1; grid-row: 2; }
+}
