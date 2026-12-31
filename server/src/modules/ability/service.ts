@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { User } from 'src/entities/user.entity';
 import { EntityManager } from 'typeorm';
+import { cloneDeep } from 'lodash';
 import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { GroupPermissions } from 'src/entities/group_permissions.entity';
 import {
@@ -84,7 +85,8 @@ export class AbilityService extends IAbilityService {
           moduleCreate: acc.moduleCreate || group.moduleCreate,
           moduleDelete: acc.moduleDelete || group.moduleDelete,
         };
-      }, DEFAULT_USER_PERMISSIONS);
+        // Copied, because the result is written to below.
+      }, cloneDeep(DEFAULT_USER_PERMISSIONS));
 
       userPermissions.isAdmin = adminGroup;
       userPermissions.isSuperAdmin = false;
