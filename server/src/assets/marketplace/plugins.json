@@ -431,5 +431,17 @@
     "tags": [
       "AI"
     ]
+  },
+  {
+    "name": "DocuSign",
+    "description": "Send, sign and manage envelopes, templates and recipients with the DocuSign eSignature API",
+    "version": "1.0.0",
+    "id": "docusign",
+    "author": "Tooljet",
+    "timestamp": "Thu, 31 Dec 2026 12:15:32 GMT",
+    "repo": "",
+    "tags": [
+      "Collaboration"
+    ]
   }
 ]

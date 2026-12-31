@@ -34,6 +34,7 @@ Owns Data Source connections: creating/configuring connectors (Postgres, REST AP
 
 ## Invariants & gotchas
 
+- **Per-user login is OAuth only**: `parseSourceOptions` forces `multiple_auth_enabled` to `false` when `auth_type` is `jwt`. The JWT form hides that toggle, so a value saved in OAuth mode would otherwise block public apps.
 - **Options are encrypted at rest**: values marked `encrypted` are stored in the `credentials` table via `CredentialsService`; the options JSON keeps only `{ credential_id, encrypted: true }`. Decryption happens in `parseSourceOptions` at query/test time only. Never return decrypted values in list APIs (`getAll` strips sample options and restapi `tokenData`).
 - **Options are per-Environment**: one `DataSourceVersionOptions` row per (DSV, environment). Creating a source writes options to every Environment of the workspace. There is no single "the options" — always resolve with an `environmentId`.
 - Workspace-constant references (`{{constants.x}}` / `{{secrets.x}}`) inside encrypted fields are stored as `workspace_constant` alongside the credential and resolved per-environment at runtime — value follows the environment, not the stored string.

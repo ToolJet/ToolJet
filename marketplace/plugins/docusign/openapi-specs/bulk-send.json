@@ -1,0 +1,876 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "DocuSign eSignature REST API",
+    "version": "v2.1"
+  },
+  "paths": {
+    "/v2.1/accounts/{accountId}/bulk_send_batch": {
+      "get": {
+        "tags": [
+          "BulkSend"
+        ],
+        "summary": "Returns a list of bulk send batch summaries.",
+        "operationId": "BulkSendV2Batch_GetBulkSendBatches",
+        "parameters": [
+          {
+            "name": "batch_ids",
+            "in": "query",
+            "description": "A comma-separated list of batch IDs to query.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return. Use start_position to specify the number of results to skip. Valid values: 1 to 100 Default: 100",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from_date",
+            "in": "query",
+            "description": "The start date for a date range in UTC DateTime format.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search_text",
+            "in": "query",
+            "description": "Use this parameter to search for specific text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The zero-based index of the result from which to start returning results. Use with count to limit the number of results. The default value is 0.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "The kind of results to collect. Must be one of: - all - failed - sent - queued",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "description": "The end of a search date range in UTC DateTime format. When you use this parameter, only templates created up to this date and time are returned. Note: If this property is null, the value defaults to the current date.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Returns a summary of bulk send batches. Use the batch_ids query parameter to narrow the list of batches. You must specify exactly one of the following query parameters to get back a list of batch summaries: If neither query parameter is provided, a high-level, account-wide, overall bulk send status report is returned."
+      }
+    },
+    "/v2.1/accounts/{accountId}/bulk_send_batch/{bulkSendBatchId}": {
+      "get": {
+        "tags": [
+          "BulkSend"
+        ],
+        "summary": "Gets the status of a specific bulk send batch.",
+        "operationId": "BulkSendV2Batch_GetBulkSendBatchStatus",
+        "parameters": [
+          {
+            "name": "bulkSendBatchId",
+            "in": "path",
+            "required": true,
+            "description": "The batch ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Gets the general status of a specific bulk send batch such as: - number of successes - number pending - number of errors The bulkErrors property of the response object contains more information about the errors. - How to bulk send envelopes"
+      },
+      "put": {
+        "tags": [
+          "BulkSend"
+        ],
+        "summary": "Updates the name of a bulk send batch.",
+        "operationId": "BulkSendV2Batch_PutBulkSendBatchStatus",
+        "parameters": [
+          {
+            "name": "bulkSendBatchId",
+            "in": "path",
+            "required": true,
+            "description": "The batch ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "batchName": {
+                    "type": "string",
+                    "description": "The new name of the bulk send batch. This property is required. The maximum length of the string is 500 characters."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates the name of a bulk send batch."
+      }
+    },
+    "/v2.1/accounts/{accountId}/bulk_send_batch/{bulkSendBatchId}/{bulkAction}": {
+      "put": {
+        "tags": [
+          "BulkSend"
+        ],
+        "summary": "Applies a bulk action to all envelopes from a specified bulk send.",
+        "operationId": "BulkSendV2Batch_PutBulkSendBatchAction",
+        "parameters": [
+          {
+            "name": "bulkAction",
+            "in": "path",
+            "required": true,
+            "description": "The action to apply. Valid values: resend correct void",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bulkSendBatchId",
+            "in": "path",
+            "required": true,
+            "description": "The batch ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "description": "The action to apply. Valid values: Resend Correct Void This property is required and case-sensitive. The value must correspond to the bulkAction query parameter."
+                  },
+                  "notification": {
+                    "type": "object",
+                    "description": "A complex element that specifies the notification settings for the envelope."
+                  },
+                  "voidReason": {
+                    "type": "string",
+                    "description": "A string explaining why the envelope is voided. This value is shown in a message to the recipients. This property is required if action is Void."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Use this endpoint to resend, correct, or void all envelopes from a specified bulk send."
+      }
+    },
+    "/v2.1/accounts/{accountId}/bulk_send_batch/{bulkSendBatchId}/envelopes": {
+      "get": {
+        "tags": [
+          "BulkSend"
+        ],
+        "summary": "Gets envelopes from a specific bulk send batch.",
+        "operationId": "BulkSendV2Envelopes_GetBulkSendBatchEnvelopes",
+        "parameters": [
+          {
+            "name": "bulkSendBatchId",
+            "in": "path",
+            "required": true,
+            "description": "The batch ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return. Use start_position to specify the number of results to skip. Valid values: 1 to 1000",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "description": "When recipients, only envelopes with recipient nodes will be included in the response.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "The order in which to sort the results. Valid values are: - Descending order: desc (default) - Ascending order: asc",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "The envelope attribute used to sort the results. Valid values are: - created (default) - completed - last_modified - sent - status - subject - status_changed",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search_text",
+            "in": "query",
+            "description": "Use this parameter to search for specific text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The zero-based index of the result from which to start returning results. Use with count to limit the number of results. The default value is 0.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Comma-separated list of envelope statuses. Note that any should not be included with other statuses. In other words, any is a valid parameter value, but any,sent is not. Use the value deliveryfailure to get all envelopes with AuthFailed and AutoResponded status.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method returns a list of envelopes in a specified bulk batch. Use the query parameters to filter and sort the envelopes by different attributes."
+      }
+    },
+    "/v2.1/accounts/{accountId}/bulk_send_lists": {
+      "get": {
+        "tags": [
+          "BulkSend"
+        ],
+        "summary": "Gets bulk send lists.",
+        "operationId": "BulkSendV2CRUD_GetBulkSendLists",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method returns a list of bulk send lists belonging to the current user, as well as basic information about each list."
+      },
+      "post": {
+        "tags": [
+          "BulkSend"
+        ],
+        "summary": "Creates a bulk send list.",
+        "operationId": "BulkSendV2CRUD_PostBulkSendList",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bulkCopies": {
+                    "type": "array",
+                    "description": "An array of bulkCopy objects. Each object represents an instance or copy of an envelope and contains details such as the recipient, custom fields, tabs, and other information.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "listId": {
+                    "type": "string",
+                    "description": "The GUID of the bulk send list."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The name of the bulk send list."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method creates a bulk send list that you can use to send an envelope to up to 1,000 recipients at once. - How to bulk send envelopes"
+      }
+    },
+    "/v2.1/accounts/{accountId}/bulk_send_lists/{bulkSendListId}": {
+      "get": {
+        "tags": [
+          "BulkSend"
+        ],
+        "summary": "Gets a specific bulk send list.",
+        "operationId": "BulkSendV2CRUD_GetBulkSendList",
+        "parameters": [
+          {
+            "name": "bulkSendListId",
+            "in": "path",
+            "required": true,
+            "description": "The GUID of the bulk send list. This property is created after you post a new bulk send list.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method returns all of the details associated with a specific bulk send list that belongs to the current user."
+      },
+      "put": {
+        "tags": [
+          "BulkSend"
+        ],
+        "summary": "Updates a bulk send list.",
+        "operationId": "BulkSendV2CRUD_PutBulkSendList",
+        "parameters": [
+          {
+            "name": "bulkSendListId",
+            "in": "path",
+            "required": true,
+            "description": "The GUID of the bulk send list. This property is created after you post a new bulk send list.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bulkCopies": {
+                    "type": "array",
+                    "description": "An array of bulkCopy objects. Each object represents an instance or copy of an envelope and contains details such as the recipient, custom fields, tabs, and other information.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "listId": {
+                    "type": "string",
+                    "description": "The GUID of the bulk send list."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The name of the bulk send list."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method replaces the definition of an existing bulk send list."
+      },
+      "delete": {
+        "tags": [
+          "BulkSend"
+        ],
+        "summary": "Deletes a bulk send list.",
+        "operationId": "BulkSendV2CRUD_DeleteBulkSendList",
+        "parameters": [
+          {
+            "name": "bulkSendListId",
+            "in": "path",
+            "required": true,
+            "description": "The GUID of the bulk send list. This property is created after you post a new bulk send list.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method deletes a bulk send list."
+      }
+    },
+    "/v2.1/accounts/{accountId}/bulk_send_lists/{bulkSendListId}/send": {
+      "post": {
+        "tags": [
+          "BulkSend"
+        ],
+        "summary": "Creates a bulk send request.",
+        "operationId": "BulkSendV2Send_PostBulkSendRequest",
+        "parameters": [
+          {
+            "name": "bulkSendListId",
+            "in": "path",
+            "required": true,
+            "description": "The GUID of the bulk send list. This property is created after you post a new bulk send list.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "batchName": {
+                    "type": "string",
+                    "description": "The human-readable name of the batch. If you do not set this value, it defaults to the name property of the bulkSendingList object."
+                  },
+                  "envelopeOrTemplateId": {
+                    "type": "string",
+                    "description": "The GUID of the envelope or template that you want to send in bulk."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method initiates the bulk send process. It generates a bulk send request based on an existing bulk send list and an envelope or template. Consider using the BulkSend::createBulkSendTestRequest method to test your bulk send list for compatibility with the envelope or template that you want to send first. To learn about the complete bulk send flow, see the Bulk Send overview."
+      }
+    },
+    "/v2.1/accounts/{accountId}/bulk_send_lists/{bulkSendListId}/test": {
+      "post": {
+        "tags": [
+          "BulkSend"
+        ],
+        "summary": "Creates a bulk send test.",
+        "operationId": "BulkSendV2Test_PostBulkSendTestRequest",
+        "parameters": [
+          {
+            "name": "bulkSendListId",
+            "in": "path",
+            "required": true,
+            "description": "The GUID of the bulk send list. This property is created after you post a new bulk send list.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "batchName": {
+                    "type": "string",
+                    "description": "The human-readable name of the batch. If you do not set this value, it defaults to the name property of the bulkSendingList object."
+                  },
+                  "envelopeOrTemplateId": {
+                    "type": "string",
+                    "description": "The GUID of the envelope or template that you want to send in bulk."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method tests a bulk send list for compatibility with the envelope or template that you want to send. For example, a template that has three roles is not compatible with a bulk send list that has only two recipients. For this reason, you might want to test compatibility first. A successful test result returns true for the canBeSent property. An unsuccessful test returns a JSON response that contains information about the errors that occurred."
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "AccountBrands"
+    },
+    {
+      "name": "AccountConsumerDisclosures"
+    },
+    {
+      "name": "AccountCustomFields"
+    },
+    {
+      "name": "EnvelopeCustomFields"
+    },
+    {
+      "name": "EnvelopeDocumentFields"
+    },
+    {
+      "name": "EnvelopeLocks"
+    },
+    {
+      "name": "EnvelopeRecipients"
+    },
+    {
+      "name": "EnvelopeRecipientTabs"
+    },
+    {
+      "name": "EnvelopeDocumentTabs"
+    },
+    {
+      "name": "TemplateDocumentTabs"
+    },
+    {
+      "name": "EnvelopeViews"
+    },
+    {
+      "name": "AccountSealProviders"
+    },
+    {
+      "name": "Accounts"
+    },
+    {
+      "name": "AccountSignatureProviders"
+    },
+    {
+      "name": "BillingPlans"
+    },
+    {
+      "name": "Invoices"
+    },
+    {
+      "name": "Payments"
+    },
+    {
+      "name": "CloudStorage"
+    },
+    {
+      "name": "CloudStorageProviders"
+    },
+    {
+      "name": "ConnectConfigurations"
+    },
+    {
+      "name": "ConnectEvents"
+    },
+    {
+      "name": "CustomTabs"
+    },
+    {
+      "name": "RequestLogs"
+    },
+    {
+      "name": "Resources"
+    },
+    {
+      "name": "Services"
+    },
+    {
+      "name": "EnvelopeConsumerDisclosures"
+    },
+    {
+      "name": "EnvelopeDocuments"
+    },
+    {
+      "name": "EnvelopeEmailSettings"
+    },
+    {
+      "name": "Envelopes"
+    },
+    {
+      "name": "EnvelopeTemplates"
+    },
+    {
+      "name": "Folders"
+    },
+    {
+      "name": "GroupBrands"
+    },
+    {
+      "name": "Groups"
+    },
+    {
+      "name": "GroupUsers"
+    },
+    {
+      "name": "SigningGroups"
+    },
+    {
+      "name": "SigningGroupUsers"
+    },
+    {
+      "name": "TemplateRecipients"
+    },
+    {
+      "name": "TemplateCustomFields"
+    },
+    {
+      "name": "TemplateDocumentFields"
+    },
+    {
+      "name": "TemplateDocuments"
+    },
+    {
+      "name": "TemplateLocks"
+    },
+    {
+      "name": "Templates"
+    },
+    {
+      "name": "TemplateRecipientTabs"
+    },
+    {
+      "name": "TemplateViews"
+    },
+    {
+      "name": "UserCustomSettings"
+    },
+    {
+      "name": "UserProfiles"
+    },
+    {
+      "name": "Users"
+    },
+    {
+      "name": "UserSignatures"
+    },
+    {
+      "name": "Contacts"
+    },
+    {
+      "name": "EnvelopeAttachments"
+    },
+    {
+      "name": "AccountPermissionProfiles"
+    },
+    {
+      "name": "PowerForms"
+    },
+    {
+      "name": "PowerFormData"
+    },
+    {
+      "name": "AccountTabSettings"
+    },
+    {
+      "name": "ENoteConfigurations"
+    },
+    {
+      "name": "WorkspaceItems"
+    },
+    {
+      "name": "Workspaces"
+    },
+    {
+      "name": "ChunkedUploads"
+    },
+    {
+      "name": "EnvelopeFormData"
+    },
+    {
+      "name": "EnvelopeDocumentVisibility"
+    },
+    {
+      "name": "TemplateDocumentVisibility"
+    },
+    {
+      "name": "AccountPasswordRules"
+    },
+    {
+      "name": "AccountWatermarks"
+    },
+    {
+      "name": "PaymentGatewayAccounts"
+    },
+    {
+      "name": "NotaryJournals"
+    },
+    {
+      "name": "IdentityVerifications"
+    },
+    {
+      "name": "EnvelopeDocumentHtmlDefinitions"
+    },
+    {
+      "name": "DocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "EnvelopeHtmlDefinitions"
+    },
+    {
+      "name": "ResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentHtmlDefinitions"
+    },
+    {
+      "name": "TemplateHtmlDefinitions"
+    },
+    {
+      "name": "EnvelopeTransferRules"
+    },
+    {
+      "name": "NotificationDefaults"
+    },
+    {
+      "name": "BulkSend"
+    },
+    {
+      "name": "BCCEmailArchive"
+    },
+    {
+      "name": "TabsBlob"
+    },
+    {
+      "name": "Comments"
+    },
+    {
+      "name": "FavoriteTemplates"
+    },
+    {
+      "name": "Notary"
+    },
+    {
+      "name": "NotaryJurisdiction"
+    },
+    {
+      "name": "EnvelopeWorkflowDefinition"
+    },
+    {
+      "name": "AccountSignatures"
+    },
+    {
+      "name": "ConnectSecret"
+    },
+    {
+      "name": "DocumentResponsiveHtml"
+    },
+    {
+      "name": "ResponsiveHtml"
+    },
+    {
+      "name": "ReservedDomains"
+    },
+    {
+      "name": "EnvelopePublish"
+    },
+    {
+      "name": "DocumentGeneration"
+    },
+    {
+      "name": "Authorizations"
+    },
+    {
+      "name": "EnvelopeShares"
+    },
+    {
+      "name": "ConnectConfiguration"
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://www.docusign.net/restapi"
+    }
+  ],
+  "components": {}
+}

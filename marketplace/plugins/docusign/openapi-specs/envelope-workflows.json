@@ -1,0 +1,1527 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "DocuSign eSignature REST API",
+    "version": "v2.1"
+  },
+  "paths": {
+    "/v2.1/accounts/{accountId}/envelopes/{envelopeId}/workflow": {
+      "get": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Returns the workflow definition for an envelope.",
+        "operationId": "EnvelopeWorkflowDefinitionV2_GetEnvelopeWorkflowDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Returns the workflow definition for the envelope specified by envelopeId. If the envelope does not have a workflow object, this method returns a 404."
+      },
+      "put": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Updates the workflow definition for an envelope.",
+        "operationId": "EnvelopeWorkflowDefinitionV2_PutEnvelopeWorkflowDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "currentWorkflowStepId": {
+                    "type": "string",
+                    "description": "The workflowStepId of the current step. This is not an index into the workflowSteps array in this object. See the workflowStep object."
+                  },
+                  "resumeDate": {
+                    "type": "string",
+                    "description": "The ISO 8601 timestamp of when the envelope is scheduled to be sent, if applicable. Its value is the maximum of the resumeDate property on scheduledSending and the resumeDate property on the current workflowStep. This property is read-only."
+                  },
+                  "scheduledSending": {
+                    "type": "object",
+                    "description": "A complex element that specifies the scheduled sending settings for the envelope."
+                  },
+                  "workflowStatus": {
+                    "type": "string",
+                    "description": "The status of the workflow: - paused if the workflow is paused - in_progress if the workflow is in progress"
+                  },
+                  "workflowSteps": {
+                    "type": "array",
+                    "description": "An array of workflow steps.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates the specified envelope's workflow. You can use this endpoint to add scheduled sending to a draft envelope. You can also update the scheduled sending for a sent envelope if the scheduled sending countdown is in progress. In that case, the envelope will be reset to a draft state. You can also add delayed routing to a draft envelope or a sent envelope that has not started workflow processing."
+      },
+      "delete": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Delete the workflow definition for an envelope.",
+        "operationId": "EnvelopeWorkflowDefinitionV2_DeleteEnvelopeWorkflowDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Deletes the specified envelope's workflow definition if it has one. Note: If the envelope was scheduled to be sent, this endpoint will cancel the scheduled send and the envelope status will be reset to created. To resend the envelope, call the update the status to sent with the Envelopes::Update method."
+      }
+    },
+    "/v2.1/accounts/{accountId}/envelopes/{envelopeId}/workflow/scheduledSending": {
+      "get": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Returns the scheduled sending rules for an envelope's workflow definition.",
+        "operationId": "EnvelopeWorkflowScheduledSending_GetEnvelopeScheduledSendingDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Given a template and a workflow step, returns the scheduled sending rules for that workflow step. Note: If the workflow step does not have a scheduled sending object, this method returns a 404."
+      },
+      "put": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Updates the scheduled sending rules for an envelope's workflow.",
+        "operationId": "EnvelopeWorkflowScheduledSending_PutEnvelopeScheduledSendingDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "An object that describes the settings for scheduled sending.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bulkListId": {
+                    "type": "string",
+                    "description": "The ID of the bulk list. Set this optional value to use scheduled sending with a bulk send operation."
+                  },
+                  "resumeDate": {
+                    "type": "string",
+                    "description": "The timestamp of when the envelope is scheduled to be sent in ISO 8601 format. This property is read-only."
+                  },
+                  "rules": {
+                    "type": "array",
+                    "description": "User-specified rules indicating how and when the envelope should be scheduled for sending. Only one rule may be specified.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "Status of the scheduled sending job. Valid values: pending: The envelope has not yet been sent and the scheduled sending delay has not been initiated. started: The sender has initiated the sending process. The delay has not elapsed, so the envelope has not yet been sent to the first recipient."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates the scheduled sending rules for an envelope's workflow. The envelope must have an existing workflow object."
+      },
+      "delete": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Deletes the scheduled sending rules for the envelope's workflow.",
+        "operationId": "EnvelopeWorkflowScheduledSending_DeleteEnvelopeScheduledSendingDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Deletes the scheduled sending rules for an envelope's workflow. You cannot call this endpoint once the scheduled sending countdown has begun."
+      }
+    },
+    "/v2.1/accounts/{accountId}/envelopes/{envelopeId}/workflow/steps": {
+      "post": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Adds a new step to an envelope's workflow.",
+        "operationId": "EnvelopeWorkflowStep_PostEnvelopeWorkflowStepDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "description": "Indicates the action to perform. Valid values: - pause_before: The workflow should pause before the trigger described by triggerOnItem is reached."
+                  },
+                  "completedDate": {
+                    "type": "string",
+                    "description": "The timestamp of when the workflow step transitioned to completed status. This property is read-only."
+                  },
+                  "delayedRouting": {
+                    "type": "object",
+                    "description": "A complex element that specifies the delayed routing settings for the workflow step."
+                  },
+                  "itemId": {
+                    "type": "string",
+                    "description": "The unique ID of the item being triggered."
+                  },
+                  "recipientRouting": {
+                    "type": "object",
+                    "description": "Describes the recipient routing rules."
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "The status of the step. Valid values: - inactive - in_progress - paused - pending - completed This property is read-only."
+                  },
+                  "triggeredDate": {
+                    "type": "string",
+                    "description": "The timestamp of when the workflow step transitioned to in_progress status. This property is read-only."
+                  },
+                  "triggerOnItem": {
+                    "type": "string",
+                    "description": "The type of item that triggers this workflow step. Valid values: routing_order"
+                  },
+                  "workflowStepId": {
+                    "type": "string",
+                    "description": "A unique identifier for this workflow step. This property is read-only."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Adds a new step to an envelope's workflow."
+      }
+    },
+    "/v2.1/accounts/{accountId}/envelopes/{envelopeId}/workflow/steps/{workflowStepId}": {
+      "get": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Returns a specified workflow step for a specified template.",
+        "operationId": "EnvelopeWorkflowStep_GetEnvelopeWorkflowStepDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowStepId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workflow step.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Returns a workflow step specified by workflowStepId for an envelope specified by envelopeId."
+      },
+      "put": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Updates the specified workflow step for an envelope.",
+        "operationId": "EnvelopeWorkflowStep_PutEnvelopeWorkflowStepDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowStepId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workflow step.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "description": "Indicates the action to perform. Valid values: - pause_before: The workflow should pause before the trigger described by triggerOnItem is reached."
+                  },
+                  "completedDate": {
+                    "type": "string",
+                    "description": "The timestamp of when the workflow step transitioned to completed status. This property is read-only."
+                  },
+                  "delayedRouting": {
+                    "type": "object",
+                    "description": "A complex element that specifies the delayed routing settings for the workflow step."
+                  },
+                  "itemId": {
+                    "type": "string",
+                    "description": "The unique ID of the item being triggered."
+                  },
+                  "recipientRouting": {
+                    "type": "object",
+                    "description": "Describes the recipient routing rules."
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "The status of the step. Valid values: - inactive - in_progress - paused - pending - completed This property is read-only."
+                  },
+                  "triggeredDate": {
+                    "type": "string",
+                    "description": "The timestamp of when the workflow step transitioned to in_progress status. This property is read-only."
+                  },
+                  "triggerOnItem": {
+                    "type": "string",
+                    "description": "The type of item that triggers this workflow step. Valid values: routing_order"
+                  },
+                  "workflowStepId": {
+                    "type": "string",
+                    "description": "A unique identifier for this workflow step. This property is read-only."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates the workflow step specified by workflowStepId for an envelope. You can use this endpoint to add or update delayed routing for a draft envelope. You can add or update delayed routing for a sent envelope as long as the previous workflow step has not been completed."
+      },
+      "delete": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Deletes a workflow step from an envelope's workflow definition.",
+        "operationId": "EnvelopeWorkflowStep_DeleteEnvelopeWorkflowStepDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowStepId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workflow step.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Deletes the workflow step specified by workflowStepId from an envelope specified by envelopeId."
+      }
+    },
+    "/v2.1/accounts/{accountId}/envelopes/{envelopeId}/workflow/steps/{workflowStepId}/delayedRouting": {
+      "get": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Returns the delayed routing rules for an envelope's workflow step definition.",
+        "operationId": "EnvelopeWorkflowDelayedRouting_GetEnvelopeDelayedRoutingDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowStepId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workflow step.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Given an envelope and a workflow step, returns the delayed routing rules for that workflow step. Note: If the workflow step does not have a delayed routing object, this method returns a 404."
+      },
+      "put": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Updates the delayed routing rules for an envelope's workflow step definition.",
+        "operationId": "EnvelopeWorkflowDelayedRouting_PutEnvelopeDelayedRoutingDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowStepId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workflow step.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A complex element that specifies the delayed routing settings for the workflow step.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "resumeDate": {
+                    "type": "string",
+                    "description": "The ISO 8601 timestamp of when the envelope is scheduled to be sent to the recipients associated with the workflow step. This property is null if the workflow step has not been initiated. This property is read-only."
+                  },
+                  "rules": {
+                    "type": "array",
+                    "description": "User-specified rules indicating how and when the envelope should sent for the workflow step and its associated recipients. Only one rule may be specified.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "Status of the delayed routing step. Valid values: pending: The workflow step has not been reached and the delay has not been initiated. started: The workflow step has begun and the delay is in progress. The envelope has not yet been sent to the workflow step's recipients."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates the delayed routing rules for an envelope's workflow step definition. You can use this endpoint to add delayed routing to a draft envelope or a sent envelope (as long as the previous workflow step has not yet been completed). You can also update the delayed routing rule for an envelope, as long as the delay is not yet complete. If you update the delayed routing rule while the delay is already in progress, the countdown will reset."
+      },
+      "delete": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Deletes the delayed routing rules for the specified envelope workflow step.",
+        "operationId": "EnvelopeWorkflowDelayedRouting_DeleteEnvelopeDelayedRoutingDefinition",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowStepId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workflow step.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Delete the delayed routing object for an envelope's workflow step. You cannot call this endpoint once the delay is in progress. As a workaround, you can update the delay or send time to one minute in the future using the updateEnvelopeDelayedRoutingDefinition endpoint. Note: After deleting the delayed routing object, the workflow step still contains the pause_before action. Once the workflow step is reached, you will need to unpause the envelope."
+      }
+    },
+    "/v2.1/accounts/{accountId}/templates/{templateId}/workflow": {
+      "get": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Returns the workflow definition for a template.",
+        "operationId": "TemplateWorkflowDefinition_GetTemplateWorkflowDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Returns the workflow definition for the template specified by templateId. If the template does not have a workflow object, this method returns a 404."
+      },
+      "put": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Updates the workflow definition for a template.",
+        "operationId": "TemplateWorkflowDefinition_PutTemplateWorkflowDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "currentWorkflowStepId": {
+                    "type": "string",
+                    "description": "The workflowStepId of the current step. This is not an index into the workflowSteps array in this object. See the workflowStep object."
+                  },
+                  "resumeDate": {
+                    "type": "string",
+                    "description": "The ISO 8601 timestamp of when the envelope is scheduled to be sent, if applicable. Its value is the maximum of the resumeDate property on scheduledSending and the resumeDate property on the current workflowStep. This property is read-only."
+                  },
+                  "scheduledSending": {
+                    "type": "object",
+                    "description": "A complex element that specifies the scheduled sending settings for the envelope."
+                  },
+                  "workflowStatus": {
+                    "type": "string",
+                    "description": "The status of the workflow: - paused if the workflow is paused - in_progress if the workflow is in progress"
+                  },
+                  "workflowSteps": {
+                    "type": "array",
+                    "description": "An array of workflow steps.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates the specified template's workflow definition."
+      },
+      "delete": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Delete the workflow definition for a template.",
+        "operationId": "TemplateWorkflowDefinition_DeleteTemplateWorkflowDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Deletes the specified template's workflow definition if it has one. Note: If the specified template does not have a workflow definition, this endpoint returns a 200 response."
+      }
+    },
+    "/v2.1/accounts/{accountId}/templates/{templateId}/workflow/scheduledSending": {
+      "get": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Returns the scheduled sending rules for a template's workflow definition.",
+        "operationId": "TemplateWorkflowScheduledSending_GetTemplateScheduledSendingDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Given a template specified by templateId, returns the scheduled sending rules for that template's workflow object. Note: If the template's workflow does not have a scheduled sending object, this method returns a 404."
+      },
+      "put": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Updates the scheduled sending rules for a template's workflow definition.",
+        "operationId": "TemplateWorkflowScheduledSending_PutTemplateScheduledSendingDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "An object that describes the settings for scheduled sending.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "bulkListId": {
+                    "type": "string",
+                    "description": "The ID of the bulk list. Set this optional value to use scheduled sending with a bulk send operation."
+                  },
+                  "resumeDate": {
+                    "type": "string",
+                    "description": "The timestamp of when the envelope is scheduled to be sent in ISO 8601 format. This property is read-only."
+                  },
+                  "rules": {
+                    "type": "array",
+                    "description": "User-specified rules indicating how and when the envelope should be scheduled for sending. Only one rule may be specified.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "Status of the scheduled sending job. Valid values: pending: The envelope has not yet been sent and the scheduled sending delay has not been initiated. started: The sender has initiated the sending process. The delay has not elapsed, so the envelope has not yet been sent to the first recipient."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates the scheduled sending rules for a template's workflow definition."
+      },
+      "delete": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Deletes the scheduled sending rules for the template's workflow.",
+        "operationId": "TemplateWorkflowScheduledSending_DeleteTemplateScheduledSendingDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Deletes the scheduled sending rules for the template's workflow."
+      }
+    },
+    "/v2.1/accounts/{accountId}/templates/{templateId}/workflow/steps": {
+      "post": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Adds a new step to a template's workflow.",
+        "operationId": "TemplateWorkflowStep_PostTemplateWorkflowStepDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "description": "Indicates the action to perform. Valid values: - pause_before: The workflow should pause before the trigger described by triggerOnItem is reached."
+                  },
+                  "completedDate": {
+                    "type": "string",
+                    "description": "The timestamp of when the workflow step transitioned to completed status. This property is read-only."
+                  },
+                  "delayedRouting": {
+                    "type": "object",
+                    "description": "A complex element that specifies the delayed routing settings for the workflow step."
+                  },
+                  "itemId": {
+                    "type": "string",
+                    "description": "The unique ID of the item being triggered."
+                  },
+                  "recipientRouting": {
+                    "type": "object",
+                    "description": "Describes the recipient routing rules."
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "The status of the step. Valid values: - inactive - in_progress - paused - pending - completed This property is read-only."
+                  },
+                  "triggeredDate": {
+                    "type": "string",
+                    "description": "The timestamp of when the workflow step transitioned to in_progress status. This property is read-only."
+                  },
+                  "triggerOnItem": {
+                    "type": "string",
+                    "description": "The type of item that triggers this workflow step. Valid values: routing_order"
+                  },
+                  "workflowStepId": {
+                    "type": "string",
+                    "description": "A unique identifier for this workflow step. This property is read-only."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Adds a new step to a template's workflow."
+      }
+    },
+    "/v2.1/accounts/{accountId}/templates/{templateId}/workflow/steps/{workflowStepId}": {
+      "get": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Returns a specified workflow step for a specified envelope.",
+        "operationId": "TemplateWorkflowStep_GetTemplateWorkflowStepDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowStepId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workflow step.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Returns a workflow step specified by workflowStepId for a template specified by templateId."
+      },
+      "put": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Updates a specified workflow step for a template.",
+        "operationId": "TemplateWorkflowStep_PutTemplateWorkflowStepDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowStepId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workflow step.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "description": "Indicates the action to perform. Valid values: - pause_before: The workflow should pause before the trigger described by triggerOnItem is reached."
+                  },
+                  "completedDate": {
+                    "type": "string",
+                    "description": "The timestamp of when the workflow step transitioned to completed status. This property is read-only."
+                  },
+                  "delayedRouting": {
+                    "type": "object",
+                    "description": "A complex element that specifies the delayed routing settings for the workflow step."
+                  },
+                  "itemId": {
+                    "type": "string",
+                    "description": "The unique ID of the item being triggered."
+                  },
+                  "recipientRouting": {
+                    "type": "object",
+                    "description": "Describes the recipient routing rules."
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "The status of the step. Valid values: - inactive - in_progress - paused - pending - completed This property is read-only."
+                  },
+                  "triggeredDate": {
+                    "type": "string",
+                    "description": "The timestamp of when the workflow step transitioned to in_progress status. This property is read-only."
+                  },
+                  "triggerOnItem": {
+                    "type": "string",
+                    "description": "The type of item that triggers this workflow step. Valid values: routing_order"
+                  },
+                  "workflowStepId": {
+                    "type": "string",
+                    "description": "A unique identifier for this workflow step. This property is read-only."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates a specified workflow step for a template."
+      },
+      "delete": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Deletes a workflow step from an template's workflow definition.",
+        "operationId": "TemplateWorkflowStep_DeleteTemplateWorkflowStepDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowStepId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workflow step.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Deletes a workflow step from an template's workflow definition."
+      }
+    },
+    "/v2.1/accounts/{accountId}/templates/{templateId}/workflow/steps/{workflowStepId}/delayedRouting": {
+      "get": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Returns the delayed routing rules for a template's workflow step definition.",
+        "operationId": "TemplateWorkflowDelayedRouting_GetTemplateDelayedRoutingDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowStepId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workflow step.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Given a template and a workflow step, returns the delayed routing rules for that workflow step. Note: If the workflow step does not have a delayed routing object, this method returns a 404."
+      },
+      "put": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Updates the delayed routing rules for a template's workflow step.",
+        "operationId": "TemplateWorkflowDelayedRouting_PutTemplateDelayedRoutingDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowStepId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workflow step.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A complex element that specifies the delayed routing settings for the workflow step.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "resumeDate": {
+                    "type": "string",
+                    "description": "The ISO 8601 timestamp of when the envelope is scheduled to be sent to the recipients associated with the workflow step. This property is null if the workflow step has not been initiated. This property is read-only."
+                  },
+                  "rules": {
+                    "type": "array",
+                    "description": "User-specified rules indicating how and when the envelope should sent for the workflow step and its associated recipients. Only one rule may be specified.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "Status of the delayed routing step. Valid values: pending: The workflow step has not been reached and the delay has not been initiated. started: The workflow step has begun and the delay is in progress. The envelope has not yet been sent to the workflow step's recipients."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates the scheduled sending rules for a template's workflow."
+      },
+      "delete": {
+        "tags": [
+          "EnvelopeWorkflowDefinition"
+        ],
+        "summary": "Deletes the delayed routing rules for the specified template workflow step.",
+        "operationId": "TemplateWorkflowDelayedRouting_DeleteTemplateDelayedRoutingDefinition",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the template.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowStepId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workflow step.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Deletes the delayed routing rules for the specified template workflow step."
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "AccountBrands"
+    },
+    {
+      "name": "AccountConsumerDisclosures"
+    },
+    {
+      "name": "AccountCustomFields"
+    },
+    {
+      "name": "EnvelopeCustomFields"
+    },
+    {
+      "name": "EnvelopeDocumentFields"
+    },
+    {
+      "name": "EnvelopeLocks"
+    },
+    {
+      "name": "EnvelopeRecipients"
+    },
+    {
+      "name": "EnvelopeRecipientTabs"
+    },
+    {
+      "name": "EnvelopeDocumentTabs"
+    },
+    {
+      "name": "TemplateDocumentTabs"
+    },
+    {
+      "name": "EnvelopeViews"
+    },
+    {
+      "name": "AccountSealProviders"
+    },
+    {
+      "name": "Accounts"
+    },
+    {
+      "name": "AccountSignatureProviders"
+    },
+    {
+      "name": "BillingPlans"
+    },
+    {
+      "name": "Invoices"
+    },
+    {
+      "name": "Payments"
+    },
+    {
+      "name": "CloudStorage"
+    },
+    {
+      "name": "CloudStorageProviders"
+    },
+    {
+      "name": "ConnectConfigurations"
+    },
+    {
+      "name": "ConnectEvents"
+    },
+    {
+      "name": "CustomTabs"
+    },
+    {
+      "name": "RequestLogs"
+    },
+    {
+      "name": "Resources"
+    },
+    {
+      "name": "Services"
+    },
+    {
+      "name": "EnvelopeConsumerDisclosures"
+    },
+    {
+      "name": "EnvelopeDocuments"
+    },
+    {
+      "name": "EnvelopeEmailSettings"
+    },
+    {
+      "name": "Envelopes"
+    },
+    {
+      "name": "EnvelopeTemplates"
+    },
+    {
+      "name": "Folders"
+    },
+    {
+      "name": "GroupBrands"
+    },
+    {
+      "name": "Groups"
+    },
+    {
+      "name": "GroupUsers"
+    },
+    {
+      "name": "SigningGroups"
+    },
+    {
+      "name": "SigningGroupUsers"
+    },
+    {
+      "name": "TemplateRecipients"
+    },
+    {
+      "name": "TemplateCustomFields"
+    },
+    {
+      "name": "TemplateDocumentFields"
+    },
+    {
+      "name": "TemplateDocuments"
+    },
+    {
+      "name": "TemplateLocks"
+    },
+    {
+      "name": "Templates"
+    },
+    {
+      "name": "TemplateRecipientTabs"
+    },
+    {
+      "name": "TemplateViews"
+    },
+    {
+      "name": "UserCustomSettings"
+    },
+    {
+      "name": "UserProfiles"
+    },
+    {
+      "name": "Users"
+    },
+    {
+      "name": "UserSignatures"
+    },
+    {
+      "name": "Contacts"
+    },
+    {
+      "name": "EnvelopeAttachments"
+    },
+    {
+      "name": "AccountPermissionProfiles"
+    },
+    {
+      "name": "PowerForms"
+    },
+    {
+      "name": "PowerFormData"
+    },
+    {
+      "name": "AccountTabSettings"
+    },
+    {
+      "name": "ENoteConfigurations"
+    },
+    {
+      "name": "WorkspaceItems"
+    },
+    {
+      "name": "Workspaces"
+    },
+    {
+      "name": "ChunkedUploads"
+    },
+    {
+      "name": "EnvelopeFormData"
+    },
+    {
+      "name": "EnvelopeDocumentVisibility"
+    },
+    {
+      "name": "TemplateDocumentVisibility"
+    },
+    {
+      "name": "AccountPasswordRules"
+    },
+    {
+      "name": "AccountWatermarks"
+    },
+    {
+      "name": "PaymentGatewayAccounts"
+    },
+    {
+      "name": "NotaryJournals"
+    },
+    {
+      "name": "IdentityVerifications"
+    },
+    {
+      "name": "EnvelopeDocumentHtmlDefinitions"
+    },
+    {
+      "name": "DocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "EnvelopeHtmlDefinitions"
+    },
+    {
+      "name": "ResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentHtmlDefinitions"
+    },
+    {
+      "name": "TemplateHtmlDefinitions"
+    },
+    {
+      "name": "EnvelopeTransferRules"
+    },
+    {
+      "name": "NotificationDefaults"
+    },
+    {
+      "name": "BulkSend"
+    },
+    {
+      "name": "BCCEmailArchive"
+    },
+    {
+      "name": "TabsBlob"
+    },
+    {
+      "name": "Comments"
+    },
+    {
+      "name": "FavoriteTemplates"
+    },
+    {
+      "name": "Notary"
+    },
+    {
+      "name": "NotaryJurisdiction"
+    },
+    {
+      "name": "EnvelopeWorkflowDefinition"
+    },
+    {
+      "name": "AccountSignatures"
+    },
+    {
+      "name": "ConnectSecret"
+    },
+    {
+      "name": "DocumentResponsiveHtml"
+    },
+    {
+      "name": "ResponsiveHtml"
+    },
+    {
+      "name": "ReservedDomains"
+    },
+    {
+      "name": "EnvelopePublish"
+    },
+    {
+      "name": "DocumentGeneration"
+    },
+    {
+      "name": "Authorizations"
+    },
+    {
+      "name": "EnvelopeShares"
+    },
+    {
+      "name": "ConnectConfiguration"
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://www.docusign.net/restapi"
+    }
+  ],
+  "components": {}
+}

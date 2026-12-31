@@ -1,0 +1,1429 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "DocuSign eSignature REST API",
+    "version": "v2.1"
+  },
+  "paths": {
+    "/v2.1/accounts/{accountId}/connect": {
+      "get": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Get Connect configuration information.",
+        "description": "Retrieves all the Docusign Custom Connect definitions for the specified account. To use this method, you must be an account administrator and Connect must be enabled on your account.",
+        "operationId": "Connect_GetConnectConfigs",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Updates a specified Connect configuration.",
+        "description": "Updates the specified Docusign Connect configuration in your account. To enable the configuration, set the allowEnvelopePublish property to true. After any updates, test your configuration to make sure it works as expected. To use this method, you must be an account administrator and Connect must be enabled on your account.",
+        "operationId": "Connect_PutConnectConfiguration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "allowEnvelopePublish": {
+                    "type": "string",
+                    "description": "Set this value to true to enable the webhook. The default property is false."
+                  },
+                  "allowSalesforcePublish": {
+                    "type": "string",
+                    "description": "When true, Docusign sends data to the designated Salesforce account through Connect. The default value is true. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "allUsers": {
+                    "type": "string",
+                    "description": "When true, the tracked envelope and recipient events for all users, including users that are added a later time, are sent through Connect. The default value is false. Note: If this property is false, make sure you set the userIds property to a non-empty array of user IDs."
+                  },
+                  "allUsersExcept": {
+                    "type": "string",
+                    "description": "This flag enables you to toggle between including and excluding specified users from the configuration. When false, the users corresponding to the IDs in userIds will be included in the configuration. Conversely, when true, the users will be excluded from the configuration."
+                  },
+                  "configurationType": {
+                    "type": "string",
+                    "description": "The type of the configuration. Valid values: custom: Creates an account-level configuration customrecipient: Creates a Recipient Connect configuration salesforce eOriginal This property is required."
+                  },
+                  "connectId": {
+                    "type": "string",
+                    "description": "The Docusign-generated ID for the Connect configuration. This property is read-only."
+                  },
+                  "deliveryMode": {
+                    "type": "string",
+                    "description": "The delivery mode of the configuration. Valid values: SIM Aggregate This property is required."
+                  },
+                  "disabledBy": {
+                    "type": "string"
+                  },
+                  "enableLog": {
+                    "type": "string",
+                    "description": "When true, Connect logging is turned on. Docusign recommends that you enable this functionality to help troubleshoot any issues. You can have a maximum of 100 active logs in your account. You can view the entries in active logs in the Logs tab in the Connect console. This property is required."
+                  },
+                  "enableOAuthPerConfiguration": {
+                    "type": "string"
+                  },
+                  "envelopeEvents": {
+                    "type": "array",
+                    "description": "A list of envelope-level event statuses that will trigger Connect to send updates to the endpoint specified in the url property. When using any of the legacy event message formats, you must include either the envelopeEvents property or the recipientEvents property.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "eventData": {
+                    "type": "object",
+                    "description": "This object lets you choose the data format of your Connect response."
+                  },
+                  "events": {
+                    "type": "array",
+                    "description": "A comma-separated list of envelope-level event statuses that will trigger Connect to send updates to the endpoint specified in the urlToPublishTo property. Set this property when you are using the JSON SIM event model.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "externalFolderId": {
+                    "type": "string",
+                    "description": "The ID of an external folder. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "externalFolderLabel": {
+                    "type": "string",
+                    "description": "The label for an external folder. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "groupIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "includeCertificateOfCompletion": {
+                    "type": "string",
+                    "description": "When true, the Connect Service includes the Certificate of Completion with completed envelopes. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "includeCertSoapHeader": {
+                    "type": "string"
+                  },
+                  "includeDocumentFields": {
+                    "type": "string",
+                    "description": "When true, the document fields associated with the envelope's documents are included in the notification messages. Document fields are optional custom name-value pairs added to documents using the API. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "includeDocuments": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "includeEnvelopeVoidReason": {
+                    "type": "string",
+                    "description": "When true, if the envelope is voided, the Connect Service notification will include the void reason, as entered by the person that voided the envelope. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "includeHMAC": {
+                    "type": "string",
+                    "description": "When true, Connect will use HMAC to verify the request. This property is required."
+                  },
+                  "includeOAuth": {
+                    "type": "string"
+                  },
+                  "includeSenderAccountasCustomField": {
+                    "type": "string",
+                    "description": "When true, Connect will include the sender account as custom field in the data. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "includeTimeZoneInformation": {
+                    "type": "string",
+                    "description": "When true, Connect will include the envelope time zone information. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "integratorManaged": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The name of the Connect configuration. This property is required."
+                  },
+                  "oAuthConfiguration": {
+                    "type": "object",
+                    "description": "A complex object describing a Connect OAuth configuration."
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "The password for the Connect configuration. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "pausePublish": {
+                    "type": "string"
+                  },
+                  "recipientEvents": {
+                    "type": "array",
+                    "description": "An array of recipient event statuses that will trigger Connect to send notifications to your webhook listener at the URL endpoint specified in the url property. When using any of the legacy event message formats, you must include either the envelopeEvents property or the recipientEvents property.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "requireMutualTls": {
+                    "type": "string",
+                    "description": "When true, Mutual TLS authentication is enabled. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "requiresAcknowledgement": {
+                    "type": "string",
+                    "description": "When true, event delivery acknowledgements are enabled for your Connect configuration. Docusign Connect awaits a valid 200 response from your application acknowledging that it received a message."
+                  },
+                  "salesforceApiVersion": {
+                    "type": "string",
+                    "description": "The version of the Salesforce API that you are using. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "salesforceAuthcode": {
+                    "type": "string"
+                  },
+                  "salesforceCallBackUrl": {
+                    "type": "string"
+                  },
+                  "salesforceDocumentsAsContentFiles": {
+                    "type": "string",
+                    "description": "When true, Docusign can use documents in your Salesforce account for sending and signing. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "senderOverride": {
+                    "type": "string"
+                  },
+                  "senderSelectableItems": {
+                    "type": "array",
+                    "description": "This property sets the items that are available for selection when adding or editing Connect objects. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "sfObjects": {
+                    "type": "array",
+                    "description": "An array of Salesforce objects. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "signMessageWithX509Certificate": {
+                    "type": "string",
+                    "description": "When true, Mutual TLS will be enabled for notifications. Mutual TLS must be initiated by the listener (the customer's web server) during the TLS handshake protocol. This property is required."
+                  },
+                  "soapNamespace": {
+                    "type": "string",
+                    "description": "The namespace of the SOAP interface. Note: If useSoapInterface is set to true, you must set this value. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "urlToPublishTo": {
+                    "type": "string",
+                    "description": "The web address of the listener or retrieving service endpoint. It must be an HTTPS URL. This property is required."
+                  },
+                  "userIds": {
+                    "type": "array",
+                    "description": "A comma-separated list of user IDs. This sets the users associated with the tracked envelope and recipient events. When a tracked event occurs for a set user, the a notification message is sent to your Connect listener. By default, the users will be included in the configuration.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "userName": {
+                    "type": "string",
+                    "description": "The name of the user. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "useSoapInterface": {
+                    "type": "string",
+                    "description": "When true, the notifications are sent to your endpoint as SOAP requests. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "post": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Creates a Connect configuration.",
+        "description": "Creates a custom Connect configuration for the specified account. To use this method, you must be an account administrator and Connect must be enabled on your account. Connect is a webhook service that provides updates when certain events occur in your eSignature workflows.",
+        "operationId": "Connect_PostConnectConfiguration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "allowEnvelopePublish": {
+                    "type": "string",
+                    "description": "Set this value to true to enable the webhook. The default property is false."
+                  },
+                  "allowSalesforcePublish": {
+                    "type": "string",
+                    "description": "When true, Docusign sends data to the designated Salesforce account through Connect. The default value is true. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "allUsers": {
+                    "type": "string",
+                    "description": "When true, the tracked envelope and recipient events for all users, including users that are added a later time, are sent through Connect. The default value is false. Note: If this property is false, make sure you set the userIds property to a non-empty array of user IDs."
+                  },
+                  "allUsersExcept": {
+                    "type": "string",
+                    "description": "This flag enables you to toggle between including and excluding specified users from the configuration. When false, the users corresponding to the IDs in userIds will be included in the configuration. Conversely, when true, the users will be excluded from the configuration."
+                  },
+                  "configurationType": {
+                    "type": "string",
+                    "description": "The type of the configuration. Valid values: custom: Creates an account-level configuration customrecipient: Creates a Recipient Connect configuration salesforce eOriginal This property is required."
+                  },
+                  "connectId": {
+                    "type": "string",
+                    "description": "The Docusign-generated ID for the Connect configuration. This property is read-only."
+                  },
+                  "deliveryMode": {
+                    "type": "string",
+                    "description": "The delivery mode of the configuration. Valid values: SIM Aggregate This property is required."
+                  },
+                  "disabledBy": {
+                    "type": "string"
+                  },
+                  "enableLog": {
+                    "type": "string",
+                    "description": "When true, Connect logging is turned on. Docusign recommends that you enable this functionality to help troubleshoot any issues. You can have a maximum of 100 active logs in your account. You can view the entries in active logs in the Logs tab in the Connect console. This property is required."
+                  },
+                  "enableOAuthPerConfiguration": {
+                    "type": "string"
+                  },
+                  "envelopeEvents": {
+                    "type": "array",
+                    "description": "A list of envelope-level event statuses that will trigger Connect to send updates to the endpoint specified in the url property. When using any of the legacy event message formats, you must include either the envelopeEvents property or the recipientEvents property.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "eventData": {
+                    "type": "object",
+                    "description": "This object lets you choose the data format of your Connect response."
+                  },
+                  "events": {
+                    "type": "array",
+                    "description": "A comma-separated list of envelope-level event statuses that will trigger Connect to send updates to the endpoint specified in the urlToPublishTo property. Set this property when you are using the JSON SIM event model.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "externalFolderId": {
+                    "type": "string",
+                    "description": "The ID of an external folder. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "externalFolderLabel": {
+                    "type": "string",
+                    "description": "The label for an external folder. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "groupIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "includeCertificateOfCompletion": {
+                    "type": "string",
+                    "description": "When true, the Connect Service includes the Certificate of Completion with completed envelopes. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "includeCertSoapHeader": {
+                    "type": "string"
+                  },
+                  "includeDocumentFields": {
+                    "type": "string",
+                    "description": "When true, the document fields associated with the envelope's documents are included in the notification messages. Document fields are optional custom name-value pairs added to documents using the API. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "includeDocuments": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "includeEnvelopeVoidReason": {
+                    "type": "string",
+                    "description": "When true, if the envelope is voided, the Connect Service notification will include the void reason, as entered by the person that voided the envelope. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "includeHMAC": {
+                    "type": "string",
+                    "description": "When true, Connect will use HMAC to verify the request. This property is required."
+                  },
+                  "includeOAuth": {
+                    "type": "string"
+                  },
+                  "includeSenderAccountasCustomField": {
+                    "type": "string",
+                    "description": "When true, Connect will include the sender account as custom field in the data. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "includeTimeZoneInformation": {
+                    "type": "string",
+                    "description": "When true, Connect will include the envelope time zone information. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "integratorManaged": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The name of the Connect configuration. This property is required."
+                  },
+                  "oAuthConfiguration": {
+                    "type": "object",
+                    "description": "A complex object describing a Connect OAuth configuration."
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "The password for the Connect configuration. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "pausePublish": {
+                    "type": "string"
+                  },
+                  "recipientEvents": {
+                    "type": "array",
+                    "description": "An array of recipient event statuses that will trigger Connect to send notifications to your webhook listener at the URL endpoint specified in the url property. When using any of the legacy event message formats, you must include either the envelopeEvents property or the recipientEvents property.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "requireMutualTls": {
+                    "type": "string",
+                    "description": "When true, Mutual TLS authentication is enabled. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "requiresAcknowledgement": {
+                    "type": "string",
+                    "description": "When true, event delivery acknowledgements are enabled for your Connect configuration. Docusign Connect awaits a valid 200 response from your application acknowledging that it received a message."
+                  },
+                  "salesforceApiVersion": {
+                    "type": "string",
+                    "description": "The version of the Salesforce API that you are using. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "salesforceAuthcode": {
+                    "type": "string"
+                  },
+                  "salesforceCallBackUrl": {
+                    "type": "string"
+                  },
+                  "salesforceDocumentsAsContentFiles": {
+                    "type": "string",
+                    "description": "When true, Docusign can use documents in your Salesforce account for sending and signing. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "senderOverride": {
+                    "type": "string"
+                  },
+                  "senderSelectableItems": {
+                    "type": "array",
+                    "description": "This property sets the items that are available for selection when adding or editing Connect objects. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "sfObjects": {
+                    "type": "array",
+                    "description": "An array of Salesforce objects. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "signMessageWithX509Certificate": {
+                    "type": "string",
+                    "description": "When true, Mutual TLS will be enabled for notifications. Mutual TLS must be initiated by the listener (the customer's web server) during the TLS handshake protocol. This property is required."
+                  },
+                  "soapNamespace": {
+                    "type": "string",
+                    "description": "The namespace of the SOAP interface. Note: If useSoapInterface is set to true, you must set this value. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "urlToPublishTo": {
+                    "type": "string",
+                    "description": "The web address of the listener or retrieving service endpoint. It must be an HTTPS URL. This property is required."
+                  },
+                  "userIds": {
+                    "type": "array",
+                    "description": "A comma-separated list of user IDs. This sets the users associated with the tracked envelope and recipient events. When a tracked event occurs for a set user, the a notification message is sent to your Connect listener. By default, the users will be included in the configuration.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "userName": {
+                    "type": "string",
+                    "description": "The name of the user. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  },
+                  "useSoapInterface": {
+                    "type": "string",
+                    "description": "When true, the notifications are sent to your endpoint as SOAP requests. This property is not used for the createHistoricalEnvelopePublishTransaction endpoint."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/connect/{connectId}": {
+      "get": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Gets the details about a Connect configuration.",
+        "description": "Retrieves the information for the specified Docusign Connect configuration. To use this method, you must be an account administrator and Connect must be enabled on your account.",
+        "operationId": "Connect_GetConnectConfig",
+        "parameters": [
+          {
+            "name": "connectId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the custom Connect configuration being accessed.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Deletes the specified Connect configuration.",
+        "description": "Deletes the specified Docusign Connect configuration. To use this method, you must be an account administrator and Connect must be enabled on your account.",
+        "operationId": "Connect_DeleteConnectConfig",
+        "parameters": [
+          {
+            "name": "connectId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the custom Connect configuration being accessed.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/connect/{connectId}/all/users": {
+      "get": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Returns all users from the configured Connect service.",
+        "operationId": "Connect_GetConnectAllUsers",
+        "parameters": [
+          {
+            "name": "connectId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the custom Connect configuration being accessed.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "domain_users_only",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "email_substring",
+            "in": "query",
+            "description": "Filters returned user records by full email address or a substring of email address.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The position within the total result set from which to start returning values. The value thumbnail may be used to return the page image.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "The status of the item.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_name_substring",
+            "in": "query",
+            "description": "Filters results based on a full or partial user name. Note: When you enter a partial user name, you do not use a wildcard character.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Returns all users from the configured Connect service. To use this method, you must be an account administrator and Connect must be enabled on your account."
+      }
+    },
+    "/v2.1/accounts/{accountId}/connect/{connectId}/users": {
+      "get": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Returns users from the configured Connect service.",
+        "description": "Returns users from the configured Connect service. To use this method, you must be an account administrator and Connect must be enabled on your account.",
+        "operationId": "Connect_GetConnectUsers",
+        "parameters": [
+          {
+            "name": "connectId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the custom Connect configuration being accessed.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return. Use start_position to specify the number of results to skip.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "email_substring",
+            "in": "query",
+            "description": "Filters returned user records by full email address or a substring of email address.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "list_included_users",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The zero-based index of the result from which to start returning results. Use with count to limit the number of results. The default value is 0.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filters the results by user status. You can specify a comma-separated list of the following statuses: ActivationRequired ActivationSent Active Closed Disabled",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_name_substring",
+            "in": "query",
+            "description": "Filters results based on a full or partial user name. Note: When you enter a partial user name, you do not use a wildcard character.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/connect/envelopes/{envelopeId}/retry_queue": {
+      "put": {
+        "tags": [
+          "ConnectEvents"
+        ],
+        "summary": "Republishes Connect information for the specified envelope.",
+        "description": "Republishes Connect information for the specified envelope. To use this method, you must be an account administrator and Connect must be enabled on your account.",
+        "operationId": "ConnectPublish_PutConnectRetryByEnvelope",
+        "parameters": [
+          {
+            "name": "envelopeId",
+            "in": "path",
+            "required": true,
+            "description": "The envelope's GUID. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/connect/envelopes/retry_queue": {
+      "put": {
+        "tags": [
+          "ConnectEvents"
+        ],
+        "summary": "Republishes Connect information for multiple envelopes.",
+        "description": "Republishes Connect information for the specified set of envelopes. To use this method, you must be an account administrator and Connect must be enabled on your account. The primary use is to republish Connect post failures by including envelope IDs for the envelopes that failed to post in the request. The list of envelope IDs that failed to post correctly can be retrieved by calling to Connect::listEventLogs retrieve the failure log.",
+        "operationId": "ConnectPublish_PutConnectRetry",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "envelopeIds": {
+                    "type": "array",
+                    "description": "An array of envelope GUIDs. Example: 93be49ab-xxxx-xxxx-xxxx-f752070d71ec",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "synchronous": {
+                    "type": "string",
+                    "description": "Must be false. Setting this property to any other value will result in errors."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/connect/failures": {
+      "get": {
+        "tags": [
+          "ConnectEvents"
+        ],
+        "summary": "Gets the Connect failure log information.",
+        "description": "Retrieves the Connect failure log information. To use this method, you must be an account administrator and Connect must be enabled on your account. Use this method to determine which envelopes failed to post. You can then use ConnectEvents: retryForEnvelopes to create a republish request. [retry]: /docs/esign-rest-api/reference/connect/connectevents/retryforenvelopes/",
+        "operationId": "ConnectFailures_GetConnectLogs",
+        "parameters": [
+          {
+            "name": "from_date",
+            "in": "query",
+            "description": "The start date for a date range in UTC DateTime format. Note: If this property is null, no date filtering is applied.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "description": "The end of a search date range in UTC DateTime format. When you use this parameter, only templates created up to this date and time are returned. Note: If this property is null, the value defaults to the current date.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/connect/failures/{failureId}": {
+      "delete": {
+        "tags": [
+          "ConnectEvents"
+        ],
+        "summary": "Deletes a Connect failure log entry.",
+        "description": "Deletes a Connect failure log entry. To delete all the Connect failure log entries, specify all for the failureId path parameter. To use this method, you must be an account administrator and Connect must be enabled on your account.",
+        "operationId": "ConnectFailures_DeleteConnectFailureLog",
+        "parameters": [
+          {
+            "name": "failureId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the Connect post failure. Use all to delete all failures for the account.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/connect/logs": {
+      "get": {
+        "tags": [
+          "ConnectEvents"
+        ],
+        "summary": "Gets the Connect log.",
+        "description": "Retrieves a list of the 100 most recent Connect log entries for your account. To use this method, you must be an account administrator and Connect must be enabled on your account. The enableLog setting in the Connect configuration must be set to true to enable logging. Log entries are deleted after 15 days.",
+        "operationId": "ConnectLog_GetConnectLogs",
+        "parameters": [
+          {
+            "name": "from_date",
+            "in": "query",
+            "description": "The start date for a date range in UTC DateTime format. Note: If this property is null, no date filtering is applied.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "description": "The end of a search date range in UTC DateTime format. When you use this parameter, only templates created up to this date and time are returned. Note: If this property is null, the value defaults to the current date.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "ConnectEvents"
+        ],
+        "summary": "Deletes a list of Connect log entries.",
+        "description": "Deletes a list of Connect log entries for your account. To use this method, you must be an account administrator and Connect must be enabled on your account.",
+        "operationId": "ConnectLog_DeleteConnectLogs",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/connect/logs/{logId}": {
+      "get": {
+        "tags": [
+          "ConnectEvents"
+        ],
+        "summary": "Gets a Connect log entry.",
+        "description": "Retrieves the specified Connect log entry for your account. To use this method, you must be an account administrator and Connect must be enabled on your account. The enableLog setting in the Connect configuration must be set to true to enable logging. If logging is not enabled, then no log entries are recorded.",
+        "operationId": "ConnectLog_GetConnectLog",
+        "parameters": [
+          {
+            "name": "logId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the Connect log entry.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "additional_info",
+            "in": "query",
+            "description": "When true, the response includes the connectDebugLog information.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "ConnectEvents"
+        ],
+        "summary": "Deletes a specified Connect log entry.",
+        "description": "Deletes a specified entry from the Connect Log. To use this method, you must be an account administrator and Connect must be enabled on your account.",
+        "operationId": "ConnectLog_DeleteConnectLog",
+        "parameters": [
+          {
+            "name": "logId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the Connect log entry. Use all to delete all entries for the account.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/connect/oauth": {
+      "get": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Retrieves the Connect OAuth information for the account.",
+        "operationId": "ConnectOAuthConfig_GetConnectOAuthConfig",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Gets the Connect OAuth configuration for the specified account. To use this method, you must be an account administrator and Connect must be enabled on your account."
+      },
+      "put": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Updates the existing Connect OAuth configuration for the account.",
+        "operationId": "ConnectOAuthConfig_PutConnectOAuthConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "authorizationServerUrl": {
+                    "type": "string",
+                    "description": "The token URL for your authorization server or OAuth service. This property is required."
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "description": "The client ID assigned to your app by your authorization server or OAuth service. This property is required."
+                  },
+                  "clientSecret": {
+                    "type": "string",
+                    "description": "The secret value provided by your authorization server. This property is required."
+                  },
+                  "customParameters": {
+                    "type": "object"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "description": "The scopes that your app will request from the authorization server. This property is optional. Note: If you are using Azure, this value is the application ID URI of the secified resource affixed with the .default. For example: api://clientId/.default"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates the existing Connect OAuth configuration for the account.\n"
+      },
+      "post": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Set up Connect OAuth for the specified account.",
+        "operationId": "ConnectOAuthConfig_PostConnectOAuthConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "authorizationServerUrl": {
+                    "type": "string",
+                    "description": "The token URL for your authorization server or OAuth service. This property is required."
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "description": "The client ID assigned to your app by your authorization server or OAuth service. This property is required."
+                  },
+                  "clientSecret": {
+                    "type": "string",
+                    "description": "The secret value provided by your authorization server. This property is required."
+                  },
+                  "customParameters": {
+                    "type": "object"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "description": "The scopes that your app will request from the authorization server. This property is optional. Note: If you are using Azure, this value is the application ID URI of the secified resource affixed with the .default. For example: api://clientId/.default"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Sets up Connect OAuth for the specified account using an authorization server of your choice. To use this endpoint, get the client ID and client secret from your authorization server. When you call this endpoint, Docusign requests an access token from your authorization server. Docusign will use that token in the Authorization HTTP header of your account's Connect messages. Finally, your listener will be responsible for validating the token by calling the authorization server."
+      },
+      "delete": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Delete the Connect OAuth configuration.",
+        "operationId": "ConnectOAuthConfig_DeleteConnectOAuthConfig",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Deletes the Connect OAuth configuration for the specified account. To use this method, you must be an account administrator and Connect must be enabled on your account."
+      }
+    },
+    "/v2.1/accounts/{accountId}/connect/secret": {
+      "get": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "",
+        "operationId": "ConnectHMAC_GetConnectSecret",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": ""
+      },
+      "post": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Generates a new connect HMAC Secret.",
+        "operationId": "ConnectHMAC_CreateConnectSecret",
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Generates a new connect HMAC Secret."
+      }
+    },
+    "/v2.1/accounts/{accountId}/connect/secret/{keyId}": {
+      "delete": {
+        "tags": [
+          "ConnectConfigurations"
+        ],
+        "summary": "Deletes the connect HMAC Secret for specified account.",
+        "operationId": "ConnectHMAC_DeleteConnectSecret",
+        "parameters": [
+          {
+            "name": "keyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Deletes the connect HMAC Secret for specified account."
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "AccountBrands"
+    },
+    {
+      "name": "AccountConsumerDisclosures"
+    },
+    {
+      "name": "AccountCustomFields"
+    },
+    {
+      "name": "EnvelopeCustomFields"
+    },
+    {
+      "name": "EnvelopeDocumentFields"
+    },
+    {
+      "name": "EnvelopeLocks"
+    },
+    {
+      "name": "EnvelopeRecipients"
+    },
+    {
+      "name": "EnvelopeRecipientTabs"
+    },
+    {
+      "name": "EnvelopeDocumentTabs"
+    },
+    {
+      "name": "TemplateDocumentTabs"
+    },
+    {
+      "name": "EnvelopeViews"
+    },
+    {
+      "name": "AccountSealProviders"
+    },
+    {
+      "name": "Accounts"
+    },
+    {
+      "name": "AccountSignatureProviders"
+    },
+    {
+      "name": "BillingPlans"
+    },
+    {
+      "name": "Invoices"
+    },
+    {
+      "name": "Payments"
+    },
+    {
+      "name": "CloudStorage"
+    },
+    {
+      "name": "CloudStorageProviders"
+    },
+    {
+      "name": "ConnectConfigurations"
+    },
+    {
+      "name": "ConnectEvents"
+    },
+    {
+      "name": "CustomTabs"
+    },
+    {
+      "name": "RequestLogs"
+    },
+    {
+      "name": "Resources"
+    },
+    {
+      "name": "Services"
+    },
+    {
+      "name": "EnvelopeConsumerDisclosures"
+    },
+    {
+      "name": "EnvelopeDocuments"
+    },
+    {
+      "name": "EnvelopeEmailSettings"
+    },
+    {
+      "name": "Envelopes"
+    },
+    {
+      "name": "EnvelopeTemplates"
+    },
+    {
+      "name": "Folders"
+    },
+    {
+      "name": "GroupBrands"
+    },
+    {
+      "name": "Groups"
+    },
+    {
+      "name": "GroupUsers"
+    },
+    {
+      "name": "SigningGroups"
+    },
+    {
+      "name": "SigningGroupUsers"
+    },
+    {
+      "name": "TemplateRecipients"
+    },
+    {
+      "name": "TemplateCustomFields"
+    },
+    {
+      "name": "TemplateDocumentFields"
+    },
+    {
+      "name": "TemplateDocuments"
+    },
+    {
+      "name": "TemplateLocks"
+    },
+    {
+      "name": "Templates"
+    },
+    {
+      "name": "TemplateRecipientTabs"
+    },
+    {
+      "name": "TemplateViews"
+    },
+    {
+      "name": "UserCustomSettings"
+    },
+    {
+      "name": "UserProfiles"
+    },
+    {
+      "name": "Users"
+    },
+    {
+      "name": "UserSignatures"
+    },
+    {
+      "name": "Contacts"
+    },
+    {
+      "name": "EnvelopeAttachments"
+    },
+    {
+      "name": "AccountPermissionProfiles"
+    },
+    {
+      "name": "PowerForms"
+    },
+    {
+      "name": "PowerFormData"
+    },
+    {
+      "name": "AccountTabSettings"
+    },
+    {
+      "name": "ENoteConfigurations"
+    },
+    {
+      "name": "WorkspaceItems"
+    },
+    {
+      "name": "Workspaces"
+    },
+    {
+      "name": "ChunkedUploads"
+    },
+    {
+      "name": "EnvelopeFormData"
+    },
+    {
+      "name": "EnvelopeDocumentVisibility"
+    },
+    {
+      "name": "TemplateDocumentVisibility"
+    },
+    {
+      "name": "AccountPasswordRules"
+    },
+    {
+      "name": "AccountWatermarks"
+    },
+    {
+      "name": "PaymentGatewayAccounts"
+    },
+    {
+      "name": "NotaryJournals"
+    },
+    {
+      "name": "IdentityVerifications"
+    },
+    {
+      "name": "EnvelopeDocumentHtmlDefinitions"
+    },
+    {
+      "name": "DocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "EnvelopeHtmlDefinitions"
+    },
+    {
+      "name": "ResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentHtmlDefinitions"
+    },
+    {
+      "name": "TemplateHtmlDefinitions"
+    },
+    {
+      "name": "EnvelopeTransferRules"
+    },
+    {
+      "name": "NotificationDefaults"
+    },
+    {
+      "name": "BulkSend"
+    },
+    {
+      "name": "BCCEmailArchive"
+    },
+    {
+      "name": "TabsBlob"
+    },
+    {
+      "name": "Comments"
+    },
+    {
+      "name": "FavoriteTemplates"
+    },
+    {
+      "name": "Notary"
+    },
+    {
+      "name": "NotaryJurisdiction"
+    },
+    {
+      "name": "EnvelopeWorkflowDefinition"
+    },
+    {
+      "name": "AccountSignatures"
+    },
+    {
+      "name": "ConnectSecret"
+    },
+    {
+      "name": "DocumentResponsiveHtml"
+    },
+    {
+      "name": "ResponsiveHtml"
+    },
+    {
+      "name": "ReservedDomains"
+    },
+    {
+      "name": "EnvelopePublish"
+    },
+    {
+      "name": "DocumentGeneration"
+    },
+    {
+      "name": "Authorizations"
+    },
+    {
+      "name": "EnvelopeShares"
+    },
+    {
+      "name": "ConnectConfiguration"
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://www.docusign.net/restapi"
+    }
+  ],
+  "components": {}
+}

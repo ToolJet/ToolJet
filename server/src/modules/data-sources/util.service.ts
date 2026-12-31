@@ -1334,6 +1334,7 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
         'asana',
         'confluence',
         'smartsheet',
+        'docusign',
       ].includes(dataSource.kind)
     ) {
       const newTokenData = await this.fetchAPITokenFromPlugins(
@@ -1786,6 +1787,11 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
       } else {
         parsedOptions[key] = option['value'];
       }
+    }
+
+    // JWT has no per-user login, and its form hides the toggle, so a value left from OAuth must not apply.
+    if (parsedOptions['auth_type'] === 'jwt') {
+      parsedOptions['multiple_auth_enabled'] = false;
     }
 
     // Append OAuth tokens from datasource_user_token_data when dataSourceOptionId is provided.

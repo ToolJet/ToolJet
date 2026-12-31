@@ -1,0 +1,3922 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "DocuSign eSignature REST API",
+    "version": "v2.1"
+  },
+  "paths": {
+    "/v2.1/accounts/{accountId}/contacts": {
+      "put": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Updates one or more contacts.",
+        "operationId": "Contacts_PutContacts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contactList": {
+                    "type": "array",
+                    "description": "A list of contacts.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method updates one or more contacts associated with an account."
+      },
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Add contacts to a contacts list.",
+        "operationId": "Contacts_PostContacts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contactList": {
+                    "type": "array",
+                    "description": "A list of contacts.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method adds multiple contacts into a contacts list."
+      },
+      "delete": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Deletes multiple contacts from an account.",
+        "operationId": "Contacts_DeleteContacts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contactList": {
+                    "type": "array",
+                    "description": "A list of contacts.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method deletes multiple contacts associated with an account."
+      }
+    },
+    "/v2.1/accounts/{accountId}/contacts/{contactId}": {
+      "get": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Gets one or more contacts.",
+        "operationId": "Contacts_GetContactById",
+        "parameters": [
+          {
+            "name": "contactId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a contact person in the account's address book. Note: To return all contacts, omit this parameter. It is not required.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cloud_provider",
+            "in": "query",
+            "description": "(Optional) The cloud provider from which to retrieve the contacts. Valid values are: - rooms - docusignCore (default)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method returns one or more contacts associated with a Docusign account. You can also retrieve contacts from connected cloud storage providers by using the cloud_provider query parameter. By default, contacts are retrieved from the Docusign account's default address book. To return a specific contact, use the contactId query parameter. To return all contacts associated with an account, omit this parameter. [CloudStorage]: /docs/esign-rest-api/reference/cloudstorage/"
+      },
+      "delete": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Deletes a contact.",
+        "operationId": "Contacts_DeleteContactWithId",
+        "parameters": [
+          {
+            "name": "contactId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a contact person in the account's address book.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method deletes a contact associated with an account."
+      }
+    },
+    "/v2.1/accounts/{accountId}/groups": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Gets information about groups associated with the account.",
+        "description": "Gets information about groups associated with the account. To get the users in a group: 1. Use this endpoint to get the group ID. 2. Use listGroupUsers to get the list of users. - How to set a permission profile",
+        "operationId": "Groups_GetGroups",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return. Use start_position to specify the number of results to skip. Valid values: 1 to 100",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group_type",
+            "in": "query",
+            "description": "The type of group to return. Valid values: AdminGroup CustomGroup EveryoneGroup",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_usercount",
+            "in": "query",
+            "description": "When true, every group returned in the response includes a userCount property that contains the total number of users in the group. The default is true.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search_text",
+            "in": "query",
+            "description": "Filters the results of a GET request based on the text that you specify.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The zero-based index of the result from which to start returning results. Use with count to limit the number of results. The default value is 0.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Updates the group information for a group.",
+        "description": "Updates the group name and modifies, or sets, the permission profile for the group. - How-To Set Up a Permission Profile",
+        "operationId": "Groups_PutGroups",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endPosition": {
+                    "type": "string",
+                    "description": "The last index position in the result set."
+                  },
+                  "groups": {
+                    "type": "array",
+                    "description": "A collection group objects containing information about the groups.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "nextUri": {
+                    "type": "string",
+                    "description": "The URI for the next chunk of records based on the search request. It is null if this is the last set of results for the search."
+                  },
+                  "previousUri": {
+                    "type": "string",
+                    "description": "The URI for the prior chunk of records based on the search request. It is null if this is the first set of results for the search."
+                  },
+                  "resultSetSize": {
+                    "type": "string",
+                    "description": "The number of results in this response. Because you can filter which entries are included in the response, this value is always less than or equal to the totalSetSize."
+                  },
+                  "startPosition": {
+                    "type": "string",
+                    "description": "The starting index position of the current result set."
+                  },
+                  "totalSetSize": {
+                    "type": "string",
+                    "description": "The total number of items in the result set. This value is always greater than or equal to the value of resultSetSize."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "post": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Creates one or more groups for the account.",
+        "description": "Creates one or more groups for the account. Groups help you manage users. For example, you can use groups to limit user access to templates. You can associate a group with a permission profile, which sets the user permissions for users in that group without having to set the userSettings property for each user. You are not required to set permission profiles for a group, but it makes it easier to manage user permissions for a large number of users.",
+        "operationId": "Groups_PostGroups",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endPosition": {
+                    "type": "string",
+                    "description": "The last index position in the result set."
+                  },
+                  "groups": {
+                    "type": "array",
+                    "description": "A collection group objects containing information about the groups.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "nextUri": {
+                    "type": "string",
+                    "description": "The URI for the next chunk of records based on the search request. It is null if this is the last set of results for the search."
+                  },
+                  "previousUri": {
+                    "type": "string",
+                    "description": "The URI for the prior chunk of records based on the search request. It is null if this is the first set of results for the search."
+                  },
+                  "resultSetSize": {
+                    "type": "string",
+                    "description": "The number of results in this response. Because you can filter which entries are included in the response, this value is always less than or equal to the totalSetSize."
+                  },
+                  "startPosition": {
+                    "type": "string",
+                    "description": "The starting index position of the current result set."
+                  },
+                  "totalSetSize": {
+                    "type": "string",
+                    "description": "The total number of items in the result set. This value is always greater than or equal to the value of resultSetSize."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Deletes an existing user group.",
+        "description": "Deletes an existing user group. When you delete a group, you include only the groupId in the request body. Example:",
+        "operationId": "Groups_DeleteGroups",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endPosition": {
+                    "type": "string",
+                    "description": "The last index position in the result set."
+                  },
+                  "groups": {
+                    "type": "array",
+                    "description": "A collection group objects containing information about the groups.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "nextUri": {
+                    "type": "string",
+                    "description": "The URI for the next chunk of records based on the search request. It is null if this is the last set of results for the search."
+                  },
+                  "previousUri": {
+                    "type": "string",
+                    "description": "The URI for the prior chunk of records based on the search request. It is null if this is the first set of results for the search."
+                  },
+                  "resultSetSize": {
+                    "type": "string",
+                    "description": "The number of results in this response. Because you can filter which entries are included in the response, this value is always less than or equal to the totalSetSize."
+                  },
+                  "startPosition": {
+                    "type": "string",
+                    "description": "The starting index position of the current result set."
+                  },
+                  "totalSetSize": {
+                    "type": "string",
+                    "description": "The total number of items in the result set. This value is always greater than or equal to the value of resultSetSize."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/groups/{groupId}/brands": {
+      "get": {
+        "tags": [
+          "GroupBrands"
+        ],
+        "summary": "Gets the brand information for a group.",
+        "description": "This method returns information about the brands associated with a group.",
+        "operationId": "Brands_GetGroupBrands",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the group.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "GroupBrands"
+        ],
+        "summary": "Adds an existing brand to a group.",
+        "description": "This method adds one or more existing brands to a group based on the groupId.",
+        "operationId": "Brands_PutGroupBrands",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the group being accessed.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "brands": {
+                    "type": "array",
+                    "description": "A list of brands.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "GroupBrands"
+        ],
+        "summary": "Deletes brand information from a group.",
+        "description": "This method deletes one or more brands from a group.",
+        "operationId": "Brands_DeleteGroupBrands",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the group.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "brands": {
+                    "type": "array",
+                    "description": "A list of brands.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/groups/{groupId}/users": {
+      "get": {
+        "tags": [
+          "GroupUsers"
+        ],
+        "summary": "Gets a list of users in a group.",
+        "description": "Retrieves a list of users in a group.",
+        "operationId": "Groups_GetGroupUsers",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the group being accessed.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return. Use start_position to specify the number of results to skip. Valid values: 1 to 100 Default: 50",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The zero-based index of the result from which to start returning results. Use with count to limit the number of results. The default value is 0.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "GroupUsers"
+        ],
+        "summary": "Adds one or more users to an existing group.",
+        "description": "Adds one or more existing Docusign users to an existing group.",
+        "operationId": "Groups_PutGroupUsers",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the group being accessed.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "users": {
+                    "type": "array",
+                    "description": "An array of userInfo objects containing information about the users in the group.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "GroupUsers"
+        ],
+        "summary": "Deletes one or more users from a group",
+        "description": "Deletes one or more users from a group. This request takes a userInfoList that contains the users that you want to delete.",
+        "operationId": "Groups_DeleteGroupUsers",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the group being accessed.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "users": {
+                    "type": "array",
+                    "description": "An array of userInfo objects containing information about the users in the group.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/signing_groups": {
+      "get": {
+        "tags": [
+          "SigningGroups"
+        ],
+        "summary": "Gets a list of the Signing Groups in an account.",
+        "description": "Retrieves a list of all signing groups in the specified account.",
+        "operationId": "SigningGroups_GetSigningGroups",
+        "parameters": [
+          {
+            "name": "group_type",
+            "in": "query",
+            "description": "Filters by the type of signing group. Valid values: sharedSigningGroup privateSigningGroup systemSigningGroup",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_users",
+            "in": "query",
+            "description": "When true, the response includes the signing group members.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "SigningGroups"
+        ],
+        "summary": "Updates signing group names.",
+        "description": "Updates the name of one or more existing signing groups.",
+        "operationId": "SigningGroups_PutSigningGroups",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "groups": {
+                    "type": "array",
+                    "description": "A collection group objects containing information about the groups.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "post": {
+        "tags": [
+          "SigningGroups"
+        ],
+        "summary": "Creates a signing group.",
+        "description": "Creates one or more signing groups. Multiple signing groups can be created in one call. Only users with account administrator privileges can create signing groups. An account can have a maximum of 50 signing groups. Each signing group can have a maximum of 50 group members. Signing groups can be used by any account user.",
+        "operationId": "SigningGroups_PostSigningGroups",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "groups": {
+                    "type": "array",
+                    "description": "A collection group objects containing information about the groups.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "SigningGroups"
+        ],
+        "summary": "Deletes one or more signing groups.",
+        "description": "Deletes one or more signing groups in the specified account.",
+        "operationId": "SigningGroups_DeleteSigningGroups",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "groups": {
+                    "type": "array",
+                    "description": "A collection group objects containing information about the groups.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/signing_groups/{signingGroupId}": {
+      "get": {
+        "tags": [
+          "SigningGroups"
+        ],
+        "summary": "Gets information about a signing group.",
+        "description": "Retrieves information, including group member information, for the specified signing group.",
+        "operationId": "SigningGroups_GetSigningGroup",
+        "parameters": [
+          {
+            "name": "signingGroupId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the signing group.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "SigningGroups"
+        ],
+        "summary": "Updates a signing group.",
+        "description": "Updates signing group name and member information. You can also add new members to the signing group. A signing group can have a maximum of 50 members.",
+        "operationId": "SigningGroups_PutSigningGroup",
+        "parameters": [
+          {
+            "name": "signingGroupId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the signing group.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "created": {
+                    "type": "string",
+                    "description": "The UTC DateTime when the signing group was created. This property is read-only."
+                  },
+                  "createdBy": {
+                    "type": "string",
+                    "description": "The name of the user who created the signing group. This property is read-only."
+                  },
+                  "errorDetails": {
+                    "type": "object",
+                    "description": "This object describes errors that occur. It is only valid for responses and ignored in requests."
+                  },
+                  "groupEmail": {
+                    "type": "string",
+                    "description": "The email address for the signing group. You can use a group email address to email all of the group members at the same time."
+                  },
+                  "groupName": {
+                    "type": "string",
+                    "description": "The name of the group."
+                  },
+                  "groupType": {
+                    "type": "string",
+                    "description": "The type of the group. The only valid value for this request is sharedSigningGroup."
+                  },
+                  "modified": {
+                    "type": "string",
+                    "description": "The UTC DateTime when the signing group was last modified. This property is read-only."
+                  },
+                  "modifiedBy": {
+                    "type": "string",
+                    "description": "The user ID (GUID) of the user who last modified this user record. This property is read-only."
+                  },
+                  "signingGroupId": {
+                    "type": "string",
+                    "description": "The ID of the signing group."
+                  },
+                  "users": {
+                    "type": "array",
+                    "description": "User management information.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/signing_groups/{signingGroupId}/users": {
+      "get": {
+        "tags": [
+          "SigningGroupUsers"
+        ],
+        "summary": "Gets a list of members in a Signing Group.",
+        "description": "Retrieves the list of members in the specified Signing Group.",
+        "operationId": "SigningGroups_GetSigningGroupUsers",
+        "parameters": [
+          {
+            "name": "signingGroupId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the signing group. Note: When you send an envelope to a signing group, anyone in the group can open it and sign it with their own signature. For this reason, Docusign recommends that you do not include non-signer recipients (such as carbon copy recipients) in the same signing group as signer recipients. However, you could create a second signing group for the non-signer recipients and change t he default action of Needs to Sign to a different value, such as Receives a Copy.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "SigningGroupUsers"
+        ],
+        "summary": "Adds members to a signing group.",
+        "description": "Adds one or more new members to a signing group. A signing group can have a maximum of 50 members.",
+        "operationId": "SigningGroups_PutSigningGroupUsers",
+        "parameters": [
+          {
+            "name": "signingGroupId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the signing group. Note: When you send an envelope to a signing group, anyone in the group can open it and sign it with their own signature. For this reason, Docusign recommends that you do not include non-signer recipients (such as carbon copy recipients) in the same signing group as signer recipients. However, you could create a second signing group for the non-signer recipients and change t he default action of Needs to Sign to a different value, such as Receives a Copy.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A complex type that contains information about users in the signing group.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "users": {
+                    "type": "array",
+                    "description": "User management information.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "SigningGroupUsers"
+        ],
+        "summary": "Deletes one or more members from a signing group.",
+        "description": "Deletes one or more members from the specified signing group.",
+        "operationId": "SigningGroups_DeleteSigningGroupUsers",
+        "parameters": [
+          {
+            "name": "signingGroupId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the signing group. Note: When you send an envelope to a signing group, anyone in the group can open it and sign it with their own signature. For this reason, Docusign recommends that you do not include non-signer recipients (such as carbon copy recipients) in the same signing group as signer recipients. However, you could create a second signing group for the non-signer recipients and change t he default action of Needs to Sign to a different value, such as Receives a Copy.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A complex type that contains information about users in the signing group.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "users": {
+                    "type": "array",
+                    "description": "User management information.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/users": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Retrieves the list of users for the specified account. You can filter the users list to get specific users.",
+        "description": "Retrieves the list of users for the specified account. The response returns the list of users for the account, with information about the result set. If the additional_info query is added to the endpoint and set to true, full user information is returned for each user.",
+        "operationId": "Users_GetUsers",
+        "parameters": [
+          {
+            "name": "additional_info",
+            "in": "query",
+            "description": "When true, the custom settings information is returned for each user in the account. If this parameter is omitted, the default behavior is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "alternate_admins_only",
+            "in": "query",
+            "description": "When true, returns only alternate administrators. These users are not administrators but will be set as such if all administrator memberships are closed. The default value is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return. Use start_position to specify the number of results to skip. Valid values: 1 to 100",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "domain_users_only",
+            "in": "query",
+            "description": "When true, return only users in domains claimed by your organization. The default value is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "description": "Filters results based on the email address associated with the user that you want to return. Note: You can use either this parameter or the email_substring parameter, but not both. For older accounts, this parameter might return multiple users who are associated with a single email address.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "email_substring",
+            "in": "query",
+            "description": "Filters results based on a fragment of an email address. For example, you could enter gmail.com to return all users who have Gmail addresses. Note: You do not use a wildcard character with this parameter. You can use either this parameter or the email parameter, but not both.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "description": "Filters results based on one or more group IDs.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_license",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_usersettings_for_csv",
+            "in": "query",
+            "description": "When true, the response includes the userSettings object data in CSV format.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "login_status",
+            "in": "query",
+            "description": "When true, the response includes the login status of each user.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "not_group_id",
+            "in": "query",
+            "description": "Return user records excluding the specified group IDs.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The zero-based index of the result from which to start returning results. Use with count to limit the number of results. The default value is 0.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filters results by user account status. A comma-separated list of any of the following: ActivationRequired ActivationSent Active Closed Disabled",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_name_substring",
+            "in": "query",
+            "description": "Filters the user records returned by the user name or a sub-string of user name.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Changes one or more users in the specified account.",
+        "operationId": "Users_PutUsers",
+        "parameters": [
+          {
+            "name": "allow_all_languages",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endPosition": {
+                    "type": "string",
+                    "description": "The last index position in the result set."
+                  },
+                  "nextUri": {
+                    "type": "string",
+                    "description": "The URI for the next chunk of records based on the search request. It is null if this is the last set of results for the search."
+                  },
+                  "previousUri": {
+                    "type": "string",
+                    "description": "The URI for the prior chunk of records based on the search request. It is null if this is the first set of results for the search."
+                  },
+                  "resultSetSize": {
+                    "type": "string",
+                    "description": "The number of results in this response. Because you can filter which entries are included in the response, this value is always less than or equal to the totalSetSize."
+                  },
+                  "startPosition": {
+                    "type": "string",
+                    "description": "The starting index position of the current result set."
+                  },
+                  "totalSetSize": {
+                    "type": "string",
+                    "description": "The total number of items in the result set. This value is always greater than or equal to the value of resultSetSize."
+                  },
+                  "users": {
+                    "type": "array",
+                    "description": "User management information.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method updates the information about one or more account users."
+      },
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Adds new users to the specified account.",
+        "description": "Adds new users to an account. The body of this request is an array of newUsers objects. For each new user, you must provide at least the userName and email properties. The maximum number of users you can create in one request is 500 users. The userSettings property specifies the actions users can perform. In the example below, Tal Mason will be able to send envelopes, and the activation email will be in French because the locale is set to fr.",
+        "operationId": "Users_PostUsers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "newUsers": {
+                    "type": "array",
+                    "description": "A list of one or more new users.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Closes one or more users in the account.",
+        "description": "Closes one or more users in the account, preventing them from accessing account features. Users are not permanently deleted. The request body requires only the IDs of the users to close: You can use Users:update to re-open a closed user.",
+        "operationId": "Users_DeleteUsers",
+        "parameters": [
+          {
+            "name": "delete",
+            "in": "query",
+            "description": "A list of groups to remove the user from. A comma-separated list of the following: - Groups - PermissionSet - SigningGroupsEmail",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "users": {
+                    "type": "array",
+                    "description": "An array of userInfo objects containing information about the users in the group.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Gets the user information for a specified user using a userId (GUID). To find a user based on their email address, use the list endpoint.",
+        "description": "Retrieves the user information for the specified user. For example:",
+        "operationId": "User_GetUser",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "additional_info",
+            "in": "query",
+            "description": "Setting this parameter has no effect in this operation.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "description": "Setting this parameter has no effect in this operation.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_license",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Updates user information for the specified user.",
+        "operationId": "User_PutUser",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "allow_all_languages",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "activationAccessCode": {
+                    "type": "string",
+                    "description": "Access code provided to the user to activate the account."
+                  },
+                  "company": {
+                    "type": "string",
+                    "description": "The name of the user's company."
+                  },
+                  "connectConfigurations": {
+                    "type": "array",
+                    "description": "Object representing the user's custom Connect configuration.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "countryCode": {
+                    "type": "string",
+                    "description": "The two-letter code for the user's country."
+                  },
+                  "createdDateTime": {
+                    "type": "string",
+                    "description": "The UTC DateTime when the item was created."
+                  },
+                  "customSettings": {
+                    "type": "array",
+                    "description": "The name/value pair information for the user custom setting.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "defaultAccountId": {
+                    "type": "string",
+                    "description": "The default account ID associated with the user."
+                  },
+                  "email": {
+                    "type": "string",
+                    "description": "The user's email address. This property cannot be updated via PUT requests."
+                  },
+                  "enableConnectForUser": {
+                    "type": "string",
+                    "description": "Boolean value that specifies whether the user is enabled for updates from Docusign Connect."
+                  },
+                  "errorDetails": {
+                    "type": "object",
+                    "description": "This object describes errors that occur. It is only valid for responses and ignored in requests."
+                  },
+                  "firstName": {
+                    "type": "string",
+                    "description": "The user's first name. Maximum Length: 50 characters."
+                  },
+                  "forgottenPasswordInfo": {
+                    "type": "object",
+                    "description": "A complex element that has up to four Question/Answer pairs for forgotten password information."
+                  },
+                  "groupList": {
+                    "type": "array",
+                    "description": "A list of the group information for groups to add the user to. Use UserGroups: listGroups to get information about groups. When setting a user's group, only the groupId is required.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "hasRemoteNotary": {
+                    "type": "boolean"
+                  },
+                  "homeAddress": {
+                    "type": "object",
+                    "description": "Contains address information."
+                  },
+                  "initialsImageUri": {
+                    "type": "string",
+                    "description": "The URI for retrieving the image of the user's initials."
+                  },
+                  "isAdmin": {
+                    "type": "string",
+                    "description": "When true, the user is an administrator."
+                  },
+                  "isAlternateAdmin": {
+                    "type": "string",
+                    "description": "When true, the user is an alternate administrator. This user is not an administrator but will be set as such if all administrator memberships are closed."
+                  },
+                  "isManagedByScim": {
+                    "type": "string"
+                  },
+                  "isMembershipManagedByScim": {
+                    "type": "string"
+                  },
+                  "isNAREnabled": {
+                    "type": "string",
+                    "description": "When true, National Association of Realtors (NAR) signature logos are enabled for the user."
+                  },
+                  "jobTitle": {
+                    "type": "string",
+                    "description": "The user's job title."
+                  },
+                  "lastLogin": {
+                    "type": "string",
+                    "description": "This property has been deprecated."
+                  },
+                  "lastName": {
+                    "type": "string",
+                    "description": "The user's last name. Maximum Length: 50 characters."
+                  },
+                  "licenseStatus": {
+                    "type": "string"
+                  },
+                  "licenseType": {
+                    "type": "string"
+                  },
+                  "loginStatus": {
+                    "type": "string",
+                    "description": "Boolean value that indicates whether the user is currently logged in or not."
+                  },
+                  "middleName": {
+                    "type": "string",
+                    "description": "The user's middle name. Limit: 50 characters."
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "The user's password. This property is used only when adding a new user via a Users: create request. The value must conform to the password rules defined in the account Security Settings. This property is not returned by GET requests and cannot be updated via PUT requests."
+                  },
+                  "passwordExpiration": {
+                    "type": "string",
+                    "description": "If password expiration is enabled, the date-time when the user's password expires."
+                  },
+                  "permissionProfileId": {
+                    "type": "string",
+                    "description": "The ID of the permission profile. Use AccountPermissionProfiles: list to get a list of permission profiles and their IDs. You can also download a CSV file of all permission profiles and their IDs from the Settings > Permission Profiles page of your eSignature account page."
+                  },
+                  "permissionProfileName": {
+                    "type": "string",
+                    "description": "The name of the account permission profile. Example: Account Administrator"
+                  },
+                  "profileImageUri": {
+                    "type": "string",
+                    "description": "The URL for retrieving the user's profile image."
+                  },
+                  "sendActivationEmail": {
+                    "type": "string",
+                    "description": "This field is no longer supported for most accounts. To create an eSignature user without sending an activation email, use the Admin API by following these steps."
+                  },
+                  "sendActivationOnInvalidLogin": {
+                    "type": "string",
+                    "description": "When true, specifies that an additional activation email be sent if user's log on fails before the account is activated."
+                  },
+                  "signatureImageUri": {
+                    "type": "string",
+                    "description": "An endpoint URI that you can use to retrieve the user's signature image."
+                  },
+                  "subscribe": {
+                    "type": "string"
+                  },
+                  "suffixName": {
+                    "type": "string",
+                    "description": "The suffix for the user's name, such as Jr, IV, PhD, etc. Limit: 50 characters."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "The title of the user."
+                  },
+                  "uri": {
+                    "type": "string",
+                    "description": "A URI containing the user ID."
+                  },
+                  "userAddedToAccountDateTime": {
+                    "type": "string",
+                    "description": "The date and time that the user was added to the account."
+                  },
+                  "userId": {
+                    "type": "string",
+                    "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings."
+                  },
+                  "userName": {
+                    "type": "string",
+                    "description": "The name of the user."
+                  },
+                  "userProfileLastModifiedDate": {
+                    "type": "string",
+                    "description": "The date and time that the user's profile was last modified."
+                  },
+                  "userSettings": {
+                    "type": "object",
+                    "description": "Properties that configure the settings for a user. Some elements of this object have a metadata property, which includes the following: - rights: The calling users permissions to edit this setting (can be editable or read_only) - uiHint: Internally used to build UIs (can be available or hidden) -..."
+                  },
+                  "userStatus": {
+                    "type": "string",
+                    "description": "Status of the user's account. One of: - ActivationRequired - ActivationSent - Active - Closed - Disabled"
+                  },
+                  "userType": {
+                    "type": "string",
+                    "description": "The type of user, for example CompanyUser."
+                  },
+                  "workAddress": {
+                    "type": "object",
+                    "description": "Contains address information."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "To update user information for a specific user, submit a Users object with updated field values in the request body of this operation."
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/authorization": {
+      "post": {
+        "tags": [
+          "Authorizations"
+        ],
+        "summary": "Creates a user authorization.",
+        "operationId": "UserAuthorization_CreateUserAuthorization",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the principal user.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "agentUser": {
+                    "type": "object"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "description": "The UTC DateTime to end the authorization. The default value is the max UTC value (9999-12-31T23:59:59.0000000+00:00)."
+                  },
+                  "permission": {
+                    "type": "string",
+                    "description": "The permission level to grant the agent. Valid values: Send Manage Sign Edit This property is required."
+                  },
+                  "startDate": {
+                    "type": "string",
+                    "description": "The UTC DateTime to initiate the authorization. The default value is the current date and time."
+                  },
+                  "taskSource": {
+                    "type": "string"
+                  },
+                  "taskType": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Creates an authorization allowing one user to send and/or manage envelopes on behalf of another user. The _agent_ user acts on behalf of the _principal_ user. The principal user is specified by the userId path parameter. The agent user is specified in the request body. Each principal user can only share signing permission with one agent user. Specify in the request the level of access to share with the agent user. If you share signing access, the agent user will receive an email notification."
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/authorization/{authorizationId}": {
+      "get": {
+        "tags": [
+          "Authorizations"
+        ],
+        "summary": "Returns the user authorization for a given authorization ID.",
+        "operationId": "UserAuthorization_GetUserAuthorization",
+        "parameters": [
+          {
+            "name": "authorizationId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user authorization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the principal user.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Returns the details for the user authorization specified by the authorizationId. To call this endpoint, you must be an account administrator or you must be the principal user for the specified authorization."
+      },
+      "put": {
+        "tags": [
+          "Authorizations"
+        ],
+        "summary": "Updates the start or end date for a user authorization.",
+        "operationId": "UserAuthorization_UpdateUserAuthorization",
+        "parameters": [
+          {
+            "name": "authorizationId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user authorization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the principal user.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endDate": {
+                    "type": "string",
+                    "description": "The end date for the user authorization. The default value is the max UTC value: 9999-12-31T23:59:59.0000000+00:00."
+                  },
+                  "startDate": {
+                    "type": "string",
+                    "description": "The start date for the user authorization. The default value is the current date and time."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates the start and/or end date for a given user authorization. Specify the user authorization and principal user with the path parameters. To call this endpoint, you must be an account administrator or you must be the principal user for the specified authorization."
+      },
+      "delete": {
+        "tags": [
+          "Authorizations"
+        ],
+        "summary": "Deletes the user authorization.",
+        "operationId": "UserAuthorization_DeleteUserAuthorization",
+        "parameters": [
+          {
+            "name": "authorizationId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user authorization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the principal user.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Deletes the user authorization specified by the authorizationId. To call this endpoint, you must be an account administrator or you must be the principal user for the specified authorization."
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/authorizations": {
+      "get": {
+        "tags": [
+          "Authorizations"
+        ],
+        "summary": "Returns the authorizations for which the specified user is the principal user.",
+        "operationId": "UserAuthorizations_GetPrincipalUserAuthorizations",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the principal user.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "active_only",
+            "in": "query",
+            "description": "When true, return only active authorizations. The default value is true.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "email_substring",
+            "in": "query",
+            "description": "Filters returned user records by full email address or a substring of email address.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_closed_users",
+            "in": "query",
+            "description": "When true, returns active and scheduled authorizations of closed users. The default value is true. This value is only applied when active_only is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "permissions",
+            "in": "query",
+            "description": "Filters results by authorization permission. Valid values: Send Manage Sign",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The position within the total result set from which to start returning values. The value thumbnail may be used to return the page image.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task_source",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task_type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_name_substring",
+            "in": "query",
+            "description": "Filters results based on a full or partial user name. Note: When you enter a partial user name, you do not use a wildcard character.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Returns the user authorizations for which the user specified by userId is the principal user. To call this endpoint, you must be an account administrator or you must be the specified principal user."
+      },
+      "post": {
+        "tags": [
+          "Authorizations"
+        ],
+        "summary": "Create or update multiple user authorizations.",
+        "operationId": "UserAuthorizations_PostUserAuthorizations",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the principal user.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "authorizations": {
+                    "type": "array",
+                    "description": "The list of user authorizations to create and/or update.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Create or update multiple user authorizations in a single request. The body of the request is a list of userAuthorizationSomething objects. To create a new authorization, specify the agentUser and permission fields, with the optional startDate and endDate fields. To update an existing authorization, specify the authorizationId field and the startDate and/or endDate fields."
+      },
+      "delete": {
+        "tags": [
+          "Authorizations"
+        ],
+        "summary": "Delete multiple user authorizations.",
+        "operationId": "UserAuthorizations_DeleteUserAuthorizations",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the principal user.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "authorizations": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Delete one or more user authorizations for a given principal user. The principal user is specified by the userId path parameter. To call this endpoint, you must be an account administrator or you must be the principal user for the specified authorizations."
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/authorizations/agent": {
+      "get": {
+        "tags": [
+          "Authorizations"
+        ],
+        "summary": "Returns the authorizations for which the specified user is the agent user.",
+        "operationId": "UserAgentAuthorizations_GetAgentUserAuthorizations",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The user who is acting as the agent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "active_only",
+            "in": "query",
+            "description": "When true, only active users are returned. The default value is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "email_substring",
+            "in": "query",
+            "description": "Filters returned user records by full email address or a substring of email address.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_closed_users",
+            "in": "query",
+            "description": "When true, returns active and scheduled authorizations of closed users. The default value is true. This value is only applied when active_only is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "permissions",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The position within the total result set from which to start returning values. The value thumbnail may be used to return the page image.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task_source",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task_type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_name_substring",
+            "in": "query",
+            "description": "Filters results based on a full or partial user name. Note: When you enter a partial user name, you do not use a wildcard character.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Returns the user authorizations for which the user specified by userId is the agent user. If the calling user is an account administrator, the full results will be returned. Otherwise, only authorizations for which the calling user is the principal user will be returned."
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/custom_settings": {
+      "get": {
+        "tags": [
+          "UserCustomSettings"
+        ],
+        "summary": "Retrieves the custom user settings for a specified user.",
+        "description": "Retrieves a list of custom user settings for a single user. Custom settings provide a flexible way to store and retrieve custom user information that can be used in your own system. Note: Custom user settings are not the same as user account settings.",
+        "operationId": "UserCustomSettings_GetCustomSettings",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "UserCustomSettings"
+        ],
+        "summary": "Adds or updates custom user settings for the specified user.",
+        "description": "Adds or updates custom user settings for the specified user. Note: Custom user settings are not the same as user account settings. Custom settings provide a flexible way to store and retrieve custom user information that you can use in your own system. Important: There is a limit on the size for all the custom user settings for a single user. The limit is 4,000 characters, which includes the XML and JSON structure for the settings. You can group custom user settings when adding them.",
+        "operationId": "UserCustomSettings_PutCustomSettings",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "customSettings": {
+                    "type": "array",
+                    "description": "The name/value pair information for the user custom setting.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "UserCustomSettings"
+        ],
+        "summary": "Deletes custom user settings for a specified user.",
+        "description": "Deletes the specified custom user settings for a single user. If the custom user settings you want to delete are grouped, you must include the X-DocuSign-User-Settings-Key header in the request: X-DocuSign-User-Settings-Key:group_name Where the group_name is your designated name for the group of customer user settings. If the X-DocuSign-User-Settings-Key header is not included, only the custom user settings that were added without a group are deleted.",
+        "operationId": "UserCustomSettings_DeleteCustomSettings",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "customSettings": {
+                    "type": "array",
+                    "description": "The name/value pair information for the user custom setting.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/profile": {
+      "get": {
+        "tags": [
+          "UserProfiles"
+        ],
+        "summary": "Retrieves the user profile for a specified user.",
+        "description": "Retrieves the user profile information, the privacy settings and personal information (address, phone number, etc.) for the specified user. The userId parameter specified in the endpoint must match the authenticated user's user ID and the user must be a member of the specified account.",
+        "operationId": "UserProfile_GetProfile",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "UserProfiles"
+        ],
+        "summary": "Updates the user profile information for the specified user.",
+        "description": "Updates the user's detail information, profile information, privacy settings, and personal information in the user ID card. You can also change a user's name by changing the information in the userDetails property. When changing a user's name, you can either change the information in the userName property OR change the information in firstName, middleName, lastName, suffixName, and title properties.",
+        "operationId": "UserProfile_PutProfile",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "object",
+                    "description": "Contains address information."
+                  },
+                  "authenticationMethods": {
+                    "type": "array",
+                    "description": "Indicates the authentication methods that the user uses. These properties cannot be modified by the PUT operation.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "companyName": {
+                    "type": "string",
+                    "description": "The name of the user's company."
+                  },
+                  "displayOrganizationInfo": {
+                    "type": "string",
+                    "description": "When true, the user's company and title information display on the ID card."
+                  },
+                  "displayPersonalInfo": {
+                    "type": "string",
+                    "description": "When true, the user's address and phone number display on the ID card."
+                  },
+                  "displayProfile": {
+                    "type": "string",
+                    "description": "When true, the user's ID card can be viewed from signed documents and envelope history."
+                  },
+                  "displayUsageHistory": {
+                    "type": "string",
+                    "description": "When true, the user's usage information displays on the ID card."
+                  },
+                  "profileImageUri": {
+                    "type": "string",
+                    "description": "The URL for retrieving the user's profile image."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "The title of the user."
+                  },
+                  "usageHistory": {
+                    "type": "object",
+                    "description": "A complex element consisting of: lastSentDateTime - the date and time the user last sent an envelope. lastSignedDateTime - the date and time the user last signed an envelope. sentCount - the number of envelopes the user has sent. signedCount - the number of envelopes the user has signed."
+                  },
+                  "userDetails": {
+                    "type": "object",
+                    "description": "User information."
+                  },
+                  "userProfileLastModifiedDate": {
+                    "type": "string",
+                    "description": "The date and time that the user's profile was last modified."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/profile/image": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Retrieves the user profile image for the specified user.",
+        "description": "Retrieves the user profile picture for the specified user. The userId path parameter must match the authenticated user's user ID, and the user must be a member of the specified account.",
+        "operationId": "UserProfileImage_GetUserProfileImage",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "encoding",
+            "in": "query",
+            "description": "Reserved for Docusign.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error encountered.",
+            "content": {
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Updates the user profile image for a specified user.",
+        "description": "Updates the user profile image by uploading an image to the user profile. The supported image formats are: gif, png, jpeg, and bmp. The file must be less than 200K. For best viewing results, Docusign recommends that the image is no more than 79 pixels wide and high.",
+        "operationId": "UserProfileImage_PutUserProfileImage",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Deletes the user profile image for the specified user.",
+        "description": "Deletes the user profile image from the specified user's profile. The userId parameter specified in the endpoint must match the authenticated user's user ID and the user must be a member of the specified account.",
+        "operationId": "UserProfileImage_DeleteUserProfileImage",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/settings": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Gets the user account settings for a specified user.",
+        "description": "Retrieves a list of the account settings and email notification information for the specified user. The response returns the account setting name/value information and the email notification settings for the specified user. For more information, see Users:create.",
+        "operationId": "UserSettings_GetUserSettings",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Updates the user account settings for a specified user.",
+        "description": "Updates the account settings list and email notification types for the specified user.",
+        "operationId": "UserSettings_PutUserSettings",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "allow_all_languages",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accountAgreementsAccessType": {
+                    "type": "string"
+                  },
+                  "accountAgreementsAccessTypeMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "accountManagementGranular": {
+                    "type": "object",
+                    "description": "Describes which account management capabilities a user has."
+                  },
+                  "adminOnly": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "adminOnlyMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "allowAccessToAllAccountAgreements": {
+                    "type": "string"
+                  },
+                  "allowAccessToAllAccountAgreementsMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "allowAutoTagging": {
+                    "type": "string",
+                    "description": "When true, the API returns suggested tabs for documents for this user."
+                  },
+                  "allowedDocumentTemplateLibraryAccess": {
+                    "type": "string"
+                  },
+                  "allowedDocumentTemplateLibraryAccessMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "allowedOrchestrationAccess": {
+                    "type": "string"
+                  },
+                  "allowedOrchestrationAccessMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "allowEnvelopeTransferTo": {
+                    "type": "string",
+                    "description": "When true, this user can participate in envelope transfers on the account."
+                  },
+                  "allowEnvelopeTransferToMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "allowEsealRecipients": {
+                    "type": "string",
+                    "description": "When true, this user can create electronic seal recipients. [eseal]: /docs/esign-rest-api/reference/envelopes/enveloperecipients/#seal-recipient"
+                  },
+                  "allowEsealRecipientsMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "allowPowerFormsAdminToAccessAllPowerFormEnvelope": {
+                    "type": "string",
+                    "description": "When true and this user is an administrator, they can view all of the envelopes generated from PowerForms. The default value is false."
+                  },
+                  "allowPowerFormsAdminToAccessAllPowerFormEnvelopeMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "allowRecipientLanguageSelection": {
+                    "type": "string",
+                    "description": "When true, this user can set the language used in the standard email format for a recipient when creating an envelope."
+                  },
+                  "allowRecipientLanguageSelectionMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "allowSendOnBehalfOf": {
+                    "type": "string",
+                    "description": "When true, this user can send envelopes \"on behalf of\" other users through the API."
+                  },
+                  "allowSendOnBehalfOfMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "allowSupplementalDocuments": {
+                    "type": "string",
+                    "description": "When true, this user can include supplemental documents."
+                  },
+                  "allowSupplementalDocumentsMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "allowTransactions": {
+                    "type": "string"
+                  },
+                  "allowTransactionsMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "anchorTagVersionedPlacementEnabled": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "apiAccountWideAccess": {
+                    "type": "string",
+                    "description": "When true, indicates that this user can send envelope-specific API requests on the account."
+                  },
+                  "apiAccountWideAccessMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "apiCanExportAC": {
+                    "type": "string",
+                    "description": "When true, this user can export authoritative copy for the account."
+                  },
+                  "apiCanExportACMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "bulkSend": {
+                    "type": "string",
+                    "description": "When true, this user can use the bulk send feature for the account."
+                  },
+                  "bulkSendMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canBulkUploadAgreements": {
+                    "type": "string"
+                  },
+                  "canBulkUploadAgreementsMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canChargeAccount": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "canChargeAccountMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canCreateTransaction": {
+                    "type": "string"
+                  },
+                  "canCreateTransactionMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canDeleteDocumentsInTransaction": {
+                    "type": "string"
+                  },
+                  "canDeleteDocumentsInTransactionMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canDeleteTransaction": {
+                    "type": "string"
+                  },
+                  "canDeleteTransactionMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canEditSharedAddressbook": {
+                    "type": "string",
+                    "description": "When true, this user can edit the shared address book for the account."
+                  },
+                  "canEditSharedAddressbookMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canLockEnvelopes": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "canLockEnvelopesMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canManageAccount": {
+                    "type": "string",
+                    "description": "When true, this user is an administrator for the account."
+                  },
+                  "canManageAccountMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canManageAgreementParties": {
+                    "type": "string"
+                  },
+                  "canManageAgreementPartiesMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canManageDistributor": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "canManageDistributorMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canManageTemplates": {
+                    "type": "string",
+                    "description": "When true, this user can manage templates for the account."
+                  },
+                  "canManageTemplatesMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canSendAPIRequests": {
+                    "type": "string",
+                    "description": "When true, this user can send API requests on the account."
+                  },
+                  "canSendAPIRequestsMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canSendEnvelope": {
+                    "type": "string",
+                    "description": "When true, this user can send envelopes on the account."
+                  },
+                  "canSendEnvelopeMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canSendEnvelopesViaSMS": {
+                    "type": "string"
+                  },
+                  "canSendEnvelopesViaSMSMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canSignEnvelope": {
+                    "type": "string",
+                    "description": "When true, this user can sign envelopes."
+                  },
+                  "canSignEnvelopeMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canUseScratchpad": {
+                    "type": "string",
+                    "description": "When true, this user can use a scratchpad to edit information."
+                  },
+                  "canUseScratchpadMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "canUseSmartContracts": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "canUseSmartContractsMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "disableDocumentUpload": {
+                    "type": "string",
+                    "description": "When true, this user is prohibited from uploading documents during sending."
+                  },
+                  "disableDocumentUploadMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "disableOtherActions": {
+                    "type": "string",
+                    "description": "When true, this user can access the Other Actions menu."
+                  },
+                  "disableOtherActionsMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "enableDSPro": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "enableDSProMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "enableKeyTermsSuggestionsByDocumentType": {
+                    "type": "string"
+                  },
+                  "enableKeyTermsSuggestionsByDocumentTypeMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "enableSequentialSigningAPI": {
+                    "type": "string",
+                    "description": "When true, the account can define the routing order of recipients for envelopes sent by using the eSignature API. Note: Only SysAdmin users can change this setting."
+                  },
+                  "enableSequentialSigningAPIMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "enableSequentialSigningUI": {
+                    "type": "string",
+                    "description": "When true, the account can define the routing order of recipients for envelopes sent by using the Docusign application. Note: Only SysAdmin users can change this setting."
+                  },
+                  "enableSequentialSigningUIMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "enableSignerAttachments": {
+                    "type": "string",
+                    "description": "When true, this user can use the signing attachments feature."
+                  },
+                  "enableSignerAttachmentsMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "enableSignOnPaperOverride": {
+                    "type": "string",
+                    "description": "When true, a user can override the default default account setting for the Sign on Paper option, which specifies whether signers can sign documents on paper as an option to signing electronically. Note: Only Admin users can change this setting."
+                  },
+                  "enableSignOnPaperOverrideMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "enableTransactionPoint": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "enableTransactionPointMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "enableVaulting": {
+                    "type": "string",
+                    "description": "When true, Vaulting is enabled for the account."
+                  },
+                  "enableVaultingMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "expressSendOnly": {
+                    "type": "string",
+                    "description": "When false, this user can apply tabs to documents during the sending experience."
+                  },
+                  "isManagedByScim": {
+                    "type": "string"
+                  },
+                  "isManagedByScimMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "isMembershipManagedByScim": {
+                    "type": "string"
+                  },
+                  "isMembershipManagedByScimMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "locale": {
+                    "type": "string",
+                    "description": "The user's locale code. Valid values are: - zh_CN - zh_TW - nl - en - fr - de - it - ja - ko - pt - pt_BR - ru - es"
+                  },
+                  "localeMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "localePolicy": {
+                    "type": "object"
+                  },
+                  "manageClickwrapsMode": {
+                    "type": "string",
+                    "description": "When true, this user can create and manage Clickwraps."
+                  },
+                  "manageClickwrapsModeMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "modifiedBy": {
+                    "type": "string",
+                    "description": "The user ID (GUID) of the user who last modified this user record. This property is read-only."
+                  },
+                  "modifiedByMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "modifiedDate": {
+                    "type": "string",
+                    "description": "The date on which this user record was last modified."
+                  },
+                  "modifiedDateMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "modifiedPage": {
+                    "type": "string",
+                    "description": "Note referencing the page that modified this user record."
+                  },
+                  "modifiedPageMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "newSendUI": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "newSendUIMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "powerFormMode": {
+                    "type": "string",
+                    "description": "Indicates the Power Form mode setting for the user: - none - admin - user"
+                  },
+                  "powerFormModeMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "recipientViewedNotification": {
+                    "type": "string",
+                    "description": "When true, this user receives notifications when envelopes are viewed."
+                  },
+                  "recipientViewedNotificationMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "sealIdentifiers": {
+                    "type": "array",
+                    "description": "Information about the seals associated with this user.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "selfSignedRecipientEmailDocument": {
+                    "type": "string",
+                    "description": "Sets how self-signed documents are presented to the email recipients. Valid values are: - include_pdf: A PDF of the completed document is attached to the email. - include_link: A secure link to the self-signed documents is included in the email. Note: Only Admin users can change this setting."
+                  },
+                  "selfSignedRecipientEmailDocumentMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "senderEmailNotifications": {
+                    "type": "object",
+                    "description": "Contains the settings for the email notifications that senders receive about the envelopes that they send."
+                  },
+                  "signerEmailNotifications": {
+                    "type": "object",
+                    "description": "An array of email notifications that specifies the email the user receives when they are a recipient. When the specific email notification is set to true, the user receives those types of email notifications from Docusign."
+                  },
+                  "supplementalDocumentIncludeInDownload": {
+                    "type": "string",
+                    "description": "When true, this user gets supplemental documents when downloading documents."
+                  },
+                  "supplementalDocumentsMustAccept": {
+                    "type": "string",
+                    "description": "When true, this user must accept supplemental documents."
+                  },
+                  "supplementalDocumentsMustAcceptMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "supplementalDocumentsMustRead": {
+                    "type": "string",
+                    "description": "When true, this user must both view and accept supplemental documents."
+                  },
+                  "supplementalDocumentsMustReadMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "supplementalDocumentsMustView": {
+                    "type": "string",
+                    "description": "When true, this user must view supplemental documents."
+                  },
+                  "supplementalDocumentsMustViewMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "templateActiveCreation": {
+                    "type": "string",
+                    "description": "When true, a new template is created each time the user sends an envelope."
+                  },
+                  "templateActiveCreationMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "templateApplyNotify": {
+                    "type": "string",
+                    "description": "When true, the system notifies this user before applying a matching template."
+                  },
+                  "templateApplyNotifyMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "templateAutoMatching": {
+                    "type": "string",
+                    "description": "When true, the system automatically applies a matching template to a document if only one template matches. If there are multiple matches, it displays a list of matches to select from."
+                  },
+                  "templateAutoMatchingMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "templateMatchingSensitivity": {
+                    "type": "string",
+                    "description": "Percentage used when matching templates."
+                  },
+                  "templateMatchingSensitivityMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "templatePageLevelMatching": {
+                    "type": "string",
+                    "description": "When true, users see template matching functionality."
+                  },
+                  "templatePageLevelMatchingMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "timezoneDST": {
+                    "type": "string",
+                    "description": "When true, daylight savings time is in effect for this user's time zone."
+                  },
+                  "timezoneDSTMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "timezoneMask": {
+                    "type": "string",
+                    "description": "The custom DateTime format setting for this user."
+                  },
+                  "timezoneMaskMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "timezoneOffset": {
+                    "type": "string",
+                    "description": "The timezone offset for the user. Valid values: - tz_01_afghanistan - tz_02_alaskan - tz_03_arab - tz_04_arabian - tz_05_arabic - tz_06_argentina - tz_07_atlantic - tz_08_aus_central - tz_09_aus_eastern - tz_10_azerbaijan - tz_11_azores - tz_12_bangladesh - tz_13_canada_central - tz_14_cape_verde -..."
+                  },
+                  "timezoneOffsetMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "timezoneSendingPref": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "timezoneSendingPrefMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "timezoneSigningPref": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "timezoneSigningPrefMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "transactionPointSiteNameURL": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "transactionPointSiteNameURLMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "transactionPointUserName": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "transactionPointUserNameMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "vaultingMode": {
+                    "type": "string",
+                    "description": "Indicates the specified Vaulting mode: - none - estored - electronic_original"
+                  },
+                  "vaultingModeMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  },
+                  "webForms": {
+                    "type": "string"
+                  },
+                  "webFormsMetadata": {
+                    "type": "object",
+                    "description": "Metadata that indicates whether a property is editable and describes setting-specific options."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/signatures": {
+      "get": {
+        "tags": [
+          "UserSignatures"
+        ],
+        "summary": "Retrieves a list of signature definitions for a user.",
+        "description": "This method retrieves the signature definitions for the user that you specify. The userId parameter specified in the endpoint must match the authenticated user's user ID, and the user must be a member of the account. The signatureId parameter accepts a signature ID or a signature name. Docusign recommends you use signature ID (signatureId), since some names contain characters that do not properly encode into a URL. If you use the user name, it is likely that the name includes spaces.",
+        "operationId": "UserSignatures_GetUserSignatures",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stamp_type",
+            "in": "query",
+            "description": "The type of stamps to return. Valid values are: - signature: Returns information about signature images only. This is the default value. - stamp: Returns information about eHanko and custom stamps only. - null",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "UserSignatures"
+        ],
+        "summary": "Adds/updates a user signature.",
+        "operationId": "UserSignatures_PutUserSignature",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userSignatures": {
+                    "type": "array",
+                    "description": "An array of userSignature objects.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Adds/updates a user signature."
+      },
+      "post": {
+        "tags": [
+          "UserSignatures"
+        ],
+        "summary": "Adds user Signature and initials images to a Signature.",
+        "description": "Adds a user signature image and/or user initials image to the specified user. The userId property specified in the endpoint must match the authenticated user's userId and the user must be a member of the account. The rules and processes associated with this are: If Content-Type is set to application/json, then the default behavior for creating a default signature image, based on the name and a Docusign font, is used.",
+        "operationId": "UserSignatures_PostUserSignatures",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userSignatures": {
+                    "type": "array",
+                    "description": "An array of userSignature objects.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/signatures/{signatureId}": {
+      "get": {
+        "tags": [
+          "UserSignatures"
+        ],
+        "summary": "Gets the user signature information for the specified user.",
+        "description": "Retrieves the structure of a single signature with a known signature name. The userId specified in the endpoint must match the authenticated user's user ID and the user must be a member of the account. The signatureId parameter accepts a signature ID or a signature name. Docusign recommends you use signature ID (signatureId), since some names contain characters that do not properly encode into a URL. If you use the user name, it is likely that the name includes spaces.",
+        "operationId": "UserSignatures_GetUserSignature",
+        "parameters": [
+          {
+            "name": "signatureId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the account stamp.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "UserSignatures"
+        ],
+        "summary": "Updates the user signature for a specified user.",
+        "description": "Creates, or updates, the signature font and initials for the specified user. When creating a signature, you use this resource to create the signature name and then add the signature and initials images into the signature. Note: This will also create a default signature for the user when one does not exist. The userId property specified in the endpoint must match the authenticated user's user ID and the user must be a member of the account. The signatureId parameter accepts a signature ID.",
+        "operationId": "UserSignatures_PutUserSignatureById",
+        "parameters": [
+          {
+            "name": "signatureId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the account stamp.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "close_existing_signature",
+            "in": "query",
+            "description": "When true, closes the current signature.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dateStampProperties": {
+                    "type": "object",
+                    "description": "Specifies the area in which a date stamp is placed. This parameter uses pixel positioning to draw a rectangle at the center of the stamp area. The stamp is superimposed on top of this central area."
+                  },
+                  "disallowUserResizeStamp": {
+                    "type": "string",
+                    "description": "When true, users may not resize the stamp."
+                  },
+                  "externalID": {
+                    "type": "string",
+                    "description": "Optionally specify an external identifier for the user's signature."
+                  },
+                  "imageType": {
+                    "type": "string",
+                    "description": "Specificies the type of image. Valid values: - stamp_image - signature_image - initials_image"
+                  },
+                  "isDefault": {
+                    "type": "string",
+                    "description": "Boolean that specifies whether the signature is the default signature for the user."
+                  },
+                  "nrdsId": {
+                    "type": "string",
+                    "description": "The National Association of Realtors (NAR) membership ID for a user who is a realtor."
+                  },
+                  "nrdsLastName": {
+                    "type": "string",
+                    "description": "The realtor's last name."
+                  },
+                  "phoneticName": {
+                    "type": "string",
+                    "description": "The phonetic spelling of the signatureName."
+                  },
+                  "signatureFont": {
+                    "type": "string",
+                    "description": "The font type to use for the signature if the signature is not drawn. The following font styles are supported. The quotes are to indicate that these values are strings, not enums."
+                  },
+                  "signatureId": {
+                    "type": "string",
+                    "description": "Specifies the signature ID associated with the signature name. You can use the signature ID in the URI in place of the signature name, and the value stored in the signatureName property in the body is used. This allows the use of special characters (such as \"&\", \"\") in a the signature name."
+                  },
+                  "signatureInitials": {
+                    "type": "string",
+                    "description": "Specifies the user's signature in initials format."
+                  },
+                  "signatureName": {
+                    "type": "string",
+                    "description": "Specifies the user's signature name."
+                  },
+                  "signatureType": {
+                    "type": "string",
+                    "description": "Specifies the type of signature."
+                  },
+                  "stampFormat": {
+                    "type": "string",
+                    "description": "The format of a stamp. Valid values are: - NameHanko: The stamp represents only the signer's name. - NameDateHanko: The stamp represents the signer's name and the date."
+                  },
+                  "stampSizeMM": {
+                    "type": "string",
+                    "description": "The physical height of the stamp image (in millimeters) that the stamp vendor recommends for displaying the image in PDF documents."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "UserSignatures"
+        ],
+        "summary": "Removes removes signature information for the specified user.",
+        "description": "Removes the signature information for the user. The userId parameter specified in the endpoint must match the authenticated user's user ID and the user must be a member of the account. The signatureId accepts a signature ID or a signature name. Docusign recommends you use signature ID (signatureId), since some names contain characters that do not properly encode into a URL. If you use the user name, it is likely that the name includes spaces.",
+        "operationId": "UserSignatures_DeleteUserSignature",
+        "parameters": [
+          {
+            "name": "signatureId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the account stamp.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/signatures/{signatureId}/{imageType}": {
+      "get": {
+        "tags": [
+          "UserSignatures"
+        ],
+        "summary": "Retrieves the user initials image or the user signature image for the specified user.",
+        "description": "Retrieves the specified initials image or signature image for the specified user. The image is returned in the same format in which it was uploaded. In the request you can specify if the chrome (the added line and identifier around the initial image) is returned with the image. The userId property specified in the endpoint must match the authenticated user's user ID and the user must be a member of the account. The signatureId parameter accepts a signature ID or a signature name.",
+        "operationId": "UserSignatures_GetUserSignatureImage",
+        "parameters": [
+          {
+            "name": "imageType",
+            "in": "path",
+            "required": true,
+            "description": "Specificies the type of image. Valid values: - stamp_image - signature_image - initials_image",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "signatureId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the account stamp.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_chrome",
+            "in": "query",
+            "description": "When true, the chrome (or frame containing the added line and identifier) is included with the signature image.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error encountered.",
+            "content": {
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "UserSignatures"
+        ],
+        "summary": "Updates the user signature image or user initials image for the specified user.",
+        "description": "Updates the user signature image or user initials image for the specified user. The supported image formats for this file are: gif, png, jpeg, and bmp. The file must be less than 200K. The userId property specified in the endpoint must match the authenticated user's user ID and the user must be a member of the account. The signatureId parameter accepts a signature ID or a signature name. For the body, use a File Picker file object or a base64 string.",
+        "operationId": "UserSignatures_PutUserSignatureImage",
+        "parameters": [
+          {
+            "name": "imageType",
+            "in": "path",
+            "required": true,
+            "description": "Specificies the type of image. Valid values: - stamp_image - signature_image - initials_image",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "signatureId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the account stamp.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "transparent_png",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Updated image content.",
+          "content": {
+            "image/gif": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "description": "File to upload: a File Picker file object, or a base64 string."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "UserSignatures"
+        ],
+        "summary": "Deletes the user initials image or the user signature image for the specified user.",
+        "description": "Deletes the specified initials image or signature image for the specified user. The function deletes one or the other of the image types, to delete both the initials image and signature image you must call the endpoint twice. The userId parameter specified in the endpoint must match the authenticated user's user ID and the user must be a member of the account. The signatureId parameter accepts a signature ID or a signature name.",
+        "operationId": "UserSignatures_DeleteUserSignatureImage",
+        "parameters": [
+          {
+            "name": "imageType",
+            "in": "path",
+            "required": true,
+            "description": "Specificies the type of image. Valid values: - stamp_image - signature_image - initials_image",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "signatureId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the account stamp.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "AccountBrands"
+    },
+    {
+      "name": "AccountConsumerDisclosures"
+    },
+    {
+      "name": "AccountCustomFields"
+    },
+    {
+      "name": "EnvelopeCustomFields"
+    },
+    {
+      "name": "EnvelopeDocumentFields"
+    },
+    {
+      "name": "EnvelopeLocks"
+    },
+    {
+      "name": "EnvelopeRecipients"
+    },
+    {
+      "name": "EnvelopeRecipientTabs"
+    },
+    {
+      "name": "EnvelopeDocumentTabs"
+    },
+    {
+      "name": "TemplateDocumentTabs"
+    },
+    {
+      "name": "EnvelopeViews"
+    },
+    {
+      "name": "AccountSealProviders"
+    },
+    {
+      "name": "Accounts"
+    },
+    {
+      "name": "AccountSignatureProviders"
+    },
+    {
+      "name": "BillingPlans"
+    },
+    {
+      "name": "Invoices"
+    },
+    {
+      "name": "Payments"
+    },
+    {
+      "name": "CloudStorage"
+    },
+    {
+      "name": "CloudStorageProviders"
+    },
+    {
+      "name": "ConnectConfigurations"
+    },
+    {
+      "name": "ConnectEvents"
+    },
+    {
+      "name": "CustomTabs"
+    },
+    {
+      "name": "RequestLogs"
+    },
+    {
+      "name": "Resources"
+    },
+    {
+      "name": "Services"
+    },
+    {
+      "name": "EnvelopeConsumerDisclosures"
+    },
+    {
+      "name": "EnvelopeDocuments"
+    },
+    {
+      "name": "EnvelopeEmailSettings"
+    },
+    {
+      "name": "Envelopes"
+    },
+    {
+      "name": "EnvelopeTemplates"
+    },
+    {
+      "name": "Folders"
+    },
+    {
+      "name": "GroupBrands"
+    },
+    {
+      "name": "Groups"
+    },
+    {
+      "name": "GroupUsers"
+    },
+    {
+      "name": "SigningGroups"
+    },
+    {
+      "name": "SigningGroupUsers"
+    },
+    {
+      "name": "TemplateRecipients"
+    },
+    {
+      "name": "TemplateCustomFields"
+    },
+    {
+      "name": "TemplateDocumentFields"
+    },
+    {
+      "name": "TemplateDocuments"
+    },
+    {
+      "name": "TemplateLocks"
+    },
+    {
+      "name": "Templates"
+    },
+    {
+      "name": "TemplateRecipientTabs"
+    },
+    {
+      "name": "TemplateViews"
+    },
+    {
+      "name": "UserCustomSettings"
+    },
+    {
+      "name": "UserProfiles"
+    },
+    {
+      "name": "Users"
+    },
+    {
+      "name": "UserSignatures"
+    },
+    {
+      "name": "Contacts"
+    },
+    {
+      "name": "EnvelopeAttachments"
+    },
+    {
+      "name": "AccountPermissionProfiles"
+    },
+    {
+      "name": "PowerForms"
+    },
+    {
+      "name": "PowerFormData"
+    },
+    {
+      "name": "AccountTabSettings"
+    },
+    {
+      "name": "ENoteConfigurations"
+    },
+    {
+      "name": "WorkspaceItems"
+    },
+    {
+      "name": "Workspaces"
+    },
+    {
+      "name": "ChunkedUploads"
+    },
+    {
+      "name": "EnvelopeFormData"
+    },
+    {
+      "name": "EnvelopeDocumentVisibility"
+    },
+    {
+      "name": "TemplateDocumentVisibility"
+    },
+    {
+      "name": "AccountPasswordRules"
+    },
+    {
+      "name": "AccountWatermarks"
+    },
+    {
+      "name": "PaymentGatewayAccounts"
+    },
+    {
+      "name": "NotaryJournals"
+    },
+    {
+      "name": "IdentityVerifications"
+    },
+    {
+      "name": "EnvelopeDocumentHtmlDefinitions"
+    },
+    {
+      "name": "DocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "EnvelopeHtmlDefinitions"
+    },
+    {
+      "name": "ResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentHtmlDefinitions"
+    },
+    {
+      "name": "TemplateHtmlDefinitions"
+    },
+    {
+      "name": "EnvelopeTransferRules"
+    },
+    {
+      "name": "NotificationDefaults"
+    },
+    {
+      "name": "BulkSend"
+    },
+    {
+      "name": "BCCEmailArchive"
+    },
+    {
+      "name": "TabsBlob"
+    },
+    {
+      "name": "Comments"
+    },
+    {
+      "name": "FavoriteTemplates"
+    },
+    {
+      "name": "Notary"
+    },
+    {
+      "name": "NotaryJurisdiction"
+    },
+    {
+      "name": "EnvelopeWorkflowDefinition"
+    },
+    {
+      "name": "AccountSignatures"
+    },
+    {
+      "name": "ConnectSecret"
+    },
+    {
+      "name": "DocumentResponsiveHtml"
+    },
+    {
+      "name": "ResponsiveHtml"
+    },
+    {
+      "name": "ReservedDomains"
+    },
+    {
+      "name": "EnvelopePublish"
+    },
+    {
+      "name": "DocumentGeneration"
+    },
+    {
+      "name": "Authorizations"
+    },
+    {
+      "name": "EnvelopeShares"
+    },
+    {
+      "name": "ConnectConfiguration"
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://www.docusign.net/restapi"
+    }
+  ],
+  "components": {}
+}

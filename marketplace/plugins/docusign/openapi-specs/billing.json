@@ -1,0 +1,884 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "DocuSign eSignature REST API",
+    "version": "v2.1"
+  },
+  "paths": {
+    "/v2.1/accounts/{accountId}/billing_invoices": {
+      "get": {
+        "tags": [
+          "Invoices"
+        ],
+        "summary": "Get a List of Billing Invoices",
+        "description": "Retrieves a list of invoices for the account. If the from date or to date queries are not specified, the response returns invoices for the last 365 days. Privileges required: account administrator",
+        "operationId": "BillingInvoices_GetBillingInvoices",
+        "parameters": [
+          {
+            "name": "from_date",
+            "in": "query",
+            "description": "Specifies the date/time of the earliest invoice in the account to retrieve.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "description": "Specifies the date/time of the latest invoice in the account to retrieve.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/billing_invoices/{invoiceId}": {
+      "get": {
+        "tags": [
+          "Invoices"
+        ],
+        "summary": "Retrieves a billing invoice.",
+        "description": "Retrieves the specified invoice. Note: If the pdfAvailable property in the response is set to true, you can download a PDF version of the invoice. To download the PDF, make the call again and change the value of the Accept property in the header to Accept: application/pdf. Privileges required: account administrator The response returns a list of charges and information about the charges. Quantities are usually shown as 'unlimited' or an integer.",
+        "operationId": "BillingInvoices_GetBillingInvoice",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the invoice.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/billing_invoices_past_due": {
+      "get": {
+        "tags": [
+          "Invoices"
+        ],
+        "summary": "Get a list of past due invoices.",
+        "description": "Returns a list past due invoices for the account and notes if payment can be made through the REST API. Privileges Required: account administrator",
+        "operationId": "BillingInvoices_GetBillingInvoicesPastDue",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/billing_payments": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Gets payment information for one or more payments.",
+        "description": "Retrieves a list containing information about one or more payments. If the from date or to date queries are not used, the response returns payment information for the last 365 days. Privileges required: account administrator",
+        "operationId": "BillingPayments_GetPaymentList",
+        "parameters": [
+          {
+            "name": "from_date",
+            "in": "query",
+            "description": "Specifies the date/time of the earliest payment in the account to retrieve.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "description": "Specifies the date/time of the latest payment in the account to retrieve.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "post": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Posts a payment to a past due invoice.",
+        "description": "Posts a payment to a past due invoice. This method can only be used if the paymentAllowed value for a past due invoice is true. This can be determined calling Billing::listInvoicesPastDue. The response returns information for a single payment if a payment ID was used in the endpoint, or a list of payments. If the from date or to date queries or payment ID are not used, the response returns payment information for the last 365 days.",
+        "operationId": "BillingPayments_PostPayment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paymentAmount": {
+                    "type": "string",
+                    "description": "The payment amount for the past due invoices. This value must match the pastDueBalance value retrieved using Get Past Due Invoices."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/billing_payments/{paymentId}": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Gets billing payment information for a specific payment.",
+        "description": "Retrieves the information for a specified payment. Privileges required: account administrator",
+        "operationId": "BillingPayments_GetPayment",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the payment.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/billing_plan": {
+      "get": {
+        "tags": [
+          "BillingPlans"
+        ],
+        "summary": "Get Account Billing Plan",
+        "description": "Retrieves the billing plan information for the specified account, including the current billing plan, successor plans, billing address, and billing credit card. By default the successor plan and credit card information is included in the response. You can exclude this information from the response by adding the appropriate optional query string and setting it to false. Response The response returns the billing plan information, including the currency code, for the plan.",
+        "operationId": "BillingPlan_GetBillingPlan",
+        "parameters": [
+          {
+            "name": "include_credit_card_information",
+            "in": "query",
+            "description": "When true, payment information including credit card information will show in the return.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_downgrade_information",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_metadata",
+            "in": "query",
+            "description": "When true, the canUpgrade and renewalStatus properties are included the response and an array of supportedCountries is added to the billingAddress information.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_successor_plans",
+            "in": "query",
+            "description": "When true, excludes successor information from the response.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_tax_exempt_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "BillingPlans"
+        ],
+        "summary": "Updates an account billing plan.",
+        "description": "Updates the billing plan information, billing address, and credit card information for the specified account.",
+        "operationId": "BillingPlan_PutBillingPlan",
+        "parameters": [
+          {
+            "name": "preview_billing_plan",
+            "in": "query",
+            "description": "When true, updates the account using a preview billing plan.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "appStoreReceipt": {
+                    "type": "object",
+                    "description": "Contains information about an APP store receipt."
+                  },
+                  "billingAddress": {
+                    "type": "object",
+                    "description": "Contains information about the address associated with the account."
+                  },
+                  "creditCardInformation": {
+                    "type": "object",
+                    "description": "This object contains information about a credit card that is associated with an account."
+                  },
+                  "directDebitProcessorInformation": {
+                    "type": "object",
+                    "description": "Contains information about a bank that processes a customer's direct debit payments."
+                  },
+                  "downgradeReason": {
+                    "type": "string",
+                    "description": "(Optional) The user's reason for downgrading their billing plan."
+                  },
+                  "enablePreAuth": {
+                    "type": "string"
+                  },
+                  "enableSupport": {
+                    "type": "string",
+                    "description": "When true, customer support is provided as part of the account plan."
+                  },
+                  "includedSeats": {
+                    "type": "string",
+                    "description": "The number of seats (users) included in the plan."
+                  },
+                  "incrementalSeats": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "description": "The payment method used for the billing plan. Valid values are: - NotSupported - CreditCard - PurchaseOrder - Premium - Freemium - FreeTrial - AppStore - DigitalExternal - DirectDebit"
+                  },
+                  "paymentProcessor": {
+                    "type": "string"
+                  },
+                  "paymentProcessorInformation": {
+                    "type": "object"
+                  },
+                  "planInformation": {
+                    "type": "object",
+                    "description": "An object used to identify the features and attributes of the account being created."
+                  },
+                  "processPayment": {
+                    "type": "string"
+                  },
+                  "referralInformation": {
+                    "type": "object",
+                    "description": "A complex type that contains the following information for entering referral and discount information."
+                  },
+                  "renewalStatus": {
+                    "type": "string",
+                    "description": "The renewal status of the account. Possible values are: - auto: The account automatically renews. - queued_for_close: The account will be closed at the billingPeriodEndDate. - queued_for_downgrade: The account will be downgraded at the billingPeriodEndDate."
+                  },
+                  "saleDiscountAmount": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "saleDiscountFixedAmount": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "saleDiscountPercent": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "saleDiscountPeriods": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "saleDiscountSeatPriceOverride": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "taxExemptId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/billing_plan/credit_card": {
+      "get": {
+        "tags": [
+          "BillingPlans"
+        ],
+        "summary": "Get credit card information",
+        "operationId": "BillingPlan_GetCreditCardInfo",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method returns information about a credit card associated with an account."
+      }
+    },
+    "/v2.1/accounts/{accountId}/billing_plan/downgrade": {
+      "get": {
+        "tags": [
+          "BillingPlans"
+        ],
+        "summary": "Returns downgrade plan information for the specified account.",
+        "operationId": "BillingPlan_GetDowngradeRequestBillingInfo",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Returns downgrade plan information for the specified account."
+      },
+      "put": {
+        "tags": [
+          "BillingPlans"
+        ],
+        "summary": "Queues downgrade billing plan request for an account.",
+        "operationId": "BillingPlan_PutDowngradeAccountBillingPlan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "downgradeEventType": {
+                    "type": "string"
+                  },
+                  "planInformation": {
+                    "type": "object",
+                    "description": "An object used to identify the features and attributes of the account being created."
+                  },
+                  "promoCode": {
+                    "type": "string"
+                  },
+                  "saleDiscount": {
+                    "type": "string"
+                  },
+                  "saleDiscountPeriods": {
+                    "type": "string",
+                    "description": "Reserved for Docusign."
+                  },
+                  "saleDiscountType": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Queues downgrade billing plan request for an account."
+      }
+    },
+    "/v2.1/accounts/{accountId}/billing_plan/purchased_envelopes": {
+      "put": {
+        "tags": [
+          "BillingPlans"
+        ],
+        "summary": "Reserved: Purchase additional envelopes.",
+        "description": "Reserved: At this time, this endpoint is limited to Docusign internal use only. Completes the purchase of envelopes for your account. The actual purchase is done as part of an internal workflow interaction with an envelope vendor.",
+        "operationId": "PurchasedEnvelopes_PutPurchasedEnvelopes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "description": "The total amount of the purchase."
+                  },
+                  "appName": {
+                    "type": "string",
+                    "description": "The AppName of the client application."
+                  },
+                  "currencyCode": {
+                    "type": "string",
+                    "description": "Specifies the ISO 4217 currency code of the purchase."
+                  },
+                  "platform": {
+                    "type": "string",
+                    "description": "The Platform of the client application"
+                  },
+                  "productId": {
+                    "type": "string",
+                    "description": "The Product ID from the AppStore."
+                  },
+                  "quantity": {
+                    "type": "string",
+                    "description": "The quantity of envelopes to add to the account."
+                  },
+                  "receiptData": {
+                    "type": "string",
+                    "description": "The encrypted Base64 encoded receipt data."
+                  },
+                  "storeName": {
+                    "type": "string",
+                    "description": "The name of the AppStore."
+                  },
+                  "transactionId": {
+                    "type": "string",
+                    "description": "Specifies the Transaction ID from the AppStore."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/payment_gateway_accounts": {
+      "get": {
+        "tags": [
+          "PaymentGatewayAccounts"
+        ],
+        "summary": "List payment gateway accounts",
+        "operationId": "PaymentGatewayAccounts_GetAllPaymentGatewayAccounts",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method returns a list of payment gateway accounts and basic information about them."
+      }
+    },
+    "/v2.1/billing_plans": {
+      "get": {
+        "tags": [
+          "BillingPlans"
+        ],
+        "summary": "Gets a list of available billing plans.",
+        "description": "Retrieves a list of the billing plans associated with a distributor.",
+        "operationId": "BillingPlans_GetBillingPlans",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/billing_plans/{billingPlanId}": {
+      "get": {
+        "tags": [
+          "BillingPlans"
+        ],
+        "summary": "Gets billing plan details.",
+        "description": "Retrieves the billing plan details for the specified billing plan ID.",
+        "operationId": "BillingPlans_GetBillingPlan",
+        "parameters": [
+          {
+            "name": "billingPlanId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the billing plan being accessed.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "AccountBrands"
+    },
+    {
+      "name": "AccountConsumerDisclosures"
+    },
+    {
+      "name": "AccountCustomFields"
+    },
+    {
+      "name": "EnvelopeCustomFields"
+    },
+    {
+      "name": "EnvelopeDocumentFields"
+    },
+    {
+      "name": "EnvelopeLocks"
+    },
+    {
+      "name": "EnvelopeRecipients"
+    },
+    {
+      "name": "EnvelopeRecipientTabs"
+    },
+    {
+      "name": "EnvelopeDocumentTabs"
+    },
+    {
+      "name": "TemplateDocumentTabs"
+    },
+    {
+      "name": "EnvelopeViews"
+    },
+    {
+      "name": "AccountSealProviders"
+    },
+    {
+      "name": "Accounts"
+    },
+    {
+      "name": "AccountSignatureProviders"
+    },
+    {
+      "name": "BillingPlans"
+    },
+    {
+      "name": "Invoices"
+    },
+    {
+      "name": "Payments"
+    },
+    {
+      "name": "CloudStorage"
+    },
+    {
+      "name": "CloudStorageProviders"
+    },
+    {
+      "name": "ConnectConfigurations"
+    },
+    {
+      "name": "ConnectEvents"
+    },
+    {
+      "name": "CustomTabs"
+    },
+    {
+      "name": "RequestLogs"
+    },
+    {
+      "name": "Resources"
+    },
+    {
+      "name": "Services"
+    },
+    {
+      "name": "EnvelopeConsumerDisclosures"
+    },
+    {
+      "name": "EnvelopeDocuments"
+    },
+    {
+      "name": "EnvelopeEmailSettings"
+    },
+    {
+      "name": "Envelopes"
+    },
+    {
+      "name": "EnvelopeTemplates"
+    },
+    {
+      "name": "Folders"
+    },
+    {
+      "name": "GroupBrands"
+    },
+    {
+      "name": "Groups"
+    },
+    {
+      "name": "GroupUsers"
+    },
+    {
+      "name": "SigningGroups"
+    },
+    {
+      "name": "SigningGroupUsers"
+    },
+    {
+      "name": "TemplateRecipients"
+    },
+    {
+      "name": "TemplateCustomFields"
+    },
+    {
+      "name": "TemplateDocumentFields"
+    },
+    {
+      "name": "TemplateDocuments"
+    },
+    {
+      "name": "TemplateLocks"
+    },
+    {
+      "name": "Templates"
+    },
+    {
+      "name": "TemplateRecipientTabs"
+    },
+    {
+      "name": "TemplateViews"
+    },
+    {
+      "name": "UserCustomSettings"
+    },
+    {
+      "name": "UserProfiles"
+    },
+    {
+      "name": "Users"
+    },
+    {
+      "name": "UserSignatures"
+    },
+    {
+      "name": "Contacts"
+    },
+    {
+      "name": "EnvelopeAttachments"
+    },
+    {
+      "name": "AccountPermissionProfiles"
+    },
+    {
+      "name": "PowerForms"
+    },
+    {
+      "name": "PowerFormData"
+    },
+    {
+      "name": "AccountTabSettings"
+    },
+    {
+      "name": "ENoteConfigurations"
+    },
+    {
+      "name": "WorkspaceItems"
+    },
+    {
+      "name": "Workspaces"
+    },
+    {
+      "name": "ChunkedUploads"
+    },
+    {
+      "name": "EnvelopeFormData"
+    },
+    {
+      "name": "EnvelopeDocumentVisibility"
+    },
+    {
+      "name": "TemplateDocumentVisibility"
+    },
+    {
+      "name": "AccountPasswordRules"
+    },
+    {
+      "name": "AccountWatermarks"
+    },
+    {
+      "name": "PaymentGatewayAccounts"
+    },
+    {
+      "name": "NotaryJournals"
+    },
+    {
+      "name": "IdentityVerifications"
+    },
+    {
+      "name": "EnvelopeDocumentHtmlDefinitions"
+    },
+    {
+      "name": "DocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "EnvelopeHtmlDefinitions"
+    },
+    {
+      "name": "ResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentHtmlDefinitions"
+    },
+    {
+      "name": "TemplateHtmlDefinitions"
+    },
+    {
+      "name": "EnvelopeTransferRules"
+    },
+    {
+      "name": "NotificationDefaults"
+    },
+    {
+      "name": "BulkSend"
+    },
+    {
+      "name": "BCCEmailArchive"
+    },
+    {
+      "name": "TabsBlob"
+    },
+    {
+      "name": "Comments"
+    },
+    {
+      "name": "FavoriteTemplates"
+    },
+    {
+      "name": "Notary"
+    },
+    {
+      "name": "NotaryJurisdiction"
+    },
+    {
+      "name": "EnvelopeWorkflowDefinition"
+    },
+    {
+      "name": "AccountSignatures"
+    },
+    {
+      "name": "ConnectSecret"
+    },
+    {
+      "name": "DocumentResponsiveHtml"
+    },
+    {
+      "name": "ResponsiveHtml"
+    },
+    {
+      "name": "ReservedDomains"
+    },
+    {
+      "name": "EnvelopePublish"
+    },
+    {
+      "name": "DocumentGeneration"
+    },
+    {
+      "name": "Authorizations"
+    },
+    {
+      "name": "EnvelopeShares"
+    },
+    {
+      "name": "ConnectConfiguration"
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://www.docusign.net/restapi"
+    }
+  ],
+  "components": {}
+}

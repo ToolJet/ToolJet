@@ -1,0 +1,152 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ToolJet/ToolJet/develop/plugins/schemas/manifest.schema.json",
+  "title": "DocuSign datasource",
+  "description": "A schema defining DocuSign datasource",
+  "type": "api",
+  "source": {
+    "name": "DocuSign",
+    "kind": "docusign",
+    "exposedVariables": {
+      "isLoading": false,
+      "data": {},
+      "rawData": {}
+    },
+    "customTesting": false,
+    "options": {
+      "environment": {
+        "type": "string"
+      },
+      "account_id": {
+        "type": "string"
+      },
+      "client_id": {
+        "type": "string"
+      },
+      "client_secret": {
+        "type": "string",
+        "encrypted": true
+      },
+      "scopes": {
+        "type": "string"
+      },
+      "user_id": {
+        "type": "string"
+      },
+      "private_key": {
+        "type": "string",
+        "encrypted": true
+      },
+      "access_token": {
+        "type": "string",
+        "encrypted": true
+      },
+      "refresh_token": {
+        "type": "string",
+        "encrypted": true
+      }
+    }
+  },
+  "defaults": {
+    "auth_type": {
+      "value": "oauth2"
+    },
+    "grant_type": {
+      "value": "authorization_code"
+    },
+    "environment": {
+      "value": "demo"
+    },
+    "scopes": {
+      "value": "signature extended"
+    },
+    "multiple_auth_enabled": {
+      "value": false
+    }
+  },
+  "properties": {
+    "credentials": {
+      "label": "Authentication",
+      "key": "auth_type",
+      "type": "dropdown-component-flip",
+      "description": "Choose how ToolJet signs in to DocuSign",
+      "list": [
+        {
+          "value": "oauth2",
+          "name": "OAuth 2.0 (user login)"
+        },
+        {
+          "value": "jwt",
+          "name": "JWT (service integration)"
+        }
+      ],
+      "commonFields": {
+        "environment": {
+          "label": "Environment",
+          "key": "environment",
+          "type": "dropdown",
+          "description": "Select the DocuSign environment",
+          "list": [
+            {
+              "name": "Demo (developer sandbox)",
+              "value": "demo"
+            },
+            {
+              "name": "Production",
+              "value": "production"
+            }
+          ]
+        },
+        "account_id": {
+          "label": "API Account ID (optional)",
+          "key": "account_id",
+          "type": "text",
+          "description": "GUID from Apps and Keys. Leave blank to use the user's default account"
+        }
+      }
+    },
+    "oauth2": {
+      "oauth": {
+        "key": "oauth",
+        "type": "react-component-oauth",
+        "description": "OAuth 2.0 configuration for DocuSign",
+        "oauth_configs": {
+          "allowed_field_groups": {
+            "authorization_code": [
+              "client_id",
+              "client_secret"
+            ]
+          },
+          "allowed_auth_types": [
+            "oauth2"
+          ],
+          "allowed_grant_types": [
+            "authorization_code"
+          ],
+          "allowed_scope_field": true
+        }
+      }
+    },
+    "jwt": {
+      "client_id": {
+        "label": "Integration key",
+        "key": "client_id",
+        "type": "text",
+        "description": "Integration key (client ID) of your DocuSign app"
+      },
+      "user_id": {
+        "label": "User ID",
+        "key": "user_id",
+        "type": "text",
+        "description": "GUID of the DocuSign user that queries run as"
+      },
+      "private_key": {
+        "label": "RSA private key",
+        "key": "private_key",
+        "type": "textarea",
+        "description": "Private key generated for the integration key, including the BEGIN and END lines",
+        "encrypted": true
+      }
+    }
+  },
+  "required": []
+}
