@@ -4,277 +4,107 @@ title: Use AI in ToolJet
 sidebar_label: Overview
 ---
 
-import Link from '@docusaurus/Link';
-import { useVersionedHref, CardIcon } from '@site/src/components/DocBlocks';
+import { Anchors } from '@site/src/components/EnvVars';
 
-export const VLink = ({ to, ...props }) => <Link to={useVersionedHref(to)} {...props} />;
+ToolJet AI is the assistant built into ToolJet. You describe what you need in plain language, and it builds or changes the app for you: the pages and components, the queries and the data they read. You'll find it in two places:
 
-export const FeatureCard = ({ icon, title, description, href, badge }) => (
-    <VLink to={href} style={{ textDecoration: 'none' }}>
-        <div style={{
-            border: '1px solid var(--ifm-toc-border-color)',
-            borderRadius: '10px',
-            padding: '20px',
-            height: '100%',
-            cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            background: 'var(--ifm-card-background-color)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px',
-        }}
-        onMouseEnter={e => { e.currentTarget.style.borderColor = '#6366f1'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(99,102,241,0.12)'; }}
-        onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--ifm-toc-border-color)'; e.currentTarget.style.boxShadow = 'none'; }}
-        >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <CardIcon>{icon}</CardIcon>
-                {badge && (
-                    <span style={{
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        padding: '2px 8px',
-                        borderRadius: '20px',
-                        background: badge === 'Paid' ? '#fef3c7' : '#dbeafe',
-                        color: badge === 'Paid' ? '#92400e' : '#1e40af',
-                        border: badge === 'Paid' ? '1px solid #fcd34d' : '1px solid #93c5fd',
-                    }}>{badge}</span>
-                )}
-            </div>
-            <div>
-                <div style={{ fontWeight: 600, fontSize: '15px', color: 'var(--ifm-font-color-base)', marginBottom: '6px' }}>{title}</div>
-                <div style={{ fontSize: '14px', color: 'var(--ifm-color-emphasis-700)', lineHeight: '1.5' }}>{description}</div>
-            </div>
-        </div>
-    </VLink>
-);
+- **The Home page.** Describe a new app in the prompt box under **What do you want to build today?**, and ToolJet creates the app and starts building it.
+- **The AI chat.** Inside the App Builder and the Module Builder, ask for changes to the app you have open.
 
-export const ConfigCard = ({ title, description, href, label, labelColor, labelBg, features }) => (
-    <VLink to={href} style={{ textDecoration: 'none' }}>
-        <div style={{
-            border: '1px solid var(--ifm-toc-border-color)',
-            borderRadius: '10px',
-            padding: '22px',
-            height: '100%',
-            cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            background: 'var(--ifm-card-background-color)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '12px',
-        }}
-        onMouseEnter={e => { e.currentTarget.style.borderColor = '#6366f1'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(99,102,241,0.12)'; }}
-        onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--ifm-toc-border-color)'; e.currentTarget.style.boxShadow = 'none'; }}
-        >
-            <div>
-                <span style={{
-                    display: 'inline-block',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    padding: '3px 10px',
-                    borderRadius: '20px',
-                    background: labelBg,
-                    color: labelColor,
-                    marginBottom: '10px',
-                    letterSpacing: '0.03em',
-                    textTransform: 'uppercase',
-                }}>{label}</span>
-                <div style={{ fontWeight: 700, fontSize: '16px', color: 'var(--ifm-font-color-base)', marginBottom: '6px' }}>{title}</div>
-                <div style={{ fontSize: '14px', color: 'var(--ifm-color-emphasis-700)', lineHeight: '1.5' }}>{description}</div>
-            </div>
-            <ul style={{ margin: 0, paddingLeft: '16px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                {features.map((f, i) => <li key={i} style={{ fontSize: '14px', color: 'var(--ifm-color-emphasis-700)' }}>{f}</li>)}
-            </ul>
-        </div>
-    </VLink>
-);
+<img className="screenshot-full img-full" src="/img/build-with-ai/home/home-prompt.png" alt="The Home page prompt box under What do you want to build today?, with the model picker, an attach button, Example prompts, and cards for building with Claude Code, Codex, Grok Build or another coding agent" />
 
-export const SectionSubtitle = ({ text }) => (
-    <p style={{ color: 'var(--ifm-color-emphasis-800)', fontSize: '14px', marginTop: '-8px', marginBottom: '16px' }}>{text}</p>
-);
+<Anchors ids="ai-capabilities" />
 
-## AI Capabilities
+## What You Can Do
 
-<SectionSubtitle text="Everything you can do with ToolJet AI" />
+<CardGrid min={240}>
+  <FeatureCard
+    icon="sparkles"
+    title="Generate Apps"
+    description="Describe an app and ToolJet AI builds it as a visual app or a React Builder app, with its queries and data."
+    href="/docs/build-with-ai/generate-applications"
+  />
+  <FeatureCard
+    icon="database"
+    title="Generate Queries"
+    description="Ask the AI chat to write a new query or change an existing one, down to its transformation."
+    href="/docs/build-with-ai/generate-queries"
+  />
+  <FeatureCard
+    icon="at-sign"
+    title="@mention App Resources"
+    description="Point the AI at an exact data source, component or query, so it changes what you meant."
+    href="/docs/build-with-ai/referencing-app-resources"
+  />
+  <FeatureCard
+    icon="sliders"
+    title="Choose a Model"
+    description="Pick the provider and model for each chat, or let Auto choose one for every request."
+    href="/docs/build-with-ai/model-selection"
+  />
+  <FeatureCard
+    icon="coins"
+    title="Track AI Credits"
+    description="See how credits are used, set limits for builders and buy more when you need them."
+    href="/docs/build-with-ai/ai-credits"
+  />
+</CardGrid>
 
-<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '14px', marginBottom: '8px' }}>
-    <FeatureCard
-        icon="sparkles"
-        title="App Generation"
-        description="Describe the app in plain language. ToolJet AI builds it as a visual application or a React Builder application, with its queries and data."
-        href="/docs/build-with-ai/generate-applications"
-    />
-    <FeatureCard
-        icon="database"
-        title="Query Generation"
-        description="Generate fully configured queries, JavaScript and Python snippets, and let AI organize your query panel."
-        href="/docs/build-with-ai/generate-queries"
-    />
-    <FeatureCard
-        icon="at-sign"
-        title="@mention in AI Chat"
-        description="Point the AI at an exact component or query with @, so it changes what you meant instead of guessing."
-        href="/docs/build-with-ai/referencing-app-resources"
-    />
-    <FeatureCard
-        icon="coins"
-        title="Understanding AI Credits"
-        description="How credits are consumed, the difference between monthly and add-on credits, and how to buy more."
-        href="/docs/build-with-ai/ai-credits"
-    />
-    <FeatureCard
-        icon="sliders"
-        title="Selecting an AI Model"
-        description="Switch the LLM provider that powers your chats, or pin an exact model through OpenRouter."
-        href="/docs/build-with-ai/model-selection"
-    />
-</div>
+<Anchors ids="inside-the-ai-chat ai-chat-in-the-app-builder" />
 
-## Inside the AI Chat
+## The AI Chat
 
-The AI chat works the same way in visual applications and React Builder applications.
+To open the AI chat, click **AI chat** in the left sidebar of the App Builder or the Module Builder. It appears only when AI features are on for your workspace. In a React Builder app, the chat opens together with the editor. In a workspace that uses Git Sync with branches, the AI chat works on feature branches only: switch away from the default branch to use it.
 
-<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '14px', marginBottom: '8px' }}>
-    <FeatureCard
-        icon="split"
-        title="Build Mode"
-        description="Each new application is built either on the visual canvas or as React code."
-        href="/docs/build-with-ai/generate-applications#choosing-how-the-app-is-built"
-    />
-    <FeatureCard
-        icon="database"
-        title="Datasource Mentions"
-        description="A new chat lists the datasources that can be mentioned. The AI builds on the mentioned datasource."
-        href="/docs/build-with-ai/referencing-app-resources#mentioning-data-sources"
-    />
-    <FeatureCard
-        icon="message-question"
-        title="Clarifying Questions"
-        description="When a prompt leaves a decision open, the AI asks a question first, with its recommended answer selected."
-        href="/docs/build-with-ai/generate-applications#answering-questions-during-a-build"
-    />
-    <FeatureCard
-        icon="timer"
-        title="Build Progress"
-        description="A new application is built in three stages, Data, Build and Check. The chat shows the elapsed time and the current step."
-        href="/docs/build-with-ai/generate-applications#watching-the-build"
-    />
-    <FeatureCard
-        icon="file-text"
-        title="Build Summary"
-        description="After each build, the chat summarizes what was built and how long it took, and suggests next steps."
-        href="/docs/build-with-ai/generate-applications#reading-the-summary"
-    />
-    <FeatureCard
-        icon="undo"
-        title="Change Review and Undo"
-        description="An AI edit can be compared with the application before the edit, and undone."
-        href="/docs/build-with-ai/generate-applications#reviewing-and-undoing-an-ai-edit"
-    />
-</div>
+In an app that already has content, a new chat asks what you'd like to change and lists the data sources you can build on. In a blank app or the Module Builder, it also offers four example prompts under **Try an example**. Click a data source to mention it in your message, or click an example to fill the message box. Nothing is sent until you send the message.
 
-## AI Configuration
+<img className="screenshot-full img-s" src="/img/build-with-ai/ai-chat/zero-state.png" alt="A new AI chat with the greeting, the workspace's data sources under Build on your data, and four example prompts under Try an example" />
 
-<SectionSubtitle text="Choose how AI requests are powered: based on your cost, compliance, and infrastructure needs" />
+When you send a request, the AI works through it in stages and shows its progress in the chat. It may stop to ask you a question first, when your prompt leaves a decision open. When it's done, it summarizes what it built and suggests what to do next. [App Generation](./generate-applications.md) walks through a build from start to finish.
 
-For a full architecture breakdown and a side-by-side comparison of all four setups, see [Setup ToolJet AI](/docs/setup/tooljet-ai/overview) in the deployment docs.
+### Choosing a Model
 
-<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '14px', marginBottom: '8px' }}>
-    <ConfigCard
-        label="Default"
-        labelBg="#dcfce7"
-        labelColor="#166534"
-        title="ToolJet Managed AI"
-        description="AI requests are routed through ToolJet AI Cloud and billed against your workspace's AI credits. Zero setup required."
-        href="/docs/build-with-ai/ai-credits"
-        features={[
-            'No configuration needed',
-            'Credit-based billing',
-            'Monthly + add-on credits',
-        ]}
-    />
-    <ConfigCard
-        label="Enterprise"
-        labelBg="#fef3c7"
-        labelColor="#92400e"
-        title="Bring Your Own Key"
-        description="Use your own LLM API key instead of consuming ToolJet credits. Requests still route through ToolJet AI Cloud."
-        href="/docs/setup/tooljet-ai/bring-your-own-key"
-        features={[
-            'Direct billing from your LLM provider',
-            'Full usage visibility',
-            'No ToolJet credits consumed',
-        ]}
-    />
-    <ConfigCard
-        label="Enterprise · Self Hosted"
-        labelBg="#e0e7ff"
-        labelColor="#3730a3"
-        title="ToolJet AI Enterprise"
-        description="Deploy ToolJet's AI server on your own infrastructure. No data leaves your environment ever."
-        href="/docs/setup/tooljet-ai/tj-ai-enterprise"
-        features={[
-            'Fully air-gapped deployment',
-            'Your own LLM keys',
-            'Meets strict data residency requirements',
-        ]}
-    />
-</div>
+The model picker sits at the bottom-left of the message box, and it opens by itself the first time you type a prompt, so you can see which model you're on. **Auto** picks a model for each request. To choose one yourself, select a model: each one shows its typical build time and credits for an app of one to five pages. See [Selecting an AI Model](./model-selection.md).
 
-## AI Chat in the App Builder
+With ToolJet Managed AI, the bottom of the picker shows how many credits are left. For the credits a chat has used, click **Session overview**, the gauge next to the send button.
 
-<SectionSubtitle text="Find your past chats and other ways to build with AI" />
-
-Open the AI chat by clicking **AI chat** in the left sidebar of the App Builder or Module Builder. It's shown only when AI features are enabled for the workspace. In a React Builder app, the chat opens with the editor.
-
-A new chat shows example prompts and, in an app, the datasources that can be mentioned. Click a datasource to mention it in the message, or click an example to fill the message box. Nothing is sent until the message is sent.
-
-<img className="screenshot-full img-s" src="/img/build-with-ai/ai-chat/zero-state.png" alt="A new AI chat with the greeting, the workspace's data sources under Build on your data and four example prompts under Try an example" />
+<img className="screenshot-full img-m" src="/img/build-with-ai/ai-chat/model-picker.png" alt="The model picker open on its Recommended tab, listing Auto and three models, each with its typical build time and credits" />
 
 ### Chat History
 
-Each app keeps its own AI chats, and each user sees only the chats they started. Click the **Chats** button at the top-left of the AI chat panel to open **All chats**, which lists the user's chats for this app. Each one shows its status, such as Building or Needs you, with the date and number of messages. A build keeps running when another chat is opened.
+Each app keeps its own AI chats, and you see only the chats you started. Click the **Chats** button at the top-left of the AI chat to open **All chats**, which lists your chats for this app with each one's status, such as Building or Needs you, its date and its number of messages. A build keeps running while you look at another chat.
 
-- To find a chat, type in **Search conversations**. The list is filtered by chat title, which is a short summary of the first message in that chat.
-- To start over, click **Start new chat**. The button is disabled while the AI is working on a request. If an empty chat already exists, ToolJet opens it instead of creating another one.
+- To find a chat, type in **Search conversations**. The list is filtered by chat title, a short summary of the chat's first message.
+- To start over, click **Start new chat**. The button is turned off while the AI is working on a request. If you already have an empty chat, ToolJet opens it instead of creating another.
 
-<img className="screenshot-full img-s" src="/img/build-with-ai/ai-chat/all-chats.png" alt="The All chats list in the AI chat, with a search box, Start new chat and each chat's status, date and number of messages" />
+<img className="screenshot-full img-s" src="/img/build-with-ai/ai-chat/all-chats.png" alt="The All chats list in the AI chat, with a search box, Start new chat, and each chat's status, date and number of messages" />
 
-When a chat reaches its context limit, a card titled "This chat is full" replaces the message box. Click **Continue on new chat** to open a new chat that starts with a summary of the current one and sends it automatically. The new chat keeps the same model, so the AI can pick up where it left off.
+When a chat reaches its context limit, a card titled **This chat is full** replaces the message box. Click **Continue on new chat** to open a new chat that starts with a summary of the current one. The new chat keeps the same model, so the AI can pick up where it left off.
 
-### Build From Your Coding Agent
+### Building From Your Coding Agent {#build-from-your-coding-agent}
 
-Under its header, the AI chat shows a **Build from your own agent** bar. Click **Connect** on it to open **Build ToolJet apps from your coding agent**, which lists the commands to connect **Claude Code**, **Codex**, **Cursor**, **Grok Build**, or another MCP client (**Others**) to the ToolJet instance through the [ToolJet MCP server](./mcp/setup/overview.md). The commands already include the instance's ToolJet URL; replace the token placeholder with a personal access token. On ToolJet Cloud, the dialog can also offer **OAuth**: the agent signs in through the browser, and no token is needed. Building this way runs on the coding agent's subscription instead of ToolJet AI credits.
+Under its header, the AI chat shows a **Build from your own agent** bar. Click **Connect** to open **Build ToolJet apps from your coding agent**, which lists the commands that connect **Claude Code**, **Codex**, **Cursor**, **Grok Build** or another MCP client (**Others**) to your workspace through the [ToolJet MCP server](./mcp/overview.md). The commands already include your ToolJet URL: replace the token placeholder with a personal access token. On ToolJet Cloud, and on a self-hosted instance where a super admin has turned on [Hosted MCP](./mcp/setup/overview.md#choose-an-authentication-method), the dialog also offers **OAuth**: the agent signs in through your browser and no token is needed. Building this way runs on your coding agent's subscription instead of ToolJet AI credits. The same dialog opens from the coding-agent cards on the Home page.
 
 <img className="screenshot-full img-l" src="/img/build-with-ai/ai-chat/connect-your-agent.png" alt="The Build ToolJet apps from your coding agent dialog, with its six benefits and the Connect your agent steps for Claude Code" />
 
-In a React Builder app, the bar reads **Work on this app in your editor** instead. Click **Open** to work on the app's code from a local code editor, terminal, or coding agent. See [Build Locally](../app-builder/react-builder/local-development.md).
+In a React Builder app, the bar reads **Work on this app in your editor** instead. Click **Open** to work on the app's code from a local code editor, terminal or coding agent. See [Build Locally](../app-builder/react-builder/local-development.md).
 
-The bar steps aside while a build runs. To hide it for good, select **Hide the bar in chat** at the bottom of the dialog: it stays hidden in that browser. The bar in a React Builder app has no such option.
+The bar steps aside while a build runs. To hide it for good, select **Hide the bar in chat** at the bottom of the dialog. It stays hidden in that browser. The bar in a React Builder app has no such option.
 
-## Data & Privacy
+<Anchors ids="ai-configuration" />
 
-<SectionSubtitle text="Understand how ToolJet handles your data when AI is involved" />
+## How ToolJet AI Is Powered
 
-<VLink to="/docs/build-with-ai/privacy" style={{ textDecoration: 'none' }}>
-    <div style={{
-        border: '1px solid var(--ifm-toc-border-color)',
-        borderRadius: '10px',
-        padding: '18px 22px',
-        cursor: 'pointer',
-        transition: 'all 0.2s ease',
-        background: 'var(--ifm-card-background-color)',
-        display: 'flex',
-        alignItems: 'center',
-    }}
-    onMouseEnter={e => { e.currentTarget.style.borderColor = '#6366f1'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(99,102,241,0.1)'; }}
-    onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--ifm-toc-border-color)'; e.currentTarget.style.boxShadow = 'none'; }}
-    >
-        <span style={{ fontSize: '24px', marginRight: '14px' }}>🔒</span>
-        <div>
-            <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--ifm-font-color-base)' }}>Privacy Policy</div>
-            <div style={{ fontSize: '14px', color: 'var(--ifm-color-emphasis-700)' }}>What data is shared with AI, how it's protected, and your deployment options.</div>
-        </div>
-    </div>
-</VLink>
+By default, ToolJet AI runs on ToolJet Managed AI and uses your [AI credits](./ai-credits.md). On Enterprise plans, an admin can switch to another setup. [Setup ToolJet AI](/docs/setup/tooljet-ai/overview) compares them in detail.
 
-<br/>
+| Setup | Who provides the model | What it costs | Available on |
+| --- | --- | --- | --- |
+| [ToolJet Managed AI](/docs/setup/tooljet-ai/managed-with-cloud) | ToolJet | AI credits | ToolJet Cloud and self-hosted |
+| [Bring Your Own Key](/docs/setup/tooljet-ai/bring-your-own-key) | Your LLM provider, with your API key | Billed by your provider. No credits | Enterprise, Cloud and self-hosted |
+| [ToolJet AI Enterprise](/docs/setup/tooljet-ai/tj-ai-enterprise) | Your provider, through an AI server you run | Billed by your provider. No credits | Enterprise, self-hosted |
+
+<Anchors ids="data--privacy" />
+
+## Data and Privacy
+
+ToolJet AI reads your app and, while it builds, the data sources it works with. It never receives your data source credentials. [Privacy Policy](./privacy.md) explains what's shared with model providers and how it's protected.

@@ -3,44 +3,33 @@ id: generate-queries
 title: Query Generation
 ---
 
-Beyond generating whole applications, ToolJet AI works at the query level: it can create fully configured queries, write JavaScript and Python snippets, and tidy up a query panel that has grown unwieldy.
+import { Anchors } from '@site/src/components/EnvVars';
 
-## Generate Query
+ToolJet AI writes queries as well as screens. When it builds an app, it creates the queries the app needs and connects them to the components. You can also ask it for one query at a time: a new query, a change to an existing one, or only its transformation. The query it writes is a real query in the query panel, with its data source, parameters and settings filled in, so you can open it, run it and keep editing it by hand.
 
-ToolJet AI can generate complete, fully-configured queries directly from the AI chat. It creates an actual query in your query panel — with parameters and configuration all set up.
+<Anchors ids="generate-query" />
 
-To generate a query:
-1. Add a query on the query panel.
-2. Open the AI chat in the App Builder.
-3. Type a prompt describing the query you need by [referencing the specific query](/docs/build-with-ai/referencing-app-resources). <br/>
-    <img className="screenshot-full img-s" style={{ marginTop: '15px' }} src="/img/tooljet-ai/generate-app/gen-query.png" alt="tooljet generate query" />
-4. The AI generates the query with all the parameters and required fields.
+## Asking for a New Query
 
-You can use [@mention in AI Chat](/docs/build-with-ai/referencing-app-resources) to reference an existing query and ask the AI to modify it.
+Open the AI chat in the App Builder and describe the data you need, and from where. Name the data source, or [@mention it](./referencing-app-resources.md#mentioning-data-sources) so the AI uses exactly that one. For example:
 
-## Generating Code
+> Add a query that lists the open work orders for the selected site, newest first.
 
-ToolJet lets you generate JavaScript and Python code snippets directly using AI.
+The AI adds the query, and connects it to a component when your request asks for it.
 
-1. Click the AI icon in the query panel to open the AI code generator. <br/>
-    <img className="screenshot-full img-full" style={{ marginTop: '15px' }} src="/img/tooljet-ai/gen-code/icon.png" alt="tooljet generate code" />
-2. Enter a prompt describing the logic or query you want to build. <br/>
-    <img className="screenshot-full img-m" style={{ marginTop: '15px' }} src="/img/tooljet-ai/gen-code/prompt.png" alt="tooljet generate code" />
-3. Check the generated code and either insert it directly or click Regenerate to try a different version. <br/>
-    <img className="screenshot-full img-m" style={{ marginTop: '15px' }} src="/img/tooljet-ai/gen-code/results.png" alt="tooljet generate code" />
+## Changing an Existing Query
 
-## Auto-sort Queries
+To change a query, mention it with `@` and describe the change. The AI changes that query in place, rather than creating a new one, so the components that read it keep working.
 
-As applications grow, queries can accumulate without clear organization. The Auto-sort feature groups your queries into folders automatically based on their names.
+<img className="screenshot-full img-s" src="/img/build-with-ai/mentions/mention-query.png" alt="The AI chat message box starting with the mention @listWorkOrders, followed by a request to return only work orders that aren't completed, sorted by due date" />
 
-To use Auto-sort:
-1. Open the query panel.
-2. Click the **Auto-sort unsorted queries into folders** option. <br/>
-    <img className="screenshot-full img-s" style={{ marginTop: '15px' }} src="/img/tooljet-ai/generate-app/auto-sort.png" alt="tooljet auto-sort queries" />
-3. The AI analyzes your query names and organizes them into folders.
+To change only how a query's results are shaped, mention its transformation as `<query name>.transformation`. The AI then edits the transformation and leaves the rest of the query as it is. See [@mention in AI Chat](./referencing-app-resources.md).
 
-**How it works:**
-- If folders already exist in your app, queries are mapped to the closest matching folder where applicable, and new folders are created for the rest.
-- If no folders exist, new folders are created based on query name groupings.
-- Only query names are sent to the AI - no query content or data source credentials are shared, for compliance reasons.
-- Results depend on descriptive query names. Generic names like `postgres_1`, `postgres_2` will produce less precise groupings.
+## Tips for Better Queries
+
+- **Name the data.** A table name, an API endpoint or the fields you need gives the AI far less to guess than a general description.
+- **Say what should happen to the result.** Sorting, filtering, a limit or a join is easier to get right in the query than to fix afterwards.
+- **Keep query names descriptive.** The AI reads the names of your queries to understand the app, so `listOpenWorkOrders` helps it more than `query3`.
+- **Run the query afterwards.** Check the result in the query panel's preview before you build on it.
+
+<Anchors ids="generating-code auto-sort-queries" />

@@ -3,60 +3,59 @@ id: model-selection
 title: Selecting an AI Model
 ---
 
-ToolJet AI lets you control which LLM powers your AI chats. Depending on your workspace's AI setup, you either pick the provider and model for each chat yourself, or your admin sets them for everyone.
+import { Anchors } from '@site/src/components/EnvVars';
+
+Different models suit different work. A quick, low-cost model is fine for a small change, and a stronger one pays off when you build a large app or care most about the design. ToolJet AI lets you choose the model for each chat, or leave the choice to **Auto**.
 
 :::info
-Picking a provider and model from the AI chat is available for workspaces using **ToolJet Managed AI Server**, on both ToolJet Cloud and Self-hosted deployments. To use any other model, an admin can configure **OpenRouter** as the LLM provider under [Bring Your Own Key (BYOK)](/docs/setup/tooljet-ai/bring-your-own-key), available on Enterprise plans for both ToolJet Cloud and Self-hosted deployments.
+Choosing a model in the AI chat is available with **ToolJet Managed AI**, on ToolJet Cloud and self-hosted instances. If your admin has set up [Bring Your Own Key](/docs/setup/tooljet-ai/bring-your-own-key) or [ToolJet AI Enterprise](/docs/setup/tooljet-ai/tj-ai-enterprise) with a provider other than **ToolJet managed**, the admin's provider is used and the model picker isn't shown.
 :::
 
-## Switching the AI Provider
+<Anchors ids="switching-the-ai-provider where-to-find-it" />
 
-If your workspace uses ToolJet Managed AI Server (the default on ToolJet Cloud and self-hosted), each user can pick the provider and model that power their own AI chats. The available providers are **OpenAI** (the default), **Claude** (Anthropic), **DeepSeek**, **Grok**, and **Gemini**, each with its own set of models. If you don't pick a model, the picker shows **Auto** and the provider's default model is used.
+## Choosing a Model in the AI Chat
 
-To use a model that isn't in this list, see [Selecting an Exact Model](#selecting-an-exact-model) below.
+The model picker sits at the bottom-left of the message box, in the AI chat and in the prompt box on the Home page. It opens by itself the first time you type a prompt, so you can see which model you're on.
 
-### How It Works
+<img className="screenshot-full img-m" src="/img/build-with-ai/ai-chat/model-picker.png" alt="The model picker open on its Recommended tab, listing Auto and three models, each with its typical build time and credits" />
 
-- **Per-user setting**: The provider you select is a personal preference. Other users in your workspace can pick a different provider for themselves without affecting your setting.
-- **Applies to the current chat**: The provider and model you pick are used by the chat you picked them in. Your other chats keep their own selection, and new chats start with your most recent pick.
+1. Click the model picker. It shows the current model, or **Auto**.
+2. Pick a tab: **Recommended**, or one of the providers, **OpenAI**, **Claude**, **DeepSeek**, **Grok** and **Gemini**.
+3. Select a model. Each row shows a short label, such as **Best value** or **Balanced**, and the typical build time and credits for an app of one to five pages. Larger apps take longer and use more credits.
 
-### Where to Find It
+**Auto** is pinned at the top of every tab, and it's what you get until you choose a model yourself. It picks a model for each request: a capable one for a new app or a large change, and a quicker one for a small edit.
 
-1. Open the AI chat interface in App Builder. You can also use the prompt box on the ToolJet home page, where your pick becomes the starting point for new chats.
-2. Click the model picker at the bottom-left of the message box. It shows the current provider's icon and the model name, or **Auto**.
-3. Select a model. The picker lists **Recommended** models first, followed by each provider's models, and shows each model's typical **Build time** and **Credits**.
+<Anchors ids="how-it-works when-you-can-switch" />
 
-### When You Can Switch
+### How the Choice Applies
 
-- You can pick a provider and model freely before sending your first prompt in a chat.
-- You can't change the model while the chat is generating; the picker is disabled until the response finishes. A build running in another chat doesn't block switching in this one.
+- **Your choice is personal.** Other people in your workspace can pick their own models without affecting yours.
+- **It applies to the chat you picked it in.** Your other chats keep their own models, and a new chat starts with your most recent pick. Choosing a model on the Home page sets the starting point for the next app you build.
+- **You can switch at any time** while the AI isn't working. The picker is turned off while a response is being generated. A build running in another chat doesn't block switching in this one.
+- **On the free plan**, only Auto and a few lower-cost models can be picked. The others are marked as available on a paid plan.
 
-:::info
-If your admin has configured [BYOK](/docs/setup/tooljet-ai/bring-your-own-key) or [ToolJet Enterprise AI](/docs/setup/tooljet-ai/tj-ai-enterprise) with a provider other than **ToolJet managed**, the admin's provider is used and the model picker is not shown.
-:::
+The bottom of the picker shows how many credits are left, split into monthly and add-on credits. See [Understanding AI Credits](./ai-credits.md).
 
-## Selecting an Exact Model
+## Using an Exact Model Through OpenRouter {#selecting-an-exact-model}
 
-To choose a specific model, configure **OpenRouter** as your LLM provider under [BYOK](/docs/setup/tooljet-ai/bring-your-own-key). Only models that are compatible with ToolJet AI are available: the model must support the `tools`, `response_format`, and `structured_outputs` parameters and have a context window of at least 200,000 tokens.
+<PlanBadge type="enterprise" />
 
-:::info
-This is configured by an admin for the whole workspace (ToolJet Cloud) or instance (Self-hosted), like the rest of BYOK, it is not a per-user setting.
-:::
+To use a model that isn't in the picker, an admin can set up **OpenRouter** as the LLM provider with [Bring Your Own Key](/docs/setup/tooljet-ai/bring-your-own-key). The model then applies to everyone, in the whole workspace on ToolJet Cloud or the whole instance when self-hosted. Only models that work with ToolJet AI are listed: the model must support the `tools`, `response_format` and `structured_outputs` parameters and have a context window of at least 200,000 tokens.
 
-#### Steps
+<Anchors ids="steps" />
 
-1. Navigate to **Settings → LLM key**.
+1. Go to **Settings > LLM key**.
 2. From the provider dropdown, select **OpenRouter**.
-    <img className="screenshot-full img-m"  src="/img/tooljet-ai/model/open-router.png" alt="tooljet ai doc assistant" />
-3. A **Model** dropdown appears listing the compatible models with their context window. Select the model you want to use.
-    <img className="screenshot-full img-s"  src="/img/tooljet-ai/model/models.png" alt="tooljet ai doc assistant" />
+    <img className="screenshot-full img-m" src="/img/tooljet-ai/model/open-router.png" alt="The LLM key settings with OpenRouter selected as the provider" />
+3. In the **Model** dropdown, select the model. Each one is listed with its context window.
+    <img className="screenshot-full img-s" src="/img/tooljet-ai/model/models.png" alt="The Model dropdown listing compatible OpenRouter models with their context windows" />
 4. Enter your OpenRouter API key.
 5. Click **Save changes**.
 
-See [Bring Your Own Key (BYOK)](/docs/setup/tooljet-ai/bring-your-own-key) for the full BYOK setup guide.
+See [Bring Your Own Key](/docs/setup/tooljet-ai/bring-your-own-key) for the full setup.
 
 ## Things to Keep in Mind
 
-- Different providers and models can consume a different number of credits for the same task. See [Understanding AI Credits](/docs/build-with-ai/ai-credits) for how credit consumption is calculated.
-- Non-default providers and models haven't yet been individually tuned to match the output quality of the default, so you may notice some difference in results when using them.
-- OpenRouter offers a large number of models. ToolJet lists only the ones that meet the requirements above, but not all of them have been tested with ToolJet. If a model you pick behaves unexpectedly, try switching to a different one.
+- The same request can use a different number of credits on different models. See [Understanding AI Credits](./ai-credits.md) for how credits are counted, and [AI Model Performance](./ai-model-guide.md) for how the models compared on the same app.
+- Models other than the recommended ones haven't all been tuned to the same level, so results can differ.
+- OpenRouter offers many models. ToolJet lists only those that meet the requirements above, but not all of them have been tested with ToolJet. If a model behaves unexpectedly, try another.

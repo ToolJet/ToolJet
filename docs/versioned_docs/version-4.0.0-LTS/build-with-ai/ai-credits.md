@@ -3,83 +3,83 @@ id: ai-credits
 title: Understanding AI Credits
 ---
 
-A credit is a standardized unit of AI processing power consumed on every AI operation performed in ToolJet. Each operation, from [generating complete applications](/docs/build-with-ai/generate-applications) to modifying layouts or writing custom code, consumes a variable number of credits based on the complexity of the task.
+import { Anchors } from '@site/src/components/EnvVars';
 
-In this guide you will learn how credit consumption works, types of credits, credit usage, getting more credits, and more.
+With ToolJet Managed AI, every AI action in ToolJet uses credits: building an app, changing a component, writing a query. A credit is a standard unit of AI work, so you can compare the cost of very different requests. This page explains how credits are used, the two kinds of credits, and how to check and top up what you have.
 
-## How Credits Are Consumed
+:::info
+Credits apply to ToolJet Managed AI. With [Bring Your Own Key](/docs/setup/tooljet-ai/bring-your-own-key), [ToolJet AI Enterprise](/docs/setup/tooljet-ai/tj-ai-enterprise) or [ToolJet MCP](/docs/build-with-ai/mcp/overview), your model provider bills you instead, and no credits are used.
+:::
 
-Credits are consumed based on the complexity of each operation and the context of your conversation. The AI uses the conversation history to stay aligned with your intent, the more focused and specific your session, the more efficiently it works.
+## How Credits Are Used {#how-credits-are-consumed}
 
-Credit consumption is variable by design: a simple layout tweak costs far fewer credits than generating a full application with complex logic. This means you have a lot of control over how efficiently you build, focused sessions with clear, specific prompts get more done per credit.
+The credits a request uses depend on how much work it takes and how much of the chat the AI has to read to stay on track. A small layout change costs far less than building a multi-page app with its data. The model matters too: each model in the [model picker](./model-selection.md) shows its typical credits for an app of one to five pages.
 
-To get the most out of each credit, keep sessions focused: start a fresh chat for an unrelated task, and write prompts that name the exact component, query, or data source you want changed, using [@mention in AI Chat](/docs/build-with-ai/referencing-app-resources) where possible.
+To get more done per credit:
 
-## Credit Usage
+- **Start a new chat for an unrelated task.** A long chat makes every request read more context.
+- **Be specific.** Name the component, query or data source you want changed, or [@mention it](./referencing-app-resources.md).
+- **Pick a model that fits the job.** A lower-cost model is often enough for a small edit.
 
-Credit usage in ToolJet varies based on the complexity of the request. Monthly credits are always consumed first. Add-on credits are utilized only after the monthly credits are exhausted. 
+<Anchors ids="credit-usage" />
 
-## Types of Credits
+## Monthly and Add-on Credits {#types-of-credits}
+
+You use monthly credits first, and add-on credits only after the monthly credits run out.
 
 ### Monthly Credits
 
-Monthly credits are recurring credits included with your purchased license. They renew every month on the billing cycle date and are valid for one month. Any unused credits will not carry forward to the next month. Even if you are on an annual plan, credits are still renewed on a monthly basis.
+Monthly credits come with your plan. They renew every month on your billing date, even on an annual plan, and unused credits don't carry over to the next month.
 
 ### Add-on Credits
+
 <PlanBadge type="pro" />
 
-Add-on credits can be purchased in addition to your monthly credits and are a one-time purchase that do not renew monthly. These credits can only be purchased in multiples of 100 and are valid for one year from the date of purchase. If you buy additional credits after an initial purchase, the validity of the entire pool of credits is extended based on the latest purchase date. Checkout the [pricing](https://www.tooljet.com/pricing) page for more information.
-
-## Buy Add-on Credits
-
-### Self-Hosted Deployment
-
-Follow these steps to buy add-on credits on your self-hosted deployment of ToolJet:
-
-1. Go to the Settings > License. <br/>
-   (Example URL - https://app.nexuscorp.com/settings/license)
-2. Click on the **Get AI credits** button in the top-right corner. <br/>
-   <img className="screenshot-full img-full" style={{marginTop:"15px"}} src="/img/tooljet-ai/credits/sh-button.png" alt="AI Credits" />
-3. A payment modal will open where you can enter details such as the number of credits you want to purchase and any promo codes. After filling out the details, click the **Get AI credits** button at the bottom. <br/>
-   <img className="screenshot-full img-s" style={{marginTop:"15px"}} src="/img/tooljet-ai/credits/sh-modal.png" alt="AI Credits" />
-4. You'll then be redirected to the payment gateway. On successful payment, the credits will be added to your instance.
-
-### Cloud Deployment
-
-Follow these steps to buy add-on credits on ToolJet Cloud:
-
-1. Go to the Settings > Subscription. <br/>
-   (Example URL - https://app.tooljet.com/nexuscorp/settings/subscription)
-2. Click the **Get AI credits** button. <br/>
-   <img className="screenshot-full img-full" style={{marginTop:"15px"}} src="/img/tooljet-ai/credits/cloud-button.jpg" alt="AI Credits" />
-3. A payment modal will open where you can enter details such as the number of credits you want to purchase and any promo codes. After filling out the details, click the Get AI credits button at the bottom. <br/>
-   <img className="screenshot-full img-full" style={{marginTop:"15px"}} src="/img/tooljet-ai/credits/cloud-modal.png" alt="AI Credits" />
-4. You'll then be redirected to the payment gateway. On successful payment, the credits will be added to your workspace.
+Add-on credits are a one-time purchase on top of your monthly credits. They come in multiples of 100 and are valid for one year from the purchase date. When you buy more, the validity of all your add-on credits is extended from the latest purchase. See the [pricing](https://www.tooljet.com/pricing) page for details.
 
 ## Credit Allocation
 
-ToolJet AI credits are allocated on a per builder per month basis according to the purchased license. The total credits from all builders, along with any add-on credits purchased, are pooled together and made available collectively.
+Your plan includes credits for each builder every month. The credits of all builders, and any add-on credits, go into one shared pool:
 
-- At **Instance Level** for [Self-Hosted](/docs/tj-setup/tj-deployment#self-hosted-tooljet) deployments.
-- At **Workspace Level** for [Cloud](/docs/tj-setup/tj-deployment#tooljet-cloud) deployments.
+- For the whole instance on [self-hosted](/docs/tj-setup/tj-deployment#self-hosted-tooljet) deployments.
+- For each workspace on [ToolJet Cloud](/docs/tj-setup/tj-deployment#tooljet-cloud).
 
-Admins can track how much of the pool each builder uses and set per-builder credit limits on the [AI credits usage](/docs/build-with-ai/ai-credits-usage) page.
+Admins can see how much of the pool each builder uses, and set a limit for each builder, on the [AI credits usage](./ai-credits-usage.md) page.
 
-## Check Available Credits
+## Checking Your Credits {#check-available-credits}
 
-### Inside App Builder
+### In the AI Chat {#inside-app-builder}
 
-1. Click the credit icon at the top-right of the AI chat interface.
-2. View your total available credits (monthly + add-on combined).
+- **Credits left:** open the model picker at the bottom-left of the message box. Its last line shows how many credits are left, split into monthly and add-on credits. When an admin has set per-builder limits, you see your own remaining credits instead of the whole pool.
+- **Credits used by this chat:** click **Session overview**, the gauge next to the send button. It shows the tokens and credits of your latest request and of the chat so far.
+- **Credits used by a build:** the summary line under each finished build shows the credits it used.
 
-<img className="screenshot-full img-full" src="/img/tooljet-ai/credits/app-builder.png" alt="tooljet available credits" />
+<!-- TODO screenshot: /img/build-with-ai/credits/picker-credits-left.png | img-m | alt: The bottom of the model picker showing the credits left, split into monthly and add-on credits | shows: the model picker footer with a working credit balance and the Session overview gauge; needs AI credits on the platform test instance (it shows Credit balance unavailable today) -->
 
-### Inside Settings
+### In Settings {#inside-settings}
 
-1. Navigate to Settings > Subscription.
-2. View detailed breakdown of monthly and add-on credits.
-3. Check validity periods and renewal dates.
+- **AI credits usage** shows what's left in the monthly and add-on pools, and how much each builder has used this billing cycle. Super Admins open it on self-hosted instances, and workspace Admins on ToolJet Cloud. See [AI Credits Usage](./ai-credits-usage.md).
+- On ToolJet Cloud, **Settings > Subscription** also shows your monthly and add-on credits, with their renewal and validity dates.
 
-You will also find an option to purchase additional add-on credits.
+<img className="screenshot-full img-full" src="/img/tooljet-ai/credits/settings.png" alt="The Subscription page on ToolJet Cloud, with monthly recurring and add-on AI credits and the Get AI credits button" />
 
-<img className="screenshot-full img-full" src="/img/tooljet-ai/credits/settings.png" alt="tooljet available credits" />
+## Buying Add-on Credits {#buy-add-on-credits}
+
+### Self-Hosted {#self-hosted-deployment}
+
+1. Go to **Settings > License**.
+2. Click **Get AI credits** at the top-right.
+   <img className="screenshot-full img-full" src="/img/build-with-ai/credits/license-get-ai-credits.png" alt="The top of the License overview page, with Compare plans and Get AI credits" />
+3. ToolJet's credits portal opens in a new tab. Choose how many credits you want and complete the payment there.
+
+When the payment goes through, the credits are added to your instance.
+
+### ToolJet Cloud {#cloud-deployment}
+
+1. Go to **Settings > Subscription**.
+2. Click **Get AI credits**.
+3. In the dialog, enter the number of credits and any promo code, then click **Get AI credits**.
+   <img className="screenshot-full img-full" src="/img/tooljet-ai/credits/cloud-modal.png" alt="The Get AI credits dialog on ToolJet Cloud, with the number of credits and a promo code field" />
+4. Complete the payment on the payment page.
+
+When the payment goes through, the credits are added to your workspace.
