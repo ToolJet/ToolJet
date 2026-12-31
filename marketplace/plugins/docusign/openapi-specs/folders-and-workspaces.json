@@ -1,0 +1,1668 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "DocuSign eSignature REST API",
+    "version": "v2.1"
+  },
+  "paths": {
+    "/v2.1/accounts/{accountId}/folders": {
+      "get": {
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Returns a list of the account's folders.",
+        "description": "Returns a list of the account's folders. Use the include query parameter to specify the kinds of folders to return. By default, only the first level of subfolders is shown. Set the sub_folder_depth query parameter to -1 to return the entire folder hierarchy. Default returns only top-level folders. Click to show. GET 'https://demo.docusign.net/restapi/v2.1/accounts/624e3e00-xxxx-xxxx-xxxx-43918c520dab/folders' Setting sub_folder_depth to -1 returns the entire folder hierarchy. Click to show.",
+        "operationId": "Folders_GetFolders",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "description": "A comma-separated list of folder types to include in the response. Valid values are: - envelope_folders: Returns a list of envelope folders. (Default) - template_folders: Returns a list of template folders. - shared_template_folders: Returns a list of shared template folders.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_items",
+            "in": "query",
+            "description": "Indicates whether folder items are included in the response. If this parameter is omitted, the default is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The zero-based index of the result from which to start returning results. The default value is 0.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sub_folder_depth",
+            "in": "query",
+            "description": "If missing or any value other than -1, the returned list contains only the top-level folders. A value of -1 returns the complete folder hierarchy.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "template",
+            "in": "query",
+            "description": "This parameter is deprecated as of version 2.1. Use include instead.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user_filter",
+            "in": "query",
+            "description": "Narrows down the resulting folder list by the following values: - all: Returns all templates owned or shared with the user. (default) - owned_by_me: Returns only templates the user owns. - shared_with_me: Returns only templates that are shared with the user.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/folders/{folderId}": {
+      "get": {
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Gets information about items in a specified folder.",
+        "description": "Gets information about items in the specified folder. To include a list of the items in the folder, set the include_items query parameter to true. - Searching for envelopes - Sharing templates",
+        "operationId": "Folders_GetFolderItems",
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the folder.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from_date",
+            "in": "query",
+            "description": "Reserved for Docusign.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_items",
+            "in": "query",
+            "description": "Indicates whether folder items are included in the response. If this parameter is omitted, the default is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner_email",
+            "in": "query",
+            "description": "Reserved for Docusign.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner_name",
+            "in": "query",
+            "description": "Reserved for Docusign.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search_text",
+            "in": "query",
+            "description": "Reserved for Docusign.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "Reserved for Docusign.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Reserved for Docusign.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "description": "Reserved for Docusign.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Moves a set of envelopes from their current folder to another folder.",
+        "description": "Moves a set of envelopes from their current folder to another folder. The folderId path parameter is the destination folder. The request body has an array of envelope IDs and the ID of the source folder. Do not use the folders property in the request body. If folderId is the special value recyclebin the envelopes are moved to the Deleted folder. Moving an in-process envelope (envelope status of sent or delivered) to the recyclebin voids the envelope. - Searching for envelopes - Sharing templates",
+        "operationId": "Folders_PutFolderById",
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the folder.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "envelopeIds": {
+                    "type": "array",
+                    "description": "An array of envelope ID GUIDs.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "folders": {
+                    "type": "array",
+                    "description": "Not used.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "fromFolderId": {
+                    "type": "string",
+                    "description": "The ID of the folder that the envelope is being moved from."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/search_folders/{searchFolderId}": {
+      "get": {
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Deprecated. Use Envelopes: listStatusChanges.",
+        "description": "This method is deprecated in API v2.1 Use Envelopes: listStatusChanges instead. Retrieves a list of items that match the criteria specified in the query. If the user ID of the user making the call is the same as the user ID for any returned recipient, then the userId property is added to the returned information for those recipients.",
+        "operationId": "SearchFolders_GetSearchFolderContents",
+        "parameters": [
+          {
+            "name": "searchFolderId",
+            "in": "path",
+            "required": true,
+            "description": "Specifies the envelope group that is searched by the request. These are logical groupings, not actual folder names. Valid values are: drafts, awaiting_my_signature, completed, out_for_signature.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "description": "Specifies that all envelopes that match the criteria are returned.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return. Use start_position to specify the number of results to skip. Valid values: 1 to 100",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from_date",
+            "in": "query",
+            "description": "Specifies the start of the date range to return. If no value is provided, the default search is the previous 30 days.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_recipients",
+            "in": "query",
+            "description": "When true, the recipient information is returned in the response.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "Specifies the order in which the list is returned. Valid values are: asc for ascending order, and desc for descending order.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "Specifies the property used to sort the list. Valid values are: action_required, created, completed, sent, signer_list, status, or subject.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The zero-based index of the result from which to start returning results. Use with count to limit the number of results. The default value is 0.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "description": "Specifies the end of the date range to return.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/cloud_storage": {
+      "get": {
+        "tags": [
+          "CloudStorageProviders"
+        ],
+        "summary": "Get the Cloud Storage Provider configuration for the specified user.",
+        "description": "Retrieves the list of cloud storage providers enabled for the account and the configuration information for the user.",
+        "operationId": "CloudStorage_GetCloudStorageProviders",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirectUrl",
+            "in": "query",
+            "description": "The URL the user is redirected to after the cloud storage provider authenticates the user. Using this will append the redirectUrl to the authenticationUrl. The redirectUrl is restricted to URLs in the docusign.com or docusign.net domains.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "post": {
+        "tags": [
+          "CloudStorageProviders"
+        ],
+        "summary": "Configures the redirect URL information for one or more cloud storage providers for the specified user.",
+        "description": "Configures the redirect URL information for one or more cloud storage providers for the specified user. The redirect URL is added to the authentication URL to complete the return route.",
+        "operationId": "CloudStorage_PostCloudStorage",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storageProviders": {
+                    "type": "array",
+                    "description": "An Array containing the storage providers associated with the user.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "CloudStorageProviders"
+        ],
+        "summary": "Deletes the user authentication information for one or more cloud storage providers.",
+        "description": "Deletes the user authentication information for one or more cloud storage providers. The next time the user tries to access the cloud storage provider, they must pass normal authentication.",
+        "operationId": "CloudStorage_DeleteCloudStorageProviders",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storageProviders": {
+                    "type": "array",
+                    "description": "An Array containing the storage providers associated with the user.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/cloud_storage/{serviceId}": {
+      "get": {
+        "tags": [
+          "CloudStorageProviders"
+        ],
+        "summary": "Gets the specified Cloud Storage Provider configuration for the User.",
+        "description": "Retrieves the list of cloud storage providers enabled for the account and the configuration information for the user.",
+        "operationId": "CloudStorage_GetCloudStorage",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the service to access. Valid values are the service name (\"Box\") or the numerical serviceId (\"4136\").",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirectUrl",
+            "in": "query",
+            "description": "The URL the user is redirected to after the cloud storage provider authenticates the user. Using this will append the redirectUrl to the authenticationUrl. The redirectUrl is restricted to URLs in the docusign.com or docusign.net domains.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "CloudStorageProviders"
+        ],
+        "summary": "Deletes the user authentication information for the specified cloud storage provider.",
+        "description": "Deletes the user authentication information for the specified cloud storage provider. The next time the user tries to access the cloud storage provider, they must pass normal authentication for this cloud storage provider.",
+        "operationId": "CloudStorage_DeleteCloudStorage",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the service to access. Valid values are the service name (\"Box\") or the numerical serviceId (\"4136\").",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/cloud_storage/{serviceId}/folders": {
+      "get": {
+        "tags": [
+          "CloudStorage"
+        ],
+        "summary": "Retrieves a list of all the items in a specified folder from the specified cloud storage provider.",
+        "description": "Retrieves a list of all the items in a specified folder from the specified cloud storage provider.",
+        "operationId": "CloudStorageFolder_GetCloudStorageFolderAll",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the service to access. Valid values are the service name (\"Box\") or the numerical serviceId (\"4136\").",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cloud_storage_folder_path",
+            "in": "query",
+            "description": "A comma separated list of folder IDs included in the request.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return. Use start_position to specify the number of results to skip. Default: 25",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "The order in which to sort the results. Valid values are: asc: Ascending order. desc: Descending order.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "The file attribute to use to sort the results. Valid values are: modified name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search_text",
+            "in": "query",
+            "description": "Use this parameter to search for specific text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The zero-based index of the result from which to start returning results. Use with count to limit the number of results. The default value is 0.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/users/{userId}/cloud_storage/{serviceId}/folders/{folderId}": {
+      "get": {
+        "tags": [
+          "CloudStorage"
+        ],
+        "summary": "Gets a list of items from a cloud storage provider.",
+        "description": "Retrieves a list of the user's items from the specified cloud storage provider. To limit the scope of the items returned, provide a comma-separated list of folder IDs in the request.",
+        "operationId": "CloudStorageFolder_GetCloudStorageFolder",
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the folder.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the service to access. Valid values are the service name (\"Box\") or the numerical serviceId (\"4136\").",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the user to access. Note: Users can only access their own information. A user, even one with Admin rights, cannot access another user's settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cloud_storage_folder_path",
+            "in": "query",
+            "description": "The file path to a cloud storage folder.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cloud_storage_folderid_plain",
+            "in": "query",
+            "description": "A plain-text folder ID that you can use as an alternative to the existing folder id. This property is mainly used for rooms. Enter multiple folder IDs as a comma-separated list.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return. Use start_position to specify the number of results to skip. Default: 25",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "The order in which to sort the results. Valid values are: asc: Ascending order. desc: Descending order.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "The file attribute to use to sort the results. Valid values are: modified name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search_text",
+            "in": "query",
+            "description": "Use this parameter to search for specific text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sky_drive_skip_token",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The zero-based index of the result from which to start returning results. Use with count to limit the number of results. The default value is 0.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/workspaces": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "List Workspaces",
+        "description": "Gets information about the Workspaces that have been created.",
+        "operationId": "Workspace_GetWorkspaces",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "post": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "Create a Workspace",
+        "description": "This method creates a new workspace.",
+        "operationId": "Workspace_PostWorkspace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "billableAccountId": {
+                    "type": "string",
+                    "description": "The ID of the account to bill."
+                  },
+                  "callerInformation": {
+                    "type": "object",
+                    "description": "This object represents the workspace user. This property is only returned in response to user specific GET call."
+                  },
+                  "created": {
+                    "type": "string",
+                    "description": "The UTC DateTime when the workspace user authorization was created."
+                  },
+                  "createdByInformation": {
+                    "type": "object",
+                    "description": "This object represents the workspace user. This property is only returned in response to user specific GET call."
+                  },
+                  "lastModified": {
+                    "type": "string",
+                    "description": "Utc date and time the comment was last updated (can only be done by creator.)"
+                  },
+                  "lastModifiedByInformation": {
+                    "type": "object",
+                    "description": "This object represents the workspace user. This property is only returned in response to user specific GET call."
+                  },
+                  "settings": {
+                    "type": "object",
+                    "description": "This object provides information about the settings for the workspace."
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "Indicates the envelope status. Valid values are: sent - The envelope is sent to the recipients. created - The envelope is saved as a draft and can be modified and sent later."
+                  },
+                  "workspaceBaseUrl": {
+                    "type": "string",
+                    "description": "The relative URL for accessing the workspace."
+                  },
+                  "workspaceDescription": {
+                    "type": "string",
+                    "description": "Text describing the purpose of the workspace."
+                  },
+                  "workspaceId": {
+                    "type": "string",
+                    "description": "The ID of the workspace, always populated."
+                  },
+                  "workspaceName": {
+                    "type": "string",
+                    "description": "The name of the workspace."
+                  },
+                  "workspaceUri": {
+                    "type": "string",
+                    "description": "The relative URI for accessing the workspace."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/workspaces/{workspaceId}": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "Get Workspace",
+        "description": "Retrieves properties about a workspace given a unique workspaceId.",
+        "operationId": "Workspace_GetWorkspace",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workspace.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "Update Workspace",
+        "description": "Updates information about a specific workspace.",
+        "operationId": "Workspace_PutWorkspace",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workspace.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "billableAccountId": {
+                    "type": "string",
+                    "description": "The ID of the account to bill."
+                  },
+                  "callerInformation": {
+                    "type": "object",
+                    "description": "This object represents the workspace user. This property is only returned in response to user specific GET call."
+                  },
+                  "created": {
+                    "type": "string",
+                    "description": "The UTC DateTime when the workspace user authorization was created."
+                  },
+                  "createdByInformation": {
+                    "type": "object",
+                    "description": "This object represents the workspace user. This property is only returned in response to user specific GET call."
+                  },
+                  "lastModified": {
+                    "type": "string",
+                    "description": "Utc date and time the comment was last updated (can only be done by creator.)"
+                  },
+                  "lastModifiedByInformation": {
+                    "type": "object",
+                    "description": "This object represents the workspace user. This property is only returned in response to user specific GET call."
+                  },
+                  "settings": {
+                    "type": "object",
+                    "description": "This object provides information about the settings for the workspace."
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "Indicates the envelope status. Valid values are: sent - The envelope is sent to the recipients. created - The envelope is saved as a draft and can be modified and sent later."
+                  },
+                  "workspaceBaseUrl": {
+                    "type": "string",
+                    "description": "The relative URL for accessing the workspace."
+                  },
+                  "workspaceDescription": {
+                    "type": "string",
+                    "description": "Text describing the purpose of the workspace."
+                  },
+                  "workspaceId": {
+                    "type": "string",
+                    "description": "The ID of the workspace, always populated."
+                  },
+                  "workspaceName": {
+                    "type": "string",
+                    "description": "The name of the workspace."
+                  },
+                  "workspaceUri": {
+                    "type": "string",
+                    "description": "The relative URI for accessing the workspace."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "Workspaces"
+        ],
+        "summary": "Delete Workspace",
+        "description": "Deletes an existing workspace (logically).",
+        "operationId": "Workspace_DeleteWorkspace",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workspace.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/workspaces/{workspaceId}/folders/{folderId}": {
+      "get": {
+        "tags": [
+          "WorkspaceItems"
+        ],
+        "summary": "List workspace folder contents",
+        "description": "This method returns the contents of a workspace folder, which can include sub-folders and files.",
+        "operationId": "WorkspaceFolder_GetWorkspaceFolder",
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the folder.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workspace.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return. Use start_position to specify the number of results to skip.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_files",
+            "in": "query",
+            "description": "When true, the response includes file information (in addition to folder information). The default is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_sub_folders",
+            "in": "query",
+            "description": "When true, the response includes information about the sub-folders of the current folder. The default is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_thumbnails",
+            "in": "query",
+            "description": "When true, the response returns thumbnails. The default is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_user_detail",
+            "in": "query",
+            "description": "When true, the response includes extended details about the user. The default is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The zero-based index of the result from which to start returning results. Use with count to limit the number of results. The default value is 0.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspace_user_id",
+            "in": "query",
+            "description": "If set, the response only includes results associated with the userId that you specify.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "delete": {
+        "tags": [
+          "WorkspaceItems"
+        ],
+        "summary": "Deletes files or sub-folders from a workspace.",
+        "operationId": "WorkspaceFolder_DeleteWorkspaceItems",
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the folder.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workspace.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "description": "A list of workspace items.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method deletes one or more files or sub-folders from a workspace folder or root. Note: To delete items from a workspace, the status of the workspace must be active."
+      }
+    },
+    "/v2.1/accounts/{accountId}/workspaces/{workspaceId}/folders/{folderId}/files": {
+      "post": {
+        "tags": [
+          "WorkspaceItems"
+        ],
+        "summary": "Creates a workspace file.",
+        "operationId": "WorkspaceFile_PostWorkspaceFiles",
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the folder.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workspace.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method adds a file to a workspace."
+      }
+    },
+    "/v2.1/accounts/{accountId}/workspaces/{workspaceId}/folders/{folderId}/files/{fileId}": {
+      "get": {
+        "tags": [
+          "WorkspaceItems"
+        ],
+        "summary": "Gets a workspace file",
+        "description": "This method returns a binary version of a file in a workspace.",
+        "operationId": "WorkspaceFile_GetWorkspaceFile",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the file.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the folder.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workspace.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "is_download",
+            "in": "query",
+            "description": "When true, the Content-Disposition header is set in the response. The value of the header provides the filename of the file. The default is false.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pdf_version",
+            "in": "query",
+            "description": "When true the file is returned in PDF format.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      },
+      "put": {
+        "tags": [
+          "WorkspaceItems"
+        ],
+        "summary": "Update workspace file or folder metadata",
+        "description": "This method updates the metadata for one or more specific files or folders in a workspace.",
+        "operationId": "WorkspaceFile_PutWorkspaceFile",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the file.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the folder.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workspace.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    },
+    "/v2.1/accounts/{accountId}/workspaces/{workspaceId}/folders/{folderId}/files/{fileId}/pages": {
+      "get": {
+        "tags": [
+          "WorkspaceItems"
+        ],
+        "summary": "List File Pages",
+        "description": "This method returns a workspace file as rasterized pages.",
+        "operationId": "WorkspaceFilePages_GetWorkspaceFilePages",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the file.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the folder.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the workspace.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return. Use start_position to specify the number of results to skip.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dpi",
+            "in": "query",
+            "description": "The number of dots per inch (DPI) for the resulting images. Valid values are 1-310 DPI. The default value is 94.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max_height",
+            "in": "query",
+            "description": "Sets the maximum height of the returned images in pixels.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max_width",
+            "in": "query",
+            "description": "Sets the maximum width of the returned images in pixels.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The zero-based index of the result from which to start returning results. Use with count to limit the number of results. The default value is 0.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "AccountBrands"
+    },
+    {
+      "name": "AccountConsumerDisclosures"
+    },
+    {
+      "name": "AccountCustomFields"
+    },
+    {
+      "name": "EnvelopeCustomFields"
+    },
+    {
+      "name": "EnvelopeDocumentFields"
+    },
+    {
+      "name": "EnvelopeLocks"
+    },
+    {
+      "name": "EnvelopeRecipients"
+    },
+    {
+      "name": "EnvelopeRecipientTabs"
+    },
+    {
+      "name": "EnvelopeDocumentTabs"
+    },
+    {
+      "name": "TemplateDocumentTabs"
+    },
+    {
+      "name": "EnvelopeViews"
+    },
+    {
+      "name": "AccountSealProviders"
+    },
+    {
+      "name": "Accounts"
+    },
+    {
+      "name": "AccountSignatureProviders"
+    },
+    {
+      "name": "BillingPlans"
+    },
+    {
+      "name": "Invoices"
+    },
+    {
+      "name": "Payments"
+    },
+    {
+      "name": "CloudStorage"
+    },
+    {
+      "name": "CloudStorageProviders"
+    },
+    {
+      "name": "ConnectConfigurations"
+    },
+    {
+      "name": "ConnectEvents"
+    },
+    {
+      "name": "CustomTabs"
+    },
+    {
+      "name": "RequestLogs"
+    },
+    {
+      "name": "Resources"
+    },
+    {
+      "name": "Services"
+    },
+    {
+      "name": "EnvelopeConsumerDisclosures"
+    },
+    {
+      "name": "EnvelopeDocuments"
+    },
+    {
+      "name": "EnvelopeEmailSettings"
+    },
+    {
+      "name": "Envelopes"
+    },
+    {
+      "name": "EnvelopeTemplates"
+    },
+    {
+      "name": "Folders"
+    },
+    {
+      "name": "GroupBrands"
+    },
+    {
+      "name": "Groups"
+    },
+    {
+      "name": "GroupUsers"
+    },
+    {
+      "name": "SigningGroups"
+    },
+    {
+      "name": "SigningGroupUsers"
+    },
+    {
+      "name": "TemplateRecipients"
+    },
+    {
+      "name": "TemplateCustomFields"
+    },
+    {
+      "name": "TemplateDocumentFields"
+    },
+    {
+      "name": "TemplateDocuments"
+    },
+    {
+      "name": "TemplateLocks"
+    },
+    {
+      "name": "Templates"
+    },
+    {
+      "name": "TemplateRecipientTabs"
+    },
+    {
+      "name": "TemplateViews"
+    },
+    {
+      "name": "UserCustomSettings"
+    },
+    {
+      "name": "UserProfiles"
+    },
+    {
+      "name": "Users"
+    },
+    {
+      "name": "UserSignatures"
+    },
+    {
+      "name": "Contacts"
+    },
+    {
+      "name": "EnvelopeAttachments"
+    },
+    {
+      "name": "AccountPermissionProfiles"
+    },
+    {
+      "name": "PowerForms"
+    },
+    {
+      "name": "PowerFormData"
+    },
+    {
+      "name": "AccountTabSettings"
+    },
+    {
+      "name": "ENoteConfigurations"
+    },
+    {
+      "name": "WorkspaceItems"
+    },
+    {
+      "name": "Workspaces"
+    },
+    {
+      "name": "ChunkedUploads"
+    },
+    {
+      "name": "EnvelopeFormData"
+    },
+    {
+      "name": "EnvelopeDocumentVisibility"
+    },
+    {
+      "name": "TemplateDocumentVisibility"
+    },
+    {
+      "name": "AccountPasswordRules"
+    },
+    {
+      "name": "AccountWatermarks"
+    },
+    {
+      "name": "PaymentGatewayAccounts"
+    },
+    {
+      "name": "NotaryJournals"
+    },
+    {
+      "name": "IdentityVerifications"
+    },
+    {
+      "name": "EnvelopeDocumentHtmlDefinitions"
+    },
+    {
+      "name": "DocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "EnvelopeHtmlDefinitions"
+    },
+    {
+      "name": "ResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentHtmlDefinitions"
+    },
+    {
+      "name": "TemplateHtmlDefinitions"
+    },
+    {
+      "name": "EnvelopeTransferRules"
+    },
+    {
+      "name": "NotificationDefaults"
+    },
+    {
+      "name": "BulkSend"
+    },
+    {
+      "name": "BCCEmailArchive"
+    },
+    {
+      "name": "TabsBlob"
+    },
+    {
+      "name": "Comments"
+    },
+    {
+      "name": "FavoriteTemplates"
+    },
+    {
+      "name": "Notary"
+    },
+    {
+      "name": "NotaryJurisdiction"
+    },
+    {
+      "name": "EnvelopeWorkflowDefinition"
+    },
+    {
+      "name": "AccountSignatures"
+    },
+    {
+      "name": "ConnectSecret"
+    },
+    {
+      "name": "DocumentResponsiveHtml"
+    },
+    {
+      "name": "ResponsiveHtml"
+    },
+    {
+      "name": "ReservedDomains"
+    },
+    {
+      "name": "EnvelopePublish"
+    },
+    {
+      "name": "DocumentGeneration"
+    },
+    {
+      "name": "Authorizations"
+    },
+    {
+      "name": "EnvelopeShares"
+    },
+    {
+      "name": "ConnectConfiguration"
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://www.docusign.net/restapi"
+    }
+  ],
+  "components": {}
+}

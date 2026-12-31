@@ -246,15 +246,14 @@ export class DataSourceManagerComponent extends React.Component {
   };
 
   optionchanged = (option, value) => {
-    const stateToUpdate = {
+    // Reads the latest state, so two changes in the same tick don't overwrite each other.
+    return this.setStateAsync(({ options }) => ({
       connectionTestError: null,
       options: {
-        ...this.state.options,
+        ...options,
         [option]: { value: value },
       },
-    };
-
-    return this.setStateAsync(stateToUpdate);
+    }));
   };
 
   resetOptions = () => {
@@ -1121,6 +1120,7 @@ export class DataSourceManagerComponent extends React.Component {
       'hubspot',
       'gmail',
       'confluence',
+      'docusign',
     ];
 
     const shouldRenderFooterComponent = this.checkShouldRenderFooterComponent(selectedDataSource?.kind, options);

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ToolJet/ToolJet/develop/plugins/schemas/operations.schema.json",
+  "title": "DocuSign datasource",
+  "description": "A schema defining DocuSign datasource",
+  "type": "api",
+  "defaults": {},
+  "properties": {
+    "operation": {
+      "label": "",
+      "key": "docusign_operation",
+      "type": "react-component-api-endpoint",
+      "description": "Single select dropdown for operation",
+      "spec_url": {
+        "envelopes": "@spec/docusign/envelopes",
+        "envelope_documents": "@spec/docusign/envelope-documents",
+        "envelope_recipients": "@spec/docusign/envelope-recipients",
+        "envelope_workflows": "@spec/docusign/envelope-workflows",
+        "templates": "@spec/docusign/templates",
+        "bulk_send": "@spec/docusign/bulk-send",
+        "powerforms": "@spec/docusign/powerforms",
+        "folders_and_workspaces": "@spec/docusign/folders-and-workspaces",
+        "users_and_groups": "@spec/docusign/users-and-groups",
+        "connect": "@spec/docusign/connect",
+        "billing": "@spec/docusign/billing",
+        "notary": "@spec/docusign/notary",
+        "account": "@spec/docusign/account"
+      }
+    }
+  }
+}

@@ -1,0 +1,661 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "DocuSign eSignature REST API",
+    "version": "v2.1"
+  },
+  "paths": {
+    "/v2.1/current_user/notary": {
+      "get": {
+        "tags": [
+          "Notary"
+        ],
+        "summary": "Gets settings for a notary user.",
+        "operationId": "Notary_GetNotary",
+        "parameters": [
+          {
+            "name": "include_jurisdictions",
+            "in": "query",
+            "description": "When true, the response will include a jurisdiction property that contains an array of all supported jurisdictions for the current user.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Gets settings for a notary user. The current user must be a notary."
+      },
+      "put": {
+        "tags": [
+          "Notary"
+        ],
+        "summary": "Updates notary information for the current user.",
+        "operationId": "Notary_PutNotary",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "createdDate": {
+                    "type": "string",
+                    "description": "The creation date of the account in UTC timedate format."
+                  },
+                  "enabled": {
+                    "type": "string",
+                    "description": "The date the this object was created."
+                  },
+                  "searchable": {
+                    "type": "string",
+                    "description": "When true, this notary is searchable."
+                  },
+                  "userInfo": {
+                    "type": "object",
+                    "description": "User information."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates notary information for the current user."
+      },
+      "post": {
+        "tags": [
+          "Notary"
+        ],
+        "summary": "Registers the current user as a notary.",
+        "operationId": "Notary_PostNotary",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "createdDate": {
+                    "type": "string",
+                    "description": "The creation date of the account in UTC timedate format."
+                  },
+                  "enabled": {
+                    "type": "string",
+                    "description": "The date the this object was created."
+                  },
+                  "searchable": {
+                    "type": "string",
+                    "description": "When true, this notary is searchable."
+                  },
+                  "userInfo": {
+                    "type": "object",
+                    "description": "User information."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Registers the current user as a notary."
+      }
+    },
+    "/v2.1/current_user/notary/journals": {
+      "get": {
+        "tags": [
+          "NotaryJournals"
+        ],
+        "summary": "Gets notary jurisdictions for a user.",
+        "operationId": "NotaryJournals_GetNotaryJournals",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search_text",
+            "in": "query",
+            "description": "Use this parameter to search for specific text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The position within the total result set from which to start returning values. The value thumbnail may be used to return the page image.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Gets notary jurisdictions for a user."
+      }
+    },
+    "/v2.1/current_user/notary/jurisdictions": {
+      "get": {
+        "tags": [
+          "NotaryJurisdiction"
+        ],
+        "summary": "Returns a list of jurisdictions that the notary is registered in.",
+        "operationId": "NotaryJurisdictions_GetNotaryJurisdictions",
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Returns a list of jurisdictions that the notary is registered in. The current user must be a notary."
+      },
+      "post": {
+        "tags": [
+          "NotaryJurisdiction"
+        ],
+        "summary": "Creates a jurisdiction object.",
+        "operationId": "NotaryJurisdictions_PostNotaryJurisdictions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "commissionExpiration": {
+                    "type": "string",
+                    "description": "The expiration date of the notary's commission in format: MM/DD/YYYY."
+                  },
+                  "commissionId": {
+                    "type": "string",
+                    "description": "The notary's commission identification. This varies from jurisdiction to jurisdiction."
+                  },
+                  "county": {
+                    "type": "string",
+                    "description": "The county that the commission is valid in."
+                  },
+                  "errorDetails": {
+                    "type": "object",
+                    "description": "This object describes errors that occur. It is only valid for responses and ignored in requests."
+                  },
+                  "jurisdiction": {
+                    "type": "object",
+                    "description": "Describes the jurisdiction of a notary. This is read-only object."
+                  },
+                  "registeredName": {
+                    "type": "string",
+                    "description": "The registered name of the notary."
+                  },
+                  "sealType": {
+                    "type": "string",
+                    "description": "The seal type used for this juridiction. - not_available - system_created - user_uploaded"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Creates a jurisdiction object."
+      }
+    },
+    "/v2.1/current_user/notary/jurisdictions/{jurisdictionId}": {
+      "get": {
+        "tags": [
+          "NotaryJurisdiction"
+        ],
+        "summary": "Gets a jurisdiction object for the current user. The user must be a notary.",
+        "operationId": "NotaryJurisdictions_GetNotaryJurisdiction",
+        "parameters": [
+          {
+            "name": "jurisdictionId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the jurisdiction. The following jurisdictions are supported: - 5 - California - 6 - Colorado - 9 - Florida - 10 - Georgia - 12 - Idaho - 13 - Illinois - 14 - Indiana - 15 - Iowa - 17 - Kentucky - 23 - Minnesota - 25 - Missouri - 30 - New Jersey - 32 - New York - 33 - North Carolina - 35 - Ohio - 37 - Oregon - 38 - Pennsylvania - 40 - South Carolina - 43 - Texas - 44 - Utah - 47 - Washington - 48 - West Virginia - 49 - Wisconsin - 62 - Florida Commissioner of Deeds",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Gets a jurisdiction object for the current user. The following restrictions apply: - The current user must be a notary. - The jurisdictionId must be a jurisdiction that the notary is registered for."
+      },
+      "put": {
+        "tags": [
+          "NotaryJurisdiction"
+        ],
+        "summary": "Updates the jurisdiction information about a notary.",
+        "operationId": "NotaryJurisdictions_PutNotaryJurisdiction",
+        "parameters": [
+          {
+            "name": "jurisdictionId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the jurisdiction. The following jurisdictions are supported: - 5 - California - 6 - Colorado - 9 - Florida - 10 - Georgia - 12 - Idaho - 13 - Illinois - 14 - Indiana - 15 - Iowa - 17 - Kentucky - 23 - Minnesota - 25 - Missouri - 30 - New Jersey - 32 - New York - 33 - North Carolina - 35 - Ohio - 37 - Oregon - 38 - Pennsylvania - 40 - South Carolina - 43 - Texas - 44 - Utah - 47 - Washington - 48 - West Virginia - 49 - Wisconsin - 62 - Florida Commissioner of Deeds",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "commissionExpiration": {
+                    "type": "string",
+                    "description": "The expiration date of the notary's commission in format: MM/DD/YYYY."
+                  },
+                  "commissionId": {
+                    "type": "string",
+                    "description": "The notary's commission identification. This varies from jurisdiction to jurisdiction."
+                  },
+                  "county": {
+                    "type": "string",
+                    "description": "The county that the commission is valid in."
+                  },
+                  "errorDetails": {
+                    "type": "object",
+                    "description": "This object describes errors that occur. It is only valid for responses and ignored in requests."
+                  },
+                  "jurisdiction": {
+                    "type": "object",
+                    "description": "Describes the jurisdiction of a notary. This is read-only object."
+                  },
+                  "registeredName": {
+                    "type": "string",
+                    "description": "The registered name of the notary."
+                  },
+                  "sealType": {
+                    "type": "string",
+                    "description": "The seal type used for this juridiction. - not_available - system_created - user_uploaded"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Updates the jurisdiction information about a notary. The following restrictions apply: - The current user must be a notary. - The jurisdictionId path parameter must be a jurisdiction that the notary is registered for. - The jurisdictionId path parameter must match the request body's jurisdiction.jurisdictionId. The request body must have a full jurisdiction object for the jurisdiction property."
+      },
+      "delete": {
+        "tags": [
+          "NotaryJurisdiction"
+        ],
+        "summary": "Deletes the specified jurisdiction.",
+        "operationId": "NotaryJurisdictions_DeleteNotaryJurisdiction",
+        "parameters": [
+          {
+            "name": "jurisdictionId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the jurisdiction. The following jurisdictions are supported: - 5 - California - 6 - Colorado - 9 - Florida - 10 - Georgia - 12 - Idaho - 13 - Illinois - 14 - Indiana - 15 - Iowa - 17 - Kentucky - 23 - Minnesota - 25 - Missouri - 30 - New Jersey - 32 - New York - 33 - North Carolina - 35 - Ohio - 37 - Oregon - 38 - Pennsylvania - 40 - South Carolina - 43 - Texas - 44 - Utah - 47 - Washington - 48 - West Virginia - 49 - Wisconsin - 62 - Florida Commissioner of Deeds",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "Deletes the specified jurisdiction."
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "AccountBrands"
+    },
+    {
+      "name": "AccountConsumerDisclosures"
+    },
+    {
+      "name": "AccountCustomFields"
+    },
+    {
+      "name": "EnvelopeCustomFields"
+    },
+    {
+      "name": "EnvelopeDocumentFields"
+    },
+    {
+      "name": "EnvelopeLocks"
+    },
+    {
+      "name": "EnvelopeRecipients"
+    },
+    {
+      "name": "EnvelopeRecipientTabs"
+    },
+    {
+      "name": "EnvelopeDocumentTabs"
+    },
+    {
+      "name": "TemplateDocumentTabs"
+    },
+    {
+      "name": "EnvelopeViews"
+    },
+    {
+      "name": "AccountSealProviders"
+    },
+    {
+      "name": "Accounts"
+    },
+    {
+      "name": "AccountSignatureProviders"
+    },
+    {
+      "name": "BillingPlans"
+    },
+    {
+      "name": "Invoices"
+    },
+    {
+      "name": "Payments"
+    },
+    {
+      "name": "CloudStorage"
+    },
+    {
+      "name": "CloudStorageProviders"
+    },
+    {
+      "name": "ConnectConfigurations"
+    },
+    {
+      "name": "ConnectEvents"
+    },
+    {
+      "name": "CustomTabs"
+    },
+    {
+      "name": "RequestLogs"
+    },
+    {
+      "name": "Resources"
+    },
+    {
+      "name": "Services"
+    },
+    {
+      "name": "EnvelopeConsumerDisclosures"
+    },
+    {
+      "name": "EnvelopeDocuments"
+    },
+    {
+      "name": "EnvelopeEmailSettings"
+    },
+    {
+      "name": "Envelopes"
+    },
+    {
+      "name": "EnvelopeTemplates"
+    },
+    {
+      "name": "Folders"
+    },
+    {
+      "name": "GroupBrands"
+    },
+    {
+      "name": "Groups"
+    },
+    {
+      "name": "GroupUsers"
+    },
+    {
+      "name": "SigningGroups"
+    },
+    {
+      "name": "SigningGroupUsers"
+    },
+    {
+      "name": "TemplateRecipients"
+    },
+    {
+      "name": "TemplateCustomFields"
+    },
+    {
+      "name": "TemplateDocumentFields"
+    },
+    {
+      "name": "TemplateDocuments"
+    },
+    {
+      "name": "TemplateLocks"
+    },
+    {
+      "name": "Templates"
+    },
+    {
+      "name": "TemplateRecipientTabs"
+    },
+    {
+      "name": "TemplateViews"
+    },
+    {
+      "name": "UserCustomSettings"
+    },
+    {
+      "name": "UserProfiles"
+    },
+    {
+      "name": "Users"
+    },
+    {
+      "name": "UserSignatures"
+    },
+    {
+      "name": "Contacts"
+    },
+    {
+      "name": "EnvelopeAttachments"
+    },
+    {
+      "name": "AccountPermissionProfiles"
+    },
+    {
+      "name": "PowerForms"
+    },
+    {
+      "name": "PowerFormData"
+    },
+    {
+      "name": "AccountTabSettings"
+    },
+    {
+      "name": "ENoteConfigurations"
+    },
+    {
+      "name": "WorkspaceItems"
+    },
+    {
+      "name": "Workspaces"
+    },
+    {
+      "name": "ChunkedUploads"
+    },
+    {
+      "name": "EnvelopeFormData"
+    },
+    {
+      "name": "EnvelopeDocumentVisibility"
+    },
+    {
+      "name": "TemplateDocumentVisibility"
+    },
+    {
+      "name": "AccountPasswordRules"
+    },
+    {
+      "name": "AccountWatermarks"
+    },
+    {
+      "name": "PaymentGatewayAccounts"
+    },
+    {
+      "name": "NotaryJournals"
+    },
+    {
+      "name": "IdentityVerifications"
+    },
+    {
+      "name": "EnvelopeDocumentHtmlDefinitions"
+    },
+    {
+      "name": "DocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "EnvelopeHtmlDefinitions"
+    },
+    {
+      "name": "ResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentHtmlDefinitions"
+    },
+    {
+      "name": "TemplateHtmlDefinitions"
+    },
+    {
+      "name": "EnvelopeTransferRules"
+    },
+    {
+      "name": "NotificationDefaults"
+    },
+    {
+      "name": "BulkSend"
+    },
+    {
+      "name": "BCCEmailArchive"
+    },
+    {
+      "name": "TabsBlob"
+    },
+    {
+      "name": "Comments"
+    },
+    {
+      "name": "FavoriteTemplates"
+    },
+    {
+      "name": "Notary"
+    },
+    {
+      "name": "NotaryJurisdiction"
+    },
+    {
+      "name": "EnvelopeWorkflowDefinition"
+    },
+    {
+      "name": "AccountSignatures"
+    },
+    {
+      "name": "ConnectSecret"
+    },
+    {
+      "name": "DocumentResponsiveHtml"
+    },
+    {
+      "name": "ResponsiveHtml"
+    },
+    {
+      "name": "ReservedDomains"
+    },
+    {
+      "name": "EnvelopePublish"
+    },
+    {
+      "name": "DocumentGeneration"
+    },
+    {
+      "name": "Authorizations"
+    },
+    {
+      "name": "EnvelopeShares"
+    },
+    {
+      "name": "ConnectConfiguration"
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://www.docusign.net/restapi"
+    }
+  ],
+  "components": {}
+}

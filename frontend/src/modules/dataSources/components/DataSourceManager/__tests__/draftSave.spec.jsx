@@ -57,7 +57,7 @@ const makeForm = (overrides = {}) => {
   };
   const form = new DataSourceManagerComponent(props);
   form.setState = (changes, callback) => {
-    Object.assign(form.state, changes);
+    Object.assign(form.state, typeof changes === 'function' ? changes(form.state) : changes);
     callback?.();
   };
   return form;

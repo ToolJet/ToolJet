@@ -1,0 +1,839 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "DocuSign eSignature REST API",
+    "version": "v2.1"
+  },
+  "paths": {
+    "/v2.1/accounts/{accountId}/powerforms": {
+      "get": {
+        "tags": [
+          "PowerForms"
+        ],
+        "summary": "Returns a list of PowerForms.",
+        "operationId": "PowerForms_GetPowerFormsList",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "description": "The maximum number of results to return.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from_date",
+            "in": "query",
+            "description": "The start date for a date range. Note: If no value is provided, no date filtering is applied.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "The order in which to sort the results. Valid values are: asc: Ascending order. desc: Descending order.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order_by",
+            "in": "query",
+            "description": "The file attribute to use to sort the results. Valid values are: - sender - auth - used - remaining - lastused - status - type - templatename - created",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search_fields",
+            "in": "query",
+            "description": "A comma-separated list of additional properties to include in a search. - sender: Include sender name and email in the search. - recipients: Include recipient names and emails in the search. - envelope: Include envelope information in the search.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search_text",
+            "in": "query",
+            "description": "Use this parameter to search for specific text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The position within the total result set from which to start returning values. The value thumbnail may be used to return the page image.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "description": "The end date for a date range. Note: If no value is provided, this property defaults to the current date.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method returns a list of PowerForms that are available to the user."
+      },
+      "post": {
+        "tags": [
+          "PowerForms"
+        ],
+        "summary": "Creates a new PowerForm",
+        "operationId": "PowerForms_PostPowerForm",
+        "requestBody": {
+          "description": "Information about any PowerForms that are included in the envelope.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "createdBy": {
+                    "type": "string",
+                    "description": "The ID of the user who created the PowerForm."
+                  },
+                  "createdDateTime": {
+                    "type": "string",
+                    "description": "The UTC DateTime when the item was created."
+                  },
+                  "emailBody": {
+                    "type": "string",
+                    "description": "The body of the email message sent to the recipients. Maximum length: 10000 characters."
+                  },
+                  "emailSubject": {
+                    "type": "string",
+                    "description": "The subject line of the email message that is sent to all recipients. For information about adding merge field information to the email subject, see Template Email Subject Merge Fields. Note: The subject line is limited to 100 characters, including any merged fields.It is not truncated."
+                  },
+                  "envelopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "errorDetails": {
+                    "type": "object",
+                    "description": "This object describes errors that occur. It is only valid for responses and ignored in requests."
+                  },
+                  "instructions": {
+                    "type": "string",
+                    "description": "The instructions that display on the landing page for the first recipient. These instructions are important if the recipient accesses the PowerForm by a method other than email. If instructions are entered, they display as an introduction after the recipient accesses the PowerForm."
+                  },
+                  "isActive": {
+                    "type": "string",
+                    "description": "When true, indicates that the PowerForm is active and can be sent to recipients. This is the default value. When false, the PowerForm cannot be emailed or accessed by a recipient, even if they arrive at the PowerForm URL."
+                  },
+                  "lastUsed": {
+                    "type": "string",
+                    "description": "The UTC DateTime when the PowerForm was last used."
+                  },
+                  "limitUseInterval": {
+                    "type": "string",
+                    "description": "The length of time before the same recipient can sign the same PowerForm. This property is used in combination with the limitUseIntervalUnits property."
+                  },
+                  "limitUseIntervalEnabled": {
+                    "type": "string",
+                    "description": "When true, the limitUseInterval is enabled."
+                  },
+                  "limitUseIntervalUnits": {
+                    "type": "string",
+                    "description": "The units associated with the limitUseInterval. Valid values are: - minutes - hours - days - weeks - months For example, to limit a recipient to signing once per year, set the limitUseInterval to 365 and the limitUseIntervalUnits to days."
+                  },
+                  "maxUseEnabled": {
+                    "type": "string",
+                    "description": "When true, you can set a maximum number of uses for the PowerForm."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The name of the PowerForm."
+                  },
+                  "powerFormId": {
+                    "type": "string",
+                    "description": "The ID of the PowerForm."
+                  },
+                  "powerFormUrl": {
+                    "type": "string",
+                    "description": "The URL for the PowerForm."
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "description": "An array of recipient objects that provides details about the recipients of the envelope.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "senderName": {
+                    "type": "string",
+                    "description": "The sender's name."
+                  },
+                  "senderUserId": {
+                    "type": "string",
+                    "description": "The ID of the sender."
+                  },
+                  "signingMode": {
+                    "type": "string",
+                    "description": "The signing mode to use. Valid values are: - email: Verifies the recipient's identity using email authentication before the recipient can sign a document. The recipient enters their email address and then clicks Begin Signing to begin the signing process."
+                  },
+                  "templateId": {
+                    "type": "string",
+                    "description": "The ID of the template used to create the PowerForm."
+                  },
+                  "templateName": {
+                    "type": "string",
+                    "description": "The name of the template used to create the PowerForm."
+                  },
+                  "timesUsed": {
+                    "type": "string",
+                    "description": "The number of times the PowerForm has been used."
+                  },
+                  "uri": {
+                    "type": "string",
+                    "description": "The URI for the PowerForm."
+                  },
+                  "usesRemaining": {
+                    "type": "string",
+                    "description": "The number of times the PowerForm can still be used."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method creates a new PowerForm. You create a PowerForm from an existing Docusign template, based on the templateId in the request body. PowerForms that you create from a template are referred to as web PowerForms. Note: The Docusign Admin console also supports creating a PowerForm by uploading a PDF file that has active form fields (referred to as a PDF PowerForm). However, PDF PowerForms are deprecated and are not supported in the API. Note: A PowerForm can have only one sender."
+      },
+      "delete": {
+        "tags": [
+          "PowerForms"
+        ],
+        "summary": "Deletes one or more PowerForms.",
+        "operationId": "PowerForms_DeletePowerFormsList",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "powerForms": {
+                    "type": "array",
+                    "description": "An array of PowerForm objects.",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method deletes one or more PowerForms. The request body takes an array of PowerForm objects that are deleted based on the powerFormId."
+      }
+    },
+    "/v2.1/accounts/{accountId}/powerforms/{powerFormId}": {
+      "get": {
+        "tags": [
+          "PowerForms"
+        ],
+        "summary": "Returns a single PowerForm.",
+        "operationId": "PowerForms_GetPowerForm",
+        "parameters": [
+          {
+            "name": "powerFormId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the PowerForm.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method returns detailed information about a specific PowerForm."
+      },
+      "put": {
+        "tags": [
+          "PowerForms"
+        ],
+        "summary": "Updates an existing PowerForm.",
+        "operationId": "PowerForms_PutPowerForm",
+        "parameters": [
+          {
+            "name": "powerFormId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the PowerForm.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Information about any PowerForms that are included in the envelope.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "createdBy": {
+                    "type": "string",
+                    "description": "The ID of the user who created the PowerForm."
+                  },
+                  "createdDateTime": {
+                    "type": "string",
+                    "description": "The UTC DateTime when the item was created."
+                  },
+                  "emailBody": {
+                    "type": "string",
+                    "description": "The body of the email message sent to the recipients. Maximum length: 10000 characters."
+                  },
+                  "emailSubject": {
+                    "type": "string",
+                    "description": "The subject line of the email message that is sent to all recipients. For information about adding merge field information to the email subject, see Template Email Subject Merge Fields. Note: The subject line is limited to 100 characters, including any merged fields.It is not truncated."
+                  },
+                  "envelopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "errorDetails": {
+                    "type": "object",
+                    "description": "This object describes errors that occur. It is only valid for responses and ignored in requests."
+                  },
+                  "instructions": {
+                    "type": "string",
+                    "description": "The instructions that display on the landing page for the first recipient. These instructions are important if the recipient accesses the PowerForm by a method other than email. If instructions are entered, they display as an introduction after the recipient accesses the PowerForm."
+                  },
+                  "isActive": {
+                    "type": "string",
+                    "description": "When true, indicates that the PowerForm is active and can be sent to recipients. This is the default value. When false, the PowerForm cannot be emailed or accessed by a recipient, even if they arrive at the PowerForm URL."
+                  },
+                  "lastUsed": {
+                    "type": "string",
+                    "description": "The UTC DateTime when the PowerForm was last used."
+                  },
+                  "limitUseInterval": {
+                    "type": "string",
+                    "description": "The length of time before the same recipient can sign the same PowerForm. This property is used in combination with the limitUseIntervalUnits property."
+                  },
+                  "limitUseIntervalEnabled": {
+                    "type": "string",
+                    "description": "When true, the limitUseInterval is enabled."
+                  },
+                  "limitUseIntervalUnits": {
+                    "type": "string",
+                    "description": "The units associated with the limitUseInterval. Valid values are: - minutes - hours - days - weeks - months For example, to limit a recipient to signing once per year, set the limitUseInterval to 365 and the limitUseIntervalUnits to days."
+                  },
+                  "maxUseEnabled": {
+                    "type": "string",
+                    "description": "When true, you can set a maximum number of uses for the PowerForm."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The name of the PowerForm."
+                  },
+                  "powerFormId": {
+                    "type": "string",
+                    "description": "The ID of the PowerForm."
+                  },
+                  "powerFormUrl": {
+                    "type": "string",
+                    "description": "The URL for the PowerForm."
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "description": "An array of recipient objects that provides details about the recipients of the envelope.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "senderName": {
+                    "type": "string",
+                    "description": "The sender's name."
+                  },
+                  "senderUserId": {
+                    "type": "string",
+                    "description": "The ID of the sender."
+                  },
+                  "signingMode": {
+                    "type": "string",
+                    "description": "The signing mode to use. Valid values are: - email: Verifies the recipient's identity using email authentication before the recipient can sign a document. The recipient enters their email address and then clicks Begin Signing to begin the signing process."
+                  },
+                  "templateId": {
+                    "type": "string",
+                    "description": "The ID of the template used to create the PowerForm."
+                  },
+                  "templateName": {
+                    "type": "string",
+                    "description": "The name of the template used to create the PowerForm."
+                  },
+                  "timesUsed": {
+                    "type": "string",
+                    "description": "The number of times the PowerForm has been used."
+                  },
+                  "uri": {
+                    "type": "string",
+                    "description": "The URI for the PowerForm."
+                  },
+                  "usesRemaining": {
+                    "type": "string",
+                    "description": "The number of times the PowerForm can still be used."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method updates an existing PowerForm."
+      },
+      "delete": {
+        "tags": [
+          "PowerForms"
+        ],
+        "summary": "Deletes a PowerForm.",
+        "operationId": "PowerForms_DeletePowerForm",
+        "parameters": [
+          {
+            "name": "powerFormId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the PowerForm.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method deletes a PowerForm."
+      }
+    },
+    "/v2.1/accounts/{accountId}/powerforms/{powerFormId}/form_data": {
+      "get": {
+        "tags": [
+          "PowerFormData"
+        ],
+        "summary": "Returns the data that users entered in a PowerForm.",
+        "operationId": "PowerForms_GetPowerFormFormData",
+        "parameters": [
+          {
+            "name": "powerFormId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the PowerForm.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "data_layout",
+            "in": "query",
+            "description": "The layout in which to return the PowerForm data. For each of the following layouts, set the Accept header to the corresponding value.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from_date",
+            "in": "query",
+            "description": "The start date for a date range in UTC DateTime format. Note: If this property is null, no date filtering is applied.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "description": "The end date of a date range in UTC DateTime format. The default value is UtcNow.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method enables Powerform Administrators or the sender of a PowerForm to download the data that recipients have entered into a PowerForm. You specify the format in which you want to retrieve the data in the Accept header. This header accepts the following values: - application/json: JSON format - application/xml: XML format - text/csv: Comma-separated value (CSV) format You can further specify the type of CSV format in the data_layout query parameter."
+      }
+    },
+    "/v2.1/accounts/{accountId}/powerforms/senders": {
+      "get": {
+        "tags": [
+          "PowerForms"
+        ],
+        "summary": "Gets PowerForm senders.",
+        "operationId": "PowerForms_GetPowerFormsSenders",
+        "parameters": [
+          {
+            "name": "start_position",
+            "in": "query",
+            "description": "The position within the total result set from which to start returning values. The value thumbnail may be used to return the page image.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response."
+          },
+          "400": {
+            "description": "Error encountered."
+          }
+        },
+        "deprecated": false,
+        "description": "This method returns a list of users who have sent PowerForms."
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "AccountBrands"
+    },
+    {
+      "name": "AccountConsumerDisclosures"
+    },
+    {
+      "name": "AccountCustomFields"
+    },
+    {
+      "name": "EnvelopeCustomFields"
+    },
+    {
+      "name": "EnvelopeDocumentFields"
+    },
+    {
+      "name": "EnvelopeLocks"
+    },
+    {
+      "name": "EnvelopeRecipients"
+    },
+    {
+      "name": "EnvelopeRecipientTabs"
+    },
+    {
+      "name": "EnvelopeDocumentTabs"
+    },
+    {
+      "name": "TemplateDocumentTabs"
+    },
+    {
+      "name": "EnvelopeViews"
+    },
+    {
+      "name": "AccountSealProviders"
+    },
+    {
+      "name": "Accounts"
+    },
+    {
+      "name": "AccountSignatureProviders"
+    },
+    {
+      "name": "BillingPlans"
+    },
+    {
+      "name": "Invoices"
+    },
+    {
+      "name": "Payments"
+    },
+    {
+      "name": "CloudStorage"
+    },
+    {
+      "name": "CloudStorageProviders"
+    },
+    {
+      "name": "ConnectConfigurations"
+    },
+    {
+      "name": "ConnectEvents"
+    },
+    {
+      "name": "CustomTabs"
+    },
+    {
+      "name": "RequestLogs"
+    },
+    {
+      "name": "Resources"
+    },
+    {
+      "name": "Services"
+    },
+    {
+      "name": "EnvelopeConsumerDisclosures"
+    },
+    {
+      "name": "EnvelopeDocuments"
+    },
+    {
+      "name": "EnvelopeEmailSettings"
+    },
+    {
+      "name": "Envelopes"
+    },
+    {
+      "name": "EnvelopeTemplates"
+    },
+    {
+      "name": "Folders"
+    },
+    {
+      "name": "GroupBrands"
+    },
+    {
+      "name": "Groups"
+    },
+    {
+      "name": "GroupUsers"
+    },
+    {
+      "name": "SigningGroups"
+    },
+    {
+      "name": "SigningGroupUsers"
+    },
+    {
+      "name": "TemplateRecipients"
+    },
+    {
+      "name": "TemplateCustomFields"
+    },
+    {
+      "name": "TemplateDocumentFields"
+    },
+    {
+      "name": "TemplateDocuments"
+    },
+    {
+      "name": "TemplateLocks"
+    },
+    {
+      "name": "Templates"
+    },
+    {
+      "name": "TemplateRecipientTabs"
+    },
+    {
+      "name": "TemplateViews"
+    },
+    {
+      "name": "UserCustomSettings"
+    },
+    {
+      "name": "UserProfiles"
+    },
+    {
+      "name": "Users"
+    },
+    {
+      "name": "UserSignatures"
+    },
+    {
+      "name": "Contacts"
+    },
+    {
+      "name": "EnvelopeAttachments"
+    },
+    {
+      "name": "AccountPermissionProfiles"
+    },
+    {
+      "name": "PowerForms"
+    },
+    {
+      "name": "PowerFormData"
+    },
+    {
+      "name": "AccountTabSettings"
+    },
+    {
+      "name": "ENoteConfigurations"
+    },
+    {
+      "name": "WorkspaceItems"
+    },
+    {
+      "name": "Workspaces"
+    },
+    {
+      "name": "ChunkedUploads"
+    },
+    {
+      "name": "EnvelopeFormData"
+    },
+    {
+      "name": "EnvelopeDocumentVisibility"
+    },
+    {
+      "name": "TemplateDocumentVisibility"
+    },
+    {
+      "name": "AccountPasswordRules"
+    },
+    {
+      "name": "AccountWatermarks"
+    },
+    {
+      "name": "PaymentGatewayAccounts"
+    },
+    {
+      "name": "NotaryJournals"
+    },
+    {
+      "name": "IdentityVerifications"
+    },
+    {
+      "name": "EnvelopeDocumentHtmlDefinitions"
+    },
+    {
+      "name": "DocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "EnvelopeHtmlDefinitions"
+    },
+    {
+      "name": "ResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateResponsiveHtmlPreview"
+    },
+    {
+      "name": "TemplateDocumentHtmlDefinitions"
+    },
+    {
+      "name": "TemplateHtmlDefinitions"
+    },
+    {
+      "name": "EnvelopeTransferRules"
+    },
+    {
+      "name": "NotificationDefaults"
+    },
+    {
+      "name": "BulkSend"
+    },
+    {
+      "name": "BCCEmailArchive"
+    },
+    {
+      "name": "TabsBlob"
+    },
+    {
+      "name": "Comments"
+    },
+    {
+      "name": "FavoriteTemplates"
+    },
+    {
+      "name": "Notary"
+    },
+    {
+      "name": "NotaryJurisdiction"
+    },
+    {
+      "name": "EnvelopeWorkflowDefinition"
+    },
+    {
+      "name": "AccountSignatures"
+    },
+    {
+      "name": "ConnectSecret"
+    },
+    {
+      "name": "DocumentResponsiveHtml"
+    },
+    {
+      "name": "ResponsiveHtml"
+    },
+    {
+      "name": "ReservedDomains"
+    },
+    {
+      "name": "EnvelopePublish"
+    },
+    {
+      "name": "DocumentGeneration"
+    },
+    {
+      "name": "Authorizations"
+    },
+    {
+      "name": "EnvelopeShares"
+    },
+    {
+      "name": "ConnectConfiguration"
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://www.docusign.net/restapi"
+    }
+  ],
+  "components": {}
+}
