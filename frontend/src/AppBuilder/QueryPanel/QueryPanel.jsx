@@ -1,6 +1,6 @@
 import LibraryQueryDependencyWarning from '@/AppBuilder/QueryLibrary/LibraryQueryDependencyWarning';
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Activity, Bug, PanelBottomClose, PanelBottomOpen, ScanSearch } from 'lucide-react';
+import { Activity, Bug, FlaskConical, PanelBottomClose, PanelBottomOpen, ScanSearch } from 'lucide-react';
 import cx from 'classnames';
 import { shallow } from 'zustand/shallow';
 
@@ -12,10 +12,11 @@ import FallbackBoundary from '@/_ui/ErrorBoundary/FallbackBoundary';
 import { ToolTip } from '@/_components/ToolTip';
 import RuntimeInspector from '@/AppBuilder/QueryPanel/RuntimeInspector/RuntimeInspector';
 import RuntimeDebugger from '@/AppBuilder/QueryPanel/RuntimeDebugger/RuntimeDebugger';
+import TestsTab from '@/AppBuilder/LeftSidebar/Debugger/SidebarDebugger/TestsTab';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { useCodePanelEdge } from '@/AppBuilder/_helpers/codeModeHooks';
 import {
-  RUNTIME_PANEL_ITEMS,
+  getRuntimePanelItems,
   RUNTIME_PANEL_COLLAPSED_HEIGHT,
   PANEL_MOTION,
   getRuntimePanelContentStyle,
@@ -27,7 +28,7 @@ import {
 } from '@/AppBuilder/panelLayout';
 
 const PerformancePanel = lazy(() => import('./Performance/PerformancePanel'));
-const RUNTIME_PANEL_ICONS = { inspect: ScanSearch, debugger: Bug, performance: Activity };
+const RUNTIME_PANEL_ICONS = { inspect: ScanSearch, debugger: Bug, performance: Activity, tests: FlaskConical };
 
 const MIN_PERFORMANCE_HEIGHT = 200;
 
@@ -44,7 +45,11 @@ export const QueryPanel = ({ darkMode }) => {
   const codePanelLeft = useCodePanelEdge((state) => state.left);
   const unreadErrorCount = useStore((state) => state.debugger.unreadErrorCount);
   const resetUnreadErrorCount = useStore((state) => state.debugger.resetUnreadErrorCount);
-  const activeTab = useStore((state) => state.queryPanel.runtimePanelTab);
+  const isCodeApp = useStore((state) => state.appStore.modules[moduleId]?.app?.buildMode === 'code');
+  const runtimePanelItems = getRuntimePanelItems(isCodeApp);
+  const storedTab = useStore((state) => state.queryPanel.runtimePanelTab);
+  // A tab the open app doesn't have (Tests, after switching to a visual app) falls back to the first one.
+  const activeTab = runtimePanelItems.some((item) => item.id === storedTab) ? storedTab : runtimePanelItems[0].id;
   const setActiveTab = useStore((state) => state.queryPanel.setRuntimePanelTab);
   // -1 / 1 when moving left / right across the tabs; drives the content's enter slide.
   const [tabDirection, setTabDirection] = useState(0);
@@ -123,7 +128,7 @@ export const QueryPanel = ({ darkMode }) => {
       toggleRuntimePanel();
       return;
     }
-    const tabIndex = (id) => RUNTIME_PANEL_ITEMS.findIndex((item) => item.id === id);
+    const tabIndex = (id) => runtimePanelItems.findIndex((item) => item.id === id);
     setTabDirection(Math.sign(tabIndex(tab) - tabIndex(activeTab)));
     setActiveTab(tab);
     if (tab === 'debugger') resetUnreadErrorCount();
@@ -133,10 +138,12 @@ export const QueryPanel = ({ darkMode }) => {
   // The query and code sidebars can leave as little as 226px for the drawer, even on a wide screen.
   useLayoutEffect(() => {
     if (!window.ResizeObserver) return;
-    const observer = new ResizeObserver(([entry]) => setCompactTabs(entry.contentRect.width < 350));
+    // A Code mode app has one more tab to fit.
+    const minWidth = isCodeApp ? 430 : 350;
+    const observer = new ResizeObserver(([entry]) => setCompactTabs(entry.contentRect.width < minWidth));
     observer.observe(tabBar.current);
     return () => observer.disconnect();
-  }, []);
+  }, [isCodeApp]);
 
   // Sliding underline: measured from the active tab so it glides between tabs of different widths.
   useLayoutEffect(() => {
@@ -202,7 +209,7 @@ export const QueryPanel = ({ darkMode }) => {
     <div className={cx('runtime-panel', { 'dark-theme theme-dark': darkMode })}>
       <LibraryQueryDependencyWarning darkMode={darkMode} />
       <div ref={tabBar} className="query-pane runtime-panel-bar" style={runtimePanelBarStyle}>
-        {RUNTIME_PANEL_ITEMS.map(({ id, label }) => {
+        {runtimePanelItems.map(({ id, label }) => {
           const Icon = RUNTIME_PANEL_ICONS[id];
           return (
             <ToolTip key={id} message={label} show={compactTabs}>
@@ -306,6 +313,7 @@ export const QueryPanel = ({ darkMode }) => {
                     />
                   </Suspense>
                 )}
+                {activeTab === 'tests' && <TestsTab />}
               </div>
             </div>
           </FallbackBoundary>

@@ -155,6 +155,22 @@ describe('project instance', () => {
       expect(lib.resolveAppTarget({}, root)).to.deep.equal({ url: REAL, token: 't' });
     });
 
+    it('TOOLJET_URL or --url without a token uses the stored login for that instance', () => {
+      process.env.TOOLJET_URL = `${OTHER}/`;
+      expect(lib.resolveAppTarget({})).to.deep.equal({ url: OTHER, token: 'other-token' });
+      lib.writeProjectInstance(root, OTHER);
+      expect(lib.resolveAppTarget({}, root)).to.deep.equal({ url: OTHER, token: 'other-token' });
+      delete process.env.TOOLJET_URL;
+      expect(lib.resolveAppTarget({ url: REAL })).to.deep.equal({ url: REAL, token: 'real-token' });
+    });
+
+    it('TOOLJET_URL without a token, where the CLI is not signed in, says which variable and how to fix it', () => {
+      process.env.TOOLJET_URL = 'https://third.acme.test';
+      expect(() => lib.resolveAppTarget({})).to.throw(
+        'TOOLJET_URL is https://third.acme.test, but no token was given and the CLI is not signed in there. Run: tooljet auth login --url https://third.acme.test, set TOOLJET_PAT, or unset TOOLJET_URL.'
+      );
+    });
+
     it("a server-mode build's environment is not checked against the record", () => {
       lib.writeProjectInstance(root, REAL);
       process.env.TOOLJET_CLI_SERVER_MODE = '1';

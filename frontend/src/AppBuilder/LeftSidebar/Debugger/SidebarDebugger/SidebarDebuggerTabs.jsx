@@ -2,6 +2,7 @@ import React from 'react';
 import Logs from './Logs';
 import { useTranslation } from 'react-i18next';
 import cx from 'classnames';
+import TestsTab from './TestsTab';
 
 const DebuggerTabContent = ({ logs, darkMode, tabName }) => {
   const { t } = useTranslation();
@@ -33,6 +34,7 @@ const SidebarDebuggerTabs = ({ darkMode, errors, allLog, activeTab }) => {
     <div className="">
       {activeTab === 'allLog' && <DebuggerTabContent logs={allLog} darkMode={darkMode} tabName="allLogs" />}
       {activeTab === 'errors' && <DebuggerTabContent logs={errors} darkMode={darkMode} tabName="errors" />}
+      {activeTab === 'tests' && <TestsTab />}
     </div>
   );
 };

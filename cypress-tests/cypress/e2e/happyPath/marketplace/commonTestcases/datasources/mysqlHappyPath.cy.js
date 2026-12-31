@@ -1,7 +1,7 @@
 import { fake } from "Fixtures/fake";
 import { dsCommonSelector } from "Selectors/marketplace/common";
 import { verifyConnectionFormUI } from "Support/utils/marketplace/dataSource/dataSourceFormUIHelpers";
-import { fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
+import { CONNECTION_UNREACHABLE, fillDSConnectionForm, verifyDSConnection } from "Support/utils/marketplace/dataSource/dataSourceFormFillHelpers";
 import { mysqlUIConfig, mysqlFormConfig } from "Constants/constants/marketplace/datasources/mysql";
 
 const data = {};
@@ -114,7 +114,7 @@ describe("MySQL", () => {
         verifyDSConnection("failed", "Access denied for user");
 
         fillDSConnectionForm(mysqlFormConfig, mysqlFormConfig.invalidPort);
-        verifyDSConnection("failed", "connect ECONNREFUSED");
+        verifyDSConnection("failed", CONNECTION_UNREACHABLE);
 
         fillDSConnectionForm(mysqlFormConfig, mysqlFormConfig.invalidDatabase);
         verifyDSConnection("failed", "Unknown database 'nonexistent_database'");
