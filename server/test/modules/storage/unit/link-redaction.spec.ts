@@ -12,15 +12,17 @@ describe('request log redaction for storage links', () => {
     expect([
       sanitizeOAuthUrl(`/api/storage/public/${token}`),
       sanitizeOAuthUrl(`https://tooljet.example/api/storage/public/${token}`),
-      sanitizeOAuthUrl(`/api/storage/signed/11111111-1111-4111-8111-111111111111?exp=1800000000&sig=${sig}`),
+      sanitizeOAuthUrl(
+        `/api/storage/signed/11111111-1111-4111-8111-111111111111/ZG9jcy9hLnBkZg?exp=1800000000&sig=${sig}`
+      ),
       sanitizeOAuthUrl(`/API/Storage/Public/${token}`),
-      sanitizeOAuthUrl('/api/storage/objects/11111111-1111-4111-8111-111111111111/content'),
+      sanitizeOAuthUrl('/api/storage/files/content?key=docs/a.pdf'),
     ]).toEqual([
       '/api/storage/public/[REDACTED]',
       'https://tooljet.example/api/storage/public/[REDACTED]',
-      '/api/storage/signed/11111111-1111-4111-8111-111111111111',
+      '/api/storage/signed/11111111-1111-4111-8111-111111111111/ZG9jcy9hLnBkZg',
       '/API/Storage/Public/[REDACTED]',
-      '/api/storage/objects/11111111-1111-4111-8111-111111111111/content',
+      '/api/storage/files/content?key=docs/a.pdf',
     ]);
   });
 
@@ -38,13 +40,16 @@ describe('request log redaction for storage links', () => {
   it('hides them in the logged request params and query', () => {
     const publicReq = sanitizeOAuthRequest({ url: `/api/storage/public/${token}`, params: { token }, query: {} });
     const signedReq = sanitizeOAuthRequest({
-      url: `/api/storage/signed/x?exp=1&sig=${sig}`,
-      params: { objectId: 'x' },
+      url: `/api/storage/signed/x/eQ?exp=1&sig=${sig}`,
+      params: { organizationId: 'x', encodedKey: 'eQ' },
       query: { exp: '1', sig },
     });
 
     expect(JSON.stringify([publicReq, signedReq])).not.toMatch(new RegExp(`${token}|${sig}`));
-    expect(signedReq).toMatchObject({ params: { objectId: 'x' }, query: { exp: '1', sig: '[REDACTED]' } });
+    expect(signedReq).toMatchObject({
+      params: { organizationId: 'x', encodedKey: 'eQ' },
+      query: { exp: '1', sig: '[REDACTED]' },
+    });
   });
 
   describe('Sentry error events', () => {
@@ -66,6 +71,25 @@ describe('request log redaction for storage links', () => {
         url: 'https://tooljet.example/api/storage/signed/x',
         query_string: 'exp=1&sig=%5BREDACTED%5D',
       });
+    });
+
+    it('drops the body of a storage request, which can hold the secret access key', () => {
+      const [saved, other] = [
+        { request: { url: 'https://tooljet.example/api/storage/connection', data: '{"secretAccessKey":"synthetic"}' } },
+        { request: { url: 'https://tooljet.example/api/apps', data: '{"name":"Clinic"}' } },
+      ].map((event) => sanitizeSentryEvent(event));
+      // An app's upload query sends the file inside the query run's own request.
+      const runs = [
+        'https://tooljet.example/api/data-queries/q1/versions/v1/run/e1',
+        'https://tooljet.example/api/data-queries/q1/run',
+        '/api/data-queries/q1/versions/v1/run?x=1',
+      ].map((url) => sanitizeSentryEvent({ request: { url, data: '{"file":{"base64Data":"JVBERi0="}}' } }).request);
+
+      expect([saved.request, other.request]).toEqual([
+        { url: 'https://tooljet.example/api/storage/connection' },
+        { url: 'https://tooljet.example/api/apps', data: '{"name":"Clinic"}' },
+      ]);
+      expect(runs.map((request) => 'data' in request)).toEqual([false, false, false]);
     });
 
     it('leaves an event without a request alone', () => {

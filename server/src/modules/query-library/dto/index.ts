@@ -58,7 +58,7 @@ export class LibraryFolderDto {
 export class CreateLibraryQueryDto extends LibraryFolderDto {
   @IsString()
   @IsNotEmpty()
-  @IsNotIn(['runpy', 'workflows', 'library'])
+  @IsNotIn(['runpy', 'workflows', 'library', 'tooljetstorage'])
   kind: string;
   @ValidateIf((_object, value) => value !== null)
   @IsUUID()

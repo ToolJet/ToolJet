@@ -73,10 +73,36 @@ describe('Storage route', () => {
     useLicenseStore.setState({ actions });
   });
 
-  it('sends the user home when the license cannot be loaded, instead of spinning forever', async () => {
+  it('sends the user home when the license request fails', async () => {
+    authenticationService.updateCurrentSession({
+      admin: true,
+      super_admin: false,
+      role: { name: 'admin' },
+      current_organization_id: 'o1',
+    });
+    const { licenseService } = require('@/_services');
+    const failed = jest.spyOn(licenseService, 'getFeatureAccess').mockRejectedValue(new Error('down'));
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+    useLicenseStore.setState({ featureAccess: {}, featuresLoaded: false });
+    await act(async () => {
+      render(
+        <MemoryRouter initialEntries={['/storage']}>
+          <Routes>
+            <Route path="/" element={<div>home</div>} />
+            <Route path="/storage" element={<Storage />} />
+          </Routes>
+        </MemoryRouter>
+      );
+    });
+    expect(screen.getByText(/storage module|loading|home/).textContent).toBe('home');
+    failed.mockRestore();
+    logged.mockRestore();
+  });
+
+  it('sends the user home when the license load ends without an answer, instead of spinning forever', async () => {
     authenticationService.updateCurrentSession({ admin: true, super_admin: false, role: { name: 'admin' } });
     const { actions } = useLicenseStore.getState();
-    // The store's fetch logs a failure and resolves without marking the features loaded.
+    // A load that another request superseded resolves without marking the features loaded.
     const fetchFeatureAccess = jest.fn(() => Promise.resolve());
     useLicenseStore.setState({ featureAccess: {}, featuresLoaded: false, actions: { ...actions, fetchFeatureAccess } });
     await act(async () => {

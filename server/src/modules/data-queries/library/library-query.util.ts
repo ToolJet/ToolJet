@@ -26,7 +26,8 @@ export const validLibraryInputs = (options: unknown): boolean => {
 };
 export const LIBRARY_QUERY_IS_CLIENT_SIDE = 'LIBRARY_QUERY_IS_CLIENT_SIDE';
 export const CLIENT_SIDE_LIBRARY_KINDS: readonly string[] = ['runjs'];
-export const UNSUPPORTED_LIBRARY_KINDS: readonly string[] = ['runpy', 'workflows', 'library'];
+// Storage: a workflow can run a library query, and Storage's upload and link rules assume an app and its visitors.
+export const UNSUPPORTED_LIBRARY_KINDS: readonly string[] = ['runpy', 'workflows', 'library', 'tooljetstorage'];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isLibraryUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);

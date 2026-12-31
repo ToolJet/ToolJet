@@ -11,8 +11,9 @@ const allStaticDataSources = [
   { kind: 'library', id: 'null', name: 'Query library', shortName: 'Query library' },
 ];
 
-// A query library can't contain these: libraries nest nothing, and Python/workflows have no library runtime.
-export const LIBRARY_UNSUPPORTED_KINDS = ['library', 'runpy', 'workflows'];
+// A query library can't contain these: libraries nest nothing, Python/workflows have no library runtime, and
+// Storage's upload and link rules assume an app (a workflow can run a library query).
+export const LIBRARY_UNSUPPORTED_KINDS = ['library', 'runpy', 'workflows', 'tooljetstorage'];
 
 export const staticDataSources = allStaticDataSources.filter(
   (source) => source.kind !== 'workflows' || isWorkflowsFeatureEnabled()

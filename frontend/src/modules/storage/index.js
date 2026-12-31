@@ -25,7 +25,8 @@ const Storage = (props) => {
   // Layout loads the licence only after this gate; load it here for direct links.
   useEffect(() => {
     if (featuresLoaded) return;
-    // The store logs a failed load and leaves featuresLoaded false.
+    // A failed load still marks the features loaded (empty), so the check below sends the user home. A load another
+    // request superseded marks nothing; that one is caught here.
     Promise.resolve(fetchFeatureAccess()).then(() => {
       if (!useLicenseStore.getState().featuresLoaded) setLoadFailed(true);
     });

@@ -38,9 +38,7 @@ test('transaction logging removes bootstrap credentials before stringifying obje
   expect(logged).toContain('[REDACTED]');
 });
 
-test('storage connection secrets nested per environment are redacted', () => {
-  const saved = sanitizeTraceObject({
-    environments: [{ bucket: 'files', accessKeyId: 'AKIA', secretAccessKey: 'synthetic-secret' }],
-  });
-  expect(saved.environments[0]).toEqual({ bucket: 'files', accessKeyId: 'AKIA', secretAccessKey: '[REDACTED]' });
+test('the storage connection secret is redacted', () => {
+  const saved = sanitizeTraceObject({ bucket: 'files', accessKeyId: 'AKIA', secretAccessKey: 'synthetic-secret' });
+  expect(saved).toEqual({ bucket: 'files', accessKeyId: 'AKIA', secretAccessKey: '[REDACTED]' });
 });

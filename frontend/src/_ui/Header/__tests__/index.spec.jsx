@@ -32,7 +32,7 @@ describe('Header section title', () => {
     }
   );
 
-  it.each(['/ws-1/storage', '/ws-1/storage/9b1d2c7e-0000-4000-8000-000000000001'])(
+  it.each(['/ws-1/storage', '/ws-1/storage/file'])(
     'leaves the section title out on %s, which shows its own, so the header bar runs full width',
     (path) => {
       const { container } = renderAt(path);

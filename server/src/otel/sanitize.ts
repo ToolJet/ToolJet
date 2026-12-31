@@ -82,16 +82,22 @@ function sanitizeQueryString(query: unknown): unknown {
   return sanitizeTraceObject(query);
 }
 
-/** Sentry `beforeSend`: with sendDefaultPii an error event carries the request URL, query and referer. */
-type SentryRequest = { url?: string; query_string?: unknown; headers?: { [key: string]: string } };
+/** Sentry `beforeSend`: an error event carries the request URL, query, referer and up to 10 KB of the raw body. */
+type SentryRequest = { url?: string; query_string?: unknown; data?: unknown; headers?: { [key: string]: string } };
+
+// A storage request body can hold the bucket's secret access key. A query run's body can hold a file an app uploads
+// to Storage, and the URL doesn't say which data source the query uses, so every query run loses its body.
+const STORAGE_REQUEST = /\/api\/(storage\/|data-queries\/.*\/run(?:[/?#]|$))/i;
 
 export function sanitizeSentryEvent<T extends object>(event: T): T {
   const request = (event as { request?: SentryRequest })?.request;
   if (!request) return event;
+  const withoutBody = { ...request };
+  delete withoutBody.data;
   return {
     ...event,
     request: {
-      ...request,
+      ...(typeof request.url === 'string' && STORAGE_REQUEST.test(request.url) ? withoutBody : request),
       url: sanitizeOAuthUrl(request.url) as string,
       ...('query_string' in request ? { query_string: sanitizeQueryString(request.query_string) } : {}),
       ...(request.headers?.referer

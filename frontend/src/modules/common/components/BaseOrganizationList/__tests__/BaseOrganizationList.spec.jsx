@@ -47,7 +47,7 @@ describe('BaseOrganizationList', () => {
   });
 
   it('opens the page a caller names when the current one only makes sense in this workspace', () => {
-    at('/dev/storage/6f1c2b9e-3d4a-4e8b-9c7d-1a2b3c4d5e6f');
+    at('/dev/storage/file');
     render(<BaseOrganizationList switchPath="/dev/storage" />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Team' }));

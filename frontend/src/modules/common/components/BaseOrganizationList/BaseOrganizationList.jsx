@@ -16,7 +16,7 @@ import { fetchEdition } from '@/modules/common/helpers/utils';
   otherwise this component will intiate everytime we switch between pages
 */
 // switchPath: the page to open in the picked workspace, when the current one only exists in this workspace
-// (a page addressed by a record id). Defaults to the current page.
+// (a link to one of its files). Defaults to the current page.
 const BaseOrganizationList = ({ workspacesLimit = null, LicenseBadge = () => null, switchPath, ...props }) => {
   const { current_organization_id, admin, super_admin } = authenticationService.currentSessionValue;
   const { fetchOrganizations, organizationList, isGettingOrganizations } = useCurrentSessionStore(

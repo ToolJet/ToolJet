@@ -73,7 +73,7 @@ export class StorageService {
     throw new NotImplementedException();
   }
 
-  async deleteFiles(organizationId: string, selection: StorageSelection): Promise<{ deleted: number }> {
+  async deleteFiles(organizationId: string, selection: StorageSelection): Promise<{ deleted: number; failed: number }> {
     throw new NotImplementedException();
   }
 
