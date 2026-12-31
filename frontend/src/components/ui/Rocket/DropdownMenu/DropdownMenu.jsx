@@ -51,18 +51,30 @@ const itemClasses = [
   'data-[disabled]:tw-opacity-50 data-[disabled]:tw-pointer-events-none',
 ].join(' ');
 
-const DropdownMenuItem = forwardRef(function DropdownMenuItem({ className, inset, destructive, ...props }, ref) {
+const DropdownMenuItem = forwardRef(function DropdownMenuItem(
+  { className, inset, destructive, icon, children, ...props },
+  ref
+) {
   return (
     <ShadcnDropdownMenuItem
       ref={ref}
       inset={inset}
       className={cn(itemClasses, destructive && 'tw-text-text-danger focus:tw-text-text-danger', className)}
       {...props}
-    />
+    >
+      {icon && (
+        <span aria-hidden="true" className="tw-inline-flex tw-shrink-0">
+          {icon}
+        </span>
+      )}
+      {children}
+    </ShadcnDropdownMenuItem>
   );
 });
 DropdownMenuItem.displayName = 'DropdownMenuItem';
 DropdownMenuItem.propTypes = {
+  icon: PropTypes.node,
+  children: PropTypes.node,
   inset: PropTypes.bool,
   destructive: PropTypes.bool,
   className: PropTypes.string,
