@@ -70,6 +70,40 @@ describe('moment keeps its 2.30.1 results', () => {
     expect(moment.utc('021030', 'eHHmm').format('HH:mm')).toBe('10:30');
   });
 
+  describe('relative time', () => {
+    const now = moment.utc('2026-11-23T10:00:00Z');
+    const inThreeHours = moment.utc('2026-11-23T13:00:00Z');
+    const toArabicDigits = (text) => text.replace(/\d/g, (digit) => '٠١٢٣٤٥٦٧٨٩'[digit]);
+    const locales = {
+      'compat-postformat': { postformat: toArabicDigits },
+      'compat-past-future': { pastFuture: (diff, output) => `${diff > 0 ? 'soon' : 'before'}: ${output}` },
+      'compat-relative-time': { relativeTime: (number, withoutSuffix, key) => `${key}=${number}` },
+    };
+
+    beforeAll(() => {
+      Object.entries(locales).forEach(([name, config]) => moment.defineLocale(name, { parentLocale: 'en', ...config }));
+      moment.locale('en');
+    });
+
+    afterAll(() => {
+      Object.keys(locales).forEach((name) => moment.defineLocale(name, null));
+      moment.locale('en');
+    });
+
+    it('leaves postformat out of localeData().relativeTime() and pastFuture()', () => {
+      const locale = moment.localeData('compat-postformat');
+      expect(locale.relativeTime(5, false, 'dd', true)).toBe('5 days');
+      expect(locale.pastFuture(1, '5 days')).toBe('in 5 days');
+      expect(inThreeHours.clone().locale('compat-postformat').from(now)).toBe('in ٣ hours');
+      expect(moment.duration(5, 'days').locale('compat-postformat').humanize(true)).toBe('in ٥ days');
+    });
+
+    it("uses a locale's own pastFuture and relativeTime in from() and humanize()", () => {
+      expect(inThreeHours.clone().locale('compat-past-future').from(now)).toBe('soon: 3 hours');
+      expect(moment.duration(5, 'days').locale('compat-relative-time').humanize()).toBe('dd=5');
+    });
+  });
+
   it('leaves ordinary dates alone', () => {
     expect(base().format('DD/MM/YYYY hh:mm A Z')).toBe('23/11/2026 10:30 AM +00:00');
     expect(moment.utc('23/11/2026', 'DD/MM/YYYY', true).toISOString()).toBe('2026-11-23T00:00:00.000Z');

@@ -13,8 +13,16 @@ moment 2.31.0 fixes CVE-2026-17495 but also changes results that user apps can d
 | `format('constructor')` and other `Object.prototype` names | Runs the inherited method | Formats the letters as tokens |
 | Weekday plus a partial date, e.g. `('Wednesday 27', 'dddd D')` | Invalid when the weekday does not match | Weekday ignored |
 | Parsing `eHHmm`, e.g. `('31030', 'eHHmm')` | Separate tokens, so invalid | New single token, so valid |
+| `localeData().relativeTime()` and `pastFuture()` (three hunks) | Return the text without the locale's `postformat`; `from()` and `humanize()` call these methods, so a locale or app that replaces them changes the output | Apply `postformat`; `from()` and `humanize()` skip a replaced method |
 
 `src/_helpers/__tests__/momentCompat.spec.js` checks each row.
+
+Kept from 2.31.0 on purpose, because no app can rely on the old result:
+
+- `moment.locale('__proto__')` and `locale('constructor')` no longer break every later `format()` call.
+- `moment.locales()` no longer lists names that failed a lookup, such as `EN` or `en_gb`.
+- `moment._getDefaultDateParts` is new, so `Object.keys(moment)` has one more entry.
+- `moment.version` is `2.31.0`, and `parsingFlags()` has `invalidOffset`.
 
 Server, plugins and marketplace have their own moment and are not patched.
 
