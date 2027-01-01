@@ -18,8 +18,16 @@ const GRPCComponent = ({ darkMode, selectedDataSource, ...restProps }) => {
   });
   const [rpc, setRpc] = React.useState(options.rpc ?? '');
   const [metaDataOptions, setMetaDataOptions] = React.useState(() => {
-    if (options?.metaDataOptions) {
-      return JSON.parse(options?.metaDataOptions);
+    if (Array.isArray(options?.metaDataOptions)) {
+      return options.metaDataOptions;
+    }
+    if (typeof options?.metaDataOptions === 'string' && options.metaDataOptions.trim()) {
+      try {
+        const parsed = JSON.parse(options.metaDataOptions);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
     }
     return [];
   });
