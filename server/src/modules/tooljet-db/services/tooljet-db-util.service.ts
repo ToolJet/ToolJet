@@ -5,6 +5,7 @@ import * as csv from 'fast-csv';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { isEmpty } from 'lodash';
+import { escapeIdentifier } from 'pg';
 import { pipeline } from 'stream/promises';
 import { PassThrough } from 'stream';
 import { v4 as uuid } from 'uuid';
@@ -239,6 +240,45 @@ export class TooljetDbUtilService {
           internalTables: relationTaggedTables,
         },
         error
+      );
+    }
+
+    await this.syncSerialSequences(
+      tooljetDbManager,
+      organizationId,
+      relationId,
+      internalTableDatabaseColumn.filter((column) => allColumns.includes(column.column_name))
+    );
+  }
+
+  /**
+   * Moves the sequence of each serial column past the highest value in the table. Rows saved with
+   * explicit ids do not advance the sequence, so the next generated id could already be taken.
+   */
+  async syncSerialSequences(
+    tooljetDbManager: EntityManager,
+    organizationId: string,
+    relationId: string,
+    columns: TooljetDatabaseColumn[]
+  ): Promise<void> {
+    const serialColumns = columns.filter((column) => column.column_default?.startsWith('nextval('));
+    const tenantSchema = findTenantSchema(organizationId);
+    const tableName = `"${tenantSchema}"."${relationId}"`;
+
+    for (const column of serialColumns) {
+      const [result] = await tooljetDbManager.query('SELECT pg_get_serial_sequence($1, $2) AS name', [
+        tableName,
+        column.column_name,
+      ]);
+      if (!result.name) continue;
+
+      // An unused sequence reports last_value = 1 with is_called = false, so equal values still need a move.
+      await tooljetDbManager.query(
+        `SELECT setval($1::regclass, highest.id, true)
+         FROM (SELECT MAX(${escapeIdentifier(column.column_name)}) AS id FROM ${tableName}) highest, ${result.name} counter
+         WHERE highest.id > counter.last_value
+            OR (highest.id = counter.last_value AND NOT counter.is_called)`,
+        [result.name]
       );
     }
   }
