@@ -859,6 +859,23 @@ Cypress.Commands.add(
     )
 );
 
+// A new run is saved with status "success" before any step has run, so waiting for that status
+// can return at once. Only a run that has ended has a finish time.
+/**
+ * @tjType   workflowExecution.waitToFinish
+ * @tjBlock  workflows
+ * @tjUsage  cy.apiWaitForExecutionToFinish(result.executionId)
+ */
+Cypress.Commands.add(
+  "apiWaitForExecutionToFinish",
+  (executionId = Cypress.env("executionId")) =>
+    pollUntil(
+      () => cy.apiGetWorkflowExecution(executionId),
+      (execution) => !!execution.finishedAt,
+      `execution ${executionId} to finish`
+    )
+);
+
 Cypress.Commands.add(
   "apiGetExecutionNode",
   (nodeName, executionId = Cypress.env("executionId")) =>

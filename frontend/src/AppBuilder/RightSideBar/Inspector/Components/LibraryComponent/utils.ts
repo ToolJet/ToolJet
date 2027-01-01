@@ -118,7 +118,7 @@ const baseFieldMeta = (prop: ManifestProp): FieldMeta => {
       }
       // ToolJet's icon field picks Tabler icons; its show/hide toggle writes an iconVisibility style that a library
       // component never reads, so it is hidden.
-      if (meta.type === 'icon') meta.visibility = false;
+      if (meta.type === 'icon') meta.hideVisibilityToggle = true;
       return meta;
     }
   }

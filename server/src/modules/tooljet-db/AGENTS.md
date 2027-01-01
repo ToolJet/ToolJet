@@ -97,6 +97,8 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   `GET .../tables/missing` (ability of table dependents, it names apps) lists those the branch's queries use; CE
   returns none. Query references to tables are read by `collectTjdbTableRefs`
   (`import-export-resources/tjdb-table-refs.ts`), which sees join fields, sort, aggregates and group-by too.
+- `run()` honours `context.signal`: PostgREST ops cancel their `got` request, SQL mode runs on one query runner and
+  `pg_cancel_backend`s it on abort. Join and bulk ops ignore it. No signal: no cancel.
 - Fail-closed: a uuid this workspace doesn't own is always 404. An owned-but-unpromoted uuid is 404
   in the URL path (doesn't exist here), 400 in an embedded querystring reference (malformed request).
 - **Five independent resolution seams**, each wireable to `environmentId` — a miss silently resolves
