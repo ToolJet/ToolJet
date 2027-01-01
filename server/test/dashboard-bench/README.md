@@ -71,6 +71,10 @@ Second pair, repeat the same two commands in reverse order (on then off). One-mi
 
 **Overhead is inconclusive on this host.** Four of six p95 differences changed sign when run order reversed. Other workloads were active and host load varied substantially. Each p95 has only five observations above it. Use the results as a local reproduction baseline and repeat on a quiet machine with alternating run order before setting a regression threshold.
 
+## Bulk app delete
+
+`BENCH_FILE=apps-bulk server/test/dashboard-bench/run.sh ee` measures `POST /api/v2/apps/bulk-delete`, one request at a time. `BENCH_ITEMS` (default `1,10,50`) is the selection size and `BENCH_SAMPLES` (default 100) the timed requests per case. Git sync is not configured in the fixture, so the branch-scoped delete and its push are not covered.
+
 ## Authenticated requests (CE)
 
 ```sh

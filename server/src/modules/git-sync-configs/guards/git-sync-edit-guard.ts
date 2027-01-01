@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { once } from 'lodash';
 import { AppVersionStatus } from '@entities/app_version.entity';
 
 /**
@@ -109,13 +110,21 @@ export function assertGitSyncCreateAllowed(params: Omit<GitSyncEditGuardParams, 
 }
 
 // Minimal shape of GitSyncConfigsUtilService needed by the resolve-and-assert helpers.
-interface GitDetailsResolver {
+export interface GitDetailsResolver {
   getDetails(organizationId: string): Promise<{
     isEnabled: boolean;
     isMultiBranchingEnabled: boolean;
     options?: { defaultBranch?: { id: string; name?: string } | null };
   }>;
   isGitEditLocked(organizationId: string): Promise<boolean>;
+}
+
+// Reads the workspace's git rules on first use and then reuses them. Create one per request, for one
+// workspace; never keep it longer.
+export function gitRulesForRequest(resolver: GitDetailsResolver, organizationId: string): GitDetailsResolver {
+  const getDetails = once(() => resolver.getDetails(organizationId));
+  const isGitEditLocked = once(() => resolver.isGitEditLocked(organizationId));
+  return { getDetails, isGitEditLocked };
 }
 
 /**

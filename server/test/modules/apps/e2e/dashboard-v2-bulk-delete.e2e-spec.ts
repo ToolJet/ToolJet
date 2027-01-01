@@ -44,16 +44,20 @@ describe('DashboardAppsController', () => {
       for (let i = 0; i < 10; i++) {
         ids.push((await seedDashboardApp(nestApp, { user: admin.user, name: `Batch ${i}` })).app.id);
       }
-      const missing = '00000000-0000-4000-8000-000000000001';
+      const { app: blocked } = await seedDashboardApp(nestApp, {
+        user: admin.user,
+        name: 'Wrong type',
+        type: APP_TYPES.MODULE,
+      });
       const executions = jest.spyOn(PostgresQueryRunner.prototype, 'query');
       try {
         const measure = async (count: number) => {
           executions.mockClear();
           const res = await bulkDelete(admin.cookie, admin.workspace.id, {
-            app_ids: [...ids.slice(0, count), missing],
+            app_ids: [...ids.slice(0, count), blocked.id],
             type: 'front-end',
           }).expect(200);
-          expect(res.body.blocked_ids).toEqual([missing]);
+          expect(res.body.blocked_ids).toEqual([blocked.id]);
           const reads = executions.mock.calls.filter(([sql]) => /FROM "(apps|app_versions)"/i.test(sql));
           return reads.length;
         };
@@ -82,15 +86,18 @@ describe('DashboardAppsController', () => {
 
     it('should write nothing when any app is blocked, and act on the rest when resent without it', async () => {
       const admin = await createAdmin(nestApp, 'bulk-del-modes@tooljet.io');
-      const other = await createAdmin(nestApp, 'bulk-del-modes-other@tooljet.io');
       const { app: mine } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Mine' });
-      const { app: foreign } = await seedDashboardApp(nestApp, { user: other.user, name: 'Foreign' });
-      const body = { app_ids: [mine.id, foreign.id], type: 'front-end' };
+      const { app: blocked } = await seedDashboardApp(nestApp, {
+        user: admin.user,
+        name: 'Wrong type',
+        type: APP_TYPES.MODULE,
+      });
+      const body = { app_ids: [mine.id, blocked.id], type: 'front-end' };
 
       const allOrNothing = await bulkDelete(admin.cookie, admin.workspace.id, body).expect(200);
-      expect(allOrNothing.body).toEqual({ blocked_ids: [foreign.id] });
+      expect(allOrNothing.body).toEqual({ blocked_ids: [blocked.id] });
       expect(await exists(mine.id)).toBe(true);
-      expect(await exists(foreign.id)).toBe(true);
+      expect(await exists(blocked.id)).toBe(true);
 
       const resent = await bulkDelete(admin.cookie, admin.workspace.id, {
         app_ids: [mine.id],
@@ -98,6 +105,44 @@ describe('DashboardAppsController', () => {
       }).expect(200);
       expect(resent.body).toEqual({ blocked_ids: [] });
       expect(await exists(mine.id)).toBe(false);
+      expect(await exists(blocked.id)).toBe(true);
+    });
+
+    it('should read the git settings as often for one app as for five', async () => {
+      const admin = await createAdmin(nestApp, 'bulk-del-git-reads@tooljet.io');
+      const executions = jest.spyOn(PostgresQueryRunner.prototype, 'query');
+      try {
+        const gitReads = async (count: number) => {
+          const ids: string[] = [];
+          for (let i = 0; i < count; i++) {
+            ids.push((await seedDashboardApp(nestApp, { user: admin.user, name: `Git ${count}-${i}` })).app.id);
+          }
+          executions.mockClear();
+          const res = await bulkDelete(admin.cookie, admin.workspace.id, { app_ids: ids, type: 'front-end' });
+          expect(res.body).toEqual({ blocked_ids: [] });
+          return executions.mock.calls.filter(([sql]) => /FROM "organization_git_sync/i.test(sql)).length;
+        };
+        const one = await gitReads(1);
+        expect(one).toBeGreaterThan(0);
+        expect(await gitReads(5)).toBe(one);
+      } finally {
+        executions.mockRestore();
+      }
+    });
+
+    it("should skip apps that are already gone and another workspace's apps, and delete the rest", async () => {
+      const admin = await createAdmin(nestApp, 'bulk-del-again@tooljet.io');
+      const other = await createAdmin(nestApp, 'bulk-del-again-other@tooljet.io');
+      const { app: a } = await seedDashboardApp(nestApp, { user: admin.user, name: 'A' });
+      const { app: b } = await seedDashboardApp(nestApp, { user: admin.user, name: 'B' });
+      const { app: foreign } = await seedDashboardApp(nestApp, { user: other.user, name: 'Foreign' });
+      const send = (app_ids: string[]) =>
+        bulkDelete(admin.cookie, admin.workspace.id, { app_ids, type: 'front-end' }).expect(200);
+
+      expect((await send([a.id])).body).toEqual({ blocked_ids: [] });
+      expect((await send([a.id])).body).toEqual({ blocked_ids: [] });
+      expect((await send([a.id, foreign.id, b.id])).body).toEqual({ blocked_ids: [] });
+      expect(await exists(b.id)).toBe(false);
       expect(await exists(foreign.id)).toBe(true);
     });
 

@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityNotFoundError } from 'typeorm';
 import { App } from '@entities/app.entity';
 import { Folder } from '@entities/folder.entity';
 import { User } from '@entities/user.entity';
@@ -36,7 +36,9 @@ export class BulkFolderDeleteService {
     const byId = new Map(folders.map((folder) => [folder.id, folder]));
     for (const id of dto.folder_ids) {
       const folder = byId.get(id.toLowerCase());
-      if (folder && folder.type === dto.type && (await this.passesFolderChecks(user, folder))) {
+      // Already gone, so a repeated request succeeds. Another workspace's id gets the same answer.
+      if (!folder) continue;
+      if (folder.type === dto.type && (await this.passesFolderChecks(user, folder))) {
         plans.push({ folder, toDelete: [] });
       } else {
         blockedIds.push(id);
@@ -45,10 +47,11 @@ export class BulkFolderDeleteService {
 
     if (blockedIds.length) return bulkResult(blockedIds);
 
+    const gitRules = this.bulkDeleteService.gitRules(user);
     if (withApps) {
       const rows: { folder_id: string; app_id: string }[] = await this.dataSource.query(
         'SELECT DISTINCT folder_id, app_id FROM folder_apps WHERE folder_id = ANY($1::uuid[])',
-        [dto.folder_ids]
+        [plans.map((plan) => plan.folder.id)]
       );
       const apps = await this.appsRepository.findForBulkDelete(
         [...new Set(rows.map((row) => row.app_id))],
@@ -58,7 +61,10 @@ export class BulkFolderDeleteService {
       const plansById = new Map(plans.map((plan) => [plan.folder.id, plan]));
       for (const row of rows) {
         const app = apps.get(row.app_id);
-        if (app && (await this.bulkDeleteService.canDelete(user, permissions, dto.type, app, dto.branch_id))) {
+        if (
+          app &&
+          (await this.bulkDeleteService.canDelete(user, permissions, dto.type, app, gitRules, dto.branch_id))
+        ) {
           plansById.get(row.folder_id).toDelete.push(app);
         }
       }
@@ -67,11 +73,13 @@ export class BulkFolderDeleteService {
     const refused: string[] = [];
     for (const plan of plans) {
       for (const app of plan.toDelete) {
-        await this.bulkDeleteService.deleteOne(app, user, dto.branch_id);
+        await this.bulkDeleteService.deleteOne(app, user, gitRules, dto.branch_id);
       }
       try {
         await this.foldersService.deleteFolder(user, plan.folder.id);
       } catch (error) {
+        // Another request deleted the folder first.
+        if (error instanceof EntityNotFoundError) continue;
         if (!(error instanceof HttpException)) throw error;
         refused.push(plan.folder.id);
       }
