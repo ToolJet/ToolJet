@@ -151,7 +151,7 @@ the right plugin, per-Environment credentials, and `{{ }}` templates before invo
 - Delete removes query events first (`deleteDataQueryEvents`) inside the same transaction.
 - `after*` history hooks are fire-and-forget — never await them in request flow.
 - Ids in a body never decide scope. `POST /workflow-node` has no `:versionId`: `ValidateQueryAppGuard` hands `body.app_version_id` to `findById`, so the version must belong to the authorised `app_id`, and EE `create` checks `folder_id` is in that version before writing anything. Pinned by `ee/test/modules/data-queries/e2e/workflow-node-scope.spec.ts`.
-- `list-tables` has a data source but no app, so `tj_app` is unset. EE `ValidateEnvironmentAccessGuard` then uses group-level environment access only (a builder always keeps development). Run and preview always have `tj_app`. Pinned by `list-tables-environment.spec.ts` and the guard's unit spec.
+- `list-tables` has a data source but no app, so `tj_app` is unset. EE `ValidateEnvironmentAccessGuard` then uses group-level environment access only (a builder always keeps development). Run and preview always have `tj_app`. There it first tries the permissions the app guard left in `request.tj_user_permissions` and queries again only when those do not settle access. Pinned by `list-tables-environment.spec.ts` and the guard's unit spec.
 - Never abbreviate `data_source` as `ds`.
 - **Builder run saves options only for app editors.** The app guard and the data source guard both write `request.tj_ability`, and the data source guard runs last, so the app guard also keeps its ability in `request.tj_app_ability`. `runQueryOnBuilder` saves options only with app `UPDATE_ONE` and data source `UPDATE_ONE`; `mode=view` can skip the save but never enables it.
 
