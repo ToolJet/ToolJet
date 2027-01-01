@@ -1,0 +1,265 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ToolJet/ToolJet/develop/plugins/schemas/operations.schema.json",
+  "title": "FoxAPIs datasource",
+  "description": "A schema defining FoxAPIs datasource",
+  "type": "api",
+  "defaults": {},
+  "properties": {
+    "operation": {
+      "label": "Operation",
+      "key": "operation",
+      "type": "dropdown-component-flip",
+      "description": "Select an operation",
+      "list": [
+        {
+          "value": "list_raises",
+          "name": "List private raises (SEC Form D)"
+        },
+        {
+          "value": "list_layoffs",
+          "name": "List layoff notices"
+        },
+        {
+          "value": "executive_changes",
+          "name": "Executive changes"
+        },
+        {
+          "value": "search_companies",
+          "name": "Search companies"
+        },
+        {
+          "value": "contract_awards",
+          "name": "Contract awards"
+        }
+      ]
+    },
+    "list_raises": {
+      "state": {
+        "label": "State",
+        "key": "state",
+        "type": "codehinter",
+        "description": "Two-letter US state",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "CA"
+      },
+      "industry": {
+        "label": "Industry",
+        "key": "industry",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false
+      },
+      "amount_min": {
+        "label": "Smallest amount (USD)",
+        "key": "amount_min",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "1000000"
+      },
+      "amount_max": {
+        "label": "Largest amount (USD)",
+        "key": "amount_max",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false
+      },
+      "date_from": {
+        "label": "Filed from",
+        "key": "date_from",
+        "type": "codehinter",
+        "description": "YYYY-MM-DD",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "2026-11-01"
+      },
+      "date_to": {
+        "label": "Filed to",
+        "key": "date_to",
+        "type": "codehinter",
+        "description": "YYYY-MM-DD",
+        "height": "36px",
+        "mandatory": false
+      },
+      "limit": {
+        "label": "Rows to return",
+        "key": "limit",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "10"
+      },
+      "after": {
+        "label": "After cursor",
+        "key": "after",
+        "type": "codehinter",
+        "description": "The next_cursor of the last run that returned rows: only newer rows come back",
+        "height": "36px",
+        "mandatory": false
+      }
+    },
+    "list_layoffs": {
+      "state": {
+        "label": "State",
+        "key": "state",
+        "type": "codehinter",
+        "description": "Two-letter US state",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "CA"
+      },
+      "company": {
+        "label": "Company",
+        "key": "company",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "Acme"
+      },
+      "date_from": {
+        "label": "From date",
+        "key": "date_from",
+        "type": "codehinter",
+        "description": "YYYY-MM-DD",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "2026-11-01"
+      },
+      "date_to": {
+        "label": "To date",
+        "key": "date_to",
+        "type": "codehinter",
+        "description": "YYYY-MM-DD",
+        "height": "36px",
+        "mandatory": false
+      },
+      "min_employees": {
+        "label": "Smallest headcount",
+        "key": "min_employees",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "50"
+      },
+      "limit": {
+        "label": "Rows to return",
+        "key": "limit",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "10"
+      },
+      "after": {
+        "label": "After cursor",
+        "key": "after",
+        "type": "codehinter",
+        "description": "The next_cursor of the last run that returned rows: only newer rows come back",
+        "height": "36px",
+        "mandatory": false
+      }
+    },
+    "executive_changes": {
+      "company": {
+        "label": "Company",
+        "key": "company",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "Acme"
+      },
+      "cik": {
+        "label": "SEC CIK number",
+        "key": "cik",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false
+      },
+      "filed_from": {
+        "label": "Filed from",
+        "key": "filed_from",
+        "type": "codehinter",
+        "description": "YYYY-MM-DD",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "2026-01-01"
+      },
+      "page": {
+        "label": "Page",
+        "key": "page",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "1"
+      },
+      "page_size": {
+        "label": "Rows per page",
+        "key": "page_size",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "10"
+      }
+    },
+    "search_companies": {
+      "q": {
+        "label": "Company name",
+        "key": "q",
+        "type": "codehinter",
+        "description": "Name to search for",
+        "height": "36px",
+        "mandatory": true,
+        "placeholder": "Tesco"
+      },
+      "page_size": {
+        "label": "Rows per page",
+        "key": "page_size",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "10"
+      }
+    },
+    "contract_awards": {
+      "company": {
+        "label": "Company",
+        "key": "company",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": true,
+        "placeholder": "Lockheed Martin"
+      },
+      "page": {
+        "label": "Page",
+        "key": "page",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "1"
+      },
+      "page_size": {
+        "label": "Rows per page",
+        "key": "page_size",
+        "type": "codehinter",
+        "description": "",
+        "height": "36px",
+        "mandatory": false,
+        "placeholder": "10"
+      }
+    }
+  }
+}
