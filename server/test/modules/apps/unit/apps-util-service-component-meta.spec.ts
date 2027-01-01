@@ -1,4 +1,5 @@
 import { AppsUtilService } from '@modules/apps/util.service';
+import { componentTypes } from '@modules/apps/services/widget-config';
 
 /**
  * buildComponentMetaDefinition layers a component's saved properties over its widget defaults.
@@ -48,5 +49,31 @@ describe('AppsUtilService.buildComponentMetaDefinition — saved KeyValuePair fi
 
     expect(keys[0]).toBe('name');
     expect(keys).toContain('status');
+  });
+
+  // An app has many components of the same widget: the widget's schemas are only read, so every component can share them.
+  describe('widget config shared between components', () => {
+    const button = (text: string) => ({
+      component: { name: text, component: 'Button', definition: { properties: { text: { value: text } } } },
+      layouts: {},
+    });
+
+    it('does not copy the parts of the widget config that the merge leaves alone', () => {
+      const merged = service.buildComponentMetaDefinition({ a: button('A'), b: button('B') } as any) as any;
+
+      expect(merged.a.component.properties).toBe(merged.b.component.properties);
+      expect(merged.a.component.styles).toBe(merged.b.component.styles);
+    });
+
+    it('gives each component its own definition and leaves the widget config unchanged', () => {
+      const before = JSON.stringify(componentTypes);
+      const merged = service.buildComponentMetaDefinition({ a: button('A'), b: button('B') } as any) as any;
+      merged.a.component.definition.styles.backgroundColor = 'changed';
+
+      expect(merged.a.component.definition.properties.text.value).toBe('A');
+      expect(merged.b.component.definition.properties.text.value).toBe('B');
+      expect(merged.b.component.definition.styles.backgroundColor).not.toBe('changed');
+      expect(JSON.stringify(componentTypes)).toBe(before);
+    });
   });
 });

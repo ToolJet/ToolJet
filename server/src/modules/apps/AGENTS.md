@@ -27,7 +27,7 @@ Workspace is the user-facing term for the `Organization` entity (legacy name).
 | `util.service.ts` | `AppsUtilService`: create internals, name/slug uniqueness handling, `fetchModules`, module in-use/released checks, `overlayAppMetadata` |
 | `repository.ts` | `AppsRepository`: `findBySlug`, `findByAppName`, `findByIdOrSlug`, `findAllOrganizationApps`, `findAllOrganizationModules` |
 | `services/` | `page.service` + `page.util.service` (PageHelperService), `component.service`, `event.service`, `workflow.service`, `app-import-export.service` |
-| `services/widget-config/` | `index.js` aggregates the per-widget configs from `@tooljet/widget-definitions` (`packages/widget-definitions`) into `componentTypes` |
+| `services/widget-config/` | `index.js` aggregates the per-widget configs from `@tooljet/widget-definitions` (`packages/widget-definitions`) into `componentTypes`. Read-only: loaded components share it, and `buildComponentMetaDefinition` clones only `definition` |
 | `subscribers/apps.subscriber.ts` | Workflow slug placeholder on insert; bumps `apps.updated_at` when a version row updates (inserts deliberately don't bump) |
 | `ability/` + `guards/` | CASL `FeatureAbilityFactory` (`app.ability.ts`, `workflow.ability.ts`); `ValidAppGuard`, `ValidSlugGuard`, app-auth/public/private guards |
 | `dashboard/` | Dashboard v2 (`GET /api/v2/apps`, `/api/v2/pins`, `POST /api/v2/folder-apps/bulk-move`, `POST /api/v2/apps/bulk-delete`, `POST /api/v2/folders/bulk-delete`): one permission resolve → pure SQL builders (`queries.ts`) + pure row actions (`actions.ts`). Imported statically by `module.ts` (CE-only, no EE override); `DashboardService` is provided via a factory so its deps are the edition-resolved classes |
