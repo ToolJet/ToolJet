@@ -1,6 +1,6 @@
-import { dbTransactionWrap } from '@helpers/database.helper';
+import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { Injectable } from '@nestjs/common';
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { EncryptionService } from '../service';
 import { Credential } from '@entities/credential.entity';
 
@@ -62,5 +62,18 @@ export class CredentialsService {
       );
       return decryptedValue;
     }, manager);
+  }
+
+  /** Decrypted values by credential id, read with one statement. Throws when a credential does not exist. */
+  async getValues(credentialIds: string[]): Promise<Map<string, string>> {
+    const ids = [...new Set(credentialIds)];
+    const credentials = await getConnectionInstance().manager.findBy(Credential, { id: In(ids) });
+    if (credentials.length !== ids.length) throw new Error('Credential not found');
+
+    const values = new Map<string, string>();
+    for (const { id, valueCiphertext } of credentials) {
+      values.set(id, await this.encryptionService.decryptColumnValue('credentials', 'value', valueCiphertext));
+    }
+    return values;
   }
 }
