@@ -15,6 +15,7 @@ import { useTjdbStore, useTjdbActions } from '../../_stores/tjdbStore';
 import { runUnlessDirty } from '../../_stores/unsavedChanges';
 import { METADATA_KEY } from '../../metadata/useTableMetadata';
 import { useLicenseStore } from '@/_stores/licenseStore';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { isMultiEnvLicenseInvalid, getMultiEnvLicenseLockMessage } from '@/_helpers/multiEnvLicense';
 import {
   envHasRelation,
@@ -79,6 +80,11 @@ const MigrationHistoryDrawer = ({
   const queryClient = useQueryClient();
   const { runMigration, modal: newMigrationModal } = useMigrationModal();
   const featureAccess = useLicenseStore((state) => state.featureAccess);
+  // The server promotes from the default branch only.
+  const isOnFeatureBranch = useWorkspaceBranchesStore(
+    ({ isGitSyncConfigured, currentBranch }) =>
+      isGitSyncConfigured && !!currentBranch && !(currentBranch.is_default || currentBranch.isDefault)
+  );
   // Environment actions need a fresh license verdict: a plan that expired or was downgraded
   // mid-session would otherwise leave promote enabled against a stale multiEnvironment flag.
   // Only the license is re-read here - never the environments list, whose reload would reset
@@ -114,7 +120,7 @@ const MigrationHistoryDrawer = ({
   // Promote replays migrations through the sibling relation in the target environment;
   // without a multi-environment license the backend rejects it (403), so pre-gate here
   // instead of surfacing an error toast after the click.
-  const canPromote = nextEnv && nextEnvBehind && !isEnvironmentLocked(nextEnv, multiEnvLocked);
+  const canPromote = nextEnv && nextEnvBehind && !isOnFeatureBranch && !isEnvironmentLocked(nextEnv, multiEnvLocked);
 
   // Raw SQL authoring always targets the table's own development relation
   // (recordRawSqlMigration resolves it with no environment_id) - only offer it there.

@@ -8,6 +8,7 @@ import { render, screen, act, userEvent } from '@/test/test-utils';
 import MigrationHistoryDrawer from '@/TooljetDatabase/Drawers/MigrationHistoryDrawer';
 import { useTjdbStore } from '@/TooljetDatabase/_stores/tjdbStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
 // jsdom has no layout, so focus-trap finds no tabbable node and throws. External adapter, not product logic.
 jest.mock(
@@ -29,6 +30,30 @@ const migration = (overrides) => ({
   sql: null,
   ...overrides,
 });
+
+const STAGING = { id: 'env-staging', name: 'staging', priority: 2, enabled: true };
+
+// Staging lacks the one migration development has.
+const renderBehindStaging = () =>
+  render(
+    <MigrationHistoryDrawer
+      isOpen
+      onClose={() => {}}
+      migrations={[migration()]}
+      environments={[
+        { environment_id: DEVELOPMENT.id, applied_migration_ids: ['m-1'] },
+        { environment_id: STAGING.id, applied_migration_ids: [] },
+      ]}
+      allEnvironments={[DEVELOPMENT, STAGING]}
+      relationsByEnvironment={[
+        { environment_id: DEVELOPMENT.id, has_relation: true },
+        { environment_id: STAGING.id, has_relation: true },
+      ]}
+      organizationId="org-1"
+      selectedTable={{ id: 'table-1', table_name: 'orders' }}
+      refetchMigrations={() => {}}
+    />
+  );
 
 const renderDrawer = (migrations) =>
   render(
@@ -73,32 +98,28 @@ describe('MigrationHistoryDrawer migration rows', () => {
   test('should still offer to run in staging while SQL mode is disabled', () => {
     const publicConfig = window.public_config;
     window.public_config = { ...publicConfig, TJDB_SQL_MODE_DISABLE: 'true' };
-    const staging = { id: 'env-staging', name: 'staging', priority: 2, enabled: true };
     try {
-      render(
-        <MigrationHistoryDrawer
-          isOpen
-          onClose={() => {}}
-          migrations={[migration()]}
-          environments={[
-            { environment_id: DEVELOPMENT.id, applied_migration_ids: ['m-1'] },
-            { environment_id: staging.id, applied_migration_ids: [] },
-          ]}
-          allEnvironments={[DEVELOPMENT, staging]}
-          relationsByEnvironment={[
-            { environment_id: DEVELOPMENT.id, has_relation: true },
-            { environment_id: staging.id, has_relation: true },
-          ]}
-          organizationId="org-1"
-          selectedTable={{ id: 'table-1', table_name: 'orders' }}
-          refetchMigrations={() => {}}
-        />
-      );
+      renderBehindStaging();
 
       expect(screen.getByRole('button', { name: 'Run in staging' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'New migration' })).not.toBeInTheDocument();
     } finally {
       window.public_config = publicConfig;
+    }
+  });
+
+  test.each([
+    ['the default branch', { isGitSyncConfigured: true, currentBranch: { id: 'b', is_default: true } }, true],
+    ['a feature branch', { isGitSyncConfigured: true, currentBranch: { id: 'b', is_default: false } }, false],
+    ['no git sync', { isGitSyncConfigured: false, currentBranch: null }, true],
+  ])('should offer to run in the next environment only where the server allows it: %s', (_name, state, isOffered) => {
+    const initial = useWorkspaceBranchesStore.getState();
+    act(() => useWorkspaceBranchesStore.setState(state));
+    try {
+      renderBehindStaging();
+      expect(!!screen.queryByRole('button', { name: 'Run in staging' })).toBe(isOffered);
+    } finally {
+      act(() => useWorkspaceBranchesStore.setState(initial));
     }
   });
 
