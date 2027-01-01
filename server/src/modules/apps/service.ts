@@ -71,6 +71,8 @@ import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.servic
 import {
   assertNotGitLicenseLocked,
   assertGitSyncEditAllowedForOrg,
+  GitDetailsResolver,
+  gitRulesForRequest,
 } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { Component } from '@entities/component.entity';
@@ -534,13 +536,18 @@ export class AppsService implements IAppsService {
   }
 
   // Refusals single delete applies before touching data; the dashboard bulk delete dry run reuses them.
-  async assertDeletable(app: App, user: User, _branchId?: string): Promise<void> {
+  async assertDeletable(
+    app: App,
+    user: User,
+    _branchId?: string,
+    gitRules: GitDetailsResolver = this.gitDeleteRules(app.organizationId)
+  ): Promise<void> {
     // Git checks: block deleting a synced app on the default branch (multi-branch) or any
     // feature-branch delete (single-branch), and the whole workspace when license-locked.
     // Uses the resolved version's branch/synced state.
     const version = app.appVersions?.[0];
     await assertGitSyncEditAllowedForOrg(
-      this.gitSyncConfigsUtilService,
+      gitRules,
       app.organizationId,
       { branchId: version?.branchId, status: version?.status, isSynced: version?.isSynced },
       app.type === APP_TYPES.MODULE ? 'module' : 'app'
@@ -564,8 +571,13 @@ export class AppsService implements IAppsService {
     }
   }
 
-  async delete(app: App, user: User, branchId?: string) {
-    await this.assertDeletable(app, user, branchId);
+  // The git rules a delete checks. Bulk delete shares one between all its apps, so they are read once.
+  gitDeleteRules(organizationId: string): GitDetailsResolver {
+    return gitRulesForRequest(this.gitSyncConfigsUtilService, organizationId);
+  }
+
+  async delete(app: App, user: User, branchId?: string, gitRules?: GitDetailsResolver) {
+    await this.assertDeletable(app, user, branchId, gitRules);
     return this.performDelete(app, user);
   }
 

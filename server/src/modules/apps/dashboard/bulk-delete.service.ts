@@ -10,6 +10,7 @@ import { MODULES } from '@modules/app/constants/modules';
 import { RequestContext } from '@modules/request-context/service';
 import { APP_TYPES, FEATURE_KEY } from '@modules/apps/constants';
 import { UserPermissions } from '@modules/ability/types';
+import { GitDetailsResolver } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
 import { deletable } from './actions';
 import { DashboardService } from './dashboard.service';
 import { BulkDeleteAppsDto, BulkResultResponseDto, bulkResult } from './dto/bulk.dto';
@@ -29,17 +30,25 @@ export class BulkDeleteService {
     const allowed: App[] = [];
     const blockedIds: string[] = [];
     const apps = await this.appsRepository.findForBulkDelete(dto.app_ids, user.organizationId, dto.branch_id);
+    const gitRules = this.gitRules(user);
     for (const id of dto.app_ids) {
-      const app = apps.get(id.toLowerCase()) ?? null;
-      if (await this.canDelete(user, permissions, dto.type, app, dto.branch_id)) allowed.push(app);
+      const app = apps.get(id.toLowerCase());
+      // Already gone, so a repeated request succeeds. Another workspace's id gets the same answer.
+      if (!app) continue;
+      if (await this.canDelete(user, permissions, dto.type, app, gitRules, dto.branch_id)) allowed.push(app);
       else blockedIds.push(id);
     }
     if (blockedIds.length) return bulkResult(blockedIds);
     const refused: string[] = [];
     for (const app of allowed) {
-      if (!(await this.deleteOne(app, user, dto.branch_id))) refused.push(app.id);
+      if (!(await this.deleteOne(app, user, gitRules, dto.branch_id))) refused.push(app.id);
     }
     return bulkResult(refused);
+  }
+
+  // Create once per request and pass it to every canDelete and deleteOne call.
+  gitRules(user: User): GitDetailsResolver {
+    return this.appsService.gitDeleteRules(user.organizationId);
   }
 
   // The per-app check bulk app delete applies; the folder bulk delete reuses it for folder_and_apps.
@@ -47,11 +56,11 @@ export class BulkDeleteService {
     user: User,
     permissions: UserPermissions,
     type: APP_TYPES,
-    app: App | null,
+    app: App,
+    gitRules: GitDetailsResolver,
     branchId?: string
   ): Promise<boolean> {
     const permitted =
-      !!app &&
       app.type === type &&
       deletable(permissions, type, user.id, {
         id: app.id,
@@ -60,13 +69,13 @@ export class BulkDeleteService {
         currentVersionId: app.currentVersionId,
         isMaintenanceOn: !!app.isMaintenanceOn,
       });
-    return permitted && (await this.passesServiceChecks(app, user, branchId));
+    return permitted && (await this.passesServiceChecks(app, user, gitRules, branchId));
   }
 
   // Deletes one checked app (AppsService.delete + its audit entry); false on an HttpException refusal.
-  async deleteOne(app: App, user: User, branchId?: string): Promise<boolean> {
+  async deleteOne(app: App, user: User, gitRules: GitDetailsResolver, branchId?: string): Promise<boolean> {
     try {
-      await this.appsService.delete(app, user, branchId);
+      await this.appsService.delete(app, user, branchId, gitRules);
       this.emitDeleteAuditLogEntry();
       return true;
     } catch (error) {
@@ -94,9 +103,14 @@ export class BulkDeleteService {
     delete context.res.locals[AUDIT_LOGS_REQUEST_CONTEXT_KEY];
   }
 
-  private async passesServiceChecks(app: App, user: User, branchId?: string): Promise<boolean> {
+  private async passesServiceChecks(
+    app: App,
+    user: User,
+    gitRules: GitDetailsResolver,
+    branchId?: string
+  ): Promise<boolean> {
     try {
-      await this.appsService.assertDeletable(app, user, branchId);
+      await this.appsService.assertDeletable(app, user, branchId, gitRules);
       return true;
     } catch (error) {
       if (error instanceof HttpException) return false;

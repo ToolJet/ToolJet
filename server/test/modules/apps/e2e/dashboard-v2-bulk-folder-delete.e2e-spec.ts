@@ -4,6 +4,7 @@ import { App } from '@entities/app.entity';
 import { Folder } from '@entities/folder.entity';
 import { FolderApp } from '@entities/folder_app.entity';
 import { APP_TYPES } from '@modules/apps/constants';
+import { FoldersService } from '@modules/folders/service';
 import {
   initTestApp,
   closeTestApp,
@@ -116,6 +117,64 @@ describe('DashboardBulkFolderDeleteController', () => {
       expect(await folderExists(folder.id)).toBe(false);
       expect(await appExists(app.id)).toBe(true);
       expect(await findEntity(FolderApp, { appId: app.id })).toBeNull();
+    });
+
+    it("should skip folders that are already gone and another workspace's folders, and delete the rest", async () => {
+      const admin = await createAdmin(nestApp, 'bulk-fdel-again@tooljet.io');
+      const other = await createAdmin(nestApp, 'bulk-fdel-again-other@tooljet.io');
+      const f1 = await folderOf('F1', admin.workspace.id, admin.user.id);
+      const f2 = await folderOf('F2', admin.workspace.id, admin.user.id);
+      const foreign = await folderOf('Foreign', other.workspace.id, other.user.id);
+      const send = (folder_ids: string[]) =>
+        bulkDelete(admin.cookie, admin.workspace.id, { folder_ids, mode: 'folder_and_apps', type: 'front-end' });
+
+      expect((await send([f1.id]).expect(200)).body).toEqual({ blocked_ids: [] });
+      expect((await send([f1.id, foreign.id, f2.id]).expect(200)).body).toEqual({ blocked_ids: [] });
+      expect(await folderExists(f2.id)).toBe(false);
+      expect(await folderExists(foreign.id)).toBe(true);
+    });
+
+    it("should ignore the contents of another workspace's folder", async () => {
+      const admin = await createAdmin(nestApp, 'bulk-fdel-foreign@tooljet.io');
+      const other = await createAdmin(nestApp, 'bulk-fdel-foreign-other@tooljet.io');
+      const mine = await folderOf('Mine', admin.workspace.id, admin.user.id);
+      const foreign = await folderOf('Foreign', other.workspace.id, other.user.id);
+      const { app } = await seedDashboardApp(nestApp, { user: admin.user, name: 'A', folder: foreign });
+
+      const res = await bulkDelete(admin.cookie, admin.workspace.id, {
+        folder_ids: [foreign.id, mine.id],
+        mode: 'folder_and_apps',
+        type: 'front-end',
+      }).expect(200);
+
+      expect(res.body).toEqual({ blocked_ids: [] });
+      expect(await folderExists(mine.id)).toBe(false);
+      expect(await appExists(app.id)).toBe(true);
+    });
+
+    it('should succeed when another request deletes the folder first', async () => {
+      const admin = await createAdmin(nestApp, 'bulk-fdel-race@tooljet.io');
+      const f1 = await folderOf('F1', admin.workspace.id, admin.user.id);
+      const f2 = await folderOf('F2', admin.workspace.id, admin.user.id);
+      const folders = nestApp.get(FoldersService, { strict: false });
+      const deleteFolder = folders.deleteFolder.bind(folders);
+      const spy = jest.spyOn(folders, 'deleteFolder').mockImplementationOnce(async (user, id) => {
+        await deleteFolder(user, id);
+        return deleteFolder(user, id);
+      });
+      try {
+        const res = await bulkDelete(admin.cookie, admin.workspace.id, {
+          folder_ids: [f1.id, f2.id],
+          mode: 'folder_only',
+          type: 'front-end',
+        }).expect(200);
+        expect(res.body).toEqual({ blocked_ids: [] });
+        expect(spy).toHaveBeenCalledTimes(2);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await folderExists(f1.id)).toBe(false);
+      expect(await folderExists(f2.id)).toBe(false);
     });
 
     it('should block folders of another type', async () => {
