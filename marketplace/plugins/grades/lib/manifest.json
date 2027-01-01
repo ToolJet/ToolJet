@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/ToolJet/ToolJet/develop/plugins/schemas/manifest.schema.json",
+  "title": "Grades.com datasource",
+  "description": "A schema defining Grades.com datasource",
+  "type": "api",
+  "source": {
+    "name": "Grades.com",
+    "kind": "grades",
+    "exposedVariables": {
+      "isLoading": false,
+      "data": {},
+      "rawData": {}
+    },
+    "options": {
+      "api_key": {
+        "type": "string",
+        "encrypted": true
+      }
+    },
+    "customTesting": false
+  },
+  "defaults": {
+    "api_key": {
+      "value": ""
+    }
+  },
+  "properties": {
+    "api_key": {
+      "label": "API key",
+      "key": "api_key",
+      "type": "password",
+      "description": "Your Grades.com API key. Create one at https://my.grades.com/connect",
+      "encrypted": true
+    }
+  },
+  "required": ["api_key"]
+}

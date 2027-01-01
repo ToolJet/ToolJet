@@ -431,5 +431,15 @@
     "tags": [
       "AI"
     ]
+  },
+  {
+    "name": "Grades.com",
+    "description": "Grades.com reviews from Google and other review sites: list businesses, search reviews, see totals, draft replies and send review requests",
+    "version": "1.0.0",
+    "id": "grades",
+    "author": "Grades.com",
+    "timestamp": "Thu, 24 Dec 2026 18:01:33 GMT",
+    "repo": "",
+    "tags": ["Reviews"]
   }
 ]
