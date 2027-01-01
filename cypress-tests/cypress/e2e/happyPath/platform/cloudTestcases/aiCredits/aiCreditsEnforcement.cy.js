@@ -37,7 +37,7 @@ describe("Cloud AI Credits — Credit Enforcement", { retries: 0 }, () => {
     });
   });
 
-  it("should reject Fix with AI with 402 when the gateway balance is too low", () => {
+  it("should reject Fix with AI with 402 when the gateway balance is too low and pass the credit check once credits exist [ATC-70]", () => {
     cy.apiSetCloudPlan("pro", { workspaceId });
     cy.task("aiGatewayStub").its("id").should("be.a", "string");
 
@@ -53,8 +53,14 @@ describe("Cloud AI Credits — Credit Enforcement", { retries: 0 }, () => {
       expect(response.body.message).to.equal(cloudAiText.insufficientCredits);
     });
 
-    // Both answers must have come from this run's stub, not another process on the port.
-    cy.task("aiGatewayStub").its(`hits.${workspaceId}`).should("be.gte", 2);
+    cy.setAiGatewayBalance(10000, workspaceId);
+    fixWithAi(workspaceId).then((response) => {
+      expect(response.status, "not refused for credits").to.not.equal(402);
+      expect(response.body?.message).to.not.be.oneOf([cloudAiText.noCreditsLeft, cloudAiText.insufficientCredits]);
+    });
+
+    // Every answer must have come from this run's stub, not another process on the port.
+    cy.task("aiGatewayStub").its(`hits.${workspaceId}`).should("be.gte", 3);
   });
 
   it("should send an admin from Get more credits to the Add AI credits modal", () => {

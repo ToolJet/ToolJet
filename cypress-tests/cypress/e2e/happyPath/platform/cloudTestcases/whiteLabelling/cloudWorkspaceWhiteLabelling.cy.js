@@ -23,9 +23,11 @@ describe("Cloud White Labelling — Workspace Settings", { retries: 0 }, () => {
   };
 
   let workspaceId;
+  let adminEmail;
 
   const signupWithPlan = (plan) => {
     const email = `cloud-wl-${Date.now()}@tooljet.test`;
+    adminEmail = email;
     cy.apiCloudSignup({ email, name: fake.firstName }).then((signup) => {
       workspaceId = signup.workspaceId;
       if (plan !== "trial") cy.apiSetCloudPlan(plan, { workspaceId });
@@ -48,6 +50,27 @@ describe("Cloud White Labelling — Workspace Settings", { retries: 0 }, () => {
         url: `${Cypress.env("server_host")}/api/white-labelling/${organizationId}`,
       })
       .then(({ body }) => decoded(body));
+
+  const putWhiteLabelling = (organizationId, body) =>
+    cy.getAuthHeaders().then((headers) =>
+      cy.request({
+        method: "PUT",
+        url: `${Cypress.env("server_host")}/api/white-labelling/${organizationId}`,
+        headers,
+        body,
+        failOnStatusCode: false,
+      })
+    );
+
+  const loginAsAdmin = (organizationId) => {
+    cy.clearCookies();
+    cy.apiLogin(adminEmail, "password", organizationId);
+  };
+
+  const visitLoginPage = (organizationId) => {
+    cy.clearCookies();
+    cy.visit(`/login/${organizationId}`);
+  };
 
   context("on the Team plan", () => {
     beforeEach(() => signupWithPlan("team"));
@@ -114,11 +137,13 @@ describe("Cloud White Labelling — Workspace Settings", { retries: 0 }, () => {
         .and("have.attr", "src", loginBanner);
     });
 
-    it("should keep white labelling separate for each workspace", () => {
+    it("should keep white labelling separate for each workspace in both directions [ATC-96]", () => {
       const otherWorkspace = `cloud-wl-b-${Date.now()}`;
+      const otherTitle = `Cloud WL B ${Date.now()}`;
 
       cy.apiCreateWorkspace(otherWorkspace, otherWorkspace).then(({ body }) => {
         const otherWorkspaceId = body.organization_id || body.id;
+        cy.apiSetCloudPlan("team", { workspaceId: otherWorkspaceId });
         cy.apiUpdateWhiteLabeling(whiteLabelConfig, workspaceId);
 
         getWhiteLabelling(workspaceId).should("deep.include", whiteLabelConfig);
@@ -129,7 +154,54 @@ describe("Cloud White Labelling — Workspace Settings", { retries: 0 }, () => {
           );
           expect(settings.white_label_banner || "").to.not.equal(loginBanner);
         });
+
+        loginAsAdmin(otherWorkspaceId);
+        cy.apiUpdateWhiteLabeling({ white_label_text: otherTitle }, otherWorkspaceId);
+        getWhiteLabelling(otherWorkspaceId).its("white_label_text").should("equal", otherTitle);
+        getWhiteLabelling(workspaceId).its("white_label_text").should("equal", pageTitle);
+
+        visitLoginPage(otherWorkspaceId);
+        cy.title().should("contain", otherTitle).and("not.contain", pageTitle);
+        visitLoginPage(workspaceId);
+        cy.title().should("contain", pageTitle).and("not.contain", otherTitle);
+
+        // An admin of a different workspace can't change this one, and the reverse.
+        const outsiderEmail = `cloud-wl-outsider-${Date.now()}@tooljet.test`;
+        cy.apiCloudSignup({ email: outsiderEmail, name: fake.firstName }).then(({ workspaceId: outsiderId }) => {
+          putWhiteLabelling(workspaceId, { white_label_text: "outsider" }).its("status").should("equal", 403);
+          getWhiteLabelling(workspaceId).its("white_label_text").should("equal", pageTitle);
+
+          loginAsAdmin(workspaceId);
+          putWhiteLabelling(outsiderId, { white_label_text: "outsider" }).its("status").should("equal", 403);
+          getWhiteLabelling(outsiderId).its("white_label_text").should("not.equal", "outsider");
+        });
       });
+    });
+
+    it("should stop applying white labelling once Team lapses and apply it again when Team returns [ATC-101]", () => {
+      cy.apiUpdateWhiteLabeling(whiteLabelConfig, workspaceId);
+      visitLoginPage(workspaceId);
+      cy.title().should("contain", pageTitle);
+
+      loginAsAdmin(workspaceId);
+      cy.apiSetCloudPlan("team", { workspaceId, expiryDays: -10, graceDays: 5, wait: false });
+      cy.waitForCloudPlan("basic", workspaceId);
+      visitLoginPage(workspaceId);
+      cy.title().should("not.contain", pageTitle);
+
+      loginAsAdmin(workspaceId);
+      openWhiteLabelingSettings(workspaceId);
+      cy.get(cloudSettingsSelectors.paidFeatureButton).should("be.visible");
+      formInputs.forEach((input) => cy.get(input).should("be.disabled"));
+      cy.get(whiteLabelSelectors.saveButton).should("be.disabled");
+
+      cy.apiSetCloudPlan("team", { workspaceId });
+      visitLoginPage(workspaceId);
+      cy.title().should("contain", pageTitle);
+      loginAsAdmin(workspaceId);
+      openWhiteLabelingSettings(workspaceId);
+      cy.get(cloudSettingsSelectors.paidFeatureButton).should("not.exist");
+      verifyWhiteLabelInputs(whitelabelTestData.logo, pageTitle, whitelabelTestData.favicon, loginBanner);
     });
 
     it("should block a builder from the white labelling page and API", () => {
