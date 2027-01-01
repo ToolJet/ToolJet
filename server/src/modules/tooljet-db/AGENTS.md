@@ -487,6 +487,10 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
 - Git carries an FK target as the parent's `co_relation_id`, never a relation id: rewritten on push, and on pull back to the local parent's development relation on the pulling branch.
 - `createForeignKeysOnRelation` creates FK constraints on one relation. It records no migration and never touches `is_synced`.
 - Git pull can adopt a local snapshot chain (a legacy import or baseline, no authored history) instead of replaying git's chain onto it, matching the latest git line whose schema equals the local one; nothing executes for the matched lines except missing FKs, and later lines replay on the development relation only.
+- The other way round (`findGitSnapshotRow`): when git holds only a snapshot chain and its schema is one the local history had, the local history wins. Git may lack foreign keys local has, never the reverse.
+  - Push replaces the snapshot. Pull leaves the table alone and unsynced, and goes on.
+  - A new branch, or one on its first pull, swaps the snapshot it got from git for the default branch's history up to that schema (`takeDefaultHistories`): the default branch can't push, so only a branch can bring that history to git.
+  - Once git has a line on top of the snapshot, both sides have a history and the pull refuses the table.
 - A revert pair git carries is recorded applied without running, only after replay succeeds.
 - **No raw SQL while SQL mode is disabled** (`isSQLModeDisabled()`: Cloud, or `TJDB_SQL_MODE_DISABLE=true`). Writing
   and reverting are refused first thing (400). Replay is refused by `assertNoSqlToRun`: `applyMigrations` calls it
