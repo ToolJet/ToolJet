@@ -1,4 +1,5 @@
-// Lift Rocket dialogs above the editor's fixed right sidebar (z-index 1041); their default is 50.
+// Lift Rocket dialogs above the side panels (drawer.scss, up to 1002) and the editor's fixed right sidebar (1041);
+// their default is 50. Part of the theme, because dialogs open on pages that don't load the App Builder.
 [data-slot='alert-dialog-overlay'],
 [data-slot='alert-dialog-content'],
 [data-slot='dialog-overlay'],
