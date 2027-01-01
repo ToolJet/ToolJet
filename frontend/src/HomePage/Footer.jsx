@@ -1,43 +1,24 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import Pagination from '@/_ui/Pagination';
 import Skeleton from 'react-loading-skeleton';
 
-const Footer = ({ darkMode, count, pageChanged, dataLoading, itemsPerPage = 9, appType }) => {
-  const [pageCount, setPageCount] = useState(1);
+const Footer = ({ darkMode, count, currentPage, pageChanged, dataLoading, itemsPerPage = 9, appType }) => {
   const totalPages = useMemo(() => {
     return Math.floor((count - 1) / itemsPerPage) + 1;
   }, [count, itemsPerPage]);
 
-  const pageRange = `${(pageCount - 1) * itemsPerPage + 1} - ${
-    pageCount * itemsPerPage > count ? count : pageCount * itemsPerPage
-  }`;
-
-  const handlePageCountChange = (value) => {
-    setPageCount(value);
-    pageChanged(value);
-  };
+  const pageRange = `${(currentPage - 1) * itemsPerPage + 1} - ${Math.min(currentPage * itemsPerPage, count)}`;
 
   const gotoNextPage = (fromInput = false, value = null) => {
     if (fromInput && value) {
-      return handlePageCountChange(value);
+      return pageChanged(value);
     }
 
-    setPageCount((previous) => {
-      const next = previous + 1;
-      pageChanged(next);
-      return next;
-    });
+    pageChanged(Math.min(currentPage + 1, totalPages));
   };
 
   const gotoPreviousPage = () => {
-    setPageCount((previous) => {
-      if (previous - 1 < 1) {
-        pageChanged(previous);
-        return previous;
-      }
-      pageChanged(previous - 1);
-      return previous - 1;
-    });
+    pageChanged(Math.max(currentPage - 1, 1));
   };
 
   return (
@@ -50,7 +31,7 @@ const Footer = ({ darkMode, count, pageChanged, dataLoading, itemsPerPage = 9, a
               darkMode={darkMode}
               gotoNextPage={gotoNextPage}
               gotoPreviousPage={gotoPreviousPage}
-              currentPage={pageCount}
+              currentPage={currentPage}
               totalPage={totalPages}
               isDisabled={dataLoading}
             />
