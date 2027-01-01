@@ -33,8 +33,12 @@ To set up and run ToolJet on macOS for development, begin by opening your termin
     :::
 
     ```bash
-    brew install postgresql@13
+    brew install postgresql@16
     ```
+
+    :::note
+    Homebrew disabled the `postgresql@13` formula on 2026-03-01, so the older command no longer installs anything. ToolJet runs its server test suite on Postgres 16 in CI (`.github/workflows/ci.yml`), so use the same major version locally. Versioned formulae are keg-only; if `psql` is not found afterwards, add the versioned `bin` directory to your `PATH` (`/opt/homebrew/opt/postgresql@16/bin` on Apple silicon, `/usr/local/opt/postgresql@16/bin` on Intel).
+    :::
     
     1.4 Install PostgREST
 
