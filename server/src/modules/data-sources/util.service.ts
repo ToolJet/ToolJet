@@ -1157,31 +1157,34 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
 
         const type = prefix === 'constants' ? OrganizationConstantType.GLOBAL : OrganizationConstantType.SECRET;
 
+        // A failed lookup throws: an unresolved reference later becomes `undefined` in the query that runs.
+        const constant = await this.organizationConstantsUtilService.getOrgEnvironmentConstant(
+          key,
+          organizationId,
+          environmentId,
+          type
+        );
+
+        if (!constant) return fullMatch;
+
+        let resolved: string;
         try {
-          const constant = await this.organizationConstantsUtilService.getOrgEnvironmentConstant(
-            key,
-            organizationId,
-            environmentId,
-            type
-          );
-
-          if (!constant) return fullMatch;
-
-          const resolved = await this.encryptionService.decryptColumnValue(
+          resolved = await this.encryptionService.decryptColumnValue(
             'org_environment_constant_values',
             organizationId,
             constant.value
           );
-
-          if (type === OrganizationConstantType.SECRET && collectedSecretValues && typeof resolved === 'string') {
-            collectedSecretValues.push(resolved);
-          }
-
-          return resolved;
         } catch (error) {
+          // Unset values are stored as '', which cannot be decrypted.
           console.error(`Error resolving constant ${key}:`, error);
           return fullMatch;
         }
+
+        if (type === OrganizationConstantType.SECRET && collectedSecretValues && typeof resolved === 'string') {
+          collectedSecretValues.push(resolved);
+        }
+
+        return resolved;
       })
     );
 

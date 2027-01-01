@@ -4,7 +4,7 @@ import { OrganizationConstantRepository } from './repository';
 import { EntityManager, DeleteResult } from 'typeorm';
 import { OrgEnvironmentConstantValue } from 'src/entities/org_environment_constant_values.entity';
 import { AppEnvironmentUtilService } from '@modules/app-environments/util.service';
-import { dbTransactionWrap } from '@helpers/database.helper';
+import { dbTransactionWrap, getConnectionInstance } from '@helpers/database.helper';
 import { Injectable } from '@nestjs/common';
 import { OrganizationConstant } from '@entities/organization_constants.entity';
 import { OrganizationConstantType, SECRET_VALUE_MASK } from './constants';
@@ -81,18 +81,41 @@ export class OrganizationConstantsUtilService implements IOrganizationConstantsU
     type: OrganizationConstantType,
     manager?: EntityManager
   ): Promise<OrgEnvironmentConstantValue | null> {
-    return await dbTransactionWrap(async (manager: EntityManager) => {
-      const constant = await this.organizationConstantRepository.findOneByNameOrganizationIdAndType(
-        constantName,
-        organizationId,
-        type
-      );
-      if (!constant) return null;
+    const envId = await this.environmentIdOrDefault(organizationId, environmentId, manager);
+    return this.findEnvironmentValue(constantName, organizationId, envId, type, manager);
+  }
 
-      return manager.findOneOrFail(OrgEnvironmentConstantValue, {
-        where: { organizationConstantId: constant.id, environmentId },
-      });
-    }, manager);
+  // Some callers send no environment, such as the OAuth callback. Data source options then come from the
+  // default environment, so constants must too.
+  protected async environmentIdOrDefault(
+    organizationId: string,
+    environmentId?: string,
+    manager?: EntityManager
+  ): Promise<string> {
+    return environmentId || (await this.appEnvironmentUtilService.get(organizationId, null, false, manager)).id;
+  }
+
+  // One statement, no transaction: queries resolve many constants at once, and a lookup that holds one pool
+  // connection while it asks for another starves the pool.
+  protected async findEnvironmentValue(
+    constantName: string,
+    organizationId: string,
+    environmentId: string,
+    type: OrganizationConstantType,
+    manager?: EntityManager
+  ): Promise<OrgEnvironmentConstantValue | null> {
+    const constant = await (manager || getConnectionInstance().manager)
+      .createQueryBuilder(OrganizationConstant, 'constant')
+      .leftJoinAndSelect('constant.orgEnvironmentConstantValues', 'value', 'value.environmentId = :environmentId', {
+        environmentId,
+      })
+      .where('constant.organizationId = :organizationId AND constant.constantName = :constantName', {
+        organizationId,
+        constantName,
+      })
+      .andWhere('constant.type = :type', { type })
+      .getOne();
+    return constant?.orgEnvironmentConstantValues[0] ?? null;
   }
 
   async deleteOrgEnvironmentConstant(

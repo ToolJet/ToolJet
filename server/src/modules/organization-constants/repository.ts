@@ -65,13 +65,6 @@ export class OrganizationConstantRepository extends Repository<OrganizationConst
     });
   }
 
-  async findOneByNameAndOrganizationId(constantName: string, organizationId: string) {
-    return this.findOne({
-      where: { constantName, organizationId },
-      relations: ['orgEnvironmentConstantValues'],
-    });
-  }
-
   async findByEnvironment(organizationId: string, environmentId: string, type?: OrganizationConstantType) {
     const whereCondition: any = {
       organizationId,
@@ -87,17 +80,6 @@ export class OrganizationConstantRepository extends Repository<OrganizationConst
 
     return this.find({
       where: whereCondition,
-      relations: ['orgEnvironmentConstantValues'],
-    });
-  }
-
-  async findOneByNameOrganizationIdAndType(
-    constantName: string,
-    organizationId: string,
-    type: OrganizationConstantType
-  ) {
-    return this.findOne({
-      where: { constantName, organizationId, type },
       relations: ['orgEnvironmentConstantValues'],
     });
   }
