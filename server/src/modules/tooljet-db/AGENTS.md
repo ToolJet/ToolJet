@@ -174,6 +174,9 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   inserting migration's display settings survive); `targetRelation` and any FK sibling must already be
   committed/visible (a crash before `applyMigrations` runs is self-healing via retry, not stuck); a
   replayed `serial` column always starts its sequence at 1 (fine for schema-only replay).
+- Workspace connections (`createTooljetDatabaseConnection`) log in as the workspace's role, also when
+  `TOOLJET_DB_URL` is set: the driver prefers the URL's login, so the helper puts the role's login in the URL.
+  With SQL mode off there is no such role and the URL's login stays.
 - A physical table is owned by `user_<organizationId>`, never the TJDB admin —
   `transferTableOwnershipToTenant` runs after every physical `CREATE TABLE` (`applyCreateTable`,
   migration B's `LIKE`-clone, `replayBaselineMigration`); Postgres requires ownership, not a grant, to
