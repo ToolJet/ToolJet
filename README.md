@@ -112,6 +112,7 @@ You can use ToolJet Cloud for a fully managed solution. If you want to self-host
 | Azure AKS (Kubernetes) | [Link](https://docs.tooljet.com/docs/setup/kubernetes-aks)   |
 | Azure Container | [Link](https://docs.tooljet.com/docs/setup/azure-container)   |
 | Google Cloud Run  | [Link](https://docs.tooljet.com/docs/setup/google-cloud-run)   |
+| Appdonia | [Link](https://appdonia.com/self-host/tooljet)   |
 | Deploying ToolJet client  | [Link](https://docs.tooljet.com/docs/setup/client)   |
 | Deploying ToolJet on a Subpath  | [Link](https://docs.tooljet.com/docs/setup/tooljet-subpath/)   |
 
