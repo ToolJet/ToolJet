@@ -56,6 +56,14 @@ The changes made in the query panel will be saved automatically.
 
 <img className="screenshot-full" src="/img/v2-beta/app-builder/querypanel/newui3/queryeditor-v2.png" alt="Query Panel" style={{marginBottom:'15px'}} />
 
+### Code suggestions and diagnostics
+
+Query option fields suggest values inside `{{ }}` bindings. In a SQL editor, open a binding to browse these values. In a JavaScript editor, type a reference to browse values, actions, and query functions, or place the cursor inside an action call to see its arguments and accepted choices.
+
+An amber underline marks a binding warning, such as a misspelled query key or an action argument with the wrong type. Use **Ignore** on the underline to hide the same warning throughout this app. The **Binding warnings** switch in the Runtime Drawer's **Debugger** applies to every app on this browser. Use **Reset** there to restore ignored warnings for the current app.
+
+A red underline marks a reference, expression, or literal action argument that CodeHinter can verify is wrong. Hover over it to see the message and **Change to …** when a single close match exists. Hovering over a query reference can show whether it has run. Select **Run** and confirm to execute the query using its current settings.
+
 ### Query Name
 
 Apart from the query editor, the query name is displayed at the top of the query panel. Click on it to make edits and customize the query name as needed.

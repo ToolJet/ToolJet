@@ -451,6 +451,7 @@ export const fileinputConfig = {
       params: [
         {
           handle: 'disable',
+          argName: 'visible',
           displayName: 'Value',
           defaultValue: '{{false}}',
           type: 'toggle',

@@ -111,6 +111,8 @@ const QueryCodeEditorTab = ({ queryId, ownerDocument, flushRef }) => {
           type="multiline"
           initialValue={getQueryCode(query.kind, query.options) ?? ''}
           lang={codeField.lang}
+          queryId={query.id}
+          fieldKey={codeField.key}
           height={`calc(100vh - ${HEADER_HEIGHT_PX}px)`}
           className="query-hinter"
           onInputChange={scheduleCommit}

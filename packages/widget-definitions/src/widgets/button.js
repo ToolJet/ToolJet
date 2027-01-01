@@ -257,12 +257,14 @@ export const buttonConfig = {
     {
       handle: 'setText',
       displayName: 'Set text',
-      params: [{ handle: 'text', displayName: 'Text', defaultValue: 'New Text' }],
+      params: [{ handle: 'text', displayName: 'Text', defaultValue: 'New Text', jsType: 'string' }],
     },
     {
       handle: 'setVisibility',
       displayName: 'Set visibility',
-      params: [{ handle: 'disable', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' }],
+      params: [
+        { handle: 'disable', argName: 'visible', displayName: 'Value', defaultValue: '{{false}}', type: 'toggle' },
+      ],
     },
     {
       handle: 'setDisable',

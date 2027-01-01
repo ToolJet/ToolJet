@@ -69,7 +69,8 @@ test.each([
   await session.user.paste(text);
 
   expect(editor).toHaveTextContent(text);
-  expect(screen.getByText(type)).toBeVisible();
+  // The field's own preview card names the kind too, so read the panel's label.
+  expect(within(container.querySelector('.variables-preview-type')).getByText(type)).toBeVisible();
   expect(container.querySelector('[data-cy="variable-value-preview"]')).toHaveTextContent(String(expected));
   await session.user.click(screen.getByRole('button', { name: 'Create variable' }));
 

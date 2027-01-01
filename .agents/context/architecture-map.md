@@ -31,6 +31,7 @@ graph LR
 | `frontend/src/index.jsx` | Browser bootstrap and Sentry-wrapped React root. |
 | `frontend/src/RootRouter.jsx::RootRouter` | Root bundle split: `/applications/*` and `/embed-apps/*` load `ViewerApp`; other routes load the main app. |
 | `frontend/src/App/App.jsx::AppComponent` | Dashboard/editor/settings router and instance/workspace initialization. |
+| `frontend/src/AppBuilder/CodeEditor/extensions/` | CodeMirror extensions for field diagnostics, suggestions, hover cards, and argument hints. Reads existing App Builder state and tracks query runs separately from exposed values. Stores the personal binding-warning switch and app-specific ignores in browser storage. |
 | `frontend/src/AppBuilder/` | Zustand-based visual editor and viewer runtime: canvas, component rendering, expression resolution, events, actions, and query state. |
 | `frontend/src/ViewerApp.jsx` | Lightweight released/embedded-app router and app-scoped authentication routes. |
 | `server/src/main.ts::bootstrap` | Nest application bootstrap, middleware, `/api` prefix, validation, security headers, observability, and HTTP/WebSocket listener. |

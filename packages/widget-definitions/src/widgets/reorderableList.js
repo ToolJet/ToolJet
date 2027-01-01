@@ -147,6 +147,7 @@ export const reorderableListConfig = {
       params: [
         {
           handle: 'disable',
+          argName: 'visible',
           displayName: 'Value',
           defaultValue: '{{false}}',
           type: 'toggle',

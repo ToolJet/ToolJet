@@ -3,6 +3,8 @@ import { removeNestedDoubleCurlyBraces } from '@/_helpers/utils';
 import { getLastDepth, getLastSubstring } from './autocompleteUtils';
 import { syntaxTree } from '@codemirror/language';
 
+export const compareCompletionsToday = (a, b) => a.section.rank - b.section.rank && a.label.localeCompare(b.label);
+
 /**
  * Collects all unique JS method hints from all field types
  * @param {Object} hints - The hints object containing jsHints
@@ -20,6 +22,7 @@ const collectUniqueJSMethodHints = (hints) => {
   }));
 };
 
+/** @param {string | null} [originalQueryInput] */
 export const getAutocompletion = (input, fieldType, hints, totalReferences = 1, originalQueryInput = null) => {
   if (!input.startsWith('{{') || !input.endsWith('}}')) return [];
 
