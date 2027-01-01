@@ -23,6 +23,7 @@ const CustomDatePickerHeader = (props) => {
     nextYearButtonDisabled,
     datepickerMode = 'date',
     datepickerSelectionType = 'single',
+    monthsShown = 2,
     monthDate,
     customHeaderCount,
     setDatePickerMode,
@@ -220,7 +221,7 @@ const CustomDatePickerHeader = (props) => {
             </div>
           )}
         </div>
-        {(!(datepickerSelectionType === 'range' && customHeaderCount === 0) ||
+        {(!(datepickerSelectionType === 'range' && customHeaderCount === 0 && monthsShown > 1) ||
           (datepickerSelectionType === 'range' && datepickerMode === 'year')) && (
           <button
             type="button"

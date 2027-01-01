@@ -5,7 +5,7 @@ title: Mobile layout
 
 # Mobile layout
 
-Mobile layout is activated when the width of the window is less than 600px.
+Mobile layout is activated when the width of the window is less than 600px. Apps opened in the ToolJet mobile app always use the mobile layout, on tablets too.
 
 :::tip
 Widgets can be shown on desktop, mobile, or both.

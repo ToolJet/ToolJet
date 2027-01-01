@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { useDocumentPress, useTouchTap } from '@/AppBuilder/_hooks/useTouchTap';
+import { useMenuPlacement } from '@/AppBuilder/_hooks/useMenuPlacement';
 import Select from 'react-select';
 import SolidIcon from '@/_ui/Icon/SolidIcons';
 import { CustomMenuList } from './CustomMenuList';
@@ -28,21 +30,26 @@ export const CountrySelect = ({ value, onChange, options, dataCy, ...rest }) => 
   const isComponentSelected = selectedComponents.length === 1 && selectedComponents[0] === componentId;
   const setSelectedComponents = useStore((state) => state.setSelectedComponents);
 
-  useEffect(() => {
-    const handleClickOutside = (event) => {
+  useDocumentPress(
+    (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setMenuIsOpen(false);
       }
-    };
+    },
+    { enabled: menuIsOpen, capture: false }
+  );
+  const menuPlacementProps = useMenuPlacement(menuIsOpen, dropdownRef, 'bottom');
 
-    if (menuIsOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
+  const toggleMenuInViewMode = () => {
+    if (mode !== 'edit' && !disabledState && isCountryChangeEnabled) {
+      setMenuIsOpen((prev) => !prev);
     }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [menuIsOpen]);
+  };
+  // react-select cancels `touchend` on its control, so a tap sends no click.
+  const tapHandlers = useTouchTap((event) => {
+    if (event.cancelable) event.preventDefault();
+    toggleMenuInViewMode();
+  });
 
   const customStyles = {
     container: (provided) => ({
@@ -103,12 +110,8 @@ export const CountrySelect = ({ value, onChange, options, dataCy, ...rest }) => 
   };
   return (
     <div
-      onClick={() => {
-        // Use onClick to toggle dropdown in view mode (normal way)
-        if (mode !== 'edit' && !disabledState && isCountryChangeEnabled) {
-          setMenuIsOpen((prev) => !prev);
-        }
-      }}
+      onClick={toggleMenuInViewMode}
+      {...tapHandlers}
       onMouseDownCapture={(e) => {
         // Use onMouseDownCapture to toggle dropdown in edit mode (fix: to prevent unexpected behaviour)
         if (mode === 'edit') {
@@ -158,6 +161,7 @@ export const CountrySelect = ({ value, onChange, options, dataCy, ...rest }) => 
         darkMode={darkMode}
         isDisabled={disabledState}
         menuIsOpen={menuIsOpen}
+        {...menuPlacementProps}
         classNamePrefix={`country-${componentId}`}
       />
     </div>

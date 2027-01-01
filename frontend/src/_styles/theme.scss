@@ -9103,6 +9103,10 @@ tbody {
 
   .modal-dialog {
     width: 376px;
+    // On narrow screens, make the card smaller and keep 16px at each side.
+    max-width: calc(100vw - 32px);
+    margin-left: auto;
+    margin-right: auto;
   }
 
   .cursor-pointer {
