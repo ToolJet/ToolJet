@@ -24,6 +24,8 @@ export type GitSyncErrorCode =
   | 'RATE_LIMITED'
   | 'PUSH_CONFLICT'
   | 'PULL_CONFLICTS'
+  // The rest was pulled; these ToolJet Database tables weren't.
+  | 'TABLES_NOT_PULLED'
   | 'TAG_EXISTS'
   | 'NOT_FOUND'
   | 'NETWORK_ERROR'
@@ -108,6 +110,8 @@ export interface WorkspacePullDetails {
   resulting_sha: string | null;
   resources_pulled: Array<GitSyncResourceRef & { change: GitSyncChange; outcome: GitSyncPullOutcome }>;
   conflicts: GitSyncConflict[];
+  /** Set when ToolJet Database tables were left as they were. */
+  tables_not_pulled?: Array<{ id: string; name: string; reason: string }>;
   counts: GitSyncCounts;
 }
 

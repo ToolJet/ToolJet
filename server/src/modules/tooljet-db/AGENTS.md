@@ -402,8 +402,8 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   edit committing ToolJet Database first (`edit_table`, `drop_column`, `edit_column`) must take `lockRegistryRow`
   before its DDL; a new one has to do the same.
 - A table failing to pull or copy does not fail branch creation: the job data keeps the list for the
-  notification, and `lastSyncedCommit` stays unset so a pull is not skipped as up to date (a push or an
-  auto-sync pull does not set it while it is unset). A pull of a non-default branch with no `lastSyncedCommit`
+  notification, and `lastSyncedCommit` stays unset so a pull is not skipped as up to date (a push does
+  not set it while it is unset). A pull of a non-default branch with no `lastSyncedCommit`
   copies again; a table with any relation on the branch, dropped too, is skipped. There a failed copy is reported
   the same way and the rest of the pull goes on; a failure in git's tables still stops it.
 - Branches in use at upgrade (`created_by` set, or an app version on them) get the same empty copies from data
@@ -495,6 +495,11 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
   - A new branch, or one on its first pull, swaps the snapshot it got from git for the default branch's history up to that schema (`takeDefaultHistories`): the default branch can't push, so only a branch can bring that history to git.
   - Once git has a line on top of the snapshot, both sides have a history and the pull refuses the table.
 - A revert pair git carries is recorded applied without running, only after replay succeeds.
+- **Raw SQL from git runs only when a person asks for it.** Replay needs `RequestContext.isAttended`, set by `@Attended()`
+  on the routes that bring tables in (pull, app import, clone, templates), by the jobs a user started, and by promote
+  and push. It is off by default: an auto-sync pull, a tag webhook or opening an app leaves the table as it is, and
+  `assertNoSqlToRun` throws `WaitingTableException`. Mark a new route only when a person uses it to bring tables in.
+  A queue doesn't carry the scope, so the job sets it again.
 - **No raw SQL while SQL mode is disabled** (`isSQLModeDisabled()`: Cloud, or `TJDB_SQL_MODE_DISABLE=true`). Writing
   and reverting are refused first thing (400). Replay is refused by `assertNoSqlToRun`: `applyMigrations` calls it
   before recording anything, so a new caller is covered, and one that changes anything ahead of the replay (a revived

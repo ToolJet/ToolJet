@@ -24,6 +24,21 @@ export class RequestContext {
     return this.tjdbCls.getStore();
   }
 
+  // Separate for the same reason, and off unless set: an entry nobody thought of leaves SQL from git waiting.
+  private static attendedCls = new AsyncLocalStorage<true>();
+
+  /**
+   * Inside `fn` a person asked for this work, so raw SQL that came from git may run. Set only where work enters, and
+   * not where a pull by a user and opening an app share code. A queue doesn't carry it: the job sets it again.
+   */
+  static runAttended<T>(fn: () => T): T {
+    return this.attendedCls.run(true, fn);
+  }
+
+  static get isAttended(): boolean {
+    return !!this.attendedCls.getStore();
+  }
+
   static get currentContext() {
     return this.cls.getStore();
   }

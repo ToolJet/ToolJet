@@ -7,6 +7,8 @@ import {
   ConflictException,
   Logger,
 } from '@nestjs/common';
+import { WaitingTableException } from '../exceptions/waiting-table.exception';
+import { RequestContext } from '@modules/request-context/service';
 import {
   Connection,
   EntityManager,
@@ -3875,14 +3877,13 @@ export class TooljetDbTableOperationsService {
     );
   }
 
-  /** A raw SQL line can't run while SQL mode is disabled. */
+  /** A raw SQL line can't run while SQL mode is disabled, and otherwise only where a person asked for it. */
   assertNoSqlToRun(migrations: { kind: string; name?: string | null }[]): void {
-    if (!isSQLModeDisabled()) return;
     const rawSql = migrations.find((migration) => migration.kind === 'raw_sql');
     if (!rawSql) return;
-    throw new BadRequestException(
-      `"${rawSql.name ?? 'Raw SQL migration'}" is a SQL migration, and SQL mode is disabled`
-    );
+    const name = rawSql.name ?? 'Raw SQL migration';
+    if (isSQLModeDisabled()) throw new BadRequestException(`"${name}" is a SQL migration, and SQL mode is disabled`);
+    if (!RequestContext.isAttended) throw new WaitingTableException(name);
   }
 
   /**

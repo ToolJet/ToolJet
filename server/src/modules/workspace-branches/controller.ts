@@ -35,6 +35,7 @@ import { MODULES } from '@modules/app/constants/modules';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FeatureAbilityGuard } from './ability/guard';
 import { IdempotencyInterceptor } from '@modules/idempotency/interceptor';
+import { Attended } from '@modules/tooljet-db/interceptors/attended.interceptor';
 
 @InitModule(MODULES.WORKSPACE_BRANCHES)
 @Controller('workspace-branches')
@@ -100,6 +101,7 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
     return this.workspaceBranchService.pushWorkspace(user.organizationId, dto, user);
   }
 
+  @Attended()
   @InitFeature(FEATURE_KEY.PULL_WORKSPACE)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Post('pull')
@@ -122,6 +124,7 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
     return this.workspaceBranchService.resolveConflicts(user.organizationId, dto.resolutions, dto.branchId);
   }
 
+  @Attended()
   @InitFeature(FEATURE_KEY.PULL_APP)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Post('pull-app')
@@ -137,6 +140,7 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
     );
   }
 
+  @Attended()
   @InitFeature(FEATURE_KEY.PULL_MODULE)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Post('pull-module')

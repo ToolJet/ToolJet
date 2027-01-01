@@ -22,6 +22,7 @@ import { FeatureAbilityGuard } from './ability/guard';
 import { FEATURE_KEY } from './constants';
 import { TemplateDefaultNameQueryDto, TemplateDefaultNameResponseDto, TemplateListResponseDto } from './dto';
 import { TjdbBranchScope } from '@modules/tooljet-db/interceptors/tjdb-branch.interceptor';
+import { Attended } from '@modules/tooljet-db/interceptors/attended.interceptor';
 
 @InitModule(MODULES.TEMPLATES)
 @Controller('library_apps')
@@ -29,6 +30,7 @@ import { TjdbBranchScope } from '@modules/tooljet-db/interceptors/tjdb-branch.in
 export class TemplateAppsController {
   constructor(protected templatesService: TemplatesService) {}
 
+  @Attended()
   @InitFeature(FEATURE_KEY.CREATE_LIBRARY_APP)
   @Post()
   @UseGuards(JwtAuthGuard, AppCountGuard, FeatureAbilityGuard)
@@ -50,6 +52,7 @@ export class TemplateAppsController {
     return newApp;
   }
 
+  @Attended()
   @InitFeature(FEATURE_KEY.CREATE_SAMPLE_APP)
   @Get('sample-app')
   @UseGuards(JwtAuthGuard, AppCountGuard, FeatureAbilityGuard)
@@ -58,6 +61,7 @@ export class TemplateAppsController {
   }
 
   // Unused: onboarding no longer creates a sample app. Kept until the removal is confirmed.
+  @Attended()
   @InitFeature(FEATURE_KEY.CREATE_SAMPLE_ONBOARD_APP)
   @Get('sample-onboard-app')
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)

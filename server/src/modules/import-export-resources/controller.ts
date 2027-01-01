@@ -16,6 +16,7 @@ import { FeatureAbilityGuard as DataSourceFeatureAbilityGuard } from './ability/
 import { FEATURE_KEY } from './constants';
 import { ResourceCountGuard } from '@modules/licensing/guards/resourceCount.guard';
 import { TjdbBranchScope } from '@modules/tooljet-db/interceptors/tjdb-branch.interceptor';
+import { Attended } from '@modules/tooljet-db/interceptors/attended.interceptor';
 
 @Controller({
   path: 'resources',
@@ -40,6 +41,7 @@ export class ImportExportResourcesController {
     };
   }
 
+  @Attended()
   @InitFeature(FEATURE_KEY.APP_RESOURCE_IMPORT)
   @UseGuards(
     JwtAuthGuard,
@@ -61,6 +63,7 @@ export class ImportExportResourcesController {
     return { imports, success: true };
   }
 
+  @Attended()
   @InitFeature(FEATURE_KEY.APP_RESOURCE_CLONE)
   @UseGuards(JwtAuthGuard, ResourceCountGuard, AppFeatureAbilityGuard, DataSourceFeatureAbilityGuard)
   @Post('/clone')

@@ -81,9 +81,9 @@ export function uniqueEmail(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@tooljet.io`;
 }
 
-/** ToolJet Database refuses to guess a branch: a spec calling its services directly has to name one. */
+/** As behind a route a person uses: ToolJet Database refuses to guess a branch, and runs git's SQL only when asked. */
 export function withTjdbBranch<T>(fn: () => T, branch: TjdbBranch = DEFAULT_BRANCH): T {
-  return RequestContext.runWithTjdbBranch(branch, fn);
+  return RequestContext.runAttended(() => RequestContext.runWithTjdbBranch(branch, fn));
 }
 
 /** `service` with every method call running on the default branch, as it would behind an entry point. */
