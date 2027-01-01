@@ -165,6 +165,7 @@ Context is layered — the closest file to the code you're changing wins:
 | `AGENTS.md` (this file)                 | Repo-wide architecture, editions, structure                                            |
 | `.agents/context/product-map.md`        | Public product capabilities, users, journeys, and business rules                       |
 | `.agents/context/architecture-map.md`   | Public system components, data flows, integrations, and failure modes                  |
+| `.agents/context/security.md`           | Security rules by kind of change, for authors and reviewers                            |
 | `UBIQUITOUS_LANGUAGE.md`                | Canonical domain glossary                                                              |
 | `server/AGENTS.md`                      | Backend + testing conventions                                                          |
 | `server/docs/MIGRATION_FLOW.md`         | How migrations **run**: phases, multi-pod locks, upgrade gate, runbook                 |

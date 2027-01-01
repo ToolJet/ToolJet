@@ -57,6 +57,7 @@ ESLINT_USE_FLAT_CONFIG=false npm run lint   # as CI does
 
 ## Invariants & gotchas
 
+- **Security:** connectors handle user-supplied hosts, options, SQL values and credentials. Follow sections 3 to 6 of `.agents/context/security.md`; the same rules apply to `plugins/packages/`. Each connector checks every address it connects to in its own code: Outbound addresses in `.agents/skills/create-plugin/references/backend.md`.
 - The OpenRouter V2 manifest uses the `encrypted-headers` widget for connection headers that may contain API keys. The option is a string listed in `tj:encrypted`. The connector receives a JSON array of name/value pairs after decryption. Older saved connections omit the option.
 
 - **OAuth widget:** new plugins use `"type": "react-component-oauth"` in `manifest.json` properties. marketplace plugins use it; none use `react-component-oauth-authentication`. That older name is used only by built-in connectors in `plugins/packages/` (restapi, graphql, grpc, grpcv2) and is not handled by `frontend/src/_components/DynamicFormV2.jsx`, which handles only `react-component-oauth`.

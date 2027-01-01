@@ -24,9 +24,10 @@ export default class Example implements QueryService {
   `validateUrlForSSRF`, …).
 - `sourceOptions` keys are the manifest `properties` keys; `queryOptions` keys are the
   operations.json keys.
-- Failures: `throw new QueryError(message, description, data)`. The user sees the description;
-  include the provider's error. `data` is `Record<string, unknown>` (`common/lib/query.error.ts`),
-  so wrap an `unknown` body (`body as object` fails with TS2345):
+- Failures: `throw new QueryError(message, description, data)`. The user sees the description and
+  `data`; include the provider's error message and response body, never the caught error object,
+  which can hold the request headers and credentials. `data` is `Record<string, unknown>`
+  (`common/lib/query.error.ts`), so wrap an `unknown` body (`body as object` fails with TS2345):
 
   ```ts
   throw new QueryError('Query could not be completed', `HTTP ${res.status}`, { status: res.status, body });
@@ -47,13 +48,39 @@ export default class Example implements QueryService {
   Install what the code imports before verifying.
 - A maintained vendor SDK is fine when it saves real work (auth signing, pagination). No axios or
   node-fetch next to `got`.
-- If the user supplies the base URL, call `validateUrlForSSRF(url)` before requesting it (see
-  `marketplace/plugins/servicenow/lib/index.ts`).
+- If a user value can change where the plugin connects, follow Outbound addresses below.
 - API on several fixed hosts: constants in `index.ts`, picked per operation, no manifest field
   (`marketplace/plugins/hugging_face/lib/index.ts`). Add a manifest field only for a host the user
   chooses: region or sandbox vs production as a `dropdown` (`fedex` `base_url`), or a self-hosted
   URL. With no connection fields, drop the template's `base_url`; empty `options`, `properties`
   and `required` are valid.
+- Hosts, SQL values, connection options and TLS: sections 3 to 5 of
+  `.agents/context/security.md`.
+
+## Outbound addresses
+
+Applies to built-in connectors in `plugins/packages/` too. The plugin checks its own addresses. The
+server also checks options it knows by name, but it does not know the names a new plugin picks.
+
+1. List every option that can change the address: URL, host, subdomain, region, account, endpoint
+   override, connection string, proxy, SSH host, token URL, free-form driver options, and the path or
+   host a query can set.
+2. Build the final address first, then check that value where the connection is made, so run, test
+   and `invokeMethod` all pass through it. Two modes (manual and connection string) need the check on
+   the address the driver really uses in each.
+3. HTTP: `validateUrlForSSRF(url)` before the request (`marketplace/plugins/servicenow/lib/index.ts`),
+   and `getSSRFProtectionOptions(undefined, gotOptions)` as the `got` options, which also covers
+   redirects and the address connected to. That helper targets `got` 11; `got` 12 and later rejects
+   its `lookup` option and calls it `dnsLookup`.
+4. A fixed API host plus a path from the query: parse the final URL and refuse it when its origin is
+   not the API's.
+5. A subdomain, region or account inside a host: accept only `[A-Za-z0-9-]`, or compare the parsed
+   hostname with the expected suffix.
+6. Database and other drivers: the checked host is the one passed to the driver, or the SSH host when
+   a tunnel is on. Free-form options must not replace the host, socket, proxy or TLS settings. Private
+   hosts are allowed or refused per edition: `server/src/modules/ssrf/AGENTS.md`.
+7. Try one blocked address per option from step 1, with the real client and not a mock, and confirm it
+   is refused on both run and test.
 
 ## Mode A: hand-written operations (no `operationsMode`)
 
