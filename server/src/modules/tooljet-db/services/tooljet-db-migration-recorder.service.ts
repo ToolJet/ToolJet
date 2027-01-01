@@ -372,8 +372,9 @@ export class TooljetDbMigrationRecorderService {
 
   /**
    * Records a committed raw SQL line: the columns it left, its resulting_schema if it was authored here, and the
-   * application. Under the relation's lock and only once, or two callers would give a new column two ids. Also updates
-   * `relation.configurations`, so that what the caller saves or reads next has them.
+   * application. A replay gives a column the SQL added the id recorded where it was authored, so the column has one id in
+   * every environment, branch and workspace. Under the relation's lock and only once, or two callers would give a new
+   * column two ids. Also updates `relation.configurations`, so that what the caller saves or reads next has them.
    */
   async finishRawSql(migrationId: string, relation: InternalTableRelation, manager?: EntityManager): Promise<void> {
     const configurations = await (manager ?? this.manager).transaction(async (transactionManager) => {
@@ -392,11 +393,15 @@ export class TooljetDbMigrationRecorderService {
         where: { id: current.internalTableId },
         withDeleted: true,
       });
-      const snapshot = await this.readSnapshot(
-        findTenantSchema(organizationId),
-        current.id,
-        current.configurations?.columns?.column_names ?? {}
+      const migration = await transactionManager.findOne(InternalTableMigration, { where: { id: migrationId } });
+      const recordedColumns = (migration?.resultingSchema as TableSchemaSnapshot | null)?.columns ?? [];
+      const recordedIds = Object.fromEntries(
+        recordedColumns.filter((column) => column.uuid).map((column) => [column.name, column.uuid])
       );
+      const snapshot = await this.readSnapshot(findTenantSchema(organizationId), current.id, {
+        ...recordedIds,
+        ...current.configurations?.columns?.column_names,
+      });
       const columns = reconcileColumns(snapshot, current.configurations);
       snapshot.columns.forEach((column) => (column.uuid = columns.column_names[column.name]));
 

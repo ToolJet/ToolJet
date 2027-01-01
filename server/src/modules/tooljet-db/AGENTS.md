@@ -323,6 +323,7 @@ Builders as DDL/DML actions and to running apps as a PostgREST-backed data sourc
     the line recorded before the SQL runs, and touch no user table on that transaction before it.
   - `finishRawSql` is the only writer of a raw line's columns and `applied_at`: under the relation's lock, once. It also
     updates `configurations` on the relation object it is given.
+    A column the SQL added takes its id from the line's own `resulting_schema` on replay; only authoring mints one.
   - Settling: committed → finish; aborted → discard (replay: the application; new SQL: the migration); in progress,
     unknown (Postgres answered: other server, too old, not reached yet) or unreachable (it couldn't be asked) → left
     pending, never guessed.
