@@ -5,7 +5,7 @@ Owns git-branch operations for a workspace: list/create/switch/delete branches, 
 ## Domain terms
 
 - **Branch** — `WorkspaceBranch` entity; a git branch tracked for the org's workspace repo. One is the default branch (`isDefault`).
-- **Org lease** — a per-organization Redis lock (`tj:git-sync:lease:<orgId>`) serializing git operations across web + worker pods, since the repo clone is per-org, not per-request.
+- **Org lease** — a per-organization Redis lock (`tj:git-sync:lease:<orgId>`) serializing git operations across web + worker pods, since the repo clone is per-org, not per-request. It lasts one minute and its job renews it, so after a crash the workspace's next git job waits at most that long.
 
 ## Key files
 
