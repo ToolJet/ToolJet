@@ -76,14 +76,68 @@ function clearData(data, keys) {
   }
 }
 
-export function isEmpty(value: number | null | undefined | string) {
+const mapSizeGetter = Object.getOwnPropertyDescriptor(Map.prototype, 'size')?.get;
+const setSizeGetter = Object.getOwnPropertyDescriptor(Set.prototype, 'size')?.get;
+const fnToString = Function.prototype.toString;
+const NATIVE_OBJECT_CTOR_RE = /^function\s+Object\s*\(\s*\)\s*\{\s*\[native code\]\s*\}$/;
+const NATIVE_HAS_OWN_RE = /^function\s+hasOwnProperty\s*\(\s*\)\s*\{\s*\[native code\]\s*\}$/;
+
+function tryGetCollectionSize(value: unknown, sizeGetter?: () => number): number | undefined {
+  if (typeof sizeGetter !== 'function') return undefined;
+  try {
+    return sizeGetter.call(value);
+  } catch {
+    return undefined;
+  }
+}
+
+function isNativeNamedFn(fn: unknown, expectedName: string, pattern: RegExp): boolean {
+  if (typeof fn !== 'function') return false;
+  try {
+    return fn.name === expectedName && pattern.test(fnToString.call(fn));
+  } catch {
+    return false;
+  }
+}
+
+function isRealObjectPrototype(obj: unknown): boolean {
+  if (obj === Object.prototype) return true;
+  if (typeof obj !== 'object' || obj === null || Object.getPrototypeOf(obj) !== null) return false;
+  const ctorDesc = Object.getOwnPropertyDescriptor(obj, 'constructor');
+  const hasOwnDesc = Object.getOwnPropertyDescriptor(obj, 'hasOwnProperty');
+  const ctorFn = ctorDesc?.value;
   return (
-    value === undefined ||
-    value === null ||
-    !isNaN(value as number) ||
-    (typeof value === 'object' && Object.keys(value).length === 0) ||
-    (typeof value === 'string' && value.trim().length === 0)
+    ctorDesc?.enumerable === false &&
+    hasOwnDesc?.enumerable === false &&
+    isNativeNamedFn(ctorFn, 'Object', NATIVE_OBJECT_CTOR_RE) &&
+    ctorFn.prototype === obj &&
+    Object.getOwnPropertyDescriptor(ctorFn, 'prototype')?.writable === false &&
+    isNativeNamedFn(hasOwnDesc?.value, 'hasOwnProperty', NATIVE_HAS_OWN_RE)
   );
+}
+
+export function isEmpty(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value === 'string') return value.trim().length === 0;
+  if (typeof value === 'number' || typeof value === 'boolean') return false;
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'object') {
+    const mapSize = tryGetCollectionSize(value, mapSizeGetter);
+    if (mapSize !== undefined) return mapSize === 0;
+
+    const setSize = tryGetCollectionSize(value, setSizeGetter);
+    if (setSize !== undefined) return setSize === 0;
+
+    if (isRealObjectPrototype(value)) return false;
+
+    const proto = Object.getPrototypeOf(value);
+    if (proto === null || isRealObjectPrototype(proto)) {
+      if (Symbol.toStringTag in (value as object)) return false;
+      return Object.keys(value as Record<string, unknown>).length === 0;
+    }
+    return false;
+  }
+  return false;
 }
 
 export const getCurrentToken = (isMultiAuthEnabled: boolean, tokenData: any, userId: string, isAppPublic: boolean) => {
