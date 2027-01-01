@@ -93,12 +93,10 @@ const OAuthWrapper = ({
       .then((data) => {
         localStorage.setItem('sourceWaitingForOAuth', 'newSource');
         localStorage.setItem('currentAppEnvironmentIdForOauth', currentAppEnvironmentId);
-        optionchanged('provider', provider).then(() => {
-          optionchanged('oauth2', true);
-          if (plugin_id) {
-            optionchanged('plugin_id', plugin_id);
-          }
-        });
+
+        optionchanged('provider', provider)
+          .then(() => optionchanged('oauth2', true))
+          .then(() => plugin_id && optionchanged('plugin_id', plugin_id));
         setAuthStatus('waiting_for_token');
         window.open(data.url);
       })
