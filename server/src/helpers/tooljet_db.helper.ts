@@ -9,6 +9,17 @@ import * as crypto from 'crypto';
 import { Parser as SqlParser } from 'node-sql-parser/build/postgresql';
 
 /**
+ * The connection URL with its login replaced. The Postgres driver reads the login from the URL (user
+ * part or query parameters) and lets it win over `username` and `password`, so those alone change nothing.
+ */
+function connectionUrlWithLogin(connectionUrl: string, dbUser: string, password: string): string {
+  const login = `${encodeURIComponent(dbUser)}:${encodeURIComponent(password)}@`;
+  return connectionUrl
+    .replace(/([?&])(?:user|password)=[^&#]*/g, '$1')
+    .replace(/^([^:]+:\/\/)(?:[^/?#]*@)?/, (_match, scheme: string) => `${scheme}${login}`);
+}
+
+/**
  * Creates a custom tooljet database connection using a tenant user, for the respective workspace.
  *
  * NOTE: Make sure to destroy the initialized database connection.
@@ -24,8 +35,11 @@ export async function createTooljetDatabaseConnection(
   dbUser: string,
   dbSchema: string
 ): Promise<{ tooljetDbTenantConnection: DataSource; tooljetDbTenantManager: EntityManager }> {
+  const { url: connectionUrl } = tooljetDbOrmconfig as { url?: string };
   const tooljetDbTenantConnection = new DataSource({
     ...tooljetDbOrmconfig,
+    // With SQL mode off workspaces have no role of their own, so the URL keeps its login.
+    ...(connectionUrl && !isSQLModeDisabled() && { url: connectionUrlWithLogin(connectionUrl, dbUser, password) }),
     schema: dbSchema,
     username: dbUser,
     password: password,
