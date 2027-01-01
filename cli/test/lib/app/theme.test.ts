@@ -39,9 +39,18 @@ describe('tooljet app init: the theme', () => {
       'var(--tj-brand, #4368e3)',
       'var(--tj-brand, #4368e3)',
     ]);
-    expect(theme).to.match(/--primary-foreground: var\(--tj-on-brand, #ffffff\);/);
     expect(globals).not.to.contain('--primary: var(--tj-brand, #111827)');
     expect(theme).not.to.contain('220.9 39.3%');
+  });
+
+  it('uses automatic brand contrast in both modes and theme classes on both starter cards', () => {
+    const read = scaffold();
+    const foregrounds = [...read('styles/theme.css').matchAll(/^\s*--primary-foreground: ([^;]+);/gm)];
+    expect(foregrounds.map((match) => match[1])).to.deep.equal([
+      'var(--tj-on-brand, #ffffff)',
+      'var(--tj-on-brand, #ffffff)',
+    ]);
+    expect(read('src/App/index.tsx').match(/tj-rounded-large tj-shadow-b100/g)).to.have.length(2);
   });
 
   it('stops animations and transitions under prefers-reduced-motion, in the CSS the app is built from', () => {

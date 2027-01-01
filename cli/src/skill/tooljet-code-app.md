@@ -35,11 +35,32 @@ sign-in, permissions, environments, data sources and queries; the code calls que
 3. User and environment: `ToolJet.useGlobals()` (`currentUser.name`, `currentUser.groups`, `environment.name`).
 4. UI: the kit in `frontend/src/components/ui/*` and Tailwind classes (`bg-primary`, `bg-primary/10`,
    `text-muted-foreground`, `bg-page`). Colours come from the ToolJet theme picked in the app's settings:
-   `frontend/styles/theme.css` maps every token to it (`--primary: var(--tj-brand, ...)`), live, dark mode included.
-   Keep it that way and write no colours of your own (no hex, no `bg-blue-600`) unless the user asks for a brand or
-   palette; then set those tokens in `theme.css` to the colours (`--primary: #0f766e;`). Page-wide rules and library
+   `frontend/styles/theme.css` maps every token to it (`--primary: var(--tj-brand, ...)`), including live light/dark switches.
+   Keep it that way and write no colours of your own (no hex, no `bg-blue-600`) when a workspace theme supplies the palette.
+   Preserve shared themes. For new brand colours, create and apply an app-specific theme when theme tools are
+   available. For an explicitly app-local palette or unavailable theme tools, override the relevant token in
+   `theme.css` (for example `--primary: #0f766e`). Page-wide rules and library
    overrides go in `frontend/styles/global.css`, which loads last. The page has its own document, so popups and
    dialogs need no portal container.
+   Prefer Tailwind tokens such as `bg-primary`, `text-muted-foreground`, `bg-page` and `border-border` for opacity
+   and variants. For other theme colours use `tj-color-<group>-<token>` for text, `tj-bg-<group>-<token>` for backgrounds
+   and `tj-border-<group>-<token>` for borders. Examples include `tj-bg-brand-secondary` and `tj-bg-surface-surface3`.
+   Primary button text automatically contrasts with the brand. Use `tj-color-text-onSolid` only when explicitly requested.
+   Keep `hover:` and `md:` off `tj-*` classes. The case-sensitive keys are
+   `brand-primary`, `brand-secondary`, `brand-tertiary`, `text-primary`, `text-placeholder`, `text-onSolid`,
+   `surface-appBackground`, `surface-surface1`, `surface-surface2`, `surface-surface3`, `border-default`, `border-weak`,
+   `systemStatus-success`, `systemStatus-error`, `systemStatus-warning`.
+   For v2 themes, choose `tj-rounded-<id>` and `tj-shadow-<id>` for authored shapes and elevation.
+   Built-in radii are `none`, `small`, `medium`, and `large`. Shadows are `none`, `b100`, `b200`, `b300`, `b400`, and `b500`.
+   Use `tj-rounded-large tj-shadow-b100` on cards, `tj-shadow-b300` on menus, and `tj-shadow-b500` on dialogs.
+   Use a custom id only when confirmed in the selected theme and copy its case exactly (`tj-rounded-cardLarge`).
+   Keep the kit's radius on inputs and buttons. Shadcn's `--tj-radius-large` belongs to its own scale.
+   For an explicit theme item in CSS or a prop use `var(--tj-rounded-large)` or `var(--tj-shadow-b300)`.
+   Put hover or responsive rules in `frontend/styles/global.css` with these variables. Tailwind variants such
+   as `hover:tj-shadow-b300` have no effect. Use a visible focus outline on shadowed controls. Static rings share the shadow property, and
+   named radius classes also override responsive kit radius utilities.
+   Theme edits take effect on reload and mode changes update shadows live. Keep existing kit defaults on older hosts.
+   Avoid arbitrary radii, inline shadows and stock Tailwind shadows when choosing a v2 item.
    The template already stops animations and transitions under `prefers-reduced-motion: reduce`
    (`frontend/src/styles/globals.css`); keep that rule.
    Charts: Recharts through `components/ui/chart` (`<ChartContainer config={...}>` around a Recharts chart, with
