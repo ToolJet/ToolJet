@@ -44,6 +44,15 @@ import { CustomDomainCacheService } from '@modules/custom-domains/cache.service'
 import { OAUTH_TOKEN_OPTION_KEYS } from './audit-redaction';
 import { onBranch } from '@helpers/branch_scope.helper';
 
+/** A `{{prefix.name}}` reference found in an option. */
+export type TemplateReference = { template: string; prefix: string; name: string };
+
+const CONSTANT_TYPES: Record<string, OrganizationConstantType> = {
+  constants: OrganizationConstantType.GLOBAL,
+  secrets: OrganizationConstantType.SECRET,
+  'globals.server': OrganizationConstantType.SERVER,
+};
+
 @Injectable()
 export class DataSourcesUtilService implements IDataSourcesUtilService {
   constructor(
@@ -1145,56 +1154,96 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     user?: User,
     collectedSecretValues?: string[]
   ): Promise<string> {
-    const regex = /\{\{(constants|secrets)\.(.*?)\}\}/g;
+    const [resolved] = await this.resolveConstantsInTexts(
+      [str],
+      organizationId,
+      environmentId,
+      user,
+      collectedSecretValues
+    );
+    return resolved;
+  }
 
-    const matches = Array.from(str.matchAll(regex));
+  /** Like `resolveConstants` for many texts, with one lookup for all of them. Returns them in the same order. */
+  async resolveConstantsInTexts(
+    texts: string[],
+    organizationId: string,
+    environmentId: string,
+    user?: User,
+    collectedSecretValues?: string[]
+  ): Promise<string[]> {
+    return this.replaceReferences(texts, /\{\{(constants|secrets)\.(.*?)\}\}/g, (references) =>
+      this.readConstants(references, organizationId, environmentId, collectedSecretValues)
+    );
+  }
 
-    if (matches.length === 0) return str;
+  /** Replaces the references `pattern` finds with the values `read` returns. One without a value stays as it is. */
+  protected async replaceReferences(
+    texts: string[],
+    pattern: RegExp,
+    read: (references: TemplateReference[]) => Promise<Map<string, string>>
+  ): Promise<string[]> {
+    const references = new Map<string, TemplateReference>();
+    for (const text of texts) {
+      for (const [template, prefix, name] of text.matchAll(pattern)) {
+        references.set(template, { template, prefix, name });
+      }
+    }
+    if (references.size === 0) return texts;
 
-    const replacements = await Promise.all(
-      matches.map(async ([fullMatch, prefix, key]) => {
-        if (prefix !== 'constants' && prefix !== 'secrets') return fullMatch;
+    const values = await read([...references.values()]);
+    // A replacer function inserts the value as is; a plain string would read `$&`, `$'` and `$$` as patterns.
+    return texts.map((text) =>
+      text.replace(pattern, (template) => (values.has(template) ? values.get(template) : template))
+    );
+  }
 
-        const type = prefix === 'constants' ? OrganizationConstantType.GLOBAL : OrganizationConstantType.SECRET;
+  /** Values by template. Leaves out constants that do not exist or cannot be decrypted. */
+  protected async readConstants(
+    references: TemplateReference[],
+    organizationId: string,
+    environmentId: string,
+    collectedSecretValues?: string[]
+  ): Promise<Map<string, string>> {
+    const values = new Map<string, string>();
+    if (references.length === 0) return values;
 
-        // A failed lookup throws: an unresolved reference later becomes `undefined` in the query that runs.
-        const constant = await this.organizationConstantsUtilService.getOrgEnvironmentConstant(
-          key,
-          organizationId,
-          environmentId,
-          type
-        );
+    const constants = references.map(({ prefix, name }) => ({ name, type: CONSTANT_TYPES[prefix] }));
+    // A failed lookup throws: an unresolved reference later becomes `undefined` in the query that runs.
+    const found = await this.organizationConstantsUtilService.getOrgEnvironmentConstants(
+      constants,
+      organizationId,
+      environmentId
+    );
 
-        if (!constant) return fullMatch;
+    await Promise.all(
+      references.map(async ({ template, name }, index) => {
+        const constant = found[index];
+        if (!constant) return;
 
-        let resolved: string;
-        try {
-          resolved = await this.encryptionService.decryptColumnValue(
-            'org_environment_constant_values',
-            organizationId,
-            constant.value
-          );
-        } catch (error) {
-          // Unset values are stored as '', which cannot be decrypted.
-          console.error(`Error resolving constant ${key}:`, error);
-          return fullMatch;
+        let value = constant.value;
+        if (!constant.fromEnv) {
+          try {
+            value = await this.encryptionService.decryptColumnValue(
+              'org_environment_constant_values',
+              organizationId,
+              constant.value
+            );
+          } catch (error) {
+            // Unset values are stored as '', which cannot be decrypted.
+            console.error(`Error resolving constant ${name}:`, error);
+            return;
+          }
         }
 
-        if (type === OrganizationConstantType.SECRET && collectedSecretValues && typeof resolved === 'string') {
-          collectedSecretValues.push(resolved);
+        if (constants[index].type !== OrganizationConstantType.GLOBAL && typeof value === 'string') {
+          collectedSecretValues?.push(value);
         }
-
-        return resolved;
+        values.set(template, value);
       })
     );
 
-    let result = str;
-    for (let i = 0; i < matches.length; i++) {
-      // Replacer function: a plain string would read `$&` and `$'` as patterns.
-      result = result.replace(matches[i][0], () => replacements[i]);
-    }
-
-    return result;
+    return values;
   }
 
   async resolveKeyValuePair(arr, organization_id, environment_id) {
@@ -1723,63 +1772,34 @@ export class DataSourcesUtilService implements IDataSourcesUtilService {
     if (!options) return {};
     const constantMatcher = /\{\{(constants|secrets|globals.server)\..*?\}\}/g;
 
+    const fields: { holder: any; key: string | number }[] = [];
+    const collect = (holder: any, key: string | number) => {
+      constantMatcher.lastIndex = 0;
+      if (constantMatcher.test(holder[key])) fields.push({ holder, key });
+    };
+
     for (const key of Object.keys(options)) {
       const currentOption = options[key]?.['value'];
-      constantMatcher.lastIndex = 0;
 
       //! request options are nested arrays with constants and variables
       if (Array.isArray(currentOption)) {
-        for (let i = 0; i < currentOption.length; i++) {
-          const curr = currentOption[i];
-          // Handle nested arrays (like [['', '']])
-          if (Array.isArray(curr)) {
-            for (let j = 0; j < curr.length; j++) {
-              const inner = curr[j];
-              constantMatcher.lastIndex = 0;
-
-              if (constantMatcher.test(inner)) {
-                const resolved = await this.resolveConstants(
-                  inner,
-                  organizationId,
-                  environmentId,
-                  user,
-                  collectedSecretValues
-                );
-                curr[j] = resolved;
-              }
-            }
-          } else if (typeof curr === 'object' && curr !== null) {
-            // Handle nested objects in arrays (specifically for Openapi)
-            for (const objKey of Object.keys(curr)) {
-              const objValue = curr[objKey];
-              constantMatcher.lastIndex = 0;
-
-              if (constantMatcher.test(objValue)) {
-                const resolved = await this.resolveConstants(
-                  objValue,
-                  organizationId,
-                  environmentId,
-                  user,
-                  collectedSecretValues
-                );
-                curr[objKey] = resolved;
-              }
-            }
-          }
+        for (const row of currentOption) {
+          // Rows are nested arrays (like [['', '']]) or objects (specifically for Openapi)
+          if (typeof row === 'object' && row !== null) Object.keys(row).forEach((column) => collect(row, column));
         }
-      }
-
-      if (constantMatcher.test(currentOption)) {
-        const resolved = await this.resolveConstants(
-          currentOption,
-          organizationId,
-          environmentId,
-          user,
-          collectedSecretValues
-        );
-        options[key]['value'] = resolved;
+      } else if (typeof currentOption === 'string') {
+        collect(options[key], 'value');
       }
     }
+
+    const resolvedFields = await this.resolveConstantsInTexts(
+      fields.map(({ holder, key }) => holder[key]),
+      organizationId,
+      environmentId,
+      user,
+      collectedSecretValues
+    );
+    fields.forEach(({ holder, key }, index) => (holder[key] = resolvedFields[index]));
 
     const parsedOptions: Record<string, any> = {};
 

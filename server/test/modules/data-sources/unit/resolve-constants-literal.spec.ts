@@ -6,7 +6,7 @@ const SPECIAL_VALUES = ['pa$&ss', "p$'x", 'a$$b', 'a$`b'];
 function serviceWithSecret(secret: string) {
   const service: any = Object.create(DataSourcesUtilService.prototype);
   service.organizationConstantsUtilService = {
-    getOrgEnvironmentConstant: jest.fn().mockResolvedValue({ value: 'ciphertext' }),
+    getOrgEnvironmentConstants: jest.fn().mockResolvedValue([{ value: 'ciphertext' }]),
   };
   service.encryptionService = { decryptColumnValue: jest.fn().mockResolvedValue(secret) };
   return service as DataSourcesUtilService;

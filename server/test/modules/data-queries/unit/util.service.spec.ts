@@ -14,6 +14,15 @@ describe('DataQueriesUtilService', () => {
   beforeEach(async () => {
     const mockDataSourceUtilService = {
       resolveConstants: jest.fn(),
+      resolveConstantsInTexts: jest.fn((texts: string[], ...rest: [string, string]) =>
+        Promise.all(
+          texts.map((text) =>
+            /\{\{(constants|secrets|globals\.server)\./.test(text)
+              ? dataSourceUtilService.resolveConstants(text, ...rest)
+              : text
+          )
+        )
+      ),
       parseSourceOptions: jest.fn(),
       getAuthUrl: jest.fn(),
       updateOAuthAccessToken: jest.fn(),

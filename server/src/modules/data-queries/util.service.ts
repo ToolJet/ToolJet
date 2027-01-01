@@ -766,6 +766,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
   ): Promise<object> {
     const stack: any[] = [{ obj: object, key: null, parent: null }];
 
+    const strings: { obj: string; key: any; parent: any }[] = [];
+
     while (stack.length > 0) {
       const { obj, key, parent } = stack.pop();
 
@@ -786,120 +788,123 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
       }
 
       // Case 3: String
-      if (typeof obj === 'string') {
-        // Preserve newlines in the query text itself.
-        // A newline-flattened form is only used for whole-string map lookups.
-        // Flattening the query text here would collapse a multi-line query into a single line,
-        // so a leading `-- comment` would then comment out the entire query.
-        let resolvedValue = obj;
-        const flattenedForLookup = obj.replace(/\n/g, ' ');
+      if (typeof obj === 'string') strings.push({ obj, key, parent });
+    }
 
-        // a: Handle strings with both {{ }} and %% (%% - deprecated removed) TODO: CHECK IF ITS NEEDED
-        if (typeof resolvedValue === 'string' && resolvedValue.includes('{{') && resolvedValue.includes('}}')) {
-          const resolvedVar = options[flattenedForLookup];
-          if (parent && key !== null) {
-            parent[key] = resolvedVar;
-          }
+    const resolvedTexts = await this.dataSourceUtilService.resolveConstantsInTexts(
+      strings.map(({ obj }) => obj),
+      organization_id,
+      environmentId,
+      user,
+      collectedSecretValues
+    );
+
+    for (const [index, { obj, key, parent }] of strings.entries()) {
+      // Preserve newlines in the query text itself.
+      // A newline-flattened form is only used for whole-string map lookups.
+      // Flattening the query text here would collapse a multi-line query into a single line,
+      // so a leading `-- comment` would then comment out the entire query.
+      let resolvedValue = obj;
+      const flattenedForLookup = obj.replace(/\n/g, ' ');
+
+      // a: Handle strings with both {{ }} and %% (%% - deprecated removed) TODO: CHECK IF ITS NEEDED
+      if (typeof resolvedValue === 'string' && resolvedValue.includes('{{') && resolvedValue.includes('}}')) {
+        const resolvedVar = options[flattenedForLookup];
+        if (parent && key !== null) {
+          parent[key] = resolvedVar;
         }
-
-        // b: Handle {{constants.}} or {{secrets.}}
-        if (
-          (typeof resolvedValue === 'string' && resolvedValue.includes('{{constants.')) ||
-          resolvedValue.includes('{{secrets.') ||
-          resolvedValue.includes('{{globals.server.')
-        ) {
-          const resolvingConstant = await this.dataSourceUtilService.resolveConstants(
-            resolvedValue,
-            organization_id,
-            environmentId,
-            user,
-            collectedSecretValues
-          );
-          resolvedValue = resolvingConstant;
-          if (parent && key !== null) {
-            parent[key] = resolvedValue;
-          }
-        }
-
-        // SQL injection prevention: inside a SQL-mode query, bind user-supplied {{}} values as
-        // named parameters instead of interpolating them into the SQL text. Runs after (b) so
-        // constants/secrets/globals.server are already resolved server-side and never bound
-        // from client-supplied values.
-        const sqlParamConfig = SQL_PARAMETERIZED_PLUGINS[pluginKind ?? ''];
-        if (sqlParamConfig?.fields.includes(key) && sqlParamConfig.isSql(parent)) {
-          const existingParams = Array.isArray(parent.query_params) ? parent.query_params : [];
-          const binding = bindSqlParams(
-            resolvedValue,
-            options as Record<string, unknown>,
-            sqlParamConfig,
-            parent,
-            existingParams
-          );
-          if (binding) {
-            parent[key] = binding.sql;
-            parent.query_params = binding.params;
-            continue;
-          }
-        }
-
-        // d: Simple variable replacement for single {{variable}}
-        if (
-          typeof resolvedValue === 'string' &&
-          (resolvedValue.match(/^{{{.*}}}$/) || // Triple brace objects - accepts anything between {{{ }}}
-            (resolvedValue.startsWith('{{') &&
-              resolvedValue.endsWith('}}') &&
-              (resolvedValue.match(/{{/g) || [])?.length === 1)) // Single variables
-        ) {
-          resolvedValue = options[flattenedForLookup];
-          if (parent && key !== null) {
-            parent[key] = resolvedValue;
-          }
-        }
-
-        // c: Replace all occurrences of {{ }} variables
-        else if (
-          typeof resolvedValue === 'string' &&
-          resolvedValue?.match(/\{\{(.*?)\}\}/gs)?.length > 0 &&
-          !resolvedValue.match(/^\{\{[^}]*\}\}$/) // Only exclude if entire string is one template variable
-        ) {
-          const variables = resolvedValue.match(/\{\{(.*?)\}\}/gs);
-
-          for (const variable of variables || []) {
-            // Lookup keys are built from newline-flattened text (see `flattenedForLookup` above),
-            // so a variable matched across multiple lines must be flattened the same way to find it.
-            const lookupKey = variable.replace(/\n/g, ' ');
-            let replacement = (options as any)[lookupKey];
-
-            // Check if the replacement is an object
-            if (typeof replacement === 'object' && replacement !== null) {
-              // Ensure parent is a non-empty array before attempting to access its first element
-              if (Array.isArray(parent) && parent.length > 0) {
-                // Assign replacement value based on the first item in the parent array
-                replacement = replacement[parent[0]] || replacement;
-              }
-            }
-            // Check type of replacement and assign accordingly
-            if (typeof replacement === 'string' || typeof replacement === 'number') {
-              // If replacement is a string, perform the replace
-              // Replacer function: a plain string would read `$&` and `$'` as patterns.
-              resolvedValue = resolvedValue.replace(variable, () => String(replacement));
-            } else {
-              // If replacement is an object or an array, assign the whole value to resolvedValue
-              resolvedValue = resolvedValue.replace(variable, () => JSON.stringify(replacement));
-            }
-          }
-          if (parent && key !== null) {
-            parent[key] = resolvedValue;
-          }
-        }
-
-        // e: Handle strings with %%
-        // Removed code since variables are deprecated
-
-        // f: Replace all %% variables
-        //disallow strings with spaces in between '%%' eg. '%% hghgh hg %%'
-        // Removed code since variables are deprecated
       }
+
+      // b: Handle {{constants.}} or {{secrets.}}
+      if (
+        (typeof resolvedValue === 'string' && resolvedValue.includes('{{constants.')) ||
+        resolvedValue.includes('{{secrets.') ||
+        resolvedValue.includes('{{globals.server.')
+      ) {
+        resolvedValue = resolvedTexts[index];
+        if (parent && key !== null) {
+          parent[key] = resolvedValue;
+        }
+      }
+
+      // SQL injection prevention: inside a SQL-mode query, bind user-supplied {{}} values as
+      // named parameters instead of interpolating them into the SQL text. Runs after (b) so
+      // constants/secrets/globals.server are already resolved server-side and never bound
+      // from client-supplied values.
+      const sqlParamConfig = SQL_PARAMETERIZED_PLUGINS[pluginKind ?? ''];
+      if (sqlParamConfig?.fields.includes(key) && sqlParamConfig.isSql(parent)) {
+        const existingParams = Array.isArray(parent.query_params) ? parent.query_params : [];
+        const binding = bindSqlParams(
+          resolvedValue,
+          options as Record<string, unknown>,
+          sqlParamConfig,
+          parent,
+          existingParams
+        );
+        if (binding) {
+          parent[key] = binding.sql;
+          parent.query_params = binding.params;
+          continue;
+        }
+      }
+
+      // d: Simple variable replacement for single {{variable}}
+      if (
+        typeof resolvedValue === 'string' &&
+        (resolvedValue.match(/^{{{.*}}}$/) || // Triple brace objects - accepts anything between {{{ }}}
+          (resolvedValue.startsWith('{{') &&
+            resolvedValue.endsWith('}}') &&
+            (resolvedValue.match(/{{/g) || [])?.length === 1)) // Single variables
+      ) {
+        resolvedValue = options[flattenedForLookup];
+        if (parent && key !== null) {
+          parent[key] = resolvedValue;
+        }
+      }
+
+      // c: Replace all occurrences of {{ }} variables
+      else if (
+        typeof resolvedValue === 'string' &&
+        resolvedValue?.match(/\{\{(.*?)\}\}/gs)?.length > 0 &&
+        !resolvedValue.match(/^\{\{[^}]*\}\}$/) // Only exclude if entire string is one template variable
+      ) {
+        const variables = resolvedValue.match(/\{\{(.*?)\}\}/gs);
+
+        for (const variable of variables || []) {
+          // Lookup keys are built from newline-flattened text (see `flattenedForLookup` above),
+          // so a variable matched across multiple lines must be flattened the same way to find it.
+          const lookupKey = variable.replace(/\n/g, ' ');
+          let replacement = (options as any)[lookupKey];
+
+          // Check if the replacement is an object
+          if (typeof replacement === 'object' && replacement !== null) {
+            // Ensure parent is a non-empty array before attempting to access its first element
+            if (Array.isArray(parent) && parent.length > 0) {
+              // Assign replacement value based on the first item in the parent array
+              replacement = replacement[parent[0]] || replacement;
+            }
+          }
+          // Check type of replacement and assign accordingly
+          if (typeof replacement === 'string' || typeof replacement === 'number') {
+            // If replacement is a string, perform the replace
+            // Replacer function: a plain string would read `$&` and `$'` as patterns.
+            resolvedValue = resolvedValue.replace(variable, () => String(replacement));
+          } else {
+            // If replacement is an object or an array, assign the whole value to resolvedValue
+            resolvedValue = resolvedValue.replace(variable, () => JSON.stringify(replacement));
+          }
+        }
+        if (parent && key !== null) {
+          parent[key] = resolvedValue;
+        }
+      }
+
+      // e: Handle strings with %%
+      // Removed code since variables are deprecated
+
+      // f: Replace all %% variables
+      //disallow strings with spaces in between '%%' eg. '%% hghgh hg %%'
+      // Removed code since variables are deprecated
     }
 
     return object;
