@@ -22,7 +22,7 @@ describe('OrganizationConstantsUtilService | resolving a constant at run time', 
       .expect(201);
 
   const resolve = async (name: string, type: OrganizationConstantType) => {
-    const stored = await util.getOrgEnvironmentConstant(name, organizationId, environmentId, type);
+    const [stored] = await util.getOrgEnvironmentConstants([{ name, type }], organizationId, environmentId);
     return stored && encryption.decryptColumnValue('org_environment_constant_values', organizationId, stored.value);
   };
 

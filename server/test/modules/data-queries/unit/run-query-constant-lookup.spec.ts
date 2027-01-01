@@ -10,7 +10,7 @@ describe('Running a query when a workspace constant cannot be looked up', () => 
     const run = jest.fn().mockResolvedValue({ status: 'ok', data: {} });
     const dataSourceUtil: any = Object.create(DataSourcesUtilService.prototype);
     dataSourceUtil.organizationConstantsUtilService = {
-      getOrgEnvironmentConstant: jest.fn().mockRejectedValue(new Error('timeout exceeded when trying to connect')),
+      getOrgEnvironmentConstants: jest.fn().mockRejectedValue(new Error('timeout exceeded when trying to connect')),
     };
     dataSourceUtil.resolveOAuthRedirectHost = jest.fn().mockResolvedValue('http://localhost');
 

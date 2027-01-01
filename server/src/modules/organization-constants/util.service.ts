@@ -1,5 +1,5 @@
 import { EncryptionService } from '@modules/encryption/service';
-import { IOrganizationConstantsUtilService } from './interfaces/IUtilService';
+import { ConstantReference, ConstantValue, IOrganizationConstantsUtilService } from './interfaces/IUtilService';
 import { OrganizationConstantRepository } from './repository';
 import { EntityManager, DeleteResult } from 'typeorm';
 import { OrgEnvironmentConstantValue } from 'src/entities/org_environment_constant_values.entity';
@@ -73,16 +73,15 @@ export class OrganizationConstantsUtilService implements IOrganizationConstantsU
     await manager.update(OrganizationConstant, { id: orgConstantId }, { updatedBy: userId });
   }
 
-  // A Global and a Secret can share a name, so the lookup needs the type. Null when the constant does not exist.
-  async getOrgEnvironmentConstant(
-    constantName: string,
+  /** Values in the order of `references`; null for a constant that does not exist or has no value there. */
+  async getOrgEnvironmentConstants(
+    references: ConstantReference[],
     organizationId: string,
     environmentId: string,
-    type: OrganizationConstantType,
     manager?: EntityManager
-  ): Promise<OrgEnvironmentConstantValue | null> {
+  ): Promise<(ConstantValue | null)[]> {
     const envId = await this.environmentIdOrDefault(organizationId, environmentId, manager);
-    return this.findEnvironmentValue(constantName, organizationId, envId, type, manager);
+    return this.findEnvironmentValues(references, organizationId, envId, manager);
   }
 
   // Some callers send no environment, such as the OAuth callback. Data source options then come from the
@@ -95,27 +94,31 @@ export class OrganizationConstantsUtilService implements IOrganizationConstantsU
     return environmentId || (await this.appEnvironmentUtilService.get(organizationId, null, false, manager)).id;
   }
 
-  // One statement, no transaction: queries resolve many constants at once, and a lookup that holds one pool
-  // connection while it asks for another starves the pool.
-  protected async findEnvironmentValue(
-    constantName: string,
+  // One statement for all constants, and no transaction: a lookup that holds one pool connection while it asks
+  // for another starves the pool.
+  protected async findEnvironmentValues(
+    references: ConstantReference[],
     organizationId: string,
     environmentId: string,
-    type: OrganizationConstantType,
     manager?: EntityManager
-  ): Promise<OrgEnvironmentConstantValue | null> {
-    const constant = await (manager || getConnectionInstance().manager)
+  ): Promise<(OrgEnvironmentConstantValue | null)[]> {
+    if (references.length === 0) return [];
+
+    const constants = await (manager || getConnectionInstance().manager)
       .createQueryBuilder(OrganizationConstant, 'constant')
       .leftJoinAndSelect('constant.orgEnvironmentConstantValues', 'value', 'value.environmentId = :environmentId', {
         environmentId,
       })
-      .where('constant.organizationId = :organizationId AND constant.constantName = :constantName', {
+      .where('constant.organizationId = :organizationId AND constant.constantName = ANY(:names)', {
         organizationId,
-        constantName,
+        names: [...new Set(references.map(({ name }) => name))],
       })
-      .andWhere('constant.type = :type', { type })
-      .getOne();
-    return constant?.orgEnvironmentConstantValues[0] ?? null;
+      .getMany();
+
+    return references.map(({ name, type }) => {
+      const constant = constants.find((found) => found.constantName === name && found.type === type);
+      return constant?.orgEnvironmentConstantValues[0] ?? null;
+    });
   }
 
   async deleteOrgEnvironmentConstant(

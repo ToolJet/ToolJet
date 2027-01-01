@@ -12,17 +12,6 @@ export class EnvironmentConstantsService implements IEnvironmentConstantsService
     throw new Error('Method not implemented.');
   }
 
-  async getOrgEnvironmentConstant(
-    appEnvironments,
-    name,
-    organizationId,
-    environmentId,
-    type,
-    resolveSecrets = false
-  ): Promise<any> {
-    throw new Error('Method not implemented.');
-  }
-
   escapeRegExp(string: string): string {
     return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }

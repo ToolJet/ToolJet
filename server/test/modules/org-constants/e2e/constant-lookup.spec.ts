@@ -14,7 +14,7 @@ import { OrganizationConstant } from '@entities/organization_constants.entity';
 import { OrgEnvironmentConstantValue } from '@entities/org_environment_constant_values.entity';
 
 /** @group platform */
-describe('OrganizationConstantsUtilService.getOrgEnvironmentConstant', () => {
+describe('OrganizationConstantsUtilService.getOrgEnvironmentConstants', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
@@ -46,12 +46,14 @@ describe('OrganizationConstantsUtilService.getOrgEnvironmentConstant', () => {
     }
   };
 
-  const lookup = async (
+  const find = async (
     name: string,
     organizationId: string,
     environmentId: string,
     type = OrganizationConstantType.GLOBAL
-  ) => (await service().getOrgEnvironmentConstant(name, organizationId, environmentId, type))?.value ?? null;
+  ) => (await service().getOrgEnvironmentConstants([{ name, type }], organizationId, environmentId))[0];
+
+  const lookup = async (...args: Parameters<typeof find>) => (await find(...args))?.value ?? null;
 
   it('returns the value of the asked environment', async () => {
     const { organizationId, development, staging } = await workspace('env@tooljet.io');
@@ -65,8 +67,8 @@ describe('OrganizationConstantsUtilService.getOrgEnvironmentConstant', () => {
     const { organizationId, development, staging } = await workspace('missing@tooljet.io');
     await constant(organizationId, 'host', { [development]: 'dev-host' });
 
-    expect(await lookup('nope', organizationId, development)).toBeNull();
-    expect(await lookup('host', organizationId, staging)).toBeNull();
+    expect(await find('nope', organizationId, development)).toBeNull();
+    expect(await find('host', organizationId, staging)).toBeNull();
   });
 
   it("falls back to the workspace's default environment when none is given", async () => {
@@ -96,6 +98,32 @@ describe('OrganizationConstantsUtilService.getOrgEnvironmentConstant', () => {
     expect(await lookup('host', organizationId, development, SECRET)).toBe('secret-host');
     // Its missing value is not taken from the other constant.
     expect(await lookup('host', organizationId, staging, GLOBAL)).toBeNull();
+  });
+
+  it('reads many constants with one statement, in the order asked', async () => {
+    const { organizationId, development } = await workspace('batch@tooljet.io');
+    await constant(organizationId, 'host', { [development]: 'dev-host' });
+    await constant(organizationId, 'port', { [development]: '5432' });
+
+    const spy = jest.spyOn(getDefaultDataSource().logger, 'logQuery');
+    let statements: string[];
+    let values: unknown[];
+    try {
+      const found = await service().getOrgEnvironmentConstants(
+        ['port', 'nope', 'host', 'port'].map((name) => ({ name, type: OrganizationConstantType.GLOBAL })),
+        organizationId,
+        development
+      );
+      values = found.map((constant) => constant?.value ?? null);
+      statements = spy.mock.calls
+        .map(([statement]) => statement)
+        .filter((sql) => sql.includes('organization_constants'));
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(values).toEqual(['5432', null, 'dev-host', '5432']);
+    expect(statements).toHaveLength(1);
   });
 
   it('needs only one pool connection', async () => {

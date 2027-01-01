@@ -66,6 +66,14 @@ export interface IDataSourcesUtilService {
     collectedSecretValues?: string[]
   ): Promise<string>;
 
+  resolveConstantsInTexts(
+    texts: string[],
+    organizationId: string,
+    environmentId: string,
+    user?: User,
+    collectedSecretValues?: string[]
+  ): Promise<string[]>;
+
   resolveKeyValuePair(element: any, organizationId: string, environmentId: string): Promise<any>;
 
   resolveValue(value: any, organizationId: string, environmentId: string): Promise<any>;

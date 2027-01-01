@@ -1,6 +1,10 @@
 import { EntityManager, DeleteResult } from 'typeorm';
 import { OrganizationConstantType } from '../constants';
-import { OrgEnvironmentConstantValue } from '@entities/org_environment_constant_values.entity';
+
+export type ConstantReference = { name: string; type: OrganizationConstantType };
+
+/** `fromEnv`: defined in the server environment, so stored in plain text. */
+export type ConstantValue = { value: string; fromEnv?: boolean };
 
 export interface IOrganizationConstantsUtilService {
   encryptSecret(workspaceId: string, value: string): Promise<string>;
@@ -20,13 +24,12 @@ export interface IOrganizationConstantsUtilService {
     manager?: EntityManager
   ): Promise<void>;
 
-  getOrgEnvironmentConstant(
-    constantName: string,
+  getOrgEnvironmentConstants(
+    references: ConstantReference[],
     organizationId: string,
     environmentId: string,
-    type: OrganizationConstantType,
     manager?: EntityManager
-  ): Promise<OrgEnvironmentConstantValue | null>;
+  ): Promise<(ConstantValue | null)[]>;
 
   deleteOrgEnvironmentConstant(
     constantId: string,
