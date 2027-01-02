@@ -174,7 +174,7 @@ describe('data sources dashboard actions', () => {
 
       const params = new SqlParams();
       expect(folderVisibilityPredicate(access, 'fs', params)).toBe(
-        '(fs.id = ANY($1::uuid[]) OR fs.owner_id = $2 OR fs.data_source_count > 0)'
+        '(fs.id = ANY($1::uuid[]) OR fs.owner_id = $2 OR fs.accessible_count > 0)'
       );
       expect(params.values).toEqual([['a', 'b'], 'u']);
       expect(folderVisibilityPredicate({ kind: 'all' }, 'fs', new SqlParams())).toBe('TRUE');

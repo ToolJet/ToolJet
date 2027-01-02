@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { server } from '@/test/msw/server';
 import config from 'config';
 import useStore from '@/AppBuilder/_stores/store';
+import { queryClient } from '@/_helpers/queryClient';
 
 const accessUrl = `${config.apiUrl}/license/access`;
 const deferred = () => {
@@ -22,7 +23,9 @@ const setWorkspace = (organizationId) =>
   }));
 
 describe('licenseSlice.updateFeatureAccess', () => {
+  // getFeatureAccess caches for 30s; drop it wherever a test needs a real request.
   beforeEach(() => {
+    queryClient.clear();
     setWorkspace('workspace-a');
     useStore.setState({ license: {}, isLicenseFetched: false, licenseAccessRequestId: 0 });
   });
@@ -38,6 +41,7 @@ describe('licenseSlice.updateFeatureAccess', () => {
         return HttpResponse.json({ queryLibraryEnabled: true, extra: 1 });
       })
     );
+    queryClient.clear();
     const refetch = useStore.getState().updateFeatureAccess();
     expect(useStore.getState().license).toEqual({ featureAccess: { queryLibraryEnabled: true } });
     gate.resolve();
@@ -49,6 +53,7 @@ describe('licenseSlice.updateFeatureAccess', () => {
     server.use(http.get(accessUrl, () => HttpResponse.json({ queryLibraryEnabled: true })));
     await useStore.getState().updateFeatureAccess();
     server.use(http.get(accessUrl, () => HttpResponse.error()));
+    queryClient.clear();
     await useStore.getState().updateFeatureAccess();
 
     expect(useStore.getState().license).toEqual({ featureAccess: { queryLibraryEnabled: true } });

@@ -201,7 +201,7 @@ describe('dashboard actions', () => {
         )
       ).toBe('TRUE');
       expect(folderVisibilityPredicate(resolveFolderAccess(perms(), APP_TYPES.FRONT_END, 'u'), 'fs', params)).toBe(
-        'fs.app_count > 0'
+        'fs.accessible_count > 0'
       );
       const scoped = perms({
         isEndUser: false,
@@ -216,7 +216,7 @@ describe('dashboard actions', () => {
         },
       });
       expect(folderVisibilityPredicate(resolveFolderAccess(scoped, APP_TYPES.FRONT_END, 'u'), 'fs', params)).toBe(
-        '(fs.id = ANY($1::uuid[]) OR fs.owner_id = $2 OR fs.app_count > 0)'
+        '(fs.id = ANY($1::uuid[]) OR fs.owner_id = $2 OR fs.accessible_count > 0)'
       );
       expect(params.values).toEqual([['f1', 'f2'], 'u']);
     });

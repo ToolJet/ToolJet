@@ -69,6 +69,7 @@ import {
   MODULE_ID,
   drain,
 } from '../../../__tests__/integration/widgetHarness';
+import { queryClient } from '@/_helpers/queryClient';
 import { isolateInteractiveEvents } from '@/AppBuilder/Widgets/LibraryComponent/InlineLibraryComponent';
 
 const ID = 'dd1';
@@ -1751,7 +1752,11 @@ describe('DropdownV2 styles, CSS class and Form lifecycle', () => {
       },
     });
 
-    const refreshLicense = () => licensed.session.store.act('updateFeatureAccess');
+    // Access is cached for 30s; saving a licence drops that cache, so a licence change here does too.
+    const refreshLicense = async () => {
+      await queryClient.invalidateQueries({ queryKey: ['license-feature-access'] });
+      return licensed.session.store.act('updateFeatureAccess');
+    };
 
     beforeEach(() => {
       customStyling = true;
