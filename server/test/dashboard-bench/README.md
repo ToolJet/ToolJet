@@ -70,3 +70,12 @@ Second pair, repeat the same two commands in reverse order (on then off). One-mi
 | 1000 | folder | 32.81 / 39.28 | 91.67 / 126.78 | +38.3% | 21.1 / 15.5 | 27 |
 
 **Overhead is inconclusive on this host.** Four of six p95 differences changed sign when run order reversed. Other workloads were active and host load varied substantially. Each p95 has only five observations above it. Use the results as a local reproduction baseline and repeat on a quiet machine with alternating run order before setting a regression threshold.
+
+## Authenticated requests (CE)
+
+```sh
+BENCH_FILE=auth BENCH_CLIENTS=1,4 BENCH_SAMPLES=100 server/test/dashboard-bench/run.sh ce
+```
+
+Compare the same command before and after a change. Each client signs in as a different admin in one workspace. The benchmark reads the workspace list and a 50-item page of 100 data sources, both with the default branch inferred and with its ID supplied explicitly. Each combination gets at least `BENCH_SAMPLES` observations, rounded up to a whole batch. The workspace list includes handler work, so its timings cover more than JWT validation. SQL totals include transaction statements and session updates.
+

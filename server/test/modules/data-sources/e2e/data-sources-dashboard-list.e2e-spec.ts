@@ -435,7 +435,7 @@ describe('DataSourcesDashboardController', () => {
   });
 
   describe('GET /api/v2/data-sources | Visibility', () => {
-    it('should show a user with one use grant only that data source and the folder holding it', async () => {
+    it('should resolve grants once per request and enforce data source and folder visibility', async () => {
       const admin = await createAdmin(nestApp, 'data-source-dash-vis-admin@tooljet.io');
       const user = await createEndUser(nestApp, 'data-source-dash-vis@tooljet.io', { workspace: admin.workspace });
       const org = admin.workspace.id;
@@ -444,14 +444,32 @@ describe('DataSourcesDashboardController', () => {
       const { dataSource: granted } = await seedDashboardDataSource(nestApp, {
         organizationId: org,
         name: 'Granted',
+        kind: 'postgresql',
         folder: holding,
       });
       await seedDashboardDataSource(nestApp, { organizationId: org, name: 'Sibling', folder: holding });
-      await seedDashboardDataSource(nestApp, { organizationId: org, name: 'Loose hidden' });
-      grantDataSources(user.user, { use: [granted.id] });
+      await seedDashboardDataSource(nestApp, { organizationId: org, name: 'Loose hidden', kind: 'restapi' });
+      const permissionLookup = grantDataSources(user.user, { use: [granted.id] });
 
       const root = await list(nestApp, user.cookie, org);
+      expect(permissionLookup).toHaveBeenCalledTimes(1);
       const inFolder = await list(nestApp, user.cookie, org, { folder_id: holding.id });
+      expect(permissionLookup).toHaveBeenCalledTimes(2);
+      const search = await list(nestApp, user.cookie, org, { search: 'Granted' });
+      expect(permissionLookup).toHaveBeenCalledTimes(3);
+      const kinds = await request(nestApp.getHttpServer())
+        .get('/api/v2/data-sources/kinds')
+        .set('Cookie', user.cookie)
+        .set('tj-workspace-id', org)
+        .expect(200);
+      expect(permissionLookup).toHaveBeenCalledTimes(4);
+
+      for (const [, query] of permissionLookup.mock.calls) {
+        expect(query).toEqual({
+          organizationId: org,
+          resources: [{ resource: MODULES.GLOBAL_DATA_SOURCE }, { resource: MODULES.DATA_SOURCE_FOLDER }],
+        });
+      }
 
       expect(root.body).toMatchObject({
         total: 1,
@@ -459,6 +477,8 @@ describe('DataSourcesDashboardController', () => {
         items: [{ kind: 'folder', id: holding.id, data_source_count: 1 }],
       });
       expect(inFolder.body).toMatchObject({ total: 1, items: [{ id: granted.id }] });
+      expect(search.body).toMatchObject({ total: 1, items: [{ id: granted.id }] });
+      expect(kinds.body).toEqual({ kinds: ['postgresql'] });
     });
 
     it('should give an end user with no grants only the sample data source', async () => {

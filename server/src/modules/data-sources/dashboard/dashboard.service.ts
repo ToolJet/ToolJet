@@ -79,12 +79,16 @@ export class DataSourcesDashboardService {
     );
   }
 
-  // The single permission resolve for the request; every query below reads from the scope.
-  async resolveScope(user: User, branchId?: string): Promise<EntryContext> {
+  // Reuse the dashboard read guard's permissions when both resource buckets are present.
+  async resolveScope(user: User, branchId?: string, resolvedPermissions?: UserPermissions): Promise<EntryContext> {
     await measureDashboardPhase('branch', () => this.assertBranchInWorkspace(user, branchId));
-    const permissions = await measureDashboardPhase('permissions', () => this.permissions(user));
+    const permissions = await measureDashboardPhase('permissions', async () =>
+      resolvedPermissions?.[MODULES.GLOBAL_DATA_SOURCE] && resolvedPermissions[MODULES.DATA_SOURCE_FOLDER]
+        ? resolvedPermissions
+        : this.permissions(user)
+    );
     const git = await measureDashboardPhase('git', () =>
-      this.gitSyncConfigsUtilService.getDetails(user.organizationId)
+      this.gitSyncConfigsUtilService.getDetails(user.organizationId, undefined, { manager: this.dataSource.manager })
     );
     const defaultBranchId = git.options.defaultBranch.id;
     const scope: DataSourceDashboardScope = {
@@ -123,8 +127,8 @@ export class DataSourcesDashboardService {
     return new Set((await this.run<{ id: string }>(visibleIdsQuery(scope, ids))).map((row) => row.id));
   }
 
-  async kinds(user: User, branchId?: string): Promise<string[]> {
-    const { scope } = await this.resolveScope(user, branchId);
+  async kinds(user: User, branchId?: string, permissions?: UserPermissions): Promise<string[]> {
+    const { scope } = await this.resolveScope(user, branchId, permissions);
     const p = new SqlParams();
     const rows = await this.run<{ data_source_kind: string }>({
       sql: `${dashboardCtes(scope, p, undefined, false)} SELECT DISTINCT data_source_kind FROM visible_data_sources WHERE data_source_kind IS NOT NULL ORDER BY data_source_kind`,
@@ -133,10 +137,14 @@ export class DataSourcesDashboardService {
     return rows.map((row) => row.data_source_kind);
   }
 
-  list(user: User, query: ListDataSourcesV2QueryDto): Promise<ListDataSourcesV2ResponseDto> {
+  list(
+    user: User,
+    query: ListDataSourcesV2QueryDto,
+    permissions?: UserPermissions
+  ): Promise<ListDataSourcesV2ResponseDto> {
     const mode = query.search ? 'search' : query.folder_id ? 'folder' : 'root';
     return measureDashboardList('data-source', mode, async () => {
-      const ctx = await measureDashboardPhase('scope', () => this.resolveScope(user, query.branch_id));
+      const ctx = await measureDashboardPhase('scope', () => this.resolveScope(user, query.branch_id, permissions));
       assertSortAllowed(query.sort, ctx.permissions.isEndUser);
       ctx.scope.sort = query.sort;
       ctx.scope.kind = query.kind;

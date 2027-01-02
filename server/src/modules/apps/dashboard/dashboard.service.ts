@@ -54,7 +54,7 @@ export class DashboardService {
     const [, permissions, git] = await Promise.all([
       this.assertBranchInWorkspace(user, branchId),
       measureDashboardPhase('permissions', () => this.permissions(user, type)),
-      this.gitSyncConfigsUtilService.getDetails(user.organizationId),
+      this.gitSyncConfigsUtilService.getDetails(user.organizationId, undefined, { manager: this.dataSource.manager }),
     ]);
     const resolvedBranchId = branchId ?? git.options.defaultBranch.id;
     const visibleAppIds = await measureDashboardPhase('visibility', () =>
