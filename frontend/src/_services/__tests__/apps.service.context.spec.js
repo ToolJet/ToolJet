@@ -1,7 +1,3 @@
-/**
- * @jest-environment node
- */
-
 jest.mock('config', () => ({ apiUrl: 'http://localhost:3000' }), { virtual: true });
 jest.mock('query-string', () => ({}), { virtual: true });
 jest.mock('@/_helpers', () => ({

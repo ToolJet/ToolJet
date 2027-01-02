@@ -475,7 +475,7 @@ describe('Table-ADDROWFORM-022 typography follows the table', () => {
     const dialog = screen.getByRole('dialog', { name: 'Add row' });
 
     expect(interClasses(dialog)).toEqual([]);
-    expect(within(field('Name')).getByRole('textbox')).toHaveClass('[font-family:inherit]');
+    expect(within(field('Name')).getByRole('textbox')).toHaveClass('tw-font-[family-name:inherit]');
     expect(within(field('Quantity')).getByRole('spinbutton')).toHaveClass('[font-family:inherit]');
   });
 

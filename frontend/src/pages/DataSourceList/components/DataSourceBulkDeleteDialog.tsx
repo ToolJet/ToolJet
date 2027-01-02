@@ -53,7 +53,6 @@ export default function DataSourceBulkDeleteDialog({
   const submitLabel = isBlocked
     ? `Delete remaining (${remainingCount})`
     : `Delete ${pluralize(selectedRowIds.length, noun)}`;
-  const isSubmitDisabled = isDeleting || (isBlocked && remainingCount === 0);
 
   return (
     <ActionDialog
@@ -64,16 +63,20 @@ export default function DataSourceBulkDeleteDialog({
         if (!isOpen && !isDeleting) onClose();
       }}
       // Everything blocked leaves nothing to delete, so only Cancel stays.
-      submitActions={[
-        {
-          label: submitLabel,
-          variant: 'dangerPrimary',
-          isLoading: isDeleting,
-          disabled: isSubmitDisabled,
-          onClick: submit,
-          'data-cy': isBlocked ? 'delete-remaining-button' : 'bulk-delete-button',
-        },
-      ]}
+      submitActions={
+        isBlocked && remainingCount === 0
+          ? []
+          : [
+              {
+                label: submitLabel,
+                variant: 'dangerPrimary',
+                isLoading: isDeleting,
+                disabled: isDeleting,
+                onClick: submit,
+                'data-cy': isBlocked ? 'delete-remaining-button' : 'bulk-delete-button',
+              },
+            ]
+      }
     >
       {isBlocked ? (
         <BulkBlockedItems
