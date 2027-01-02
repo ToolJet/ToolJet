@@ -4,7 +4,9 @@ import { FEATURE_KEY } from 'src/modules/modules/constants';
 import { MODULES } from 'src/modules/app/constants/modules';
 import { UserAllPermissions } from 'src/modules/app/types';
 import { FeatureAbility, FeatureAbilityFactory } from 'src/modules/modules/ability';
-import { buildAbilityViaFactory, buildPermissions } from 'test-helper';
+import { FeatureAbilityGuard } from 'src/modules/modules/ability/guard';
+import { AbilityGuard } from 'src/modules/app/guards/ability.guard';
+import { buildAbilityViaFactory, buildPermissions, makeExecutionContext } from 'test-helper';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -218,6 +220,17 @@ describe('FeatureAbilityFactory — modules ability', () => {
       expect(ability.can(FEATURE_KEY.UPDATE_MODULE, App)).toBe(true);
     });
 
+    it('update body with `app` as an object (dashboard rename) → builds ability and allows UPDATE_MODULE', async () => {
+      const permissions = makePermissions({
+        userPermission: { [MODULES.MODULES]: { editableAppsId: ['abc'], isAllEditable: false } } as any,
+      });
+      const ability = await buildAbility(permissions, {
+        tj_app: appInstance('abc'),
+        body: { app: { name: 'Renamed module' } },
+      });
+      expect(ability.can(FEATURE_KEY.UPDATE_MODULE, App, 'abc')).toBe(true);
+    });
+
     it('builder with empty editableAppsId, no tj_app → cannot UPDATE_MODULE', async () => {
       const permissions = makePermissions({
         userPermission: {
@@ -320,6 +333,14 @@ describe('FeatureAbilityFactory — modules ability', () => {
       expect(notModule.can(FEATURE_KEY.EXPORT_MODULE, App)).toBe(false);
     });
 
+    it('builder WITH moduleCreate → cannot EXPORT when `app` is not a list (must not bypass the per-module check)', async () => {
+      const ability = await buildAbility(
+        withModules({ moduleCreate: true }, ['m1']),
+        exportRequest({ app: { id: 'm2' } }, [])
+      );
+      expect(ability.can(FEATURE_KEY.EXPORT_MODULE, App)).toBe(false);
+    });
+
     it('builder WITH moduleCreate but WITHOUT tjdbCRUD → cannot EXPORT a module with its tables', async () => {
       const ability = await buildAbility(
         withModules({ moduleCreate: true }, ['m1']),
@@ -338,6 +359,34 @@ describe('FeatureAbilityFactory — modules ability', () => {
       expect(ability.can(FEATURE_KEY.CLONE_MODULE, App)).toBe(false);
       expect(ability.can(FEATURE_KEY.EXPORT_MODULE, App)).toBe(false);
       expect(ability.can(FEATURE_KEY.IMPORT_MODULE, App)).toBe(false);
+    });
+  });
+
+  describe('FeatureAbilityGuard — export module id resolution', () => {
+    let find: jest.Mock;
+    let guard: FeatureAbilityGuard;
+
+    beforeEach(() => {
+      find = jest.fn().mockResolvedValue([{ id: 'm1' }]);
+      const dataSource = { getRepository: () => ({ find }) };
+      guard = new FeatureAbilityGuard(null as any, null as any, null as any, null as any, dataSource as any);
+      jest.spyOn(AbilityGuard.prototype, 'canActivate').mockResolvedValue(true);
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('resolves module ids when `app` is a list (export)', async () => {
+      const request: any = { body: { app: [{ id: 'm1' }, { id: 'x' }] }, user: { organizationId: 'org-1' } };
+      await guard.canActivate(makeExecutionContext({ request }));
+      expect(find).toHaveBeenCalledTimes(1);
+      expect(request.tj_export_module_ids).toEqual(['m1']);
+    });
+
+    it('does not throw when `app` is an object (PUT /modules/:id rename)', async () => {
+      const request: any = { body: { app: { name: 'Renamed module' } }, user: { organizationId: 'org-1' } };
+      await expect(guard.canActivate(makeExecutionContext({ request }))).resolves.toBe(true);
+      expect(find).not.toHaveBeenCalled();
+      expect(request.tj_export_module_ids).toEqual([]);
     });
   });
 

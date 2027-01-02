@@ -71,7 +71,7 @@ export const ListItem = ({
 
   const getSourceMetaData = (dataSource) => {
     if (dataSource.pluginId) {
-      return dataSource.plugin?.manifestFile?.data.source;
+      return dataSource.plugin?.manifestFile?.data?.source;
     }
 
     return DataSourceTypes.find((source) => source?.kind === dataSource?.kind);

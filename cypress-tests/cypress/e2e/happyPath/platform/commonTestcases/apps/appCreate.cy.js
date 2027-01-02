@@ -251,7 +251,7 @@ describe("App creation", () => {
         );
         cy.clearAndType(commonSelectors.appNameInput, data.appName);
         cy.get(commonSelectors.importAppButton).should("be.enabled").click();
-        cy.get(".go3958317564")
+        cy.get(commonSelectors.toastMessage)
             .should("be.visible")
             .and("have.text", importText.appImportedToastMessage);
         cy.backToApps();
@@ -261,9 +261,9 @@ describe("App creation", () => {
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
-        cy.clearAndType('[data-cy="search-input-field"]', "Major incident");
-        cy.get('[data-cy="major-incident-management-list-item"]').click();
-        cy.get('[data-cy="create-application-from-template-button"]').click()
+        cy.clearAndType(commonSelectors.templateSearchInput, "Major incident");
+        cy.get(commonSelectors.templateCard("major-incident-management")).click();
+        cy.get(commonSelectors.createApplicationFromTemplateButton).click()
 
         cy.wait(1000);
         cy.get(commonSelectors.CreateAppFromTemplateButton).verifyVisibleElement(
@@ -298,7 +298,9 @@ describe("App creation", () => {
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
-        cy.get(".d-flex > .tj-primary-btn").click();
+        cy.clearAndType(commonSelectors.templateSearchInput, "Major incident");
+        cy.get(commonSelectors.templateCard("major-incident-management")).click();
+        cy.get(commonSelectors.createApplicationFromTemplateButton).click();
         cy.get(commonSelectors.appNameInput).verifyVisibleElement(
             "have.attr",
             "placeholder",
@@ -309,7 +311,9 @@ describe("App creation", () => {
 
         cy.get(importSelectors.dropDownMenu).click();
         cy.get(commonSelectors.chooseFromTemplateButton).click();
-        cy.get(".d-flex > .tj-primary-btn").click();
+        cy.clearAndType(commonSelectors.templateSearchInput, "Major incident");
+        cy.get(commonSelectors.templateCard("major-incident-management")).click();
+        cy.get(commonSelectors.createApplicationFromTemplateButton).click();
         cy.get(commonSelectors.appNameInput).verifyVisibleElement(
             "have.attr",
             "placeholder",

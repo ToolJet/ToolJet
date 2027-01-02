@@ -14,7 +14,7 @@ RUN --mount=type=secret,id=github_token \
       echo "Branch ${BRANCH_NAME} not found in tooljet-mcp, using ${TOOLJET_MCP_REF}" && \
       git checkout --detach "${TOOLJET_MCP_REF}"; \
     fi
-RUN npm ci && npm run build:plugin
+RUN npm ci && npm run build:plugin && node scripts/install-app-test-runtime.mjs
 
 # Custom component SDK (private), packed for app projects (TOOLJET_SDK_SPEC below) and served to a teammate's
 # `tooljet app install` at /api/code-mode/cli/custom-component-sdk.tgz: npm's published SDK is older. Follows BRANCH_NAME
@@ -218,13 +218,16 @@ RUN node -e "if (process.versions.tz < '2026e') throw new Error('stale tz data: 
 ENV NODE_ENV=production
 ENV TOOLJET_EDITION=ee
 ENV NODE_OPTIONS="--max-old-space-size=4096"
-# Install Redis 7.x from official Redis repository for BullMQ compatibility
-# NOTE: repo suite changed bullseye -> bookworm
+# Redis binaries come from the official Docker image, not packages.redis.io:
+# that apt repo was re-signed with a key it does not publish, so its packages cannot be verified.
+# 8.2 is the newest line the official image builds for bookworm.
+COPY --from=redis:8.2.13-bookworm /usr/local/bin/redis-server /usr/local/bin/redis-cli /usr/bin/
 # NOTE: libprotobuf23 (bullseye) -> libprotobuf32 (bookworm). This is the version
 # nsjail was actually linked against in the builder stage.
-RUN curl -fsSL https://packages.redis.io/gpg | gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb bookworm main" | tee /etc/apt/sources.list.d/redis.list \
-    && apt-get update && apt-get install -y freetds-dev libaio1 libxml2 wget supervisor redis-server libprotobuf32 libnl-route-3-200 python3 python3-pip
+# preview.sh runs Redis as this user; the apt package used to create it
+RUN useradd --system --user-group --home-dir /var/lib/redis --shell /usr/sbin/nologin redis \
+    && redis-server --version \
+    && apt-get update && apt-get install -y freetds-dev libaio1 libxml2 wget supervisor libprotobuf32 libnl-route-3-200 python3 python3-pip
 
 # Install Instantclient Basic Light Oracle and Dependencies
 WORKDIR /opt/oracle
@@ -280,6 +283,9 @@ COPY --from=builder /app/server/ee/workflows/nsjail/python-execution.cfg /etc/ns
 COPY --from=mcp-builder /mcp/bundle/ ./app/mcp/
 COPY --from=mcp-builder /mcp/package.json ./app/mcp/package.json
 COPY --from=mcp-builder /mcp/data ./app/data
+# App tests: the harness, its types, the nsjail profile and the packages it loads (jsdom, esbuild, Testing Library).
+# Each test file runs in jsdom inside nsjail; like RunPy, that needs the container's seccomp profile to be Unconfined.
+COPY --from=mcp-builder /mcp/app-test-runtime ./app/app-test-runtime
 
 # Code mode: the MCP's code app tools run the `tooljet` CLI, install the SDK into each project and keep projects
 # under TOOLJET_CODE_APP_ROOT; the server scans Code mode apps with the app scanner. The render check stays off
@@ -295,7 +301,8 @@ RUN mkdir -p /app/code-mode/custom-component-sdk /app/code-mode/apps && \
 ENV TOOLJET_SDK_SPEC=file:/app/code-mode/custom-component-sdk \
     TOOLJET_CODE_APP_ROOT=/app/code-mode/apps \
     TOOLJET_APP_SCANNER_BIN=/app/server/ee/packages/app-scanner/bin/tj-app-scan.js \
-    MCP_RENDER_AUDIT_ENABLED=false
+    MCP_RENDER_AUDIT_ENABLED=false \
+    MCP_APP_TEST_NSJAIL=/usr/local/bin/nsjail
 
 WORKDIR /app
 

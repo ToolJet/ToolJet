@@ -1,6 +1,7 @@
 import { LICENSE_TYPE } from '../constants';
 
 export interface Terms {
+  queryLibrary?: { enabled: boolean };
   expiry: string; // YYYY-MM-DD
   apps?: number | string;
   workspaces?: number | string;
@@ -79,6 +80,7 @@ export interface Terms {
       publicApp: boolean;
       customComponentLibraries?: boolean;
       versionReview?: boolean;
+      appTests?: boolean;
     };
     components?: {
       navigation: boolean;

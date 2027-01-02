@@ -36,7 +36,7 @@ RUN --mount=type=secret,id=github_token \
     export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.https://x-access-token:${TOKEN}@github.com/.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/" && \
     git clone https://github.com/ToolJet/tooljet-mcp.git . && \
     git checkout --detach "${TOOLJET_MCP_REF}"
-RUN npm ci && npm run build:plugin
+RUN npm ci && npm run build:plugin && node scripts/install-app-test-runtime.mjs
 
 
 # Custom component SDK (private), packed for Code mode app projects (TOOLJET_SDK_SPEC below) and served to a teammate's
@@ -197,10 +197,14 @@ RUN apt-get update && \
     && apt-get autoremove -y \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Install Redis 7.x from official Redis repository (Debian's bundled package is stale)
-RUN curl -fsSL https://packages.redis.io/gpg | gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb trixie main" | tee /etc/apt/sources.list.d/redis.list \
-    && apt-get update && apt-get install -y redis-server
+# Redis binaries come from the official Docker image, not packages.redis.io:
+# that apt repo was re-signed with a key it does not publish, so its packages cannot be verified.
+COPY --from=redis:8.12.2-trixie /usr/local/bin/redis-server /usr/local/bin/redis-cli /usr/bin/
+# The apt package used to ship this file; ee-entrypoint.sh includes it.
+# Same settings, minus the bundled search/JSON/bloom/timeseries modules, which ToolJet does not use.
+RUN mkdir -p /etc/redis \
+    && printf 'bind 127.0.0.1 -::1\nprotected-mode yes\nport 6379\nlogfile /var/log/redis/redis-server.log\ndir /var/lib/redis\n' > /etc/redis/redis.conf \
+    && redis-server --version
 
 # Oracle Instant Client needs libaio.so.1; trixie ships it as .so.1t64 (amd64 path).
 RUN ln -sf /usr/lib/x86_64-linux-gnu/libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
@@ -247,7 +251,8 @@ RUN useradd --create-home --home-dir /home/appuser appuser
 
 # Copy nsjail and Python runtime from builder
 COPY --from=builder /build-nsjail/nsjail/nsjail /usr/local/bin/nsjail
-RUN chmod 4755 /usr/local/bin/nsjail
+# Not setuid: setuid nsjail lets the server user become container root.
+RUN chmod 755 /usr/local/bin/nsjail
 
 # Copy Python runtime with pre-installed packages
 COPY --from=python-builder /opt/python-runtime /opt/python-runtime
@@ -307,7 +312,8 @@ RUN mkdir -p /app/code-mode/custom-component-sdk /app/code-mode/apps && \
 ENV TOOLJET_SDK_SPEC=file:/app/code-mode/custom-component-sdk \
     TOOLJET_CODE_APP_ROOT=/app/code-mode/apps \
     TOOLJET_APP_SCANNER_BIN=/app/server/ee/packages/app-scanner/bin/tj-app-scan.js \
-    MCP_RENDER_AUDIT_ENABLED=false
+    MCP_RENDER_AUDIT_ENABLED=false \
+    MCP_APP_TEST_NSJAIL=/usr/local/bin/nsjail
 COPY ./docker/pre-release/ee/ee-entrypoint.sh ./app/server/ee-entrypoint.sh
 
 # Set group write permissions for frontend build files to support RedHat arbitrary user assignment
@@ -318,6 +324,9 @@ RUN chmod -R g+w /app/frontend/build
 COPY --from=mcp-builder --chown=appuser:0 /mcp/bundle/ ./app/mcp/
 COPY --from=mcp-builder --chown=appuser:0 /mcp/package.json ./app/mcp/package.json
 COPY --from=mcp-builder --chown=appuser:0 /mcp/data ./app/data
+# App tests: the harness, its types, the nsjail profile and the packages it loads (jsdom, esbuild, Testing Library).
+# Each test file runs in jsdom inside nsjail; like RunPy, that needs the container's seccomp profile to be Unconfined.
+COPY --from=mcp-builder --chown=appuser:0 /mcp/app-test-runtime ./app/app-test-runtime
 
 
 # Create directory /home/appuser and set ownership to appuser

@@ -27,6 +27,7 @@ describe('WorkspaceBranchService (CE stub)', () => {
     ['listRemoteBranches', () => svc.listRemoteBranches('org')],
     ['getPullRequests', () => svc.getPullRequests('org')],
     ['getEntityTags', () => svc.getEntityTags('org', 'corel')],
+    ['getUncommittedStatus', () => svc.getUncommittedStatus('org', 'branch')],
   ];
 
   it.each(calls)('%s throws NotFoundException on CE', async (_label, invoke) => {

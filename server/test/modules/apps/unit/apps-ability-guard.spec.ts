@@ -12,10 +12,7 @@ describe('apps FeatureAbilityGuard', () => {
     guard = new FeatureAbilityGuard(null as any, null as any, null as any, null as any, null as any);
   });
 
-  const withResource = (resource: any) => {
-    (guard as any).setResourceObject(resource);
-    return (guard as any).getResource();
-  };
+  const withResource = (resource: any) => (guard as any).getResource({ tj_app: resource });
 
   describe('getResource', () => {
     it('maps a FRONT_END app to MODULES.APP', () => {

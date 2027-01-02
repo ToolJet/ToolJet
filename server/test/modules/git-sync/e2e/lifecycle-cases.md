@@ -283,17 +283,19 @@ create/publish/replace — so it runs against the protected-`main` repo.
 | New draft | Create draft from `v1` (`replace:true`) → `d2` | `d2` is a clean copy of v1 (`[comp_A]` / `[query_A]`); it's the editing version. The test uses the atomic `replace:true` path throughout (with no continuity draft, `replace:false` would also succeed here) |
 | Edit draft | Add `comp_B` + `query_B` to `d2` | `d2` = `[comp_A, comp_B]` / `[query_A, query_B]` |
 | Stamp staleness | Set `git_tree_sha` to a non-null value on both `d2` (draft being replaced) and `v1` (source version) | — |
-| **Patch (replace)** | Create draft from `v1` (`replace:true`) → `d3` | `d2` is **deleted**; `d3` is a clean copy of v1 (`[comp_A]` / `[query_A]`) — the uncommitted `comp_B`/`query_B` are **discarded**; `d3` is the editing version; `d3.git_tree_sha` is **NULL** (never-materialized) so a later `pull latest` / app-open refreshes it instead of skipping |
+| **Patch (replace)** | Create draft from `v1` (`replace:true`) → `d3` | `d2` is **deleted**; `d3` is a clean copy of v1 (`[comp_A]` / `[query_A]`) — the uncommitted `comp_B`/`query_B` are **discarded**; `d3` is the editing version; `d3.git_tree_sha` is **NULL** (its content is the saved version's, not a git commit's) |
 | Save v2 | Add `comp_C` + `query_C` to `d3`, publish as `v2` | `v2` = `[comp_A, comp_C]` |
 | **Patch from first version** | Create draft from `v1` again (`replace:true`) → `d4` | `d4` mirrors **v1** (`[comp_A]` / `[query_A]`), **not** v2 (no `comp_C`/`query_C`); `d4` is the editing version |
 
 Component/query assertions read the DB keyed by the version id resolved from `GET /apps/:id`
 (`editing_version`), so they're deterministic. Backend: `replaceDraftVersion` deletes the existing
 default-branch draft and clones the chosen published version in one transaction, preserving the
-replaced draft's sync state. It also forces the new draft's `git_tree_sha` to `NULL` — change
-detection compares `git_tree_sha` against git's current tree SHA (both on `pull latest` and on the
-next app-open), so a stale non-null value would make them skip the draft; forcing it NULL makes the
-patched draft look never-materialized and guarantees the next pull/open refreshes it.
+replaced draft's sync state. It forces the new draft's `git_tree_sha` to `NULL` (a value inherited
+from the replaced draft would claim the content matches git). On a synced app it also sets
+`has_uncommitted_changes`: the restored content is a change git does not have yet, so the next app
+open keeps it instead of reloading the draft from git, and a pull that brings new commits waits until
+it is pushed. (This test's app is never pushed, so the flag stays off here; the single-branch
+"draft created from a saved version keeps its content on open" test covers a synced app.)
 
 ---
 

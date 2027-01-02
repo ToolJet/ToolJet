@@ -4,7 +4,7 @@
 
 jest.mock('config', () => ({ apiUrl: 'http://localhost:3000' }), { virtual: true });
 jest.mock('@/_helpers', () => ({
-  authHeader: () => ({}),
+  authHeader: (_multipart, workspaceId) => ({ 'tj-workspace-id': workspaceId ?? 'ws-1' }),
   handleResponse: (res) => Promise.resolve(res.body),
 }));
 jest.mock('@/_helpers/utils', () => ({ getWorkspaceId: () => 'ws-1' }));
@@ -26,6 +26,13 @@ describe('licenseService.getFeatureAccess', () => {
     expect(a).toEqual({ modulesEnabled: true });
     expect(b).toBe(a);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('asks for the given workspace and keeps its answer apart', async () => {
+    await licenseService.getFeatureAccess();
+    await licenseService.getFeatureAccess({ workspaceId: 'ws-2' });
+    await licenseService.getFeatureAccess({ workspaceId: 'ws-1' });
+    expect(fetch.mock.calls.map(([, options]) => options.headers['tj-workspace-id'])).toEqual(['ws-1', 'ws-2']);
   });
 
   test('asks again after a license update', async () => {

@@ -134,11 +134,36 @@ Cypress.Commands.add("forceClickOnCanvas", () => {
 // have is the query panel, the Inspector, and the autosave indicator — so `cy.waitForAutoSave()`
 // after this will hang for its full timeout and fail.
 //
-// Pass `waitForSelector` to block until the app has actually rendered; navigation alone
-// resolves before the widgets mount.
+// Widgets render before the viewer is ready to act on them. Until both the lazy widget
+// chunks and GET /license/access have settled, the viewer buffers every exposed value —
+// including each widget's CSA registration (useAppData.js flushExposedValueBatch). A
+// click or hover in that window is lost: a control-component action finds no target and
+// is dropped, a bound tooltip resolves to "". So wait for the license response and the
+// suspense overlay, then a short settle for the flush, before the first action.
+// The editor calls /license/access too (e.g. reloading after cy.go("back")), so only a
+// response that lands after the URL reaches the viewer counts.
+//
+// Pass `waitForSelector` to block until that element is visible (default: any widget).
 Cypress.Commands.add("openPreview", (waitForSelector) => {
+  let licenseSettledAt = 0;
+  let viewerAt = Infinity;
+  cy.intercept("GET", "**/api/license/access", (req) => {
+    req.on("after:response", () => {
+      licenseSettledAt = Date.now();
+    });
+  });
   cy.openInCurrentTab(commonWidgetSelector.previewButton);
-  if (waitForSelector) cy.waitForElement(waitForSelector);
+  cy.location("pathname")
+    .should("include", "/applications/")
+    .then(() => {
+      viewerAt = Date.now();
+    });
+  cy.waitForElement(waitForSelector || '[data-cy^="draggable-widget-"]');
+  cy.wrap(null, { log: false, timeout: 30000 }).should(() => {
+    expect(licenseSettledAt, "viewer /license/access settled").to.be.greaterThan(viewerAt);
+  });
+  cy.get(".suspense-loading-overlay").should("not.exist");
+  cy.wait(500);
 });
 
 /**

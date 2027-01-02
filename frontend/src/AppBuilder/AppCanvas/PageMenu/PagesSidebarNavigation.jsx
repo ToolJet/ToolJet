@@ -5,6 +5,8 @@ import cx from 'classnames';
 import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarRightCollapse } from '@tabler/icons-react';
 // eslint-disable-next-line import/no-unresolved
 import useStore from '@/AppBuilder/_stores/store';
+import { useMenuPages } from './useMenuPages';
+import { buildMenuTree } from '@/AppBuilder/_helpers/allAppsNavItems';
 import AppLogo from '@/_components/AppLogo';
 import { DarkModeToggle } from '@/_components';
 import { RenderPageAndPageGroup } from '@/AppBuilder/AppCanvas/PageMenu/PageGroup';
@@ -47,7 +49,7 @@ export const PagesSidebarNavigation = ({
   const homePageId = useStore((state) => state.appStore.modules[moduleId].app.homePageId);
   const appName = useStore((state) => state.appStore.modules[moduleId].app.appName);
   const selectedSidebarItem = useStore((state) => state.selectedSidebarItem);
-  const pages = useStore((state) => state.modules.canvas.pages, shallow);
+  const pages = useMenuPages(moduleId);
   const pagesVisibilityState = useStore((state) => state.resolvedStore.modules[moduleId]?.others?.pages || {}, shallow);
   const isPagesSidebarHidden = useStore((state) => state.getPagesSidebarVisibility(moduleId), shallow);
 
@@ -100,7 +102,10 @@ export const PagesSidebarNavigation = ({
   const isLicenceKnown = useStore((state) => state.isLicenseFetched || state.license?.featureAccess !== undefined);
   const pagesTree = useMemo(() => {
     if (!isLicenceKnown) return [];
-    return hasAppPagesAddNavGroupEnabled ? buildTree(pages, PAGE_PROPERTY_NAMES) : pages;
+    return buildMenuTree(pages, {
+      navGroupsEnabled: hasAppPagesAddNavGroupEnabled,
+      buildTree: (items) => buildTree(items, PAGE_PROPERTY_NAMES),
+    });
   }, [isLicenceKnown, hasAppPagesAddNavGroupEnabled, pages]);
 
   const mainNavBarPages = useMemo(() => {

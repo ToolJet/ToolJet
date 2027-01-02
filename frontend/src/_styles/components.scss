@@ -8,7 +8,8 @@ $btn-dark-color: #FFFFFF;
 
 
 @mixin button($bg, $color) {
-  background-color: $bg;
+  // `none` is not a valid background-color; emit `transparent` so a native <button> drops its UA gray.
+  background-color: if($bg == none, transparent, $bg);
   color: $color;
   border-radius: $base-border-radius;
   border: none;
@@ -63,6 +64,14 @@ $btn-dark-color: #FFFFFF;
     font-style: normal;
     font-weight: 400;
     line-height: 20px;
+    // Animate only the fill. With `all`, focusing a native <button> tweens its outline from the UA's
+    // 3px currentColor down to the focus reset, which flashes a thick ring when a menu autofocuses it.
+    transition-property: background-color, color;
+  }
+
+  &:disabled {
+    color: var(--text-disabled);
+    cursor: not-allowed;
   }
 }
 

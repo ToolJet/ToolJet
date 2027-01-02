@@ -75,10 +75,11 @@ RUN apt-get update && \
     apt-get -y autoremove && \
     apt-get -y autoclean
 
-# Install Redis 7.x from official Redis repository (Debian's bundled package is stale)
-RUN curl -fsSL https://packages.redis.io/gpg | gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb bookworm main" | tee /etc/apt/sources.list.d/redis.list \
-    && apt-get update && apt-get install -y redis-server
+# Redis binaries come from the official Docker image, not packages.redis.io:
+# that apt repo was re-signed with a key it does not publish, so its packages cannot be verified.
+# 8.2 is the newest line the official image builds for bookworm.
+COPY --from=redis:8.2.13-bookworm /usr/local/bin/redis-server /usr/local/bin/redis-cli /usr/bin/
+RUN redis-server --version
 
 # Install Instantclient Basic Light Oracle and Dependencies
 WORKDIR /opt/oracle
