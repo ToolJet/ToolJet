@@ -718,7 +718,9 @@ export class TooljetDbUtilService {
 
   convertBoolean(str: string) {
     const parsedString = str.toLowerCase().trim();
-    if (parsedString === 'true' || parsedString === 'false') return str;
+    // PostgreSQL/PostgREST text/csv exports emit booleans as 't' and 'f'.
+    if (parsedString === 'true' || parsedString === 't') return 'true';
+    if (parsedString === 'false' || parsedString === 'f') return 'false';
 
     throw `${str} is not a valid boolean string`;
   }
