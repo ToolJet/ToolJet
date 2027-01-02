@@ -13,6 +13,9 @@ export enum FEATURE_KEY {
   PULL_APP = 'PULL_APP',
   PULL_MODULE = 'PULL_MODULE',
   GET_ENTITY_TAGS = 'GET_ENTITY_TAGS',
+  BRANCH_REVIEW_STATUS = 'BRANCH_REVIEW_STATUS',
+  RETRY_REVIEW_STATUS = 'RETRY_REVIEW_STATUS',
+  GET_UNCOMMITTED_STATUS = 'GET_UNCOMMITTED_STATUS',
 }
 
 // Git-sync background queue. Lives in src so module registration (CE + EE)
@@ -24,4 +27,5 @@ export const GIT_SYNC_JOBS = {
   PULL_BRANCH: 'git-pull-branch',
   DELETE_BRANCH: 'git-delete-branch',
   PUSH_APP_DELETION: 'git-push-app-deletion',
+  PUSH_TJDB_DELETION: 'git-push-tjdb-deletion',
 } as const;

@@ -13,6 +13,7 @@ import MigrationDependents from '../_components/MigrationDependents';
 export default function DeleteTableModal({
   show,
   tableName,
+  keptIn,
   loading,
   blocked,
   dependents,
@@ -69,9 +70,9 @@ export default function DeleteTableModal({
             <DialogDescription className="tw-mb-0 tw-font-body-default tw-text-text-default">
               Table <b>{tableName}</b> cannot be deleted because it is being used{' '}
               {hasAppQueries && hasFKs
-                ? 'in an app, module, or a workflow, and has tables referencing it.'
+                ? 'in an app, module, workflow, or the query library, and has tables referencing it.'
                 : hasAppQueries
-                  ? 'in an app, module, or a workflow.'
+                  ? 'in an app, module, workflow, or the query library.'
                   : `by ${foreignKeyTables
                       .map((table) => table.name)
                       .join(', ')} via foreign keys. Drop or repoint their foreign keys first.`}
@@ -79,7 +80,7 @@ export default function DeleteTableModal({
           ) : (
             <DialogDescription className="tw-mb-0 tw-font-body-default tw-text-text-default">
               The table <b>{tableName}</b> and its associated data will be permanently deleted{' '}
-              <b>across all environments</b>, do you want to continue?
+              <b>{keptIn ? `from ${keptIn.join(' and ')}` : 'across all environments'}</b>, do you want to continue?
             </DialogDescription>
           )}
         </div>

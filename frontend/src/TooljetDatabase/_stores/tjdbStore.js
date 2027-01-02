@@ -21,6 +21,8 @@ const initialState = {
   // `<environment id>|<table id>` of the last table whose saved filters and sort were checked against its columns. Rows
   // with such rules wait for it (see useTableRows): a rule naming a missing column is a 400.
   viewCheckedFor: null,
+  // Mirror of the context's table list, for the service layer to read each environment's table name.
+  tables: [],
   migrationsVersion: 0,
   // The history drawer is opened from more than one place (the header's environment menu, the table toolbar).
   isMigrationHistoryOpen: false,
@@ -118,6 +120,10 @@ export const useTjdbStore = create(
           };
         },
 
+        setTables: (tables) =>
+          set((state) => {
+            state.tables = tables;
+          }),
         // A new filter, sort or page size makes the current page number meaningless, so these return to
         // page 1 here rather than trusting every caller to remember. They write the open table's view.
         setQueryFilters: (next) =>
@@ -249,6 +255,26 @@ export const currentEnvironmentId = () => useTjdbStore.getState().selectedEnviro
 
 // priority 1 is development by backend convention (DEVELOPMENT_PRIORITY in relation-resolver.service.ts).
 // Fall back to true when nothing is loaded yet so CE (single environment) behaves exactly as before.
+/**
+ * A table's name in an environment, which trails a rename made in development until it is promoted.
+ * Development is always `tableName` itself: the cached list can be a rename behind there.
+ */
+export const tableNameInEnvironment = (tableName, environmentId) => {
+  const { tables, environments } = useTjdbStore.getState();
+  const isDevelopment = environments.find((env) => env.id === environmentId)?.priority === 1;
+  if (!environmentId || isDevelopment) return tableName;
+
+  const table = tables.find((t) => t.table_name === tableName);
+  return table?.environments?.find((e) => e.environment_id === environmentId)?.table_name ?? tableName;
+};
+
+// Subscribes to what the lookup reads, so a label repaints on an environment switch or a new list.
+export const useTableDisplayName = () => {
+  useTjdbStore((state) => state.tables);
+  const environmentId = useTjdbStore((state) => state.selectedEnvironment?.id);
+  return (tableName) => tableNameInEnvironment(tableName, environmentId);
+};
+
 export const useIsDevelopmentEnvironment = () =>
   useTjdbStore((state) => (state.selectedEnvironment ? state.selectedEnvironment.priority === 1 : true));
 

@@ -9,6 +9,7 @@ import { TableSkeleton } from '@/components/ui/blocks/TableSkeleton';
 import { selectView, useTjdbStore } from '../../_stores/tjdbStore';
 import { listAllPrimaryKeyColumns } from '../../constants';
 import type { CellPayload } from './cells/cellDraft';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { patchCachedRow } from '../../rows/useTableRows';
 import { useTooljetDatabaseContext } from '../../TooljetDatabaseContext';
 import {
@@ -269,6 +270,7 @@ export function TableGrid({
 
       savingRef.current = true;
       const startedAt = Date.now();
+      const { activeBranchId: branchId } = useWorkspaceBranchesStore.getState();
       setSaveState({ rowId, columnId, status: 'saving' });
       let succeeded = false;
       try {
@@ -288,7 +290,7 @@ export function TableGrid({
         // Written into the cache instead of refetching, so the row keeps its place even under a sort on this column.
         patchCachedRow(
           queryClient,
-          { environmentId, tableId },
+          { environmentId, tableId, branchId },
           (cached) => primaryKeys.every((key) => cached[key] === row[key]),
           { [columnId]: toStoredValue(column.dataType, saved.stored) }
         );

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { useLocation } from 'react-router-dom';
 
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
@@ -11,6 +11,7 @@ import { useResetDashboardPagination } from './hooks/useRootAppsQuery';
 import { useDashboardView } from '@/pages/AppsDashboard/hooks/useDashboardView';
 import { useAppTypeAccessGuard } from '@/pages/AppsDashboard/hooks/useAppTypeAccessGuard';
 import { useAiOnboarding } from '@/pages/AppsDashboard/hooks/useAiOnboarding';
+import { useFaviconAndTitle } from '@/pages/AppsDashboard/hooks/useFaviconAndTitle';
 import { useGitSyncNotifications } from '@/pages/AppsDashboard/hooks/useGitSyncNotifications';
 import { usePendingGitSyncToast } from '@/pages/AppsDashboard/hooks/usePendingGitSyncToast';
 import { useRefreshBranchesOnMount } from '@/pages/AppsDashboard/hooks/useRefreshBranchesOnMount';
@@ -19,7 +20,8 @@ import { useTemplateLibraryDeepLink } from '@/pages/AppsDashboard/hooks/useTempl
 import { TJLoader } from '@/_ui/TJLoader/TJLoader';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
 import PageHeader from '@/pages/components/PageHeader';
-import PlanTag from '@ee/pages/shared/components/PlanTag';
+import PlanTag from '@/pages/shared/components/PlanTag';
+import SsrfNoticeBanner from '@/pages/shared/components/SsrfNoticeBanner';
 import WorkspaceLockedBanner from '@/_ui/WorkspaceLockedBanner';
 
 import { DashboardEmptyState } from './components/EmptyStates';
@@ -56,6 +58,7 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
   const { showPermissionDenied, closePermissionDenied } = useAiOnboarding(appType);
 
   useAppTypeAccessGuard(appType);
+  useFaviconAndTitle();
 
   usePendingGitSyncToast();
   useGitSyncNotifications();
@@ -115,6 +118,8 @@ export default function AppsDashboard({ appType }: IAppsDashboardProps) {
           </>
         )}
       </main>
+
+      <SsrfNoticeBanner />
 
       <Dialogs
         appType={appType}

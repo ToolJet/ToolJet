@@ -124,6 +124,107 @@ describe('AddEditPagePopup auto-create (mode: add)', () => {
   });
 });
 
+describe('AddEditPagePopup page header and footer (mode: edit)', () => {
+  // Header and footer apply only to the page on screen, which only a regular page can be.
+  const items = {
+    default: { id: 'home-1', handle: 'home', name: 'Home', type: 'default' },
+    url: { id: 'nav-url', handle: 'docs', name: 'Docs', type: 'url', url: 'https://example.com', openIn: 'new_tab' },
+    app: { id: 'nav-app', handle: 'payroll', name: 'Payroll', type: 'app', openIn: 'new_tab' },
+    all_apps: { id: 'nav-all', handle: 'all-apps', name: 'All Apps', type: 'all_apps', openIn: 'new_tab' },
+    custom: { id: 'nav-custom', handle: 'help', name: 'Help', type: 'custom' },
+    group: { id: 'nav-group', handle: 'group-1', name: 'Group 1', type: 'group', isPageGroup: true },
+  };
+
+  beforeEach(() => {
+    server.use(http.get('http://localhost:3000/api/apps/menu-apps', () => HttpResponse.json({ apps: [] })));
+  });
+
+  async function openEditPopup(type) {
+    seedFreshApp();
+    const item = { components: {}, hidden: false, disabled: false, ...items[type] };
+    if (type !== 'default') state().setPages([...state().modules.canvas.pages, item], 'canvas');
+    state().setEditingPage(item);
+    state().setNewPagePopupConfig({ show: true, mode: 'edit', type });
+    const view = await act(async () => render(<AddEditPagePopup darkMode={false} />));
+    await act(async () => {
+      await settle();
+    });
+    return view;
+  }
+
+  test('shows the page header and footer sections for a page', async () => {
+    const { getByText } = await openEditPopup('default');
+
+    expect(getByText('Page header')).toBeInTheDocument();
+    expect(getByText('Page footer')).toBeInTheDocument();
+  });
+
+  test.each(['url', 'app', 'all_apps', 'custom', 'group'])('hides them for a %s nav item', async (type) => {
+    const { queryByText } = await openEditPopup(type);
+
+    expect(queryByText('Page header')).toBeNull();
+    expect(queryByText('Page footer')).toBeNull();
+  });
+});
+
+describe('AddEditPagePopup hide expression error state (mode: edit)', () => {
+  // `app` exists only for All released apps, so a single item whose expression uses it stays hidden.
+  // The hide field shows that with the code editor's own error state.
+  beforeEach(() => {
+    server.use(http.get('http://localhost:3000/api/apps/menu-apps', () => HttpResponse.json({ apps: [] })));
+    // jsdom has no IntersectionObserver; the code editor only uses it to close its preview.
+    global.IntersectionObserver =
+      global.IntersectionObserver ??
+      class {
+        observe() {}
+        disconnect() {}
+      };
+  });
+
+  async function openWithHidden(type, value) {
+    seedFreshApp();
+    const item = {
+      id: 'nav-item',
+      handle: 'item',
+      name: 'Item',
+      type,
+      openIn: 'new_tab',
+      components: {},
+      disabled: false,
+      hidden: { value, fxActive: true },
+    };
+    state().setPages([...state().modules.canvas.pages, item], 'canvas');
+    state().setEditingPage(item);
+    state().setNewPagePopupConfig({ show: true, mode: 'edit', type });
+    const view = await act(async () => render(<AddEditPagePopup darkMode={false} />));
+    await act(async () => {
+      await settle();
+    });
+    return view;
+  }
+
+  const editor = (container) => container.querySelector('.single-line-codehinter-input');
+
+  test('marks the field as an error when a single app item uses app', async () => {
+    const { container } = await openWithHidden('app', "{{app.folder_name === 'Ops'}}");
+
+    expect(editor(container)).toHaveClass('border-danger');
+  });
+
+  test('leaves other expressions on a single app item alone', async () => {
+    const { container } = await openWithHidden('app', '{{false}}');
+
+    expect(editor(container)).toBeInTheDocument();
+    expect(editor(container)).not.toHaveClass('border-danger');
+  });
+
+  test('accepts app on an All released apps item', async () => {
+    const { container } = await openWithHidden('all_apps', "{{app.folder_name === 'Ops'}}");
+
+    expect(editor(container)).toBeInTheDocument();
+    expect(editor(container)).not.toHaveClass('border-danger');
+  });
+});
 describe('AddEditPagePopup embedded in the right panel', () => {
   // Break this catches: page actions stay in the header or the menu allows deleting Home.
   test.each(['Home', 'Reports'])('shows the actions for %s in Page options beside the close button', async (name) => {

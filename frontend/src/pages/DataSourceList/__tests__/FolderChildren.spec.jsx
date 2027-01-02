@@ -5,6 +5,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 
 import FolderChildren from '../FolderChildren';
 
+// The rest stays real: importing the page helpers pulls in `queryClient`, which needs `QueryClient`.
 jest.mock('@tanstack/react-query', () => ({
   ...jest.requireActual('@tanstack/react-query'),
   useInfiniteQuery: jest.fn(),

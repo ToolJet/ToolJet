@@ -8,6 +8,7 @@ import {
   reconcileTabs,
   settleTabs,
   type TabsState,
+  withTableParam,
 } from '../openTabs';
 
 const tabs = (ids: string[], activeId: string | null): TabsState => ({ ids, activeId });
@@ -124,5 +125,14 @@ describe('settleTabs', () => {
 
   it('keeps reconcile behaviour when some tabs survive', () => {
     expect(settleTabs(tabs(['a', 'x', 'b'], 'x'), ['a', 'b'])).toEqual(tabs(['a', 'b'], 'b'));
+  });
+});
+
+describe('withTableParam', () => {
+  it('keeps a branch param written outside the router', () => {
+    expect(withTableParam('?branch=master&table=a', 'b').toString()).toBe('branch=master&table=b');
+  });
+  it('removes the table param when no table is open', () => {
+    expect(withTableParam('?branch=master&table=a', null).toString()).toBe('branch=master');
   });
 });

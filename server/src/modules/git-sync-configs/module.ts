@@ -2,6 +2,8 @@ import { DynamicModule } from '@nestjs/common';
 import { SubModule } from '@modules/app/sub-module';
 import { FeatureAbilityFactory } from './ability';
 import { GitSyncConfigsRepository } from './repository';
+import { GitDirtyFlagInterceptor } from './interceptors/git-dirty-flag.interceptor';
+import { GitSyncConfigsUtilService as BaseGitSyncConfigsUtilService } from './util.service';
 
 // Self-contained module — does NOT import any other module. LicenseModule is global so
 // its services (LicenseTermsService) are available without an explicit import; the same
@@ -28,6 +30,13 @@ export class GitSyncConfigsModule extends SubModule {
       'services/git-object-cache.service',
     ]);
 
+    // Guards and interceptors inject the base class. EE provides the subclass under its own token, so alias
+    // the base token to whichever class this edition resolved.
+    const utilServiceAlias =
+      GitSyncConfigsUtilService === BaseGitSyncConfigsUtilService
+        ? []
+        : [{ provide: BaseGitSyncConfigsUtilService, useExisting: GitSyncConfigsUtilService }];
+
     return this.cacheModule(cacheKey, {
       module: GitSyncConfigsModule,
       controllers: isMainImport ? [GitSyncConfigsController] : [],
@@ -38,8 +47,16 @@ export class GitSyncConfigsModule extends SubModule {
         FeatureAbilityFactory,
         RemoteBranchCacheService,
         GitObjectCacheService,
+        GitDirtyFlagInterceptor,
+        ...utilServiceAlias,
       ],
-      exports: [GitSyncConfigsUtilService, RemoteBranchCacheService, GitObjectCacheService],
+      exports: [
+        GitSyncConfigsUtilService,
+        RemoteBranchCacheService,
+        GitObjectCacheService,
+        GitDirtyFlagInterceptor,
+        ...utilServiceAlias.map((alias) => alias.provide),
+      ],
     });
   }
 }

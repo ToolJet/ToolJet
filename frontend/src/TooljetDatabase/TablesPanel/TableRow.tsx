@@ -1,13 +1,28 @@
-import React from 'react';
-import { Columns3, EllipsisVertical, FileDown, FileSpreadsheet, SquarePen, Table2, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Columns3,
+  EllipsisVertical,
+  FileDown,
+  FileSpreadsheet,
+  RefreshCcw,
+  SquarePen,
+  Table2,
+  Trash2,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import DropdownMenu, { type DropdownMenuItem, type DropdownMenuSection } from '@/components/ui/Rocket/DropdownMenu';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
 import { TruncatingText } from '@/components/ui/Rocket/TruncatingText/TruncatingText';
+import { Tag } from '@/components/ui/Rocket/Tag/Tag';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { PushAppsModal } from '@/pages/shared/components/GitSyncModals';
+import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import { SCHEMA_ENV_TOOLTIP } from '../constants';
 import type { TjdbTable } from '../TooljetDatabaseContext';
 import { MigrationSyncDot } from './MigrationSyncDot';
+import { useTjdbGitLock } from './useTjdbGitLock';
+import { useTableDisplayName } from '../_stores/tjdbStore';
 
 export type TableRowAction = 'edit' | 'addColumn' | 'exportSchema' | 'exportCsv' | 'delete';
 
@@ -23,23 +38,61 @@ export interface TableRowProps {
 const MENU_CLASSES = { content: 'tw-w-[196px] tw-py-1', group: 'tw-px-2 tw-py-1' };
 
 export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema }: TableRowProps) {
+  const name = useTableDisplayName()(table.table_name);
+  const [pushModalOpen, setPushModalOpen] = useState(false);
+  const isGitSyncConfigured = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.isGitSyncConfigured);
+  const isMultiBranchingEnabled = useWorkspaceBranchesStore(
+    (state: IWorkspaceBranchesStore) => state.isMultiBranchingEnabled
+  );
+  const currentBranch = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.currentBranch);
+  const [syncIconHovered, setSyncIconHovered] = useState(false);
+  const isOnDefaultBranch = !!(currentBranch?.is_default || currentBranch?.isDefault);
+  const isUnsynced =
+    isGitSyncConfigured &&
+    !!currentBranch &&
+    // Single-branch mode pushes from the default branch, multi-branch mode only from the others.
+    isOnDefaultBranch !== isMultiBranchingEnabled &&
+    table.is_synced === false;
   const slug = String(table.table_name).toLowerCase().replace(/\s+/g, '-');
   // A schema action is blocked either for lack of the TJDB permission (no tooltip) or because the user is not on
   // Development (tooltip). Only the environment block explains itself.
   const blockedByEnvironment = canEditTjdb && !canEditSchema;
+  // Git sync can lock this table's schema even in Development; it explains itself the same way.
+  const { editLockReason } = useTjdbGitLock();
+  const gitLockReason = editLockReason(table);
+  const lockTooltip = blockedByEnvironment ? SCHEMA_ENV_TOOLTIP : canEditTjdb ? gitLockReason : null;
 
   const schemaItem = (item: Omit<DropdownMenuItem, 'disabled' | 'wrapper'>): DropdownMenuItem => ({
     ...item,
-    disabled: !canEditSchema,
+    disabled: !canEditSchema || !!gitLockReason,
     // A disabled row swallows pointer events, so the tooltip sits on a wrapper.
-    wrapper: blockedByEnvironment
+    wrapper: lockTooltip
       ? (element) => (
-          <Tooltip content={SCHEMA_ENV_TOOLTIP}>
+          <Tooltip content={lockTooltip}>
             <div>{element}</div>
           </Tooltip>
         )
       : undefined,
   });
+
+  const exportCsv: DropdownMenuItem = {
+    id: 'exportCsv',
+    label: 'Export data as CSV',
+    icon: <FileSpreadsheet />,
+    onSelect: () => onAction('exportCsv', table),
+    'data-cy': 'export-csv-option',
+  };
+  const deleteTable: Omit<DropdownMenuItem, 'disabled' | 'wrapper'> = {
+    id: 'delete',
+    label: 'Delete table',
+    icon: <Trash2 />,
+    destructive: true,
+    onSelect: () => onAction('delete', table),
+    'data-cy': 'delete-table-option',
+  };
+  // Git already has the drop, so deleting what is left is no schema change: neither Development nor the default branch
+  // is required. A lapsed licence still locks it.
+  const leftoverLockReason = editLockReason({ is_synced: false });
 
   const sections: DropdownMenuSection[] = [
     {
@@ -66,28 +119,18 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
           onSelect: () => onAction('exportSchema', table),
           'data-cy': 'export-schema-option',
         },
-        {
-          id: 'exportCsv',
-          label: 'Export data as CSV',
-          icon: <FileSpreadsheet />,
-          onSelect: () => onAction('exportCsv', table),
-          'data-cy': 'export-csv-option',
-        },
+        exportCsv,
       ],
     },
     {
       id: 'danger',
-      items: [
-        schemaItem({
-          id: 'delete',
-          label: 'Delete table',
-          icon: <Trash2 />,
-          destructive: true,
-          onSelect: () => onAction('delete', table),
-          'data-cy': 'delete-table-option',
-        }),
-      ],
+      items: [schemaItem(deleteTable)],
     },
+  ];
+  // Its schema is gone from development, so only the rows left above it can be read or deleted.
+  const leftoverSections: DropdownMenuSection[] = [
+    { id: 'table', items: [exportCsv] },
+    { id: 'danger', items: [{ ...deleteTable, disabled: !canEditTjdb || !!leftoverLockReason }] },
   ];
 
   return (
@@ -117,13 +160,33 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
         ) : (
           <Table2 aria-hidden className="tw-size-4 tw-shrink-0 tw-text-icon-default" />
         )}
-        <TruncatingText text={table.table_name} data-cy={`${slug}-table-name`} />
+        <TruncatingText text={name} data-cy={`${slug}-table-name`} />
       </button>
+      {table.dropped_in_git && <Tag variant="warning">Dropped in git</Tag>}
+      {isUnsynced && (
+        // The apps dashboard's row icon, sized down to the data sources list's 24px to fit the 32px row.
+        <Tooltip content={syncIconHovered ? 'Click to push table to git' : 'Table not synced in remote git'}>
+          <button
+            type="button"
+            aria-label={`Push ${table.table_name} to git`}
+            data-cy="tjdb-unsynced-badge"
+            onMouseEnter={() => setSyncIconHovered(true)}
+            onMouseLeave={() => setSyncIconHovered(false)}
+            onClick={(event) => {
+              event.stopPropagation();
+              setPushModalOpen(true);
+            }}
+            className="tw-flex tw-size-6 tw-shrink-0 tw-cursor-pointer tw-items-center tw-justify-center tw-rounded-sm tw-border-0 tw-bg-transparent tw-p-0 tw-transition-colors tw-duration-150 hover:tw-bg-button-danger-secondary-hover focus-visible:tw-outline-none focus-visible:tw-ring-2 focus-visible:tw-ring-interactive-focus-outline motion-reduce:tw-transition-none"
+          >
+            <RefreshCcw aria-hidden size={14} className="tw-text-icon-danger" />
+          </button>
+        </Tooltip>
+      )}
       <DropdownMenu
         side="bottom"
         align="start"
         classes={MENU_CLASSES}
-        sections={sections}
+        sections={table.dropped_in_git ? leftoverSections : sections}
         trigger={
           <Button
             variant="ghost"
@@ -151,6 +214,15 @@ export function TableRow({ table, onSelect, onAction, canEditTjdb, canEditSchema
           </Button>
         }
       />
+      {isUnsynced && pushModalOpen && (
+        <PushAppsModal
+          show={pushModalOpen}
+          onClose={() => setPushModalOpen(false)}
+          resourceType="tooljetdb"
+          resourceName={table.table_name}
+          onSuccess={() => setPushModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
   getDefaultDataSource,
   resetDB,
   withRealTransactions,
+  inTjdbBranch,
 } from 'test-helper';
 import { getEntityManagerToken } from '@nestjs/typeorm';
 import { EntityManager } from 'typeorm';
@@ -137,9 +138,9 @@ describe('TooljetDb workspace isolation', () => {
 
   describe('in-process join | app query path', () => {
     it('should still join workspace B tables for workspace B', async () => {
-      const result = await app
-        .get(TooljetDbTableOperationsService)
-        .perform(orgBId, 'join_tables', { joinQueryJson: joinBody() });
+      const result = await inTjdbBranch(app.get(TooljetDbTableOperationsService)).perform(orgBId, 'join_tables', {
+        joinQueryJson: joinBody(),
+      });
 
       expect(JSON.stringify(result)).toContain(CANARY);
     });

@@ -22,28 +22,23 @@ describe('Text Input — csa facet', { testIsolation: false }, () => {
         closeQueryPanel();
     });
 
-    it('should verify all the CSA from the text input (On click)', () => {
-        const actions = [
+    // Button onClick CSAs fire at RUNTIME → verify in PREVIEW.
+    const openPreview = () => {
+        cy.get(commonWidgetSelector.buttonCloseEditorSideBar).click({ force: true });
+        cy.openPreview();
+    };
+    const wrapper = commonWidgetSelector.draggableWidget(W);
+    const input = `[data-cy="${W}-input"]`;
+    const btn = (n) => commonWidgetSelector.draggableWidget(`button${n}`);
+
+    it('should verify the visibility and disable CSA from the text input (On click)', () => {
+        addCSA(W, [
             { event: "On click", action: "Set visibility", valueToggle: "{{false}}" }, // b1 source: textinput.js:305
             { event: "On click", action: "Set visibility", valueToggle: "{{true}}" },  // b2 source: textinput.js:305
             { event: "On click", action: "Set disable", valueToggle: "{{true}}" },     // b3 source: textinput.js:310
             { event: "On click", action: "Set disable", valueToggle: "{{false}}" },    // b4 source: textinput.js:310
-            { event: "On click", action: "Set text", value: "100" },                   // b5 source: textinput.js:288
-            { event: "On click", action: "Clear" },                                    // b6 source: textinput.js:293
-            { event: "On click", action: "Set focus" },                                // b7 source: textinput.js:297
-            { event: "On click", action: "Set blur" },                                 // b8 source: textinput.js:301
-            { event: "On click", action: "Set loading", valueToggle: "{{true}}" },     // b9 source: textinput.js:315
-        ];
-        addCSA(W, actions);
-
-        // Button onClick CSAs fire at RUNTIME → verify in PREVIEW.
-        cy.get(commonWidgetSelector.buttonCloseEditorSideBar).click({ force: true });
-        cy.openInCurrentTab(commonWidgetSelector.previewButton);
-        cy.wait(2500);
-
-        const wrapper = commonWidgetSelector.draggableWidget(W);
-        const input = `[data-cy="${W}-input"]`;
-        const btn = (n) => commonWidgetSelector.draggableWidget(`button${n}`);
+        ]);
+        openPreview();
 
         // b1 setVisibility(false) → hidden; b2 setVisibility(true) → visible
         cy.get(btn(1)).click();
@@ -57,20 +52,41 @@ describe('Text Input — csa facet', { testIsolation: false }, () => {
         cy.get(btn(4)).click();
         cy.get(input).should("not.be.disabled");
 
-        // b5 setText("100") → input value '100'; b6 clear() → empty
-        cy.get(btn(5)).click();
+        cy.go("back"); // return to the editor
+    });
+
+    it('should verify the text, clear, focus and blur CSA from the text input (On click)', () => {
+        addCSA(W, [
+            { event: "On click", action: "Set text", value: "100" }, // b1 source: textinput.js:288
+            { event: "On click", action: "Clear" },                  // b2 source: textinput.js:293
+            { event: "On click", action: "Set focus" },              // b3 source: textinput.js:297
+            { event: "On click", action: "Set blur" },               // b4 source: textinput.js:301
+        ]);
+        openPreview();
+
+        // b1 setText("100") → input value '100'; b2 clear() → empty
+        cy.get(btn(1)).click();
         cy.get(input).should("have.value", "100"); // source: textinput.js:288
-        cy.get(btn(6)).click();
+        cy.get(btn(2)).click();
         cy.get(input).should("have.value", "");
 
-        // b7 setFocus() + b8 setBlur() — CSA handles invoked. Focus DOM state is not
+        // b3 setFocus() + b4 setBlur() — CSA handles invoked. Focus DOM state is not
         // reliably observable in headless preview, so assert the widget stays functional.
-        cy.get(btn(7)).click(); // source: textinput.js:297
-        cy.get(btn(8)).click(); // source: textinput.js:301
+        cy.get(btn(3)).click(); // source: textinput.js:297
+        cy.get(btn(4)).click(); // source: textinput.js:301
         cy.get(input).should("be.visible").and("not.be.disabled");
 
-        // b9 setLoading(true) → loader visible
-        cy.get(btn(9)).click();
+        cy.go("back"); // return to the editor
+    });
+
+    it('should verify the loading CSA from the text input (On click)', () => {
+        addCSA(W, [
+            { event: "On click", action: "Set loading", valueToggle: "{{true}}" }, // b1 source: textinput.js:315
+        ]);
+        openPreview();
+
+        // b1 setLoading(true) → loader visible
+        cy.get(btn(1)).click();
         cy.get(wrapper).parent().find(".tj-widget-loader").should("be.visible");
 
         cy.go("back"); // return to the editor

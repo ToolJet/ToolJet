@@ -71,4 +71,5 @@ export const gitSyncSelectors = {
   versionSwitcherButton: '[data-cy="version-switcher-button"]',
   developmentEnvName: '[data-cy="development-environment-name"]',
   versionRowSaveButton: '[data-cy$="-save-version-button"]',
+  versionRowDraftTag: '[data-cy$="-draft-tag"]',
 };

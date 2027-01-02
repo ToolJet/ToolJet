@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { AppWindow, Blocks, TriangleAlert, Workflow } from 'lucide-react';
+import { AppWindow, Blocks, Library, TriangleAlert, Workflow } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/Rocket/Collapsible/Collapsible';
 
-// Backend app type enum ('front-end' | 'module' | 'workflow') -> row icon.
-const TYPE_ICON = { 'front-end': AppWindow, module: Blocks, workflow: Workflow };
+// Backend dependent type (the app type enum, plus Query Library queries) -> row icon.
+const TYPE_ICON = { 'front-end': AppWindow, module: Blocks, workflow: Workflow, 'library-query': Library };
 
 // "N resources depend on this table" as a collapsed card that opens into the list (Figma Dependencies). A floor, never
 // "will break": the backend only sees query references, not a table id hardcoded in a RunJS query.

@@ -36,7 +36,7 @@ Edition pattern: **composition** via registries + webpack module replacement.
   - `frontend/src/modules/common/helpers/getEditionSpecificStores.js`
 - `fetchEdition()` (`frontend/src/modules/common/helpers/utils.js`) — runtime edition check
 
-Frontend conventions, App Builder architecture and glossary: `frontend/AGENTS.md`.
+Frontend conventions (including how to wire edition-specific components with `pickEditionSpecificComponent`), App Builder architecture and glossary: `frontend/AGENTS.md`.
 
 ## Product and system orientation
 

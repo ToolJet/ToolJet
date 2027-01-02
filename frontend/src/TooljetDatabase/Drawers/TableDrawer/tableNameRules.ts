@@ -1,7 +1,7 @@
-export const TABLE_NAME_MAX_LENGTH = 32;
+export const TABLE_NAME_MAX_LENGTH = 100;
 
 export const TABLE_NAME_HINT =
-  'Table name can contain letters, numbers and underscores and must be within 32 characters.';
+  'Table name can contain letters, numbers and underscores and must be within 100 characters.';
 
 export const NAME_TAKEN_ERROR = 'A table with this name already exists';
 export const NAME_EMPTY_ERROR = 'Table name cannot be empty';

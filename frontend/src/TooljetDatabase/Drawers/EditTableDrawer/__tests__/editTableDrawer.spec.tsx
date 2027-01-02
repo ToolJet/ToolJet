@@ -179,7 +179,7 @@ describe('EditTableDrawer', () => {
     await userEvent.type(nameField(), 'orders_2');
     await userEvent.click(saveButton());
     await act(async () => mockRunMigration.mock.calls[0][0].onSuccess());
-    expect(onRenamed).toHaveBeenCalledWith({ id: 'orders-id', table_name: 'orders_2' });
+    expect(onRenamed).toHaveBeenCalledWith({ id: 'orders-id', table_name: 'orders_2' }, null);
     expect(onClose).toHaveBeenCalled();
     expect(hasUnsavedChanges('editTable')).toBe(false);
   });

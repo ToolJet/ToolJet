@@ -1,9 +1,44 @@
-import { IsNotEmpty, IsString, IsOptional, IsUUID, IsArray, IsIn, ValidateNested, IsBoolean } from 'class-validator';
-import { Type } from 'class-transformer';
+import {
+  IsNotEmpty,
+  IsString,
+  IsOptional,
+  IsUUID,
+  IsArray,
+  IsIn,
+  ValidateNested,
+  IsBoolean,
+  Validate,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
+} from 'class-validator';
+import { Type, Exclude, Expose } from 'class-transformer';
+import { PullDiagnostics } from '../types';
+
+// Same list as the Create branch modal (frontend CreateBranchModal), compared case-insensitively.
+const RESERVED_BRANCH_NAMES = ['main', 'master', 'head', 'origin'];
+
+// Mirrors `git check-ref-format --branch`: names git refuses would only fail later, in the worker.
+@ValidatorConstraint({ name: 'isGitBranchName', async: false })
+class GitBranchNameConstraint implements ValidatorConstraintInterface {
+  validate(name: unknown): boolean {
+    if (typeof name !== 'string' || name.trim() === '' || name === '@') return false;
+    if (RESERVED_BRANCH_NAMES.includes(name.toLowerCase())) return false;
+    if (name.startsWith('-')) return false;
+    // eslint-disable-next-line no-control-regex
+    if (/[\x00-\x20\x7f~^:?*[\\]/.test(name) || name.includes('..') || name.includes('@{')) return false;
+    if (name.endsWith('.') || name.startsWith('/') || name.endsWith('/') || name.includes('//')) return false;
+    return name.split('/').every((part) => !part.startsWith('.') && !part.endsWith('.lock'));
+  }
+
+  defaultMessage(): string {
+    return 'name is reserved or not a valid git branch name';
+  }
+}
 
 export class CreateBranchDto {
   @IsNotEmpty()
   @IsString()
+  @Validate(GitBranchNameConstraint)
   name: string;
 
   @IsOptional()
@@ -27,6 +62,12 @@ export class CreateBranchDto {
   @IsOptional()
   @IsBoolean()
   confirmImport?: boolean;
+}
+
+@Exclude()
+export class CreateBranchResponseDto {
+  @Expose() enqueued: boolean;
+  @Expose() isImport: boolean;
 }
 
 export class SwitchBranchDto {
@@ -59,9 +100,16 @@ export class WorkspacePushDto {
   @IsString({ each: true })
   deletionCoRelIds?: string[];
 
+  // Internal only (set by the table-deletion worker): limits a tooljetdb push to these tables'
+  // co_relation_ids, so a deletion commit never carries other tables' unpushed work.
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tableCoRelIds?: string[];
+
   @IsOptional()
   @IsString()
-  scope?: 'app' | 'module' | 'workflow' | 'datasource' | 'all';
+  scope?: 'app' | 'module' | 'workflow' | 'datasource' | 'tooljetdb' | 'all';
   @IsOptional()
   @IsBoolean()
   onlyUnsyncedDatasources?: boolean;
@@ -75,6 +123,35 @@ export class WorkspacePullDto {
   @IsOptional()
   @IsUUID()
   branchId?: string;
+
+  /** The drop lines in git the user agreed to, from the 409 that asked. */
+  @IsOptional()
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  approvedTableDrops?: string[];
+}
+
+@Exclude()
+export class PullDiagnosticsDto implements PullDiagnostics {
+  @Expose() stage: PullDiagnostics['stage'];
+  @Expose() pod: string;
+  @Expose() attempt?: number;
+  @Expose() totalMs: number;
+  @Expose() phases: PullDiagnostics['phases'];
+  @Expose() skips: PullDiagnostics['skips'];
+  @Expose() gitCache?: PullDiagnostics['gitCache'];
+  @Expose() resources?: PullDiagnostics['resources'];
+}
+
+@Exclude()
+export class WorkspacePullResponseDto {
+  @Expose() success: boolean;
+
+  @Expose() upToDate?: boolean;
+
+  @Expose()
+  @Type(() => PullDiagnosticsDto)
+  diagnostics?: PullDiagnosticsDto;
 }
 
 export class PullConflictResolutionDto {

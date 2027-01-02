@@ -9,6 +9,7 @@ import { TablesPanel } from '../TablesPanel/TablesPanel';
 import { PANEL_EASING, PANEL_MOTION } from '../TablesPanel/panelMotion';
 import { TableTabStrip } from '../TablesPanel/TableTabStrip';
 import { TablePickerPopover } from '../TablesPanel/TablePickerPopover';
+import { useTjdbGitLock } from '../TablesPanel/useTjdbGitLock';
 import CreateTableDrawer from '../Drawers/CreateTableDrawer';
 import { useTooljetDatabaseContext } from '../TooljetDatabaseContext';
 import { isEmpty } from 'lodash';
@@ -20,6 +21,7 @@ const CENTERED_BELOW_HEADER = 'tw-flex tw-h-[calc(100vh-48px)] tw-items-center t
 
 // No tables in the workspace yet.
 const NoTablesState = ({ canEditSchema, isStripHidden }) => {
+  const { createLockReason } = useTjdbGitLock();
   const [isCreateTableDrawerOpen, setIsCreateTableDrawerOpen] = useState(false);
   return (
     <>
@@ -33,7 +35,7 @@ const NoTablesState = ({ canEditSchema, isStripHidden }) => {
               variant="secondary"
               size="medium"
               leadingVisual={<PlusIcon />}
-              disabled={!canEditSchema}
+              disabled={!canEditSchema || !!createLockReason}
               onClick={() => setIsCreateTableDrawerOpen(true)}
               data-cy="create-new-table-button"
             >

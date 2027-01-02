@@ -1,15 +1,15 @@
 import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { isEmpty } from 'lodash';
-import { EntityManager, In, QueryFailedError } from 'typeorm';
-import { InternalTable } from 'src/entities/internal_table.entity';
+import { EntityManager, QueryFailedError } from 'typeorm';
 import * as proxy from 'express-http-proxy';
 import type { RequestHandler } from 'express';
 import * as jwt from 'jsonwebtoken';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import got from 'got';
+import { cancelOnAbort } from '@tooljet/plugins/dist/packages/common/lib';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
-import { TooljetDbRelationResolverService, tableNotInEnvironmentMessage } from './relation-resolver.service';
+import { TooljetDbRelationResolverService } from './relation-resolver.service';
 import { isSQLModeDisabled, validateTjdbJSONBColumnInputs } from 'src/helpers/tooljet_db.helper';
 import { QueryError } from '@modules/data-sources/types';
 import { PostgrestError, TooljetDatabaseError, TooljetDbActions } from '../types';
@@ -53,7 +53,6 @@ export class PostgrestProxyService {
     const authToken = 'Bearer ' + this.signJwtPayload(dbUser);
 
     const requestedAccept = req.headers['accept'];
-    req.url = await this.replaceTableNamesAtPlaceholder(req.url, organizationId);
     req.headers = {};
     req.headers['Authorization'] = authToken;
     // https://postgrest.org/en/v12/references/api/preferences.html#prefer-header
@@ -70,23 +69,35 @@ export class PostgrestProxyService {
     // environment_id rides the querystring on this route (the editor's direct /proxy/* passthrough
     // has no other channel for it) and must never reach PostgREST itself, or it's forwarded as a
     // column filter. Strip it before replaceUrlForPostgrest/resolveAndRewrite see the url.
-    const { url: strippedUrl, environmentId } = extractAndStripEnvironmentId(req.url);
-    req.url = strippedUrl;
+    const { url: strippedUrl, environmentId: requestedEnvironmentId } = extractAndStripEnvironmentId(req.url);
+    // branch_id feeds the schema-edit guard through the auth layer only; PostgREST would read it as a filter.
+    req.url = stripBranchId(strippedUrl);
+
+    // With compatibility enabled, use the licensed workspace default or development when the
+    // request omits environment_id.
+    const environmentId =
+      requestedEnvironmentId ??
+      (process.env.TOOLJET_DB_PROXY_LEGACY_COMPAT === 'true'
+        ? await this.relationResolverService.defaultEnvironmentIdFor(organizationId)
+        : undefined);
+
+    req.url = await this.replaceTableNamesAtPlaceholder(req.url, organizationId, environmentId, isRead);
 
     // replaceUrlForPostgrest strips the /api/tooljet-db/proxy prefix — resolveAndRewrite is
     // written against the bare `/<uuid>?...` form (see its own doc comment).
+    const requestedPath = replaceUrlForPostgrest(req.url);
     const {
       url: rewrittenUrl,
       tableInfo,
       dataAboveDevelopment,
-    } = await this.resolveAndRewrite(replaceUrlForPostgrest(req.url), organizationId, environmentId, isRead);
+    } = await this.resolveAndRewrite(requestedPath, organizationId, environmentId, isRead);
     req.url = rewrittenUrl;
     req.headers['tableInfo'] = tableInfo;
     if (dataAboveDevelopment) res.set(TJDB_NOTICE_HEADER, TJDB_NOTICE_DATA_IN_HIGHER_ENVIRONMENT);
 
     if (['PATCH', 'POST'].includes(req.method)) {
-      const { path: resolvedTableId } = extractTableRefs(rewrittenUrl);
-      req.body = await this.validateJSONBInputs(organizationId, tableInfo[resolvedTableId], req.body, environmentId);
+      const { path: tableId } = extractTableRefs(requestedPath);
+      req.body = await this.validateJSONBInputs(organizationId, tableId, req.body, environmentId);
     }
 
     return this.httpProxy(req, res, next);
@@ -105,7 +116,8 @@ export class PostgrestProxyService {
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     headers: Record<string, any>,
     body: Record<string, any>,
-    environmentId: string | undefined
+    environmentId: string | undefined,
+    signal?: AbortSignal
   ) {
     // Outside the try: NotFoundException/BadRequestException from resolveAndRewrite must
     // propagate as-is. The catch below is shaped for `got`'s HTTP error (error.response.rawBody)
@@ -138,13 +150,8 @@ export class PostgrestProxyService {
       headers['tableinfo'] = tableInfo; // lowercase key — the error handler reads it below via error.options.headers.tableinfo
 
       if (['PATCH', 'POST'].includes(method)) {
-        const { path: resolvedTableId } = extractTableRefs(rewrittenPath);
-        body = await this.validateJSONBInputs(
-          headers['tj-workspace-id'],
-          tableInfo[resolvedTableId],
-          body,
-          environmentId
-        );
+        const { path: tableId } = extractTableRefs(updatedPath);
+        body = await this.validateJSONBInputs(headers['tj-workspace-id'], tableId, body, environmentId);
       }
 
       const reqHeaders = {
@@ -155,17 +162,23 @@ export class PostgrestProxyService {
         ...(['POST', 'PATCH', 'PUT', 'DELETE'].includes(method) && { 'Content-Profile': dbSchema }),
       };
 
-      const response = await got(postgrestUrl, {
-        method,
-        headers: reqHeaders,
-        responseType: 'json',
-        throwHttpErrors: true,
-        ...(!isEmpty(body) && { body: JSON.stringify(body) }),
-      });
+      const response = await cancelOnAbort(
+        got(postgrestUrl, {
+          method,
+          headers: reqHeaders,
+          responseType: 'json',
+          throwHttpErrors: true,
+          ...(!isEmpty(body) && { body: JSON.stringify(body) }),
+        }),
+        signal
+      );
 
       return response.body;
     } catch (error) {
-      if (!isEmpty(error.response.rawBody) && (error.response.statusCode < 200 || error.response.statusCode >= 300)) {
+      const unavailable = toPostgrestUnavailable(error);
+      if (unavailable) throw unavailable;
+
+      if (!isEmpty(error.response?.rawBody) && (error.response.statusCode < 200 || error.response.statusCode >= 300)) {
         const postgrestResponse = JSON.parse(error.response.rawBody.toString().toString('utf8'));
         const errorMessage = postgrestResponse.message;
         const errorContext: {
@@ -219,74 +232,75 @@ export class PostgrestProxyService {
 
     const missing = [path, ...embedded].filter((id) => !resolved.has(id));
     if (missing.length) {
-      // Omission conflates two answers: not owned by this workspace (tenancy), or owned but not
-      // promoted into this (environment, branch). Only the second is a 404 in every position.
-      const owned = await this.manager.find(InternalTable, {
-        where: { organizationId, id: In(missing) },
-        select: ['id', 'tableName'],
-      });
-      const ownedNamesById = new Map(owned.map((table) => [table.id, table.tableName]));
-
-      const unpromoted = missing.filter((id) => ownedNamesById.has(id));
-      if (unpromoted.length) {
-        throw new NotFoundException(tableNotInEnvironmentMessage(unpromoted.map((id) => ownedNamesById.get(id))));
-      }
+      // Omission conflates two answers: not owned by this workspace (tenancy), or owned but missing from this
+      // (environment, branch). Only the second is a 404 in every position.
+      const description = await this.relationResolverService.describeMissingTables(
+        organizationId,
+        missing,
+        this.manager
+      );
+      if (description) throw new NotFoundException(description);
 
       // Not owned: keep the positional rule the fail-closed spec already pins.
       if (!resolved.has(path)) throw new NotFoundException('Table not found');
       throw new BadRequestException(`Unknown table reference: ${missing.join(', ')}`);
     }
 
-    const internalTables = await this.manager.find(InternalTable, {
-      where: { organizationId, id: In([path, ...embedded]) },
-    });
+    const names = await this.relationResolverService.resolveNames(
+      organizationId,
+      [path, ...embedded],
+      environmentId,
+      this.manager,
+      readOnly
+    );
 
     // Keyed by RELATION id, not logical id: PostgREST error messages name the relation, and
     // TooljetDatabaseError maps those ids back to human names for the user.
-    const tableInfo = internalTables.reduce(
-      (acc, table) => ({ ...acc, [resolved.get(table.id)]: table.tableName }),
-      {}
-    );
+    const tableInfo = Object.fromEntries([...names].map(([id, name]) => [resolved.get(id), name]));
 
     return { url: rewriteTableRefs(url, resolved), tableInfo, dataAboveDevelopment };
   }
 
+  protected decorateProxyResponse(proxyRes, proxyResData, userReq, _userRes) {
+    if (proxyRes.statusCode < 200 || proxyRes.statusCode >= 300) {
+      const postgrestResponse = Buffer.isBuffer(proxyResData)
+        ? JSON.parse(proxyResData.toString('utf8'))
+        : proxyResData;
+
+      // PostgREST can return an empty object while its schema cache reloads after CREATE TABLE.
+      // Keep the explicit rejection visible to clients; an undefined message crashes the error
+      // formatter and leaves the insert hanging with an ambiguous outcome.
+      const errorMessage =
+        postgrestResponse.message ||
+        (proxyRes.statusCode === 404
+          ? 'Could not find the table in the PostgREST schema cache. Please retry.'
+          : `PostgREST rejected this request (HTTP ${proxyRes.statusCode}).`);
+      postgrestResponse.message = errorMessage;
+      const errorContext: {
+        origin: TooljetDbActions;
+        internalTables: { id: string; tableName: string }[];
+      } = {
+        origin: 'proxy_postgrest',
+        internalTables: Object.entries(userReq.headers.tableInfo).map(([key, value]) => ({
+          id: key,
+          tableName: value as string,
+        })),
+      };
+      const errorObj = new QueryFailedError(postgrestResponse, [], new PostgrestError(postgrestResponse));
+
+      throw new TooljetDatabaseError(errorMessage, errorContext, errorObj);
+    }
+
+    return proxyResData;
+  }
+
   protected httpProxy: RequestHandler = proxy(this.configService.get<string>('PGRST_HOST') || 'http://localhost:3001', {
+    proxyErrorHandler: (err, _res, next) => next(toPostgrestUnavailable(err) ?? err),
     proxyReqPathResolver: function (req) {
       return replaceUrlForPostgrest(req.url);
     },
-    userResDecorator: function (proxyRes, proxyResData, userReq, _userRes) {
-      if (proxyRes.statusCode < 200 || proxyRes.statusCode >= 300) {
-        const postgrestResponse = Buffer.isBuffer(proxyResData)
-          ? JSON.parse(proxyResData.toString('utf8'))
-          : proxyResData;
-
-        // PostgREST can return an empty object while its schema cache reloads after CREATE TABLE.
-        // Keep the explicit rejection visible to clients; an undefined message crashes the error
-        // formatter and leaves the insert hanging with an ambiguous outcome.
-        const errorMessage =
-          postgrestResponse.message ||
-          (proxyRes.statusCode === 404
-            ? 'Could not find the table in the PostgREST schema cache. Please retry.'
-            : `PostgREST rejected this request (HTTP ${proxyRes.statusCode}).`);
-        postgrestResponse.message = errorMessage;
-        const errorContext: {
-          origin: TooljetDbActions;
-          internalTables: { id: string; tableName: string }[];
-        } = {
-          origin: 'proxy_postgrest',
-          internalTables: Object.entries(userReq.headers.tableInfo).map(([key, value]) => ({
-            id: key,
-            tableName: value as string,
-          })),
-        };
-        const errorObj = new QueryFailedError(postgrestResponse, [], new PostgrestError(postgrestResponse));
-
-        throw new TooljetDatabaseError(errorMessage, errorContext, errorObj);
-      }
-
-      return proxyResData;
-    },
+    userResDecorator: (proxyRes, proxyResData, userReq, userRes) =>
+      this.decorateProxyResponse(proxyRes, proxyResData, userReq, userRes),
   });
 
   protected signJwtPayload(role: string) {
@@ -308,22 +322,29 @@ export class PostgrestProxyService {
   // /proxy/${actors}?select=first_name,last_name,${films}(title)
   // to
   // /proxy/table-id-1?select=first_name,last_name,table-id-2(title)
-  async replaceTableNamesAtPlaceholder(url: string, organizationId: string) {
+  async replaceTableNamesAtPlaceholder(
+    url: string,
+    organizationId: string,
+    environmentId: string | undefined,
+    readOnly: boolean
+  ) {
     const urlToReplace = decodeURIComponent(url);
     const placeHolders = urlToReplace.match(/\$\{.+\}/g);
 
     if (isEmpty(placeHolders)) return url;
 
     const requestedtableNames = placeHolders.map((placeHolder) => placeHolder.slice(2, -1));
-    const internalTables = await this.findOrFailAllInternalTableFromTableNames(requestedtableNames, organizationId);
-    const internalTableNametoIdMap = requestedtableNames.reduce((acc, tableName) => {
-      return {
-        ...acc,
-        [tableName]: internalTables.find((table) => table.tableName === tableName).id,
-      };
-    }, {});
+    const idsByName = await this.relationResolverService.resolveIdsByName(
+      organizationId,
+      requestedtableNames,
+      environmentId,
+      this.manager,
+      readOnly
+    );
+    const tableNamesNotInOrg = requestedtableNames.filter((tableName) => !idsByName.has(tableName));
+    if (!isEmpty(tableNamesNotInOrg)) throw new NotFoundException('Internal table not found: ' + tableNamesNotInOrg);
 
-    return this.replacePlaceholdersInUrlWithTableIds(internalTableNametoIdMap, requestedtableNames, urlToReplace);
+    return this.replacePlaceholdersInUrlWithTableIds(Object.fromEntries(idsByName), requestedtableNames, urlToReplace);
   }
 
   protected replacePlaceholdersInUrlWithTableIds(
@@ -341,32 +362,16 @@ export class PostgrestProxyService {
     return urlBeingReplaced;
   }
 
-  async findOrFailAllInternalTableFromTableNames(requestedTableNames: Array<string>, organizationId: string) {
-    const internalTables = await this.manager.find(InternalTable, {
-      where: {
-        organizationId,
-        tableName: In(requestedTableNames),
-      },
-    });
-
-    const obtainedTableNames = internalTables.map((t) => t.tableName);
-    const tableNamesNotInOrg = requestedTableNames.filter((tableName) => !obtainedTableNames.includes(tableName));
-
-    if (isEmpty(tableNamesNotInOrg)) return internalTables;
-
-    throw new NotFoundException('Internal table not found: ' + tableNamesNotInOrg);
-  }
-
   /**
    * The request body with its JSONB values parsed. A list of rows (a bulk insert) stays a list and each row is checked:
    * spread into an object, it reached PostgREST as columns "0", "1", ... and every bulk insert through the proxy failed.
    */
-  protected async validateJSONBInputs(organizationId, tableName, body, environmentId: string | undefined) {
+  protected async validateJSONBInputs(organizationId, tableId, body, environmentId: string | undefined) {
     const tableDetails = await this.tableOperationsService.perform(
       organizationId,
       'view_table',
       {
-        table_name: tableName,
+        id: tableId,
       },
       environmentId
     );
@@ -391,6 +396,26 @@ export class PostgrestProxyService {
     };
     return Array.isArray(body) ? body.map(validateRow) : validateRow(body);
   }
+}
+
+const PGRST_UNREACHABLE_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+]);
+
+// Node reports a refused connection as an AggregateError with an empty `message`, so without this
+// the client gets a 500 and a blank error. Returns undefined for errors that are not a connection failure.
+export function toPostgrestUnavailable(error: unknown): HttpException | undefined {
+  const code = (error as { code?: string })?.code;
+  if (!code || !PGRST_UNREACHABLE_CODES.has(code)) return undefined;
+  return new HttpException(
+    `ToolJet Database service (PostgREST) is unreachable (${code}). Contact your super admin.`,
+    503
+  );
 }
 
 // Nothing reserves this name for TJDB table columns, so a table can legitimately have a column
@@ -431,4 +456,15 @@ function replaceUrlForPostgrest(url: string) {
   const updatedUrl = parts[0].replace(pathRegex, '');
 
   return updatedUrl + (queryString ? '?' + queryString : '');
+}
+
+// Same rule as environment_id: only a bare uuid is the branch scope, an operator value is a user column filter.
+export function stripBranchId(url: string): string {
+  const [path, queryString] = url.split('?');
+  if (!queryString) return url;
+  const remaining = queryString.split('&').filter((pair) => {
+    const [key, value] = pair.split('=');
+    return !(decodeURIComponent(key) === 'branch_id' && value && UUID_PATTERN.test(decodeURIComponent(value)));
+  });
+  return path + (remaining.length ? '?' + remaining.join('&') : '');
 }

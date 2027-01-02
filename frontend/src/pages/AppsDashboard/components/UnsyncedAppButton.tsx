@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { RefreshCcw } from 'lucide-react';
 
 import { gitSyncService } from '@/_services/git_sync.service';
-import { PushAppsModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal';
-import { PushValidationErrorModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushValidationErrorModal';
+import { PushAppsModal, PushValidationErrorModal } from '@/pages/shared/components/GitSyncModals';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import TooltipComp from '@/components/ui/Rocket/Tooltip';
 

@@ -60,7 +60,10 @@ const menuProps = {
 };
 
 const renderMenu = async (session, { awaitLicence = true } = {}) => {
-  await session.store.act('updateFeatureAccess');
+  // updateFeatureAccess settles only when the licence response does, so a test holding the licence back starts the
+  // request without waiting for it.
+  if (awaitLicence) await session.store.act('updateFeatureAccess');
+  else await session.store.act((state) => void state.updateFeatureAccess());
   if (awaitLicence) {
     await waitFor(() =>
       expect(session.store.read((s) => s.license.featureAccess?.appPagesAddNavGroupEnabled)).toBe(true)

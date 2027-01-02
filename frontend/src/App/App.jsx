@@ -9,6 +9,8 @@ import { editorOrViewerFromPath } from './editorOrViewerFromPath';
 import { PrivateRoute, AppsRoute, SwitchWorkspaceRoute, MarketplaceRoute, SuperAdminRoute } from '@/Routes';
 import { WorkspaceRedirect } from '@/Routes/WorkspaceRedirect';
 import { DesktopOnlyPrivateRoute, DesktopOnlyAdminRoute } from '@/Routes/ComposedGuards';
+import { HomePage } from '@/HomePage';
+import { isQueryLibraryEditionSupported } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
 import './lazyPageStyles';
 import { Authorize } from '@/Oauth2';
 import { Authorize as Oauth } from '@/Oauth';
@@ -42,6 +44,9 @@ import LayoutRouteWrapper from '@/_ui/Layout/LayoutRouteWrapper';
 import SwitchWorkspacePage from '@/HomePage/SwitchWorkspacePage';
 import { lt } from 'semver';
 import Toast from '@/_ui/Toast';
+import { TableDropsDialog } from '@/_ui/TableDropsDialog';
+import { TableSyncDialog } from '@/_ui/TableSyncDialog';
+import { TablesBehindDialog } from '@/_ui/TablesBehindDialog';
 import { toast } from 'react-hot-toast';
 import '@/_styles/theme.scss';
 import { BreadCrumbContext } from './BreadCrumbContext';
@@ -430,6 +435,24 @@ class AppComponent extends React.Component {
                     }
                   />
                 )}
+                {isQueryLibraryEditionSupported() && (
+                  <Route
+                    exact
+                    path="/:workspaceId/query-library"
+                    element={
+                      <DesktopOnlyRoute darkMode={darkMode}>
+                        <PrivateRoute darkMode={darkMode}>
+                          <HomePage
+                            key="query-library"
+                            appType="query_library"
+                            darkMode={darkMode}
+                            switchDarkMode={this.switchDarkMode}
+                          />
+                        </PrivateRoute>
+                      </DesktopOnlyRoute>
+                    }
+                  />
+                )}
 
                 {/* DUPLICATE VIEWER ROUTES REMOVED - handled by ViewerApp.jsx */}
                 <Route
@@ -554,6 +577,9 @@ class AppComponent extends React.Component {
             </BreadCrumbContext.Provider>
             <div id="modal-div" />
             <UpgradePlanModal />
+            <TableDropsDialog />
+            <TableSyncDialog />
+            <TablesBehindDialog />
           </div>
 
           <Toast toastOptions={toastOptions} groupErrors={!!this.isEditorOrViewerFromPath()} />

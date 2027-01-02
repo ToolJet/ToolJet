@@ -6,7 +6,6 @@ import useStore from '@/AppBuilder/_stores/store';
 import { computeAutoMobileLayout } from './Grid/gridUtils';
 import { CANVAS_WIDTHS } from './appCanvasConstants';
 import ManageMobileVisibilityDialog from './PageMenu/ManageMobileVisibilityDialog';
-import './MobileAutoLayoutToolbar.scss';
 import {
   Switch,
   Button,

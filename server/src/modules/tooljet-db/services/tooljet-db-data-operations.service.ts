@@ -13,7 +13,7 @@ import {
   isSQLModeDisabled,
   modifyTjdbErrorObject,
 } from 'src/helpers/tooljet_db.helper';
-import { EntityManager, In, QueryFailedError } from 'typeorm';
+import { DataSource, EntityManager, QueryFailedError, QueryRunner } from 'typeorm';
 import { OrganizationTjdbConfigurations } from 'src/entities/organization_tjdb_configurations.entity';
 import { Organization } from 'src/entities/organization.entity';
 import { InternalTable } from 'src/entities/internal_table.entity';
@@ -25,7 +25,22 @@ import { TooljetDbBulkUploadService } from './tooljet-db-bulk-upload.service';
 import { TooljetDbRelationResolverService } from './relation-resolver.service';
 import { SetRowDefaultDto } from '../dto/set-row-default.dto';
 import { assertCanSetDefault, buildSetDefaultQuery, quoteIdentifier, type ColumnDefault } from '../helpers/row-default';
+import { boundedAlias } from './tooljet-db-result-alias';
 import { SELF_PLACEHOLDER, SELF_PLACEHOLDER_REGEX, containsTablePlaceholder } from '../helpers/sql-placeholders';
+
+// QueryRunner exposes no cancel: pg_cancel_backend its pid from a second pooled connection.
+async function cancelStatementOnAbort(
+  runner: QueryRunner,
+  connection: DataSource,
+  signal?: AbortSignal
+): Promise<() => void> {
+  if (!signal) return () => undefined;
+  const [{ pid }] = await runner.query('SELECT pg_backend_pid() AS pid');
+  const onAbort = () => void connection.query('SELECT pg_cancel_backend($1)', [pid]).catch(() => undefined);
+  if (signal.aborted) onAbort();
+  else signal.addEventListener('abort', onAbort, { once: true });
+  return () => signal.removeEventListener('abort', onAbort);
+}
 
 // This service encapsulates all TJDB data manipulation operations
 // which can act like any other datasource
@@ -371,9 +386,10 @@ export class TooljetDbDataOperationsService implements QueryService {
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     headers: Record<string, string>,
     body: Record<string, any>,
-    environmentId: string | undefined
+    environmentId: string | undefined,
+    signal?: AbortSignal
   ): Promise<QueryResult> {
-    const result: any = await this.postgrestProxyService.perform(url, method, headers, body, environmentId);
+    const result: any = await this.postgrestProxyService.perform(url, method, headers, body, environmentId, signal);
 
     return { status: 'ok', data: result };
   }
@@ -496,7 +512,7 @@ export class TooljetDbDataOperationsService implements QueryService {
             environmentId
           );
           const groupByAndAggregateQueryList = this.buildAggregateAndGroupByQuery(
-            internalTable.tableName,
+            (await this.relationResolverService.resolveNames(organizationId, [tableId], environmentId)).get(tableId),
             resolved.aggregates,
             resolved.groupBy
           );
@@ -514,7 +530,7 @@ export class TooljetDbDataOperationsService implements QueryService {
           ? `/api/tooljet-db/proxy/${tableId}` + `?${query.join('&')}`
           : `/api/tooljet-db/proxy/${tableId}`;
 
-      return await this.proxyPostgrest(maybeSetSubPath(url), 'GET', headers, {}, environmentId);
+      return await this.proxyPostgrest(maybeSetSubPath(url), 'GET', headers, {}, environmentId, context?.signal);
     } catch (error) {
       throw new QueryError(error.message, error.message, {});
     }
@@ -542,7 +558,7 @@ export class TooljetDbDataOperationsService implements QueryService {
     const headers = { 'data-query-id': queryOptions.id, 'tj-workspace-id': organizationId };
 
     const url = maybeSetSubPath(`/api/tooljet-db/proxy/${tableId}`);
-    return await this.proxyPostgrest(url, 'POST', headers, columns, environmentId);
+    return await this.proxyPostgrest(url, 'POST', headers, columns, environmentId, context?.signal);
   }
 
   async updateRows(queryOptions, context): Promise<QueryResult> {
@@ -582,7 +598,7 @@ export class TooljetDbDataOperationsService implements QueryService {
 
     const headers = { 'data-query-id': queryOptions.id, 'tj-workspace-id': organizationId };
     const url = maybeSetSubPath(`/api/tooljet-db/proxy/${tableId}?` + query.join('&') + '&order=id');
-    return await this.proxyPostgrest(url, 'PATCH', headers, body, environmentId);
+    return await this.proxyPostgrest(url, 'PATCH', headers, body, environmentId, context?.signal);
   }
 
   async deleteRows(queryOptions, context): Promise<QueryResult> {
@@ -634,7 +650,7 @@ export class TooljetDbDataOperationsService implements QueryService {
 
     const headers = { 'data-query-id': queryOptions.id, 'tj-workspace-id': organizationId };
     const url = maybeSetSubPath(`/api/tooljet-db/proxy/${tableId}?` + query.join('&'));
-    return await this.proxyPostgrest(url, 'DELETE', headers, {}, environmentId);
+    return await this.proxyPostgrest(url, 'DELETE', headers, {}, environmentId, context?.signal);
   }
 
   async joinTables(queryOptions, context): Promise<QueryResult> {
@@ -787,7 +803,7 @@ export class TooljetDbDataOperationsService implements QueryService {
       // Validate tables exist in workspace before resolving physical names - this owns the
       // "table doesn't exist" error message, and resolveTable's own NotFoundException (thrown by
       // its internal findOne, redone below) would replace that message with a worse one.
-      await this.verifyTablesExistInWorkspace(tablesUsedInQuery, organizationId);
+      await this.verifyTablesExistInWorkspace(tablesUsedInQuery, organizationId, environmentId);
       const internalTableNameToRelationIdMap = await this.resolveTableNameToRelationIdMap(
         tablesUsedInQuery,
         organizationId,
@@ -806,7 +822,7 @@ export class TooljetDbDataOperationsService implements QueryService {
       this.parseTableNameInAST(ast, internalTableNameToRelationIdMap);
       const validSql = sqlParser.sqlify(ast);
 
-      if (!containsInsert) {
+      if (!containsInsert && !context?.signal) {
         const results = await tooljetDbTenantConnection.query(validSql);
         return { status: 'ok', data: results };
       }
@@ -817,6 +833,15 @@ export class TooljetDbDataOperationsService implements QueryService {
       const queryRunner = tooljetDbTenantConnection.createQueryRunner();
       await queryRunner.connect();
       await queryRunner.query(`SET search_path TO "${tenantSchema}"`);
+      const detachCancel = await cancelStatementOnAbort(queryRunner, tooljetDbTenantConnection, context?.signal);
+      if (!containsInsert) {
+        try {
+          return { status: 'ok', data: await queryRunner.query(validSql) };
+        } finally {
+          detachCancel();
+          await queryRunner.release();
+        }
+      }
       await queryRunner.startTransaction();
       try {
         const results = await queryRunner.query(validSql);
@@ -840,6 +865,7 @@ export class TooljetDbDataOperationsService implements QueryService {
         if (queryRunner.isTransactionActive) await queryRunner.rollbackTransaction();
         throw error;
       } finally {
+        detachCancel();
         await queryRunner.release();
       }
     } catch (error) {
@@ -938,12 +964,15 @@ export class TooljetDbDataOperationsService implements QueryService {
     const internalTable = await this.manager.findOne(InternalTable, { where: { id: tableId, organizationId } });
     if (!internalTable) throw new NotFoundException('Internal table not found: ' + tableId);
 
-    const substitutedSql = sql.replace(SELF_PLACEHOLDER_REGEX, internalTable.tableName);
+    const tableName = (await this.relationResolverService.resolveNames(organizationId, [tableId], environmentId)).get(
+      tableId
+    );
+    const substitutedSql = sql.replace(SELF_PLACEHOLDER_REGEX, tableName);
 
     return this.sqlExecution(
       { sql_execution: { sqlQuery: substitutedSql } },
       { app: { organization_id: organizationId, environment_id: environmentId } },
-      internalTable.tableName
+      tableName
     );
   }
 
@@ -1030,18 +1059,16 @@ export class TooljetDbDataOperationsService implements QueryService {
    * Function to verify that all the tables mentioned in the SQL query are exists and valid.
    * @param tablesUsedInquery - Table names in list
    * @param organizationId - Workspace id
-   * @returns Table details as list.
+   * @param environmentId - environment whose table names the query uses
    */
-  protected async verifyTablesExistInWorkspace(tablesUsedInquery: Array<string>, organizationId: string) {
-    const tableDetailsInList = await this.manager.find(InternalTable, {
-      where: {
-        organizationId: organizationId,
-        tableName: In(tablesUsedInquery),
-      },
-    });
-    const tableList = tableDetailsInList.map((table) => table.tableName);
-    const tablesNotInOrg = tablesUsedInquery.filter((tableName) => !tableList.includes(tableName));
-    if (isEmpty(tablesNotInOrg)) return tableDetailsInList;
+  protected async verifyTablesExistInWorkspace(
+    tablesUsedInquery: Array<string>,
+    organizationId: string,
+    environmentId: string | undefined
+  ): Promise<void> {
+    const found = await this.relationResolverService.resolveIdsByName(organizationId, tablesUsedInquery, environmentId);
+    const tablesNotInOrg = tablesUsedInquery.filter((tableName) => !found.has(tableName));
+    if (isEmpty(tablesNotInOrg)) return;
     throw new NotFoundException(`Table: ${tablesNotInOrg.join(', ')} not found`);
   }
 
@@ -1138,7 +1165,8 @@ export class TooljetDbDataOperationsService implements QueryService {
         const { aggFx, column } = aggregateDetail;
         if (isEmpty(column) || isEmpty(aggFx))
           throw new Error('There are empty values in certain aggregate conditions.');
-        if (aggFx && column) query.push(`${tableName}_${column}_${aggFx}:${column}.${AggregateFunctions[aggFx]}()`);
+        if (aggFx && column)
+          query.push(`${boundedAlias(tableName, `${column}_${aggFx}`)}:${column}.${AggregateFunctions[aggFx]}()`);
       });
     }
 

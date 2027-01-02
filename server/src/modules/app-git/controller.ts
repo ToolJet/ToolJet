@@ -26,6 +26,17 @@ export class AppGitController {
     throw new NotFoundException();
   }
 
+  @InitFeature(FEATURE_KEY.GIT_SYNC_APP)
+  @UseGuards(JwtAuthGuard)
+  @Get(':appId/versions/:versionId/tables')
+  async getPushTables(
+    @User() user,
+    @Param('appId') appId: string,
+    @Param('versionId') versionId: string
+  ): Promise<any> {
+    throw new NotFoundException();
+  }
+
   @InitFeature(FEATURE_KEY.GIT_GET_APP)
   @UseGuards(JwtAuthGuard)
   @Get('gitpull/app/:appId')

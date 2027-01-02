@@ -10,16 +10,15 @@ import { IconBellCheck } from '@tabler/icons-react';
 import { ToolTip, HOVER_TOOLTIP_DELAY } from '@/_components/ToolTip';
 import { useNotificationsStore, useNotificationsActions } from '@/_stores/notificationsStore';
 import NotificationRow from './NotificationRow';
-import ErrorDetailModal from './ErrorDetailModal';
+import NotificationDetailHost from './NotificationDetailHost';
 
 export const NotificationCenter = ({ darkMode }) => {
-  const { items, unreadCount, isLoading, hasMore, loadingMore, detailNotification } = useNotificationsStore((s) => ({
+  const { items, unreadCount, isLoading, hasMore, loadingMore } = useNotificationsStore((s) => ({
     items: s.items,
     unreadCount: s.unreadCount,
     isLoading: s.isLoading,
     hasMore: s.hasMore,
     loadingMore: s.loadingMore,
-    detailNotification: s.detailNotification,
   }));
   const actions = useNotificationsActions();
 
@@ -171,7 +170,7 @@ export const NotificationCenter = ({ darkMode }) => {
           </ToolTip>
         )}
       </OverlayTrigger>
-      <ErrorDetailModal notification={detailNotification} show={!!detailNotification} onClose={actions.closeDetail} />
+      <NotificationDetailHost />
     </>
   );
 };

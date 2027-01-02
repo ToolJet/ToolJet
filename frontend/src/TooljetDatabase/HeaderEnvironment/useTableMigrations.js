@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { TooljetDatabaseContext } from '../context';
 import { useTjdbStore } from '../_stores/tjdbStore';
-import { useRefreshTables } from '../TablesPanel/tablesQuery';
+import { tablesKey, useRefreshTables } from '../TablesPanel/tablesQuery';
 import { MIGRATIONS_KEY, useTableMigrationsQuery } from './tableMigrationsQuery';
 
 /**
@@ -20,7 +20,14 @@ export function useTableMigrations() {
   const refreshTables = useRefreshTables(organizationId);
   const { data, refetch } = useTableMigrationsQuery(organizationId, selectedTable?.id);
 
-  const refetchTables = useCallback(() => refreshTables(), [refreshTables]);
+  // Stored before resolving: the next schema read looks up its table name there, ahead of the page's own effect.
+  const refetchTables = useCallback(
+    () =>
+      refreshTables().then(() => {
+        useTjdbStore.getState().actions.setTables(queryClient.getQueryData(tablesKey(organizationId)) ?? []);
+      }),
+    [refreshTables, queryClient, organizationId]
+  );
 
   // A recorded migration changes the chain and where the table is pending, which the table list's sync dots show. The
   // page read both when it opened, so only a later bump reads them again.

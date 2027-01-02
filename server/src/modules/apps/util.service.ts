@@ -15,7 +15,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from '@entities/data_source.entity';
-import { Brackets, EntityManager, In, MoreThan, SelectQueryBuilder } from 'typeorm';
+import { EntityManager, In, MoreThan, SelectQueryBuilder } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import { AppsRepository } from './repository';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
@@ -38,11 +38,23 @@ import { AbilityService } from '@modules/ability/interfaces/IService';
 import { IAppsUtilService } from './interfaces/IUtilService';
 import { AppVersionUpdateDto } from '@dto/app-version-update.dto';
 import { APP_TYPES, APPS_PAGE_SIZE } from './constants';
+import {
+  consumerOptionUuidSql,
+  LIBRARY_KIND,
+  LibraryPin,
+  LibraryPinRow,
+  LibraryGateBlock,
+  libraryReleaseBlock,
+  libraryPromoteBlock,
+  toLibraryPins,
+  versionHasLibraryQueries,
+} from '@modules/data-queries/library/library-query.util';
 import { Component } from 'src/entities/component.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { Layout } from 'src/entities/layout.entity';
 import { WorkspaceAppsResponseDto } from '@modules/external-apis/dto';
 import { DataQuery } from '@entities/data_query.entity';
+import { findTableIdsByName } from '@modules/tooljet-db/helpers/branch-scope';
 import { InternalTable } from '@entities/internal_table.entity';
 import { tableNamesInSqlQuery } from '@helpers/tooljet_db.helper';
 import { isUUID } from 'class-validator';
@@ -208,6 +220,8 @@ export class AppsUtilService implements IAppsUtilService {
                 // it must start unsynced so it's treated as new content until its first push
                 // (which flips is_synced=true). Explicit so it doesn't depend on the column default.
                 isSynced: false,
+                // Multi-branch: a feature-branch draft is uncommitted from creation, regardless of isSynced.
+                hasUncommittedChanges: true,
                 showViewerNavigation: type === 'module' ? false : true,
                 globalSettings: defaultSettings,
                 pageSettings: {},
@@ -730,6 +744,20 @@ export class AppsUtilService implements IAppsUtilService {
               message: 'This slug is already taken.',
             },
           ]);
+          // name/slug/icon/is_public/workflow_enabled all travel through git, so a synced
+          // draft now differs from its last push. Draft only: a push clears the flag on the
+          // version it pushes, so flagging a published row here would block pulls for good.
+          // Mirrors GitDirtyFlagInterceptor (guarded, so it's a no-op once already flagged).
+          await manager.update(
+            AppVersion,
+            {
+              ...canonicalCondition,
+              status: AppVersionStatus.DRAFT,
+              isSynced: true,
+              hasUncommittedChanges: false,
+            },
+            { hasUncommittedChanges: true }
+          );
         } else {
           // Non-git-sync flow: write metadata to the canonical default-branch DRAFT
           // version row. The DB metadata trigger (propagate_app_version_metadata) then
@@ -893,7 +921,9 @@ export class AppsUtilService implements IAppsUtilService {
     type: string,
     isGetAll: boolean,
     branchId?: string,
-    context?: string
+    context?: string,
+    // A caller that already built the user's permissions passes them, so they are not built twice.
+    userPermission?: UserPermissions
   ): Promise<AppBase[]> {
     const qb = await this.buildViewableAppsQuery(
       user,
@@ -902,7 +932,8 @@ export class AppsUtilService implements IAppsUtilService {
       isGetAll,
       branchId,
       this.appRepository.manager,
-      context
+      context,
+      userPermission
     );
     if (isGetAll) return qb.getMany();
     const apps = await qb
@@ -965,6 +996,38 @@ export class AppsUtilService implements IAppsUtilService {
     );
     const syncedIds = new Set(rows.map((r) => r.app_id));
     apps.forEach((a) => ((a as any).isAppSynced = syncedIds.has(a.id)));
+    await this.stampHasUncommittedChanges(apps, branchId);
+  }
+
+  // Batch-check whether the draft has been edited since its last push (hasUncommittedChanges=true),
+  // or is a feature-branch draft that was never pushed.
+  // Same shape as stampIsAppSynced above, minus its version_type='version' filter — that scopes
+  // it to the default branch only, but this needs to work on feature branches too (branchId
+  // already disambiguates, so the type filter would just make this always false there).
+  async stampHasUncommittedChanges(apps: AppBase[], branchId?: string): Promise<void> {
+    if (!branchId || !apps.length) return;
+    const rows: { app_id: string }[] = await this.appRepository.manager.query(
+      `SELECT DISTINCT av.app_id FROM app_versions av
+       WHERE av.app_id = ANY($1::uuid[]) AND av.branch_id = $2::uuid
+         AND (
+           av.has_uncommitted_changes = true
+           -- A never-pushed feature-branch draft is uncommitted by definition. Branch drafts built
+           -- through createVersion copy is_synced but not the flag, so derive it here. Pull stubs
+           -- are placeholders, not content. The default branch is left out on purpose: apps made
+           -- before git sync was enabled are unsynced there too, and would all light up.
+           OR (av.version_type = 'branch' AND av.is_synced = false AND av.is_stub = false)
+         )
+         AND (
+           av.status = 'DRAFT'
+           OR NOT EXISTS (
+             SELECT 1 FROM app_versions av_draft
+             WHERE av_draft.app_id = av.app_id AND av_draft.branch_id = $2::uuid AND av_draft.status = 'DRAFT'
+           )
+         )`,
+      [apps.map((a) => a.id), branchId]
+    );
+    const dirtyIds = new Set(rows.map((r) => r.app_id));
+    apps.forEach((a) => ((a as any).hasUncommittedChanges = dirtyIds.has(a.id)));
   }
 
   private async buildViewableAppsQuery(
@@ -974,13 +1037,16 @@ export class AppsUtilService implements IAppsUtilService {
     isGetAll: boolean,
     branchId: string | undefined,
     manager: EntityManager,
-    context?: string
+    context?: string,
+    prebuiltPermission?: UserPermissions
   ) {
     const resourceType = PERMISSION_RESOURCE_BY_APP_TYPE[type] ?? DEFAULT_PERMISSION_RESOURCE;
-    const userPermission = await this.abilityService.resourceActionsPermission(user, {
-      resources: [{ resource: resourceType }, { resource: MODULES.FOLDER }],
-      organizationId: user.organizationId,
-    });
+    const userPermission =
+      prebuiltPermission ??
+      (await this.abilityService.resourceActionsPermission(user, {
+        resources: [{ resource: resourceType }, { resource: MODULES.FOLDER }],
+        organizationId: user.organizationId,
+      }));
     // INNER JOIN enforces branch scope; skip EE NOT EXISTS predicate (~600x subplan cost)
     const willInnerJoinOnBranch = !!branchId;
     const qb = this.viewableAppsQueryUsingPermissions(
@@ -1581,27 +1647,39 @@ export class AppsUtilService implements IAppsUtilService {
       // everything else here — but keep this guard: a malformed non-uuid value would otherwise
       // throw a Postgres cast error on the IN clause below.
       const ids = [...uniqTableIds].filter((id): id is string => isUUID(id));
-      // SQL-mode queries name tables, not ids; resolved by name in the app's workspace, as the query runner does.
-      const names = [...new Set(tooljetDbDataQueries.flatMap((dq) => tableNamesInSqlQuery(dq.options)))];
-      if (!ids.length && !names.length) return [];
+      const live: { id: string }[] = ids.length
+        ? await manager
+            .createQueryBuilder(InternalTable, 'it')
+            .select('it.id', 'id')
+            .where('it.id IN (:...ids)', { ids })
+            .andWhere('it.deleted_at IS NULL')
+            .getRawMany()
+        : [];
+      const tableIds = new Set(live.map(({ id }) => id));
 
-      const live = await manager
-        .createQueryBuilder(InternalTable, 'it')
-        .select('it.id', 'id')
-        .where(
-          new Brackets((qb) => {
-            if (ids.length) qb.orWhere('it.id IN (:...ids)', { ids });
-            if (names.length)
-              qb.orWhere(
-                'it.table_name IN (:...names) AND it.organization_id = (SELECT organization_id FROM apps WHERE id = :appId)',
-                { names, appId }
-              );
-          })
-        )
-        .andWhere('it.deleted_at IS NULL')
-        .getRawMany();
+      // SQL-mode queries name tables, not ids; each is resolved on its own version's branch, as the query runner does.
+      const sqlQueries = tooljetDbDataQueries.filter((dq) => tableNamesInSqlQuery(dq.options).length);
+      if (sqlQueries.length) {
+        const app = await manager.findOneOrFail(App, { where: { id: appId }, select: ['organizationId', 'type'] });
+        const versions = await manager.find(AppVersion, { where: { appId }, select: ['id', 'branchId'] });
+        const namesByBranch = new Map<string | null, Set<string>>();
+        for (const dq of sqlQueries) {
+          // Workflows run on the default branch, whatever branch the version is on.
+          const branchId =
+            app.type === APP_TYPES.WORKFLOW
+              ? null
+              : (versions.find((version) => version.id === dq.appVersionId)?.branchId ?? null);
+          const names = namesByBranch.get(branchId) ?? new Set<string>();
+          tableNamesInSqlQuery(dq.options).forEach((name) => names.add(name));
+          namesByBranch.set(branchId, names);
+        }
+        for (const [branchId, names] of namesByBranch) {
+          const found = await findTableIdsByName(manager, app.organizationId, [...names], branchId);
+          found.forEach((id) => tableIds.add(id));
+        }
+      }
 
-      return live.map(({ id }) => ({ table_id: id }));
+      return [...tableIds].map((id) => ({ table_id: id }));
     });
   }
 
@@ -1905,6 +1983,85 @@ export class AppsUtilService implements IAppsUtilService {
     }
   }
 
+  // The gates and the library-pins endpoint read the same rows, so the dialog warns about exactly what the gates block.
+  async getLibraryPinsForAppVersion(
+    versionId: string,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<LibraryPin[]> {
+    // A malformed pin id matches nothing (consumerOptionUuidSql). Another workspace's library queries read as gone.
+    const rows: LibraryPinRow[] = await manager.query(
+      `SELECT dq.name AS "consumerQueryName",
+              lq.name AS "libraryQueryName",
+              lv.name AS "pinnedVersionName",
+              lv.id AS "pinnedVersionId",
+              ld.id AS "draftId", ld.name AS "draftName",
+              rv.name AS "releasedVersionName", rv.id AS "releasedVersionId",
+              pe.name AS "pinnedEnvironmentName",
+              pe.priority AS "pinnedEnvironmentPriority"
+         FROM data_queries dq
+         JOIN data_sources ds ON ds.id = dq.data_source_id AND ds.kind = $3
+         LEFT JOIN library_queries lq ON lq.id = ${consumerOptionUuidSql('libraryQueryId')} AND lq.organization_id = $2
+         LEFT JOIN library_query_versions lv ON lv.id = ${consumerOptionUuidSql('libraryQueryVersionId')}
+                                            AND lv.library_query_id = lq.id AND lv.deleted_at IS NULL
+         LEFT JOIN library_query_drafts ld ON ld.id = ${consumerOptionUuidSql('libraryQueryVersionId')}
+                                          AND ld.library_query_id = lq.id AND ld.deleted_at IS NULL
+         LEFT JOIN app_environments pe ON pe.id = lv.current_environment_id
+         LEFT JOIN library_query_states st ON st.library_query_id = lq.id
+         LEFT JOIN library_query_versions rv ON rv.id = st.released_version_id AND rv.deleted_at IS NULL
+        WHERE dq.app_version_id = $1
+        ORDER BY dq.name`,
+      [versionId, organizationId, LIBRARY_KIND]
+    );
+    return toLibraryPins(rows);
+  }
+
+  async checkLibraryQueriesReleasedInApp(
+    versionId: string,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<void> {
+    // Every pin must be its query's Released version. Modules go through the same gate. A failed read is a server
+    // error, not a block.
+    if (!(await versionHasLibraryQueries(manager, versionId))) return;
+    const block = libraryReleaseBlock(await this.getLibraryPinsForAppVersion(versionId, organizationId, manager));
+    if (block) throw new BadRequestException({ message: block });
+  }
+
+  // Promote gate for apps and modules (direct pins only): every pinned library version must already be in the target
+  // environment. Mirrors VersionUtilService.checkModulesPromotableToEnvironment.
+  async checkLibraryQueriesPromotableToEnvironment(
+    versionId: string,
+    targetEnvironmentName: string,
+    targetPriority: number,
+    organizationId: string,
+    manager: EntityManager
+  ): Promise<void> {
+    if (!(await versionHasLibraryQueries(manager, versionId))) return;
+    const block = libraryPromoteBlock(
+      await this.getLibraryPinsForAppVersion(versionId, organizationId, manager),
+      targetEnvironmentName,
+      targetPriority
+    );
+    if (block) throw new BadRequestException({ message: block });
+  }
+
+  // Auto-deploy runs both gates: one probe, one pin fetch.
+  async getLibraryReleaseAndPromoteBlocks(
+    versionId: string,
+    organizationId: string,
+    targetEnvironmentName: string,
+    targetPriority: number,
+    manager: EntityManager
+  ): Promise<{ releaseBlock: LibraryGateBlock; promoteBlock: LibraryGateBlock }> {
+    if (!(await versionHasLibraryQueries(manager, versionId))) return { releaseBlock: null, promoteBlock: null };
+    const pins = await this.getLibraryPinsForAppVersion(versionId, organizationId, manager);
+    return {
+      releaseBlock: libraryReleaseBlock(pins),
+      promoteBlock: libraryPromoteBlock(pins, targetEnvironmentName, targetPriority),
+    };
+  }
+
   // A pinned nested workflow must be released at that version. Unpinned queries run whatever is
   // released, so they pass; a sentinel can't survive the save gate and degrades to unpinned at run time.
   async checkWorkflowsReleasedInApp(versionId: string, organizationId: string, manager: EntityManager): Promise<void> {
@@ -2005,8 +2162,8 @@ export class AppsUtilService implements IAppsUtilService {
       const versionRepo = manager.getRepository(AppVersion);
       const isWorkflow = app.type === APP_TYPES.WORKFLOW;
 
-      // App metadata is the default-branch canonical row (instance-level identity),
-      // regardless of which branch is being edited. is_synced=true sorts first (the
+      // Default-branch canonical row (used when no feature-branch row applies, below).
+      // is_synced=true sorts first (the
       // authoritative row when git is on); git-off falls back to the latest such row.
       // This mirrors the DB metadata trigger's own canonical-row selection.
       //
@@ -2026,24 +2183,25 @@ export class AppsUtilService implements IAppsUtilService {
       if (!isWorkflow) {
         qb.andWhere('av.status = :status', { status: AppVersionStatus.DRAFT });
       }
-      let source = await qb
-        .orderBy('av.is_synced', 'DESC')
-        .addOrderBy('av.updated_at', 'DESC')
-        .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
-        .getOne();
-
-      // Fallback: a git-synced app pulled only onto a feature branch has no
-      // default-branch canonical row, so the primary lookup finds nothing and the
-      // response would carry null name/slug (seen on the first open after a branch is
-      // created, before its stub is hydrated). Overlay from the active branch's own
-      // non-stub row instead — mirrors AppsRepository.resolveMetadataVersion so the
-      // guard overlay and this response overlay agree.
-      if (!source && branchId && branchId !== defaultBranchId) {
+      // A feature branch's own non-stub row wins: a rename there is written to that row only,
+      // so reading the default branch first showed the old name. Mirrors
+      // AppsRepository.resolveMetadataVersion so the guard overlay and this response agree.
+      let source: AppVersion | null = null;
+      if (branchId && branchId !== defaultBranchId) {
         source = await versionRepo
           .createQueryBuilder('av')
           .where('av.app_id = :appId', { appId: app.id })
           .andWhere('av.branch_id = :branchId', { branchId })
           .andWhere('av.is_stub = false')
+          .orderBy('av.is_synced', 'DESC')
+          .addOrderBy('av.updated_at', 'DESC')
+          .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])
+          .getOne();
+      }
+
+      // Fallback: the default-branch canonical row (e.g. the branch row is still a stub).
+      if (!source) {
+        source = await qb
           .orderBy('av.is_synced', 'DESC')
           .addOrderBy('av.updated_at', 'DESC')
           .select(['av.id', 'av.appName', 'av.slug', 'av.icon', 'av.isPublic'])

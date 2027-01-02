@@ -101,6 +101,7 @@ describe('JwtStrategy.validate() | session bootstrap', () => {
     instance.sessionUtilService = {
       validateUserSession: jest.fn(async () => undefined),
       getDefaultBranchId: jest.fn(async () => null),
+      getActiveOrDefaultBranchId: jest.fn(async () => null),
     };
     instance.userRepository = { findByEmail: jest.fn(async () => ({ id: 'owner', email: 'owner@orchard.test' })) };
     return instance;

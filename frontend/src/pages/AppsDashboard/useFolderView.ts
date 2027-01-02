@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useDashboardTelemetry } from './hooks/useDashboardTelemetry';
 import { hashKey, useQuery } from '@tanstack/react-query';
 
 import { useIsBranchReady } from '@/_hooks/useIsBranchReady';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
 import { appsV2QueryOptions, useDashboardPage } from './hooks/useRootAppsQuery';
 import { isAppItem } from './items';
@@ -24,8 +25,16 @@ export function useFolderView(folderId: string, appType: TAppType): FolderView {
   const { pageNo, branchId } = useDashboardPage(appType);
   const isBranchReady = useIsBranchReady();
   const options = appsV2QueryOptions({ appType, folderId, pageNo, pageSize: FOLDER_PAGE_SIZE, branchId });
-  const { data, error, isPending, isSuccess, isPlaceholderData } = useQuery({ ...options, enabled: isBranchReady });
+  const { data, error, isPending, isSuccess, isPlaceholderData, dataUpdatedAt } = useQuery({
+    ...options,
+    enabled: isBranchReady,
+  });
   useDashboardTelemetry(hashKey(options.queryKey), appType, 'folder', isBranchReady, isSuccess && !isPlaceholderData);
+
+  // The root list isn't loaded while a folder is open, so the folder refreshes the header's git status tag.
+  useEffect(() => {
+    if (dataUpdatedAt) useWorkspaceBranchesStore.getState().actions.refreshUncommittedStatus();
+  }, [dataUpdatedAt]);
 
   const apps = useMemo(() => data?.items.filter(isAppItem) ?? [], [data]);
   const view = { apps, folderName: data?.folder?.name, meta: data };

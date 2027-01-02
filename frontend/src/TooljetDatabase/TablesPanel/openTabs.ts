@@ -73,3 +73,14 @@ export function settleTabs(state: TabsState | null, existingIds: string[]): Tabs
   if (state.ids.length > 0 && settled.ids.length === 0 && first !== undefined) return openTab(NO_TABS, first);
   return settled;
 }
+
+/**
+ * The query string with `table` pointing at the open table. It starts from the address bar, not the router's location:
+ * the active branch writes `?branch=` with `history.replaceState`, which the router never sees.
+ */
+export function withTableParam(search: string, tableId: string | null): URLSearchParams {
+  const params = new URLSearchParams(search);
+  if (tableId) params.set('table', tableId);
+  else params.delete('table');
+  return params;
+}

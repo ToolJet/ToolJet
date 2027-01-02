@@ -19,6 +19,7 @@ import { DataSourcesRepository } from '@modules/data-sources/repository';
 import { DefaultDataSourceKinds } from '@modules/data-sources/constants';
 import { OrganizationInputs } from './types/organization-inputs';
 import { seedOrgEnvironmentsAndDefaultBranch } from '@helpers/utils.helper';
+import { DEFAULT_BRANCH, RequestContext } from '@modules/request-context/service';
 
 @Injectable()
 export class SetupOrganizationsUtilService implements ISetupOrganizationsUtilService {
@@ -54,7 +55,9 @@ export class SetupOrganizationsUtilService implements ISetupOrganizationsUtilSer
       await this.licenseUserService.validateUser(manager, organization.id);
       //create the default theme for this organization
       await this.organizationThemesUtilService.createDefaultTheme(manager, organization.id);
-      await this.tooljetDbTableOperationsService.createTooljetDbTenantSchemaAndRole(organization.id, manager);
+      await RequestContext.runWithTjdbBranch(DEFAULT_BRANCH, () =>
+        this.tooljetDbTableOperationsService.createTooljetDbTenantSchemaAndRole(organization.id, manager)
+      );
 
       // Create static data sources for the organization
       for (const defaultSource of DefaultDataSourceKinds) {

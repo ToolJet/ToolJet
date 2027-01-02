@@ -23,6 +23,12 @@ describe('TooljetDb table migrations access', () => {
   let tableId: string;
   const cookies: Record<'admin' | 'builder' | 'endUser', string[]> = { admin: [], builder: [], endUser: [] };
 
+  const getMissingTables = (who: keyof typeof cookies) =>
+    request
+      .agent(app.getHttpServer())
+      .get(`/api/tooljet-db/organizations/${orgId}/tables/missing`)
+      .set({ Cookie: cookies[who], 'tj-workspace-id': orgId });
+
   const getMigrations = (who: keyof typeof cookies) =>
     request
       .agent(app.getHttpServer())
@@ -97,5 +103,10 @@ describe('TooljetDb table migrations access', () => {
       expect(res.statusCode).toBe(200);
       expect(JSON.stringify(res.body)).toMatch(/CREATE TABLE/i);
     });
+  });
+
+  it('should answer a builder with no missing tables, and refuse an end user', async () => {
+    await getMissingTables('builder').expect(200, { result: [] });
+    await getMissingTables('endUser').expect(403);
   });
 });

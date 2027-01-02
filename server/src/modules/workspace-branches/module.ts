@@ -14,6 +14,8 @@ import { AppsModule } from '@modules/apps/module';
 import { WebhookSkipFlagModule } from '@modules/git-sync-webhooks/webhook-skip-flag.module';
 import { GitSyncConfigsModule } from '@modules/git-sync-configs/module';
 import { NotificationsModule } from '@modules/notifications/module';
+import { TooljetDbModule } from '@modules/tooljet-db/module';
+import { InternalTableRepository } from '@modules/tooljet-db/repository';
 import { getTooljetEdition } from '@helpers/utils.helper';
 import { TOOLJET_EDITIONS } from '@modules/app/constants';
 
@@ -25,6 +27,7 @@ export class WorkspaceBranchesModule extends SubModule {
 
     const {
       DeletionCommitListener,
+      ReviewCommentListener,
       WorkspaceBranchController,
       WorkspaceBranchService,
       GitSyncQueueService,
@@ -33,6 +36,7 @@ export class WorkspaceBranchesModule extends SubModule {
       'controller',
       'service',
       'deletion-commit.listener',
+      'review-comment.listener',
       'git-sync-queue.service',
       'git-sync-queue.processor',
     ]);
@@ -67,6 +71,8 @@ export class WorkspaceBranchesModule extends SubModule {
         await WebhookSkipFlagModule.register(configs),
         await GitSyncConfigsModule.register(configs),
         await NotificationsModule.register(configs),
+        // PlatformGitPullService replays pulled ToolJet Database chains through its table operations.
+        await TooljetDbModule.register(configs),
       ],
       controllers: isMainImport ? [WorkspaceBranchController] : [],
       providers: [
@@ -74,10 +80,12 @@ export class WorkspaceBranchesModule extends SubModule {
         GitSyncQueueService,
         FeatureAbilityFactory,
         PlatformGitPullService,
+        InternalTableRepository,
         GitConflictDetectionService,
         ...(isMainImport
           ? [
               DeletionCommitListener,
+              ReviewCommentListener,
               // Same pattern as workflows: job processors only on WORKER=true pods,
               // so HTTP-only instances never run git jobs
               ...(process.env.WORKER === 'true' ? [GitSyncQueueProcessor] : []),

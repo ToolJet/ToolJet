@@ -131,6 +131,13 @@ probe catch the mechanical cases; this lens covers what they cannot judge.
   shapes.
 - **Rollback.** The previous image must run on the database after the schema phase, and after a failed data phase.
 - **Entities.** A schema change matched by its entity; an entity field no released code can read yet is fine.
+- **Write pause** (`server/AGENTS.md` Migrations, locks while writes are paused). The data phase length is the write
+  outage, and allowlisted flows (sign-in, query runs, workflow runs) must never wait on it. Findings:
+  - a foreign key referencing `users`, `organizations` or `apps`, an index build or a trigger on a big or allowlisted
+    table in `up()` instead of `beforeCommit()` or cleanup;
+  - a row update in `up()` on a table sign-in, sessions or workflow runs write;
+  - unbounded work on a growing table with no timing number in the PR;
+  - a conversion that throws on one malformed row (JSON cast in SQL, unchecked null) and so fails the whole data phase.
 
 Phrase as what an upgrading instance sees: the phase, the lock or the read, and who is stalled or misread.
 

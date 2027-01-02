@@ -11,6 +11,27 @@ describe('ConfigService.public_config cache', () => {
 
   beforeEach(() => new InMemoryCacheService().clear());
 
+  describe('SQL mode', () => {
+    const saved = { ...process.env };
+    afterEach(() => (process.env = { ...saved }));
+
+    it.each([
+      ['the default list', undefined, undefined, 'false'],
+      ['SQL mode disabled', 'true', undefined, 'true'],
+      ['ALLOWED_CLIENT_CONFIG_VARS', 'true', 'TOOLJET_HOST', 'true'],
+    ])('is always sent: %s', async (_case, disable, allowed, expected) => {
+      delete process.env.TJDB_SQL_MODE_DISABLE;
+      delete process.env.ALLOWED_CLIENT_CONFIG_VARS;
+      process.env.TOOLJET_EDITION = 'ee';
+      if (disable) process.env.TJDB_SQL_MODE_DISABLE = disable;
+      if (allowed) process.env.ALLOWED_CLIENT_CONFIG_VARS = allowed;
+
+      const config = await makeService(jest.fn().mockResolvedValue({})).public_config();
+
+      expect(config).toMatchObject({ TJDB_SQL_MODE_DISABLE: expected });
+    });
+  });
+
   it('shares one lookup between concurrent calls', async () => {
     const getSettings = jest.fn().mockResolvedValue({ ENABLE_COMMENTS: 'true' });
     const service = makeService(getSettings);

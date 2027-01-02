@@ -73,4 +73,41 @@ describe('Migration modal with a required SQL step', () => {
     await waitFor(() => expect(rawSqlBodies).toEqual([expect.objectContaining({ name: 'Backfill status' })]));
     expect(run).toHaveBeenCalledTimes(1);
   });
+
+  describe('while SQL mode is disabled', () => {
+    let publicConfig;
+    beforeEach(() => {
+      publicConfig = window.public_config;
+      window.public_config = { ...publicConfig, TJDB_SQL_MODE_DISABLE: 'true' };
+    });
+    afterEach(() => {
+      window.public_config = publicConfig;
+    });
+
+    test('should run nothing when the change needs SQL', async () => {
+      const { run, rawSqlBodies } = renderModal({ sqlRequired: true, initialSql: 'UPDATE "{{self}}" SET status = 1;' });
+
+      await userEvent.type(await byDataCy('migration-confirm-title-input'), 'Backfill status');
+      await userEvent.click(await byDataCy('migration-confirm-run'));
+
+      expect(await byDataCy('migration-confirm-error')).toHaveTextContent(
+        'SQL migrations are not available because SQL mode is disabled'
+      );
+      expect(run).not.toHaveBeenCalled();
+      expect(rawSqlBodies).toEqual([]);
+    });
+
+    test('should offer no SQL editor and record no SQL', async () => {
+      const onSuccess = jest.fn();
+      const { run, rawSqlBodies } = renderModal({ initialSql: 'UPDATE "{{self}}" SET status = 1;', onSuccess });
+
+      await userEvent.type(await byDataCy('migration-confirm-title-input'), 'Backfill status');
+      expect(document.querySelector('[data-cy="migration-confirm-sql-editor"]')).not.toBeInTheDocument();
+      await userEvent.click(await byDataCy('migration-confirm-run'));
+
+      await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(rawSqlBodies).toEqual([]);
+    });
+  });
 });

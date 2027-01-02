@@ -12,10 +12,10 @@ describe('tableNameRules', () => {
     expect(isTableNameValid(name)).toBe(true);
   });
 
-  it('accepts 32 characters and rejects 33', () => {
-    expect(isTableNameValid('a'.repeat(32))).toBe(true);
-    expect(getTableNameError('a'.repeat(33))).toBe('Table name must be maximum 32 characters');
-    expect(isTableNameValid('a'.repeat(33))).toBe(false);
+  it('accepts 100 characters and rejects 101', () => {
+    expect(isTableNameValid('a'.repeat(100))).toBe(true);
+    expect(getTableNameError('a'.repeat(101))).toBe('Table name must be maximum 100 characters');
+    expect(isTableNameValid('a'.repeat(101))).toBe(false);
   });
 
   it('rejects a leading digit with its own message', () => {
@@ -48,7 +48,7 @@ describe('tableNameRules', () => {
 
   it('exposes the helper text shown under the field', () => {
     expect(TABLE_NAME_HINT).toBe(
-      'Table name can contain letters, numbers and underscores and must be within 32 characters.'
+      'Table name can contain letters, numbers and underscores and must be within 100 characters.'
     );
   });
 });

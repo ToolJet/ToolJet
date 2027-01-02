@@ -1,10 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, NotImplementedException } from '@nestjs/common';
 import { User } from '@entities/user.entity';
 import {
   IWorkspaceBranchService,
   WorkspaceBranchListResponse,
   CheckUpdatesResponse,
+  PullWorkspaceOptions,
   PullWorkspaceResponse,
+  BranchReviewStatusResponse,
+  BranchUncommittedStatus,
 } from './interfaces/IService';
 import { CreateBranchDto, WorkspacePushDto, PullConflictResolutionDto } from './dto';
 
@@ -43,7 +46,8 @@ export class WorkspaceBranchService implements IWorkspaceBranchService {
     organizationId: string,
     user?: User,
     sourceBranch?: string,
-    branchId?: string
+    branchId?: string,
+    options?: PullWorkspaceOptions
   ): Promise<PullWorkspaceResponse> {
     throw new NotFoundException();
   }
@@ -103,7 +107,19 @@ export class WorkspaceBranchService implements IWorkspaceBranchService {
     throw new NotFoundException();
   }
 
+  async getBranchReviewStatus(organizationId: string, branchId: string): Promise<BranchReviewStatusResponse> {
+    throw new NotFoundException();
+  }
+
+  async retryReviewStatus(organizationId: string, branchId: string): Promise<void> {
+    throw new NotImplementedException();
+  }
+
   async getEntityTags(organizationId: string, coRelationId: string): Promise<any[]> {
+    throw new NotFoundException();
+  }
+
+  async getUncommittedStatus(organizationId: string, branchId: string): Promise<BranchUncommittedStatus> {
     throw new NotFoundException();
   }
 }

@@ -1,23 +1,20 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { EntityManager, QueryRunner } from 'typeorm';
+import { EntityManager, QueryRunner, IsNull } from 'typeorm';
+import { liveOnBranchSql, resolveTjdbBranch } from '../helpers/branch-scope';
+import { findForeignKeyParents } from '../helpers/foreign-key-parent-lookup';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { v4 as uuidv4 } from 'uuid';
-import {
-  findTenantSchema,
-  isSQLModeDisabled,
-  transferSequenceOwnershipToTenant,
-  transferTableOwnershipToTenant,
-} from 'src/helpers/tooljet_db.helper';
+import { findTenantSchema } from 'src/helpers/tooljet_db.helper';
+import { cloneTable } from '../helpers/clone-table';
 import { InternalTable } from '@entities/internal_table.entity';
 import { InternalTableRelation } from '@entities/internal_table_relation.entity';
 import { AppEnvironment } from '@entities/app_environments.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { InternalTableMigration, InternalTableMigrationKind } from '@entities/internal_table_migration.entity';
-import { buildTableSchemaSnapshot } from '../helpers/table-schema-snapshot';
-import { BaselineMigration, rewriteSerialDefaults, synthesizeBaseline } from '../helpers/baseline-synthesis';
+import { BaselineMigration, synthesizeBaseline } from '../helpers/baseline-synthesis';
 import { TooljetDbMigrationRecorderService } from './tooljet-db-migration-recorder.service';
 import { TooljetDbMigrationSqlCompilerService } from './tooljet-db-migration-sql-compiler.service';
-import { computeMissingMigrations } from './tooljet-db-promote.service';
+import { computeMissingMigrations, findBranchMigrations } from './tooljet-db-promote.service';
 import { LICENSE_FIELD } from '@modules/licensing/constants';
 import { LicenseTermsService } from '@modules/licensing/interfaces/IService';
 import { ForeignKeyDependent, InternalTableRepository, TableDependent } from '../repository';
@@ -92,14 +89,13 @@ export class TooljetDbEnvironmentAssignmentService {
     });
     if (!internalTable) throw new NotFoundException('Table not found');
 
-    // Branching is not shipped for TJDB yet, but scope to the default branch anyway rather than
-    // reduce across every branch this table happens to have relations on — matches how promote's
-    // own resolveSourceAndTarget pins branch_id before doing anything else.
+    // Only the default branch has a baseline to repair. Matches how promote's own
+    // resolveSourceAndTarget pins branch_id before doing anything else.
     const defaultBranch = await this.manager.findOne(WorkspaceBranch, { where: { organizationId, isDefault: true } });
     if (!defaultBranch) throw new NotFoundException('Workspace has no default branch');
 
     const relations = await this.manager.find(InternalTableRelation, {
-      where: { internalTableId, branchId: defaultBranch.id },
+      where: { internalTableId, branchId: defaultBranch.id, droppedAt: IsNull() },
     });
     if (!relations.length) throw new NotFoundException('Table has no relation to repair');
 
@@ -172,6 +168,12 @@ export class TooljetDbEnvironmentAssignmentService {
         if (exists) relationsWithTable.push(relation);
       }
 
+      // A migration with no application row would break the "every migration is applied somewhere"
+      // invariant.
+      if (!relationsWithTable.length) {
+        throw new BadRequestException("None of the table's relations has a physical table to baseline");
+      }
+
       try {
         await this.manager.transaction(async (transactionManager) => {
           for (const migration of migrations) {
@@ -191,13 +193,14 @@ export class TooljetDbEnvironmentAssignmentService {
               await this.migrationRecorderService.confirmApplications([saved.id], relation, transactionManager);
             }
           }
+          for (const relation of relationsWithTable) {
+            await this.migrationRecorderService.markUnsynced(relation, transactionManager);
+          }
           // Every relation on this branch, not just the one just repaired — a baseline_error on the
           // migration-B twin (copied verbatim from the relation this just re-baselined) describes the
           // same table, and is equally stale now that the chain exists. Branch-scoped to match the
-          // read at the top of this method: branching isn't shipped for TJDB yet, so today every
-          // relation this table has lives on the default branch anyway, but a stale relation left
-          // behind under a non-default branch (e.g. after a default-branch switch) must never have
-          // its error cleared by a repair that never looked at it.
+          // read at the top of this method: a relation on another branch must never have its error
+          // cleared by a repair that never looked at it.
           await transactionManager.update(
             InternalTableRelation,
             { internalTableId, branchId: dataRelation.branchId },
@@ -229,19 +232,27 @@ export class TooljetDbEnvironmentAssignmentService {
    * this same `baseline_error IS NOT NULL` predicate instead of re-deriving it.
    */
   async listBaselineErrors(organizationId: string): Promise<BaselineErrorRow[]> {
-    return this.manager
-      .createQueryBuilder(InternalTableRelation, 'relation')
-      .innerJoin(InternalTable, 'table', 'table.id = relation.internal_table_id')
-      .innerJoin(AppEnvironment, 'environment', 'environment.id = relation.environment_id')
-      .where('table.organization_id = :organizationId', { organizationId })
-      .andWhere('table.deleted_at IS NULL')
-      .andWhere('relation.baseline_error IS NOT NULL')
-      .select('table.id', 'tableId')
-      .addSelect('table.table_name', 'tableName')
-      .addSelect('environment.id', 'environmentId')
-      .addSelect('environment.name', 'environmentName')
-      .addSelect('relation.baseline_error', 'baselineError')
-      .getRawMany();
+    return (
+      this.manager
+        .createQueryBuilder(InternalTableRelation, 'relation')
+        .innerJoin(InternalTable, 'table', 'table.id = relation.internal_table_id')
+        .innerJoin(AppEnvironment, 'environment', 'environment.id = relation.environment_id')
+        .where('table.organization_id = :organizationId', { organizationId })
+        .andWhere('table.deleted_at IS NULL')
+        .andWhere('relation.baseline_error IS NOT NULL')
+        // Repair only works on the default branch, so only its relations are reported.
+        .andWhere('relation.dropped_at IS NULL')
+        .andWhere(
+          `relation.branch_id = (SELECT id FROM organization_git_sync_branches
+                                WHERE organization_id = :organizationId AND is_default)`
+        )
+        .select('table.id', 'tableId')
+        .addSelect('COALESCE(relation.table_name, table.table_name)', 'tableName')
+        .addSelect('environment.id', 'environmentId')
+        .addSelect('environment.name', 'environmentName')
+        .addSelect('relation.baseline_error', 'baselineError')
+        .getRawMany()
+    );
   }
 
   /**
@@ -262,11 +273,10 @@ export class TooljetDbEnvironmentAssignmentService {
       where: { id: internalTableId, organizationId },
     });
     if (!internalTable) throw new NotFoundException('Table not found');
+    const tableName = await this.nameOnBranch(internalTableId, organizationId);
+    const branch = await resolveTjdbBranch(this.manager, organizationId);
 
-    const migrations = await this.manager.find(InternalTableMigration, {
-      where: { internalTableId },
-      order: { sequence: 'ASC', id: 'ASC' },
-    });
+    const migrations = await findBranchMigrations(this.manager, internalTableId, branch.id);
 
     // Same gate viewTables() uses: every org has all app_environments rows seeded regardless of
     // license, so an unlicensed org must have the extra rows filtered here, not at row-creation time.
@@ -275,7 +285,9 @@ export class TooljetDbEnvironmentAssignmentService {
       organizationId
     );
     const allEnvironments = await this.manager.find(AppEnvironment, { where: { organizationId } });
-    const relations = await this.manager.find(InternalTableRelation, { where: { internalTableId } });
+    const relations = await this.manager.find(InternalTableRelation, {
+      where: { internalTableId, branchId: branch.id, droppedAt: IsNull() },
+    });
     // An environment that still holds a relation after a lapse stays listed: its data is readable.
     const environments = multiEnvironmentEnabled
       ? allEnvironments
@@ -301,13 +313,13 @@ export class TooljetDbEnvironmentAssignmentService {
     );
 
     const baselineContext = {
-      tableName: internalTable.tableName,
-      tableNameByRelationId: await this.resolveBaselineForeignKeyTableNames(migrations),
+      tableName,
+      tableNameByRelationId: await this.resolveBaselineForeignKeyTableNames(migrations, organizationId),
     };
 
     return {
       migrations: migrations.map((migration, index) => {
-        const label = this.migrationSqlCompilerService.baselineLabel(migration, internalTable.tableName);
+        const label = this.migrationSqlCompilerService.baselineLabel(migration, tableName);
         return {
           id: migration.id,
           kind: migration.kind,
@@ -331,7 +343,8 @@ export class TooljetDbEnvironmentAssignmentService {
    * recorded still appears in that older row's foreign keys.
    */
   private async resolveBaselineForeignKeyTableNames(
-    migrations: InternalTableMigration[]
+    migrations: InternalTableMigration[],
+    organizationId: string
   ): Promise<Map<string, string>> {
     const relationIds = new Set<string>();
     for (const migration of migrations) {
@@ -340,15 +353,25 @@ export class TooljetDbEnvironmentAssignmentService {
     }
     if (!relationIds.size) return new Map();
 
-    const rows: { relationId: string; tableName: string }[] = await this.manager
-      .createQueryBuilder(InternalTableRelation, 'relation')
-      .withDeleted()
-      .innerJoin(InternalTable, 'internal_table', 'internal_table.id = relation.internalTableId')
-      .select('relation.id', 'relationId')
-      .addSelect('internal_table.tableName', 'tableName')
-      .where('relation.id IN (:...relationIds)', { relationIds: [...relationIds] })
-      .getRawMany();
-    return new Map(rows.map((row) => [row.relationId, row.tableName]));
+    const branch = await resolveTjdbBranch(this.manager, organizationId);
+    const parents = await findForeignKeyParents(this.manager, organizationId, [...relationIds], branch.id);
+    return new Map([...parents].map(([relationId, parent]) => [relationId, parent.tableName]));
+  }
+
+  /** The table's name on the scoped branch; 404 when it has no live relation there. */
+  private async nameOnBranch(internalTableId: string, organizationId: string): Promise<string> {
+    const branch = await resolveTjdbBranch(this.manager, organizationId);
+    const [row]: { name: string }[] = await this.manager.query(
+      `SELECT COALESCE(r.table_name, it.table_name) AS name
+         FROM internal_tables it
+         LEFT JOIN (internal_table_relations r
+                    JOIN app_environments e ON e.id = r.environment_id AND e.priority = 1)
+           ON r.internal_table_id = it.id AND r.branch_id = $3 AND r.dropped_at IS NULL
+        WHERE it.id = $1 AND it.organization_id = $2 AND ${liveOnBranchSql('$3', '$4')}`,
+      [internalTableId, organizationId, branch.id, branch.isDefault]
+    );
+    if (!row) throw new NotFoundException('Table not found');
+    return row.name;
   }
 
   /**
@@ -368,6 +391,7 @@ export class TooljetDbEnvironmentAssignmentService {
       where: { id: internalTableId, organizationId },
     });
     if (!internalTable) throw new NotFoundException('Table not found');
+    await this.nameOnBranch(internalTableId, organizationId);
 
     const [{ count, dependents }, relationIds] = await Promise.all([
       this.internalTableRepository.findDependents(internalTableId, organizationId),
@@ -434,7 +458,6 @@ export class TooljetDbEnvironmentAssignmentService {
     if (!development || !production || production.id === development.id) return null;
 
     const schema = findTenantSchema(organizationId);
-    const columnNames: Record<string, string> = relation.configurations?.columns?.column_names ?? {};
     const productionRelationId: string = relation.id;
 
     // 3. Repoint the existing relation to production (skipped if a prior run already did it).
@@ -449,7 +472,6 @@ export class TooljetDbEnvironmentAssignmentService {
       relation,
       development.id,
       schema,
-      columnNames,
       organizationId,
       appManager,
       tjdbQueryRunner
@@ -496,8 +518,6 @@ export class TooljetDbEnvironmentAssignmentService {
     if (!productionRelation) return null;
 
     const schema = findTenantSchema(organizationId);
-    const columnNames: Record<string, string> = productionRelation.configurations?.columns?.column_names ?? {};
-
     const twinRelationIds: string[] = [];
     for (const environment of environments.slice(0, -1)) {
       // An environment already holding a relation with its physical table (migration B's development
@@ -522,7 +542,6 @@ export class TooljetDbEnvironmentAssignmentService {
         productionRelation,
         environment.id,
         schema,
-        columnNames,
         organizationId,
         appManager,
         tjdbQueryRunner
@@ -547,7 +566,6 @@ export class TooljetDbEnvironmentAssignmentService {
     },
     environmentId: string,
     schema: string,
-    columnNames: Record<string, string>,
     organizationId: string,
     appManager: EntityManager,
     tjdbQueryRunner: QueryRunner
@@ -582,29 +600,11 @@ export class TooljetDbEnvironmentAssignmentService {
     const twinRelationId: string = twinRelation.id;
 
     // 5. Materialize the physical twin from the production table's shape. LIKE needs no portability
-    // (same schema), so it is not gated on the portable baseline. IF NOT EXISTS: a prior run may
-    // have created it before crashing. A crash between this CREATE TABLE and the caller's SAVEPOINT
+    // (same schema), so it is not gated on the portable baseline. A crash between this and the caller's SAVEPOINT
     // release orphans a uuid-named physical table with no relation row - garbage to be swept, never
-    // corruption; the relation writes are already committed and the re-run repairs from there.
-    await tjdbQueryRunner.query(
-      `CREATE TABLE IF NOT EXISTS "${schema}"."${twinRelationId}" (LIKE "${schema}"."${productionRelationId}" INCLUDING ALL)`
-    );
-
-    if (!isSQLModeDisabled()) {
-      await transferTableOwnershipToTenant(tjdbQueryRunner, schema, twinRelationId, `user_${organizationId}`);
-    }
-
-    // 6. LIKE INCLUDING ALL copies serial columns' DEFAULT verbatim - still pointing at the
-    // production table's sequence. Rewrite each to a fresh sequence owned by the twin, or a
-    // development insert would advance production's counter.
-    await this.rewriteTwinSerialDefaults(
-      tjdbQueryRunner,
-      schema,
-      productionRelationId,
-      twinRelationId,
-      columnNames,
-      organizationId
-    );
+    // corruption; the relation writes are already committed and the re-run repairs from there. Its serial
+    // columns get sequences of their own, or a development insert would advance production's counter.
+    await cloneTable(tjdbQueryRunner, schema, productionRelationId, twinRelationId, organizationId);
 
     // 7. Tick the baseline create migration against the twin so a later dev->production promote sees
     // a non-empty confirmed set. Raw insert on `appManager` (not the recorder, which writes through
@@ -625,53 +625,5 @@ export class TooljetDbEnvironmentAssignmentService {
     }
 
     return twinRelationId;
-  }
-
-  private async rewriteTwinSerialDefaults(
-    tjdbQueryRunner: QueryRunner,
-    schema: string,
-    productionRelationId: string,
-    developmentRelationId: string,
-    columnNames: Record<string, string>,
-    organizationId: string
-  ): Promise<void> {
-    const snapshot = await buildTableSchemaSnapshot(tjdbQueryRunner, schema, developmentRelationId, columnNames);
-    // Match against the production relation id - that is the sequence name LIKE copied in. On a
-    // re-run the defaults already point at the twin, so nothing matches and this is a no-op.
-    const { columns, sequenceDdl, ownershipDdl } = rewriteSerialDefaults(
-      schema,
-      productionRelationId,
-      snapshot.columns
-    );
-
-    const substitute = (ddl: string) => ddl.replace(/\{\{self\}\}/g, developmentRelationId);
-
-    for (const statement of sequenceDdl) {
-      const createStatement = substitute(statement.replace('CREATE SEQUENCE ', 'CREATE SEQUENCE IF NOT EXISTS '));
-      await tjdbQueryRunner.query(createStatement);
-
-      // The sequence is created as the TJDB admin (this connection), never the twin table's new
-      // owner - `ALTER SEQUENCE ... OWNED BY` below requires both to match, or Postgres
-      // refuses with "sequence must have same owner as table it is linked to". Skipped, same as
-      // the table, when the tenant role doesn't exist (pre-per-tenant-role workspace) - the twin
-      // table's own transfer above already left it admin-owned in that case, so leaving the
-      // sequence admin-owned too keeps them matching.
-      if (!isSQLModeDisabled()) {
-        const sequenceName = createStatement.replace('CREATE SEQUENCE IF NOT EXISTS ', '');
-        await transferSequenceOwnershipToTenant(tjdbQueryRunner, schema, sequenceName, `user_${organizationId}`);
-      }
-    }
-    for (let index = 0; index < columns.length; index++) {
-      const rewritten = columns[index];
-      if (rewritten.default === snapshot.columns[index].default) continue;
-      await tjdbQueryRunner.query(
-        `ALTER TABLE "${schema}"."${developmentRelationId}" ALTER COLUMN "${rewritten.name}" SET DEFAULT ${substitute(
-          rewritten.default
-        )}`
-      );
-    }
-    for (const statement of ownershipDdl) {
-      await tjdbQueryRunner.query(substitute(statement));
-    }
   }
 }

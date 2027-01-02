@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAppsStore } from '@/_stores/appsStore';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { useSearchParams } from 'react-router-dom';
 import type { TAppType } from '../helper';
 import { useRootAppsQuery } from './useRootAppsQuery';
@@ -44,7 +45,12 @@ export function useDashboardView(appType: TAppType, isWorkflowSubTab: boolean) {
   // A folder owns its pagination. A list tab can still have a folder in the URL.
   const inFolder = appType !== 'workflow' && selectedView === 'grid' && !!params.get('folder');
   const showRoot = !isWorkflowSubTab && !inFolder;
-  const { data, isPending } = useRootAppsQuery(appType, { enabled: showRoot, trackView: true });
+  const { data, isPending, dataUpdatedAt } = useRootAppsQuery(appType, { enabled: showRoot, trackView: true });
+
+  // The header's git status tag is branch-wide; app changes (icon, rename, import) land in the list refetch.
+  useEffect(() => {
+    if (dataUpdatedAt) useWorkspaceBranchesStore.getState().actions.refreshUncommittedStatus();
+  }, [dataUpdatedAt]);
 
   return {
     view: { selectedView, handleChangeView },

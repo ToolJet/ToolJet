@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PanelLeftClose, Plus } from 'lucide-react';
+import { PanelLeftClose, Plus, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/Rocket/Button/Button';
 import { SearchInput } from '@/components/ui/Rocket/SearchInput/SearchInput';
 import { Skeleton } from '@/components/ui/Rocket/Skeleton/Skeleton';
@@ -10,15 +10,18 @@ import {
   SidePanelSection,
 } from '@/components/ui/Rocket/SidePanel/SidePanel';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
+import TruncatedText from '@/components/ui/Rocket/Tooltip/TruncatedText';
 import { authenticationService } from '@/_services/authentication.service';
 import posthogHelper from '@/modules/common/helpers/posthogHelper';
 import { SCHEMA_ENV_TOOLTIP } from '../constants';
+import { useTjdbGitLock } from './useTjdbGitLock';
 import CreateTableDrawer from '../Drawers/CreateTableDrawer';
 import { useTooljetDatabaseContext } from '../TooljetDatabaseContext';
 import { TableRow } from './TableRow';
 import { useTableActions } from './TableActionsHost';
-import { useRefreshTables } from './tablesQuery';
+import { useMissingTablesQuery, useRefreshTables } from './tablesQuery';
 import type { TjdbTable } from '../TooljetDatabaseContext';
+import { useTableDisplayName } from '../_stores/tjdbStore';
 
 export interface TablesPanelProps {
   /** Hides the panel. Showing it again is the page's job. */
@@ -38,11 +41,25 @@ export function TablesPanel({ onCollapse }: TablesPanelProps) {
   const [query, setQuery] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
 
+  const displayName = useTableDisplayName();
   const needle = query.trim().toLowerCase();
-  const visible = needle ? tables.filter((table) => table.table_name.toLowerCase().includes(needle)) : tables;
+  const visible = needle
+    ? tables.filter((table) => displayName(table.table_name).toLowerCase().includes(needle))
+    : tables;
+  // Only the tables that never arrived: one that is on another branch needs no notice here. Nothing on error.
+  const missingQuery = useMissingTablesQuery(organizationId);
+  const missing = (missingQuery.isError ? [] : (missingQuery.data ?? []))
+    .filter((table) => table.is_dummy)
+    .map((table) => ({ id: table.co_relation_id, apps: table.used_by.map((user) => user.name).join(', ') }))
+    .filter(({ id, apps }) => `${id} ${apps}`.toLowerCase().includes(needle));
   // Only an environment block explains itself (it replaces the button's name as the tooltip); a missing permission is a
   // different reason.
-  const createTooltip = canEditTjdb && !canEditSchema ? SCHEMA_ENV_TOOLTIP : undefined;
+  const { createLockReason } = useTjdbGitLock();
+  const createTooltip = canEditTjdb
+    ? !canEditSchema
+      ? SCHEMA_ENV_TOOLTIP
+      : (createLockReason ?? undefined)
+    : undefined;
 
   const handleCreate = () => {
     // `currentUserValue` is a getter the service's inferred type does not list.
@@ -68,7 +85,7 @@ export function TablesPanel({ onCollapse }: TablesPanelProps) {
                 iconOnly
                 aria-label="Create new table"
                 data-cy="add-table-button"
-                disabled={!canEditSchema || tablesLimitReached}
+                disabled={!canEditSchema || !!createLockReason || tablesLimitReached}
                 onClick={handleCreate}
               >
                 <Plus />
@@ -124,10 +141,28 @@ export function TablesPanel({ onCollapse }: TablesPanelProps) {
             <p className="tw-m-0 tw-font-body-small tw-text-text-placeholder">Tables you create will appear here.</p>
           </div>
         )}
-        {needle && visible.length === 0 && (
+        {needle && visible.length === 0 && missing.length === 0 && (
           <p className="tw-m-0 tw-px-2 tw-py-1.5 tw-font-body-default tw-text-text-placeholder">
             {`No tables match "${query.trim()}"`}
           </p>
+        )}
+        {!loading && missing.length > 0 && (
+          <div data-cy="missing-tables">
+            <SidePanelSection className="tw-px-2" label="Missing tables" count={missing.length} />
+            {missing.map(({ id, apps }) => (
+              <div key={id} className="tw-flex tw-gap-2 tw-px-2 tw-py-1.5" data-cy="missing-table">
+                <TriangleAlert className="tw-mt-0.5 tw-size-4 tw-shrink-0 tw-text-icon-warning" aria-hidden />
+                <div className="tw-min-w-0 tw-flex-1">
+                  <TruncatedText content={id} className="tw-m-0 tw-font-body-default tw-text-text-default">
+                    {id}
+                  </TruncatedText>
+                  <TruncatedText content={apps} className="tw-m-0 tw-font-body-small tw-text-text-placeholder">
+                    {apps}
+                  </TruncatedText>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </SidePanelBody>
       <CreateTableDrawer isOpen={createOpen} onClose={() => setCreateOpen(false)} />

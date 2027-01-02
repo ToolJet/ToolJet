@@ -203,12 +203,13 @@ export const headMigrationLabel = (migrations = [], appliedMigrationIds = []) =>
 export const envHasRelation = (relationsByEnvironment = [], environmentId) =>
   relationsByEnvironment.find((r) => r.environment_id === environmentId)?.has_relation ?? false;
 
-// Development holds every table. Elsewhere, unknown (tables not loaded yet) counts as present: only a table
+// Development holds every table but one a pull dropped. Elsewhere, unknown (tables not loaded yet) counts as present: only a table
 // the list says is missing counts as missing.
 export const isTableMissingFromEnvironment = (tables, tableId, environment) => {
-  if (!environment || environment.priority === 1) return false;
-  const relations = tables?.find((table) => table.id === tableId)?.environments;
-  return !!relations && !envHasRelation(relations, environment.id);
+  const table = environment && tables?.find((candidate) => candidate.id === tableId);
+  if (!table) return false;
+  if (environment.priority === 1) return !!table.dropped_in_git;
+  return !!table.environments && !envHasRelation(table.environments, environment.id);
 };
 
 export { isEnvironmentLocked } from '@/_helpers/multiEnvLicense';
@@ -238,3 +239,10 @@ export const isSqlModeDisabled = () => {
 
   return false;
 };
+
+// Git sync locks schema authoring the way it locks apps. The server answers the same rules with a 403.
+export const GIT_LOCK_CREATE_REASON =
+  'A table cannot be created on the default branch. Switch to a feature branch to make changes.';
+export const GIT_LOCK_EDIT_REASON =
+  'This table is synced with git on the default branch. Create a feature branch to make changes.';
+export const GIT_LOCK_LICENSE_REASON = 'Your plan has expired. Turn off git sync to continue.';

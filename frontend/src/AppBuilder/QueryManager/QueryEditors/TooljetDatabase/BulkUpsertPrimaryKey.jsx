@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { isEqual } from 'lodash';
 import { useToolJetDbOperationsContext } from './ToolJetDbOperationsContext';
 import CodeHinter from '@/AppBuilder/CodeEditor';
 
@@ -14,11 +15,14 @@ export const BulkUpsertPrimaryKey = () => {
     const primaryKeyColumns = columns.filter((column) => column?.keytype === 'PRIMARY KEY' || column?.isPrimaryKey);
     const primaryKeys = primaryKeyColumns.map((column) => column?.accessor);
 
-    if (primaryKeys.length > 0) {
-      handlePrimaryKeyOptionChangedForBulkUpsert(
-        primaryKeys,
-        primaryKeyColumns.map((column) => column?.column_id)
-      );
+    const columnIds = primaryKeyColumns.map((column) => column?.column_id);
+
+    // Opening a query must not save it.
+    const unchanged =
+      isEqual(bulkUpsertPrimaryKey?.primary_key, primaryKeys) &&
+      isEqual(bulkUpsertPrimaryKey?.primary_key_ids, columnIds);
+    if (primaryKeys.length > 0 && !unchanged) {
+      handlePrimaryKeyOptionChangedForBulkUpsert(primaryKeys, columnIds);
     }
   }, [columns]);
 

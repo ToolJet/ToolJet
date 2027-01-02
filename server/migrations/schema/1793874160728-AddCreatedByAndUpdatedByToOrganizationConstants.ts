@@ -1,20 +1,11 @@
-// migration-lint: allow-destructive released code never writes these columns, so they stay NULL and the FKs cannot reject its writes
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
+// The foreign keys to users are added in the data phase (AddOrganizationConstantsAuditForeignKeys): adding one here
+// would lock users while old pods serve.
 export class AddCreatedByAndUpdatedByToOrganizationConstants1793874160728 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`ALTER TABLE "organization_constants" ADD COLUMN IF NOT EXISTS "created_by" uuid`);
     await queryRunner.query(`ALTER TABLE "organization_constants" ADD COLUMN IF NOT EXISTS "updated_by" uuid`);
-    await queryRunner.query(`
-      ALTER TABLE "organization_constants"
-      ADD CONSTRAINT "FK_organization_constants_created_by"
-      FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE SET NULL
-    `);
-    await queryRunner.query(`
-      ALTER TABLE "organization_constants"
-      ADD CONSTRAINT "FK_organization_constants_updated_by"
-      FOREIGN KEY ("updated_by") REFERENCES "users"("id") ON DELETE SET NULL
-    `);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {

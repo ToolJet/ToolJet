@@ -4,6 +4,13 @@ import { Injectable } from '@nestjs/common';
 import { isEmpty } from 'lodash';
 import { Brackets, DataSource, EntityManager, In, Repository } from 'typeorm';
 import { findTenantSchema, tableNamesInSqlQuery } from 'src/helpers/tooljet_db.helper';
+import { APP_TYPES } from '@modules/apps/constants';
+import { liveOnBranchSql, resolveTjdbBranch } from './helpers/branch-scope';
+import {
+  LibraryExportSnapshot,
+  snapshotTooljetDbTableIds,
+  snapshotTooljetDbTableNames,
+} from '@modules/data-queries/library/library-export.util';
 
 // Shared between findTables and findDependents - a join_tables query references a table through
 // the joined table itself and through either side of each join condition, three depths plus
@@ -71,9 +78,25 @@ export class InternalTableRepository extends Repository<InternalTable> {
     return [...uniqTableIds].map((table_id) => ({ table_id }));
   }
 
+  /** Every name the table goes by on the branch: its development name plus any a higher environment still has. */
+  async findTableNames(organizationId: string, tableId: string): Promise<string[]> {
+    const branch = await resolveTjdbBranch(this.dataSource.manager, organizationId);
+    const rows: { name: string }[] = await this.dataSource.query(
+      `SELECT DISTINCT COALESCE(r.table_name, it.table_name) AS name
+         FROM internal_tables it
+         LEFT JOIN internal_table_relations r
+           ON r.internal_table_id = it.id AND r.branch_id = $3 AND r.dropped_at IS NULL
+        WHERE it.id = $1 AND it.organization_id = $2
+          AND ${liveOnBranchSql('$3', '$4')}`,
+      [tableId, organizationId, branch.id, branch.isDefault]
+    );
+    return rows.map((row) => row.name);
+  }
+
   /**
    * Apps (front-end, workflow, or module - same `apps` table, same query) with a query in any
-   * version referencing `tableId`, org-wide. A floor, not a ceiling:
+   * version referencing `tableId`, org-wide, and on the default branch Query Library queries too. A floor, not a
+   * ceiling:
    * only finds *query* references (`options.table_id`, a join condition, or a SQL-mode query naming
    * the table), so a table id hardcoded in a RunJS query is invisible here.
    *
@@ -91,8 +114,9 @@ export class InternalTableRepository extends Repository<InternalTable> {
   ): Promise<{ count: number; dependents: TableDependent[] }> {
     const table = await this.dataSource
       .getRepository(InternalTable)
-      .findOne({ where: { id: tableId, organizationId }, select: ['tableName'] });
-    const tableName = table?.tableName;
+      .findOne({ where: { id: tableId, organizationId }, select: ['id'] });
+    const tableNames = table ? await this.findTableNames(organizationId, tableId) : [];
+    const branch = await resolveTjdbBranch(this.dataSource.manager, organizationId);
 
     const rows = await this.dataSource
       .getRepository('data_queries')
@@ -105,13 +129,20 @@ export class InternalTableRepository extends Repository<InternalTable> {
       .andWhere(
         new Brackets((qb) => {
           qb.where('dq.options::text LIKE :tableIdLike', { tableIdLike: `%${tableId}%` });
-          if (tableName)
-            qb.orWhere("dq.options->>'operation' = 'sql_execution' AND dq.options::text ILIKE :tableNameLike", {
-              tableNameLike: `%${tableName}%`,
-            });
+          tableNames.forEach((name, index) =>
+            qb.orWhere(`dq.options->>'operation' = 'sql_execution' AND dq.options::text ILIKE :tableNameLike${index}`, {
+              [`tableNameLike${index}`]: `%${name}%`,
+            })
+          );
         })
       )
       .andWhere('av.is_stub = false')
+      // A query reads its own version's branch; workflows always run on the default branch.
+      .andWhere(
+        `CASE WHEN a.type = :workflowType THEN :isDefault::boolean
+              ELSE av.branch_id = :branchId OR (:isDefault::boolean AND av.branch_id IS NULL) END`,
+        { workflowType: APP_TYPES.WORKFLOW, isDefault: branch.isDefault, branchId: branch.id }
+      )
       .select([
         'dq.id AS dq_id',
         'dq.name AS dq_name',
@@ -138,8 +169,8 @@ export class InternalTableRepository extends Repository<InternalTable> {
         if (options?.join_table?.from?.name) referencedTableIds.add(options.join_table.from.name);
         addTablesInJoinOperation(referencedTableIds, options?.join_table?.joins || []);
       }
-      if (!referencedTableIds.has(tableId) && !(tableName && tableNamesInSqlQuery(options).includes(tableName)))
-        continue;
+      const namesInSql = tableNamesInSqlQuery(options);
+      if (!referencedTableIds.has(tableId) && !tableNames.some((name) => namesInSql.includes(name))) continue;
 
       if (!byApp.has(row.app_id)) {
         byApp.set(row.app_id, { id: row.app_id, name: row.app_name, type: row.app_type, queries: [] });
@@ -147,26 +178,65 @@ export class InternalTableRepository extends Repository<InternalTable> {
       byApp.get(row.app_id).queries.push({ id: row.dq_id, name: row.dq_name });
     }
 
-    const dependents = [...byApp.values()];
+    // Query Library runs always use the default branch.
+    const libraryDependents = branch.isDefault
+      ? await this.findLibraryDependents(tableId, tableNames, organizationId)
+      : [];
+    const dependents = [...byApp.values(), ...libraryDependents];
     return { count: dependents.length, dependents: dependents.slice(0, MAX_DEPENDENTS) };
   }
 
+  /** One entry per library query, listing its live saved versions and drafts that use the table. */
+  private async findLibraryDependents(
+    tableId: string,
+    tableNames: string[],
+    organizationId: string
+  ): Promise<TableDependent[]> {
+    const snapshots: (LibraryExportSnapshot & { id: string; name: string; queryId: string; queryName: string })[] =
+      await this.dataSource.query(
+        `SELECT s.id, s.name, s.kind, s.options, lq.id AS "queryId", lq.name AS "queryName"
+           FROM library_queries lq
+           JOIN (SELECT id, library_query_id, name, kind, options FROM library_query_versions WHERE deleted_at IS NULL
+                  UNION ALL
+                 SELECT id, library_query_id, name, kind, options FROM library_query_drafts WHERE deleted_at IS NULL
+                ) s ON s.library_query_id = lq.id
+          WHERE lq.organization_id = $1 AND s.kind = 'tooljetdb'
+          ORDER BY lq.name, s.name`,
+        [organizationId]
+      );
+
+    const byQuery = new Map<string, TableDependent>();
+    for (const snapshot of snapshots) {
+      if (
+        !snapshotTooljetDbTableIds([snapshot]).includes(tableId) &&
+        !snapshotTooljetDbTableNames([snapshot]).some((name) => tableNames.includes(name))
+      )
+        continue;
+
+      const { queryId, queryName } = snapshot;
+      if (!byQuery.has(queryId)) {
+        byQuery.set(queryId, { id: queryId, name: queryName, type: 'library-query', queries: [] });
+      }
+      byQuery.get(queryId).queries.push({ id: snapshot.id, name: snapshot.name });
+    }
+    return [...byQuery.values()];
+  }
+
   /**
-   * Every environment's relation of a table on the default branch - one physical table each. A
-   * table promoted past development has several, and a foreign key into any of them blocks its drop.
-   * Duplicated here rather than depending on the resolver service so this repository - and every
-   * caller of `getDependents` - stays free of a constructor dependency on it; the branch predicate
-   * is the same one `resolveBranch` applies. Empty if the table has no relation yet.
+   * Every environment's live relation of a table on the branch - one physical table each. A table
+   * promoted past development has several, and a foreign key into any of them blocks its drop.
+   * Empty if the table has no relation there.
    */
   async findRelationIds(organizationId: string, internalTableId: string, manager?: EntityManager): Promise<string[]> {
-    const rows: { id: string }[] = await (manager ?? this.dataSource.manager).query(
+    const entityManager = manager ?? this.dataSource.manager;
+    const branch = await resolveTjdbBranch(entityManager, organizationId);
+    const rows: { id: string }[] = await entityManager.query(
       `SELECT rel.id
        FROM internal_table_relations rel
        INNER JOIN app_environments env ON env.id = rel.environment_id
-       INNER JOIN organization_git_sync_branches wb ON wb.id = rel.branch_id AND wb.is_default = true
-       WHERE rel.internal_table_id = $1 AND env.organization_id = $2 AND wb.organization_id = $2
+       WHERE rel.internal_table_id = $1 AND env.organization_id = $2 AND rel.branch_id = $3 AND rel.dropped_at IS NULL
        ORDER BY env.priority ASC`,
-      [internalTableId, organizationId]
+      [internalTableId, organizationId, branch.id]
     );
     return rows.map((row) => row.id);
   }
@@ -206,16 +276,20 @@ export class InternalTableRepository extends Repository<InternalTable> {
     const referencingRelationIds = referencing.map((row) => row.relname);
     const rows = await this.dataSource
       .createQueryBuilder()
-      .select(['it.id AS id', 'it.table_name AS name'])
+      .select(['it.id AS id', 'COALESCE(relation.table_name, it.table_name) AS name'])
       .from('internal_table_relations', 'relation')
       .innerJoin('internal_tables', 'it', 'it.id = relation.internal_table_id')
+      .innerJoin('app_environments', 'environment', 'environment.id = relation.environment_id')
       .where('relation.id::text IN (:...referencingRelationIds)', { referencingRelationIds })
       .andWhere('it.organization_id = :organizationId', { organizationId })
       .andWhere('it.deleted_at IS NULL')
+      .andWhere('relation.dropped_at IS NULL')
+      .orderBy('environment.priority', 'ASC')
       .getRawMany();
 
+    // A table is named once, by its lowest environment: a rename reaches the higher ones only on promote.
     const byId = new Map<string, ForeignKeyDependent>();
-    for (const row of rows) byId.set(row.id, { id: row.id, name: row.name });
+    for (const row of rows) if (!byId.has(row.id)) byId.set(row.id, { id: row.id, name: row.name });
     return [...byId.values()];
   }
 }

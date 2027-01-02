@@ -131,7 +131,7 @@ export class MetadataUtilService implements IMetaUtilService {
       const { editor: totalEditorCount, viewer: totalViewerCount } =
         await this.licenseCountsService.fetchTotalViewerEditorCount('INSTANCE', manager);
       const totalAppCount = await manager.count(App);
-      const totalInternalTableCount = await manager.count(InternalTable);
+      const totalInternalTableCount = await manager.count(InternalTable, { where: { isDummy: false } });
       const totalDatasourcesByKindCount = await this.fetchDatasourcesByKindCount(manager);
       const totalWorkflowCount = await manager.count(App, { where: { type: APP_TYPES.WORKFLOW } });
       const totalModuleCount = await manager.count(App, { where: { type: APP_TYPES.MODULE } });

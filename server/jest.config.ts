@@ -16,7 +16,7 @@ const isCE = process.env.TOOLJET_EDITION === 'ce' || !existsSync(join(__dirname,
 // Per-tree options. `roots`, `rootDir` and the `test-helper` mapping are set per project by editionProjects().
 const shared: Config.InitialProjectOptions = {
   moduleFileExtensions: ['js', 'json', 'ts', 'node'],
-  testEnvironment: 'node',
+  testEnvironment: '<rootDir>/test/jest-test-environment.cjs',
   globalSetup: '<rootDir>/test/jest-global-setup.ts',
   globalTeardown: '<rootDir>/test/jest-global-teardown.ts',
   setupFiles: ['<rootDir>/test/jest-setup.ts'],
@@ -67,9 +67,11 @@ const config: Config.InitialOptions = {
   // Global-only options: Jest ignores these inside a project.
   verbose: true,
   testTimeout: 30000,
-  // CI: recycle a worker once it holds >25% of RAM between spec files, so a leak
-  // cannot grow until the OS SIGKILLs it. Not a CLI flag; global-only.
-  ...(process.env.CI ? { workerIdleMemoryLimit: 0.25 } : {}),
+  // CI: recycle a worker once its heap passes 1.5 GB between spec files. Heap grows ~50 MB per spec file
+  // in one worker, so without a cap a shard reaches several GB and the runner SIGKILLs it (exit 137).
+  // An absolute size, not a share of RAM: a share depends on the host, and 25% of a 16 GB runner is
+  // never reached. Not a CLI flag; global-only.
+  ...(process.env.CI ? { workerIdleMemoryLimit: '1500MB' } : {}),
   ...coverageConfig(isCE),
   coverageDirectory: '<rootDir>/coverage-unit',
 };

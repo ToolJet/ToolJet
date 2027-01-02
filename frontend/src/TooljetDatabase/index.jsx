@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { BreadCrumbContext } from '@/App/BreadCrumbContext';
+import React, { useState, useEffect, useContext, useRef } from 'react';
 import TooljetDatabasePage from './TooljetDatabasePage';
 import { useTableRows, useInvalidateTableRows } from './rows/useTableRows';
 import { isTableMissingFromEnvironment } from './constants';
@@ -12,15 +13,22 @@ import TjdbHeaderEnvironment from './HeaderEnvironment';
 import { UnsavedChangesGuard } from './_components/UnsavedChangesGuard';
 import { useOpenTabs } from './TablesPanel/useOpenTabs';
 import { useTablesLimit } from './TablesPanel/useTablesLimit';
-import { EMPTY_TABLES, useApplyTablesToTabs, useTablesQuery } from './TablesPanel/tablesQuery';
+import {
+  EMPTY_TABLES,
+  useApplyTablesToTabs,
+  useRefreshAfterPull,
+  useTablesGitSyncState,
+  useTablesQuery,
+} from './TablesPanel/tablesQuery';
 import { useEnvironmentUrl } from './HeaderEnvironment/useEnvironmentUrl';
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
-import { useTjdbStore, useTjdbActions, useIsDevelopmentEnvironment } from './_stores/tjdbStore';
+import { useTjdbStore, useTjdbActions, useIsDevelopmentEnvironment, tableNameInEnvironment } from './_stores/tjdbStore';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import './styles/styles.scss';
 
 export { TooljetDatabaseContext };
 
-const TooljetDatabase = () => {
+const TooljetDatabase = ({ isBranchSwitch }) => {
   const [organizationId, setOrganizationId] = useState(
     authenticationService?.currentSessionValue?.current_organization_id
   );
@@ -37,14 +45,17 @@ const TooljetDatabase = () => {
     tables,
     selectedTable,
     setSelectedTable,
+    ignoreLinkedTable: isBranchSwitch,
   });
   useApplyTablesToTabs(tablesQuery.data, applyTables);
+  useTablesGitSyncState(tables, selectedTable.id);
+  useRefreshAfterPull(organizationId);
   // The tables list is being read. Rows have their own loading state (rowsLoading).
   const loadingState = tablesQuery.isFetching;
 
   const [configurations, setConfigurations] = useState({});
   const [foreignKeys, setForeignKeys] = useState([]);
-  const { loadEnvironments, resetStore } = useTjdbActions();
+  const { loadEnvironments, resetStore, setTables: setStoreTables } = useTjdbActions();
   const urlEnvironmentId = useEnvironmentUrl();
 
   const navigate = useNavigate();
@@ -67,6 +78,7 @@ const TooljetDatabase = () => {
     total: totalRecords,
     isLoading: rowsLoading,
     isFetching: rowsFetching,
+    error: rowsError,
   } = useTableRows(selectedTable.id, {
     enabled: !isTableMissingFromEnvironment(tables, selectedTable.id, selectedEnvironment),
   });
@@ -106,6 +118,7 @@ const TooljetDatabase = () => {
     totalRecords,
     rowsLoading,
     rowsRefetching,
+    rowsError,
     handleRefetchQuery,
     loadingState,
     foreignKeys,
@@ -124,8 +137,17 @@ const TooljetDatabase = () => {
   }, []);
 
   useEffect(() => {
-    fetchAndSetWindowTitle({ page: `${selectedTable?.table_name || pageTitles.DATABASE}` });
-  }, [selectedTable]);
+    setStoreTables(tables);
+  }, [tables, setStoreTables]);
+
+  const selectedEnvironmentId = useTjdbStore((state) => state.selectedEnvironment?.id);
+  const { updateSidebarNAV } = useContext(BreadCrumbContext);
+  // Declared after setStoreTables above: the lookup reads the store's table list.
+  useEffect(() => {
+    const name = selectedTable?.table_name && tableNameInEnvironment(selectedTable.table_name, selectedEnvironmentId);
+    if (name) updateSidebarNAV?.(name);
+    fetchAndSetWindowTitle({ page: `${name || pageTitles.DATABASE}` });
+  }, [selectedTable, selectedEnvironmentId, tables]);
 
   return (
     <div className="page-wrapper tooljet-database">
@@ -138,4 +160,16 @@ const TooljetDatabase = () => {
   );
 };
 
-export default TooljetDatabase;
+// Remounted per branch: the open table, columns and drawers all belong to the branch they were read on. The saved tabs
+// are then restored against the new branch's tables.
+const TooljetDatabaseForBranch = () => {
+  const activeBranchId = useWorkspaceBranchesStore((state) => state.activeBranchId);
+  // A switch leaves one branch for another; the first resolution after a reload (none, then an id) does not.
+  const lastBranchId = useRef(activeBranchId);
+  const isBranchSwitch = useRef(false);
+  if (lastBranchId.current && lastBranchId.current !== activeBranchId) isBranchSwitch.current = true;
+  lastBranchId.current = activeBranchId;
+  return <TooljetDatabase key={activeBranchId ?? ''} isBranchSwitch={isBranchSwitch.current} />;
+};
+
+export default TooljetDatabaseForBranch;

@@ -1,3 +1,4 @@
+import { isSQLModeDisabled } from '@helpers/tooljet_db.helper';
 import { INSTANCE_SYSTEM_SETTINGS, INSTANCE_USER_SETTINGS } from '@modules/instance-settings/constants';
 import { InstanceSettingsUtilService } from '@modules/instance-settings/util.service';
 import { Injectable } from '@nestjs/common';
@@ -64,6 +65,7 @@ export class ConfigService implements IConfigService {
     publicConfigVars.CODE_MODE_STRICT_BINDINGS = isolation.strictBindings ? 'true' : 'false';
     // Blocking mode migrates before boot, so the migration banner never needs to ask.
     publicConfigVars.MIGRATION_ASYNC = String(isServerManagedMigrationMode());
+    publicConfigVars.TJDB_SQL_MODE_DISABLE = String(isSQLModeDisabled());
 
     return { ...publicConfigVars, ...getMcpOAuthPublicConfig(process.env) };
   }

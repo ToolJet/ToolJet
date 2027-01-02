@@ -108,3 +108,15 @@ test('switching a folder to another branch hides its previous contents until the
   await waitFor(() => expect(folder.result.current.status).toBe('success'));
   expect(requests.map((p) => p.get('branch_id'))).toEqual(['main', 'feature']);
 });
+
+test('the git status tag is re-read when the open folder or the root list loads', async () => {
+  const refreshUncommittedStatus = jest.fn();
+  const { actions } = useWorkspaceBranchesStore.getState();
+  useWorkspaceBranchesStore.setState({ actions: { ...actions, refreshUncommittedStatus } });
+  const { shell, folder } = setup();
+  await waitFor(() => expect(folder.result.current.status).toBe('success'));
+  expect(refreshUncommittedStatus).toHaveBeenCalledTimes(1);
+  folder.unmount();
+  act(() => shell.result.current.view.handleChangeView('list'));
+  await waitFor(() => expect(refreshUncommittedStatus).toHaveBeenCalledTimes(2));
+});

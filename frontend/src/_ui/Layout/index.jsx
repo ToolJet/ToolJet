@@ -26,15 +26,17 @@ function Layout({
   switchDarkMode,
   darkMode,
   collapseSidebar = false,
-  classes,
+  classes = {},
   showNewHeader = false,
   shouldWrapContentBody = true,
+  // For a page that draws its own title row and wants its columns to run to the top (the Query library).
+  hideHeader = false,
 }) {
   const [licenseValid, setLicenseValid] = useState(false);
+  const [licenseStatus, setLicenseStatus] = useState(null);
   const logo = useWhiteLabellingStore((state) => state.whiteLabelLogo);
   const isWhiteLabellingDataLoading = useWhiteLabellingStore((state) => state.loadingWhiteLabelDetails);
   const router = useRouter();
-  const [licenseStatus, setLicenseStatus] = useState(null);
   const { featureAccess } = useLicenseStore(
     (state) => ({
       featureAccess: state.featureAccess,
@@ -182,16 +184,18 @@ function Layout({
         </aside>
       </div>
       <div className={cn('col tw-pl-12 tw-pr-0', classes?.contentContainer)}>
-        <Header
-          featureAccess={featureAccess}
-          collapseSidebar={collapseSidebar}
-          licenseStatus={licenseStatus}
-          showNewHeader={showNewHeader}
-        />
+        {!hideHeader && (
+          <Header
+            featureAccess={featureAccess}
+            collapseSidebar={collapseSidebar}
+            licenseStatus={licenseStatus}
+            showNewHeader={showNewHeader}
+          />
+        )}
 
         {shouldWrapContentBody ? (
           // The old header is fixed and needs this padding to clear it; the new header sits in normal flow.
-          <main className={cn(!showNewHeader && 'tw-pt-12', classes?.contentBody)}>{children}</main>
+          <main className={cn(!showNewHeader && !hideHeader && 'tw-pt-12', classes?.contentBody)}>{children}</main>
         ) : (
           children
         )}

@@ -1,5 +1,6 @@
 import { tooljetDbOrmconfig } from 'ormconfig'; // migration-import-allowed: opens the ToolJet Database connection
 import { DataSource, EntityManager, MigrationInterface, QueryRunner } from 'typeorm';
+import { DEFAULT_BRANCH, RequestContext } from '@modules/request-context/service'; // migration-import-allowed: the assignment services need a ToolJet Database branch scope
 import { NestFactory } from '@nestjs/core'; // migration-import-allowed: boots the app context to reuse the assignment services
 import { AppModule } from '@modules/app/module'; // migration-import-allowed: boots the app context to reuse the assignment services
 import { getImportPath, TOOLJET_EDITIONS } from '@modules/app/constants'; // migration-import-allowed: resolves the edition-specific service classes
@@ -68,14 +69,16 @@ export class TjdbRolloutMigrationB2EnvironmentTwins1796278325000 implements Migr
       );
       const { default: License } = await import(`${importPath}/licensing/configs/License`);
 
-      await TjdbRolloutMigrationB2EnvironmentTwins1796278325000.runMigrationB2({
-        licenseInitService: nestApp.get(LicenseInitService, { strict: false }),
-        License,
-        environmentAssignmentService: nestApp.get(EnvironmentAssignmentClass, { strict: false }),
-        tableOperationsService: nestApp.get(TableOperationsClass, { strict: false }),
-        appManager: queryRunner.manager,
-        tjdbQueryRunner,
-      });
+      await RequestContext.runWithTjdbBranch(DEFAULT_BRANCH, () =>
+        TjdbRolloutMigrationB2EnvironmentTwins1796278325000.runMigrationB2({
+          licenseInitService: nestApp.get(LicenseInitService, { strict: false }),
+          License,
+          environmentAssignmentService: nestApp.get(EnvironmentAssignmentClass, { strict: false }),
+          tableOperationsService: nestApp.get(TableOperationsClass, { strict: false }),
+          appManager: queryRunner.manager,
+          tjdbQueryRunner,
+        })
+      );
     } finally {
       await tjdbQueryRunner.release();
       await tjdbConnection.destroy();

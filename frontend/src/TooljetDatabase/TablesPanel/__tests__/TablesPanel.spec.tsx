@@ -9,7 +9,8 @@ import {
   type TjdbTable,
   type TooljetDatabaseContextValue,
 } from '@/TooljetDatabase/TooljetDatabaseContext';
-import { SCHEMA_ENV_TOOLTIP } from '@/TooljetDatabase/constants';
+import { GIT_LOCK_CREATE_REASON, GIT_LOCK_EDIT_REASON, SCHEMA_ENV_TOOLTIP } from '@/TooljetDatabase/constants';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { DEFAULT_VIEW, useTjdbStore } from '@/TooljetDatabase/_stores/tjdbStore';
 import { useOpenTabs } from '../useOpenTabs';
 import { useTablesLimit } from '../useTablesLimit';
@@ -45,17 +46,31 @@ type Requests = {
   deleted: Array<{ name: string; migration: string | null }>;
   exported: object[];
   metadata: string[];
+  leftoversDeleted: string[];
 };
 
-function serve({ tablesLimit = { current: 1, total: 10 } } = {}) {
-  const tables = [ORDERS, USERS, INVOICES];
-  const requests: Requests = { deleted: [], exported: [], metadata: [] };
+function serve({
+  tablesLimit = { current: 1, total: 10 },
+  list = [ORDERS, USERS, INVOICES],
+  missing = () => HttpResponse.json({ result: [] }),
+}: {
+  tablesLimit?: { current: number; total: number };
+  list?: TjdbTable[];
+  missing?: () => Response | Promise<Response>;
+} = {}) {
+  const tables = [...list];
+  const requests: Requests = { deleted: [], exported: [], metadata: [], leftoversDeleted: [] };
   server.use(
+    http.get('*/tooljet-db/organizations/:organizationId/tables/missing', missing),
     http.get('*/tooljet-db/organizations/:organizationId/tables', () => HttpResponse.json({ result: [...tables] })),
     http.get('*/tooljet-db/tables/limits/:organizationId', () => HttpResponse.json({ tablesCount: tablesLimit })),
     http.get('*/tooljet-db/organizations/:organizationId/table/:tableId/dependents', () =>
       HttpResponse.json({ result: { count: 0, foreignKeyTables: [] } })
     ),
+    http.delete('*/tooljet-db/organizations/:organizationId/tables/:tableId/leftover', ({ params }) => {
+      requests.leftoversDeleted.push(params.tableId as string);
+      return HttpResponse.json({});
+    }),
     http.delete('*/tooljet-db/organizations/:organizationId/table/:tableName', ({ params, request }) => {
       requests.deleted.push({
         name: params.tableName as string,
@@ -446,5 +461,169 @@ describe('TablesPanel | delete table', () => {
 
     await waitFor(() => expect(screen.queryByRole('button', { name: 'orders' })).not.toBeInTheDocument());
     await waitFor(() => expect(openTable()).toHaveTextContent('users'));
+  });
+});
+
+describe('TablesPanel | git sync lock', () => {
+  const SYNCED_USERS: TjdbTable = { ...USERS, is_synced: true };
+  const UNSYNCED_ORDERS: TjdbTable = { ...ORDERS, is_synced: false };
+  const initialBranchState = useWorkspaceBranchesStore.getState();
+
+  const lockWorkspace = (overrides: Record<string, unknown> = {}) =>
+    useWorkspaceBranchesStore.setState({
+      isGitSyncConfigured: true,
+      isGitSyncLicensed: true,
+      isMultiBranchingEnabled: true,
+      currentBranch: { id: 'main', name: 'main', is_default: true },
+      ...overrides,
+    } as never);
+
+  afterEach(() => useWorkspaceBranchesStore.setState(initialBranchState, true));
+
+  it('disables create table on the default branch in multi-branch mode and says why', async () => {
+    serve();
+    lockWorkspace();
+    render(<Harness />);
+    const create = await screen.findByRole('button', { name: 'Create new table' });
+
+    expect(create).toBeDisabled();
+    await userEvent.hover(create.parentElement as HTMLElement);
+    expect(await screen.findAllByText(GIT_LOCK_CREATE_REASON)).not.toHaveLength(0);
+  });
+
+  it('keeps create table enabled on a feature branch', async () => {
+    serve();
+    lockWorkspace({ currentBranch: { id: 'feat', name: 'feat', is_default: false } });
+    render(<Harness />);
+
+    expect(await screen.findByRole('button', { name: 'Create new table' })).toBeEnabled();
+  });
+
+  it('locks the schema actions of a synced table, explains why, and keeps its exports', async () => {
+    serve({ list: [UNSYNCED_ORDERS, SYNCED_USERS] });
+    lockWorkspace();
+    render(<Harness />);
+    await screen.findByRole('button', { name: 'users' });
+
+    const menu = await openMenuOf('users');
+
+    for (const name of ['Edit table', 'Add new column', 'Delete table']) {
+      expect(within(menu).getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+    }
+    expect(within(menu).getByRole('menuitem', { name: 'Export schema' })).not.toHaveAttribute('aria-disabled');
+    await userEvent.hover(within(menu).getByRole('menuitem', { name: 'Edit table' }));
+    expect(await screen.findAllByText(GIT_LOCK_EDIT_REASON)).not.toHaveLength(0);
+  });
+
+  it('leaves the schema actions of an unsynced table enabled', async () => {
+    serve({ list: [UNSYNCED_ORDERS, SYNCED_USERS] });
+    lockWorkspace();
+    render(<Harness />);
+    await screen.findByRole('button', { name: 'orders' });
+
+    const menu = await openMenuOf('orders');
+
+    expect(within(menu).getByRole('menuitem', { name: 'Edit table' })).not.toHaveAttribute('aria-disabled');
+    expect(within(menu).getByRole('menuitem', { name: 'Delete table' })).not.toHaveAttribute('aria-disabled');
+  });
+});
+
+describe('TablesPanel | delete a table git dropped', () => {
+  it('names the environments that have it and uses the leftover route', async () => {
+    const leftover = {
+      ...USERS,
+      dropped_in_git: true,
+      environments: [
+        { environment_id: 'dev', environment_name: 'development', has_relation: false },
+        { environment_id: 'stg', environment_name: 'staging', has_relation: true },
+        { environment_id: 'prd', environment_name: 'production', has_relation: true },
+      ],
+    };
+    const requests = serve({ list: [ORDERS, leftover] });
+    render(<Harness />);
+    await screen.findByRole('button', { name: 'users' });
+
+    const menu = await openMenuOf('users');
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Delete table' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(dialog).toHaveTextContent('permanently deleted from staging and production'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete table' }));
+
+    await waitFor(() => expect(requests.leftoversDeleted).toEqual([USERS.id]));
+    expect(requests.deleted).toEqual([]);
+  });
+});
+
+describe('TablesPanel | missing tables', () => {
+  const app = (name: string) => ({ id: `${name}-id`, name, type: 'front-end' });
+  const table = (id: string, isDummy: boolean, apps: string[]) => ({
+    id: `local-${id}`,
+    co_relation_id: id,
+    name: isDummy ? id : id.replace('co-', ''),
+    is_dummy: isDummy,
+    used_by: apps.map(app),
+  });
+  const answer = () =>
+    HttpResponse.json({
+      result: [table('co-dummy', true, ['Billing', 'Support desk']), table('co-elsewhere', false, ['Reports'])],
+    });
+  const group = () => document.querySelector('[data-cy="missing-tables"]');
+  const search = (text: string) => userEvent.type(screen.getByRole('textbox', { name: 'Search tables' }), text);
+  const listed = () => screen.findByRole('button', { name: 'orders' });
+
+  it('lists the tables that never arrived, with the apps using each, and offers no action', async () => {
+    serve({ missing: answer });
+    render(<Harness />);
+
+    expect(await screen.findByText('Missing tables')).toBeInTheDocument();
+    expect(group()).toHaveTextContent('co-dummy');
+    expect(group()).toHaveTextContent('Billing, Support desk');
+    // A table that is only on another branch is not one of them.
+    expect(group()).not.toHaveTextContent('co-elsewhere');
+    expect(group()!.querySelector('button')).toBeNull();
+  });
+
+  it.each([
+    ['there are none', () => HttpResponse.json({ result: [] })],
+    ['only other branches have them', () => HttpResponse.json({ result: [table('co-elsewhere', false, ['Reports'])] })],
+    ['the user may not ask', () => HttpResponse.json({ message: 'Forbidden' }, { status: 403 })],
+    ['the answer has not arrived', () => new Promise<Response>(() => {})],
+  ])('shows no group when %s', async (_case, missing) => {
+    serve({ missing });
+    render(<Harness />);
+    await listed();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+
+    expect(group()).toBeNull();
+  });
+
+  it('waits for the table list before showing the group', async () => {
+    serve({ missing: answer });
+    server.use(http.get('*/tooljet-db/organizations/:organizationId/tables', () => new Promise<Response>(() => {})));
+    render(<Harness />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+
+    expect(group()).toBeNull();
+  });
+
+  it.each(['co-DUM', 'support'])('finds a missing table by id or app name: %s', async (text) => {
+    serve({ missing: answer });
+    render(<Harness />);
+    await screen.findByText('Missing tables');
+
+    await search(text);
+
+    expect(group()).toHaveTextContent('co-dummy');
+    expect(screen.queryByText(/No tables match/)).not.toBeInTheDocument();
+  });
+
+  it('drops the group when the search matches none of it', async () => {
+    serve({ missing: answer });
+    render(<Harness />);
+    await screen.findByText('Missing tables');
+
+    await search('orders');
+
+    expect(group()).toBeNull();
   });
 });

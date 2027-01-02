@@ -3,8 +3,87 @@ import { workspaceBranchesService } from '@/_services/workspace_branches.service
 import { gitSyncService } from '@/_services/git_sync.service';
 import { getBranchNameFromUrl, getTabBranch, setActiveBranch } from '@/_helpers/active-branch';
 import { getGitRepoUrl, getGitDefaultBranch } from '@/_helpers/gitProviderConfig';
+import { queryClient } from '@/_helpers/queryClient';
+import { authenticationService } from '@/_services/authentication.service';
+import { onGitTables, onTablesBehind } from '@/_services/gitTablesReport';
+
+// The ToolJet Database page saves its open tabs and views per branch.
+function forgetBranchTableState(branchId) {
+  const organizationId = authenticationService.currentSessionValue?.current_organization_id;
+  localStorage.removeItem(`tjdb-open-tabs:${organizationId}:${branchId}`);
+  localStorage.removeItem(`tjdb-views:${organizationId}:${branchId}`);
+}
+
+// The tables a refused pull would drop, or null for any other failure.
+function readTableDrops(error) {
+  if (error?.statusCode !== 409) return null;
+  try {
+    const drops = JSON.parse(error?.data?.message)?.tableDrops;
+    return drops?.length ? drops : null;
+  } catch {
+    return null;
+  }
+}
+
+// What a push or pull said about tables, until the user closes it. Kept in sessionStorage because several flows
+// reload the page right after.
+const TABLE_NOTICE_KEY = 'git_tables_notice';
+
+function readTableNotice() {
+  try {
+    return JSON.parse(sessionStorage.getItem(TABLE_NOTICE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+// Runs inside a push or pull that has already succeeded: a full or blocked storage must not fail it.
+function keepTableNotice(notice) {
+  try {
+    if (notice) sessionStorage.setItem(TABLE_NOTICE_KEY, JSON.stringify(notice));
+    else sessionStorage.removeItem(TABLE_NOTICE_KEY);
+  } catch (error) {
+    console.error('Failed to keep the tables notice:', error);
+  }
+  return { tableNotice: notice };
+}
+
+// Who is signed in, and where: a tab can outlive both.
+function currentViewer() {
+  const session = authenticationService.currentSessionValue;
+  return { organizationId: session?.current_organization_id, userId: session?.current_user?.id };
+}
+
+export function isTableNoticeFor(notice, branch) {
+  const { organizationId, userId } = currentViewer();
+  return (
+    notice.organizationId === organizationId && notice.userId === userId && notice.branchName === (branch?.name ?? null)
+  );
+}
+
+const mergeBy = (key, before = [], after = []) => [
+  ...new Map([...before, ...after].map((item) => [item[key], item])).values(),
+];
+
+// Puts a yes/no question in the store for the dialog that reads `key`. A newer question answers the older one with no.
+function askUser(key, question) {
+  return new Promise((resolve) => {
+    useWorkspaceBranchesStore.getState()[key]?.answer(false);
+    const answer = (confirmed) => {
+      useWorkspaceBranchesStore.setState({ [key]: null });
+      resolve(confirmed);
+    };
+    useWorkspaceBranchesStore.setState({ [key]: { ...question, answer } });
+  });
+}
 
 const initialState = {
+  // True while a flow still has a step to finish, so the tables notice waits for it.
+  tableNoticeHeld: false,
+  // { drops, answer(confirmed) } while a pull waits for the user to agree to the tables it would drop.
+  tableDropRequest: null,
+  // { tables, overwrites, answer(confirmed) } while a push waits for the user to agree to leave its tables out.
+  tablesBehindRequest: null,
   branches: [],
   activeBranchId: null,
   currentBranch: null,
@@ -13,7 +92,7 @@ const initialState = {
   orgGitConfig: null,
   isPushing: false,
   isPulling: false,
-  lastPullAt: null,
+  lastDatasourcePushAt: null,
   pullingModuleComponentId: null,
   remoteBranches: [],
   visibleCount: 10,
@@ -21,6 +100,15 @@ const initialState = {
   isDeletingBranch: false,
   deleteBranchError: null,
   hasUnsyncedDatasources: false,
+  isActiveTableUnsynced: false,
+  // True when anything on the active branch (an app, module, workflow or data source) is not yet in
+  // git. One value for the whole branch, from the server, so every dashboard page shows the same
+  // git status tag. Refreshed by refreshUncommittedStatus.
+  branchHasUncommittedChanges: false,
+  // Set when the builder opened an app that is behind the workspace pull commit but was not
+  // updated because it has uncommitted changes: { appId, commitSha, commitMessage }. Drives the
+  // AppBehindWorkspacePullModal; cleared when the user closes it.
+  appOpenPullSkipped: null,
   // When false (single-branch mode) only the default branch is available; the UI hides feature
   // branches and disables branch create / switch. Defaults to true (multi-branch).
   isMultiBranchingEnabled: true,
@@ -127,12 +215,65 @@ function resolveActiveBranch(branches, serverActiveBranchId) {
   return resolveCurrentBranch(branches, serverActiveBranchId);
 }
 
+// The status response also carries the branch's workspace pull commit (X), which a push or pull
+// moves; copy it onto the branch so the dashboard git tag names the current commit without a
+// branch refetch. Undefined (an older server) leaves the branch as it is. Both casings are set:
+// commitFromBranch reads whichever the branch row carries.
+function withWorkspacePullCommit(state, branchId, pulled) {
+  if (pulled === undefined) return {};
+  const sha = pulled?.sha ?? null;
+  const message = pulled?.message ?? null;
+  const at = pulled?.at ?? null;
+  const apply = (branch) =>
+    branch?.id === branchId
+      ? {
+          ...branch,
+          workspace_pull_commit_sha: sha,
+          workspace_pull_commit_message: message,
+          workspace_pull_at: at,
+          workspacePullCommitSha: sha,
+          workspacePullCommitMessage: message,
+          workspacePullAt: at,
+        }
+      : branch;
+  return { currentBranch: apply(state.currentBranch), branches: (state.branches || []).map(apply) };
+}
+
 export const useWorkspaceBranchesStore = create(
   zustandDevTools(
     (set, get) => ({
       ...initialState,
+      // Not in initialState: a reset must not lose it.
+      tableNotice: readTableNotice(),
 
       actions: {
+        addTableNotice(result, { branchId, branchName } = {}) {
+          const missingTables = result.missingTables ?? [];
+          const tableReport = result.tableReport ?? [];
+          if (!missingTables.length && !tableReport.length) return;
+          const { branches, currentBranch, tableNotice } = get();
+          const name = branchName ?? branches.find((b) => b.id === branchId)?.name ?? currentBranch?.name ?? null;
+          const from = { ...currentViewer(), branchName: name };
+          const before = tableNotice && isTableNoticeFor(tableNotice, { name }) ? tableNotice : null;
+          set(
+            keepTableNotice({
+              ...from,
+              missingTables: mergeBy('id', before?.missingTables, missingTables),
+              tableReport: mergeBy('coRelationId', before?.tableReport, tableReport),
+            })
+          );
+        },
+
+        // `list` is 'missingTables' or 'tableReport'.
+        dismissTableNotice(list) {
+          const notice = { ...get().tableNotice, [list]: [] };
+          set(keepTableNotice(notice.missingTables?.length || notice.tableReport?.length ? notice : null));
+        },
+
+        holdTableNotice(held) {
+          set({ tableNoticeHeld: held });
+        },
+
         async initialize(workspaceId) {
           if (get().isInitialized) return;
           set({ isLoading: true });
@@ -191,14 +332,15 @@ export const useWorkspaceBranchesStore = create(
           }
         },
 
-        async createBranch(name, sourceBranchId, commitSha, appId, versionId, confirmImport) {
+        async createBranch(name, sourceBranchId, commitSha, appId, versionId, confirmImport, idempotencyKey) {
           const newBranch = await workspaceBranchesService.create(
             name,
             sourceBranchId,
             commitSha,
             appId,
             versionId,
-            confirmImport
+            confirmImport,
+            idempotencyKey
           );
           await get().actions.fetchBranches();
           return newBranch;
@@ -213,7 +355,8 @@ export const useWorkspaceBranchesStore = create(
           if (currentBranch) {
             setActiveBranch(currentBranch);
           }
-          set({ activeBranchId: branchId, currentBranch });
+          // Clear the old branch's status; the header re-reads it for the new branch.
+          set({ activeBranchId: branchId, currentBranch, branchHasUncommittedChanges: false });
           workspaceBranchesService.switchBranch(branchId).catch(() => {
             /* best-effort last-branch persistence */
           });
@@ -221,6 +364,7 @@ export const useWorkspaceBranchesStore = create(
 
         async deleteBranch(branchId) {
           await workspaceBranchesService.deleteBranch(branchId);
+          forgetBranchTableState(branchId);
           await get().actions.fetchBranches();
         },
 
@@ -228,6 +372,7 @@ export const useWorkspaceBranchesStore = create(
           set({ isDeletingBranch: true, deleteBranchError: null });
           try {
             await workspaceBranchesService.deleteBranch(branchId);
+            forgetBranchTableState(branchId);
             set({ isDeletingBranch: false });
             return { success: true };
           } catch (err) {
@@ -245,7 +390,14 @@ export const useWorkspaceBranchesStore = create(
               ...options,
               ...(scope && { scope }),
             });
-            set({ isPushing: false });
+            set({
+              isPushing: false,
+              ...(scope === 'datasource' && {
+                ...(options.onlyUnsyncedDatasources && { hasUnsyncedDatasources: false }),
+                lastDatasourcePushAt: Date.now(),
+              }),
+            });
+            get().actions.refreshUncommittedStatus();
             return result;
           } catch (error) {
             set({ isPushing: false });
@@ -253,13 +405,29 @@ export const useWorkspaceBranchesStore = create(
           }
         },
 
+        // Resolves `{ cancelled: true }` when the user keeps the tables: nothing was pulled then.
         async pullWorkspace(sourceBranch, targetBranchId) {
           set({ isPulling: true });
+          const branchId = targetBranchId || get().activeBranchId;
           try {
-            const branchId = targetBranchId || get().activeBranchId;
-            const result = await workspaceBranchesService.pullWorkspace(sourceBranch, branchId);
-            set({ isPulling: false, lastPullAt: Date.now() });
-            return result;
+            let approved = [];
+            for (;;) {
+              try {
+                const result = await workspaceBranchesService.pullWorkspace(sourceBranch, branchId, approved);
+                set({ isPulling: false });
+                get().actions.refreshUncommittedStatus();
+                return result;
+              } catch (error) {
+                const drops = readTableDrops(error);
+                if (!drops) throw error;
+                if (!(await askUser('tableDropRequest', { drops }))) {
+                  set({ isPulling: false });
+                  return { cancelled: true };
+                }
+                approved = [...new Set([...approved, ...drops.map((drop) => drop.dropId)])];
+                set({ isPulling: true });
+              }
+            }
           } catch (error) {
             set({ isPulling: false });
             throw error;
@@ -311,6 +479,34 @@ export const useWorkspaceBranchesStore = create(
           set({ hasUnsyncedDatasources: value });
         },
 
+        setIsActiveTableUnsynced(value) {
+          set({ isActiveTableUnsynced: value });
+        },
+
+        setAppOpenPullSkipped(value) {
+          set({ appOpenPullSkipped: value ?? null });
+        },
+
+        // Re-reads the active branch's uncommitted status. A response for a branch the user has
+        // since switched away from is dropped; a failure leaves the last known value in place.
+        async refreshUncommittedStatus() {
+          const branchId = get().activeBranchId;
+          if (!branchId) {
+            set({ branchHasUncommittedChanges: false });
+            return;
+          }
+          try {
+            const data = await workspaceBranchesService.getUncommittedStatus(branchId);
+            if (get().activeBranchId !== branchId) return;
+            set({
+              branchHasUncommittedChanges: !!(data?.has_uncommitted_changes ?? data?.hasUncommittedChanges),
+              ...withWorkspacePullCommit(get(), branchId, data?.workspacePullCommit ?? data?.workspace_pull_commit),
+            });
+          } catch (error) {
+            console.error('Failed to fetch branch uncommitted status:', error);
+          }
+        },
+
         async fetchRemoteBranches() {
           try {
             const result = await workspaceBranchesService.listRemoteBranches();
@@ -357,11 +553,15 @@ export const useWorkspaceBranchesStore = create(
         },
 
         reset() {
+          get().tableDropRequest?.answer(false);
+          get().tablesBehindRequest?.answer(false);
           setActiveBranch(null);
           set(initialState);
         },
 
         async reinitialize(workspaceId) {
+          get().tableDropRequest?.answer(false);
+          get().tablesBehindRequest?.answer(false);
           set({ ...initialState, isLoading: true });
           try {
             const { branchData, gitStatus, effectiveGitConfig, isGitSyncConfigured } = await fetchGitState(workspaceId);
@@ -395,3 +595,22 @@ export const useWorkspaceBranchesStore = create(
     { name: 'Workspace Branches' }
   )
 );
+
+// ToolJet Database tables, rows and schema are separate per branch, but cached by table id, which branches share.
+// Dropped here so a switch made on any page leaves nothing of the old branch behind.
+useWorkspaceBranchesStore.subscribe((state, previous) => {
+  if (state.activeBranchId === previous.activeBranchId) return;
+  queryClient.removeQueries({ queryKey: ['tjdb'] });
+  // The push asked about belongs to the branch just left.
+  state.tablesBehindRequest?.answer(false);
+  // The notice goes with the branch and workspace it came from. Judged only on a change: a push can report before the
+  // page has moved to the branch it pushed to.
+  const { tableNotice, currentBranch } = state;
+  if (tableNotice && currentBranch && !isTableNoticeFor(tableNotice, currentBranch)) {
+    useWorkspaceBranchesStore.setState(keepTableNotice(null));
+  }
+});
+
+onGitTables((result, from) => useWorkspaceBranchesStore.getState().actions.addTableNotice?.(result, from));
+
+onTablesBehind((behind) => askUser('tablesBehindRequest', behind));

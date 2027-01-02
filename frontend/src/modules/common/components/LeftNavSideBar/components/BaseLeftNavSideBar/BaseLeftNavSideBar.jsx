@@ -1,17 +1,17 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Home, Blocks, ToyBrick, Workflow, Table2, Puzzle, KeyRound, Moon, Sun } from 'lucide-react';
+import { Home, Blocks, ToyBrick, Workflow, Table2, Puzzle, KeyRound, Moon, Sun, Library } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { ToolTip, HOVER_TOOLTIP_DELAY } from '@/_components/ToolTip';
 import { NotificationCenter } from '@/_components/NotificationCenter';
-import ReviewInbox from '../../ReviewInbox';
 import { getPrivateRoute } from '@/_helpers/routes';
 import { canAccessTooljetDbDashboard } from '@/_helpers/utils';
 import { appendBranchName } from '@/_helpers/active-branch';
 import { authenticationService } from '@/_services/authentication.service';
 import { canAccessModules } from '@/modules/common/helpers/utils';
 import { SettingsMenu } from '@/modules/dashboard/components';
+import { isQueryLibraryEnabled } from '@/AppBuilder/QueryLibrary/queryLibraryApp';
 import ProfileMenu from '@/modules/common/components/ProfileMenu/ProfileMenu';
 
 const routeLinkClassName = (isRouteActive) => cn('tj-leftsidebar-icon-items', { active: isRouteActive });
@@ -31,6 +31,8 @@ const BaseLeftNavSideBar = ({
   // Prefix match: dashboard tabs keep the icon active.
   const workflowsRoute = getPrivateRoute('workflows');
   const isWorkflowsRoute = router.pathname === workflowsRoute || router.pathname.startsWith(`${workflowsRoute}/`);
+  const showQueryLibraryNavItem =
+    isQueryLibraryEnabled(featureAccess) && authenticationService.currentSessionValue?.role?.name !== 'end-user';
 
   return (
     <div>
@@ -98,6 +100,22 @@ const BaseLeftNavSideBar = ({
           </li>
         )}
 
+        {showQueryLibraryNavItem && (
+          <li className="text-center">
+            <ToolTip delay={HOVER_TOOLTIP_DELAY} message="Query library" placement="right">
+              <Link
+                to={appendBranchName(getPrivateRoute('query_library'))}
+                onClick={(event) => checkForUnsavedChanges(getPrivateRoute('query_library'), event)}
+                className={routeLinkClassName(router.pathname === getPrivateRoute('query_library'))}
+                aria-label="Query library"
+                data-cy="icon-query-library"
+              >
+                <Library size={16} />
+              </Link>
+            </ToolTip>
+          </li>
+        )}
+
         {canAccessTooljetDbDashboard() && (
           <li className="text-center" data-cy={`database-icon`}>
             <ToolTip delay={HOVER_TOOLTIP_DELAY} message="ToolJet Database" placement="right">
@@ -160,8 +178,6 @@ const BaseLeftNavSideBar = ({
           </ToolTip>
 
           <NotificationCenter darkMode={darkMode} />
-
-          <ReviewInbox darkMode={darkMode} />
 
           <SettingsMenu
             featureAccess={featureAccess}

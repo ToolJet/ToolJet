@@ -24,6 +24,12 @@ const RUN_IN_ORGANIZATION = `(execution.organization_id = :organizationId OR (ex
   SELECT av_org.id FROM app_versions av_org JOIN apps a_org ON a_org.id = av_org.app_id WHERE a_org.organization_id = :organizationId
 )))`;
 
+// TODO: remove RUN_APP_ID's and RUN_IN_ORGANIZATION's app version fallbacks and LEGACY_RUN_TRIGGER at the next LTS
+// cutoff, once every supported upgrade path has run BackfillWorkspaceColumnsOnWorkflowExecutions.
+/** A run the run history backfill has not reached yet: the trigger it will write (see toExecutionListItem). */
+const LEGACY_RUN_TRIGGER = `(CASE WHEN execution.organization_id IS NOT NULL THEN NULL
+  WHEN execution.schedule_id IS NOT NULL THEN 'schedule' ELSE 'unknown' END)`;
+
 @Injectable()
 export class WorkflowExecutionRepository extends Repository<WorkflowExecution> {
   constructor(
@@ -96,7 +102,9 @@ export class WorkflowExecutionRepository extends Repository<WorkflowExecution> {
       query.andWhere('execution.environment_id = :environmentId', { environmentId: filters.environmentId });
     }
     if (filters.triggers?.length) {
-      query.andWhere('execution.trigger_type IN (:...triggers)', { triggers: filters.triggers });
+      query.andWhere(`(execution.trigger_type IN (:...triggers) OR ${LEGACY_RUN_TRIGGER} IN (:...triggers))`, {
+        triggers: filters.triggers,
+      });
     }
     if (filters.folderId) {
       // Subquery, not join: id query must stay join-free for LIMIT pushdown.

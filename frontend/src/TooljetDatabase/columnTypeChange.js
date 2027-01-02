@@ -27,6 +27,8 @@
  * Types are `information_schema.columns.data_type` spellings, matching `dataTypes` in ./constants.
  */
 
+import { isSqlModeDisabled } from './constants';
+
 // POSIX character classes, not \d / \s: these patterns travel through the SQL-mode AST parser on
 // their way to Postgres, and backslash escapes are the first thing to break there.
 const INTEGER_PROBE = { kind: 'regex', pattern: `^[[:space:]]*[+-]?[0-9]+[[:space:]]*$` };
@@ -98,7 +100,10 @@ export function castFor(fromType, toType) {
 }
 
 export function allowedTargets(fromType) {
-  return CAST_TIERS.filter((entry) => entry.from === fromType).map(({ to, tier }) => ({ to, tier }));
+  const lossyNeedsSql = isSqlModeDisabled();
+  return CAST_TIERS.filter((entry) => entry.from === fromType && (!lossyNeedsSql || entry.tier === 'lossless')).map(
+    ({ to, tier }) => ({ to, tier })
+  );
 }
 
 export function blockedReason(fromType, toType) {

@@ -41,6 +41,8 @@ export const routes = (pathEnd: string, path: string) => {
       return 'Workspace constants';
     case 'modules':
       return 'Modules';
+    case 'query-library':
+      return 'Query library';
     default:
       return 'Applications';
   }
@@ -60,6 +62,8 @@ export const isWorkspaceGitPage = (pathname: string) => {
   return (
     parts.length === 1 ||
     (parts.length >= 2 &&
-      ['data-sources', 'modules', 'workflows', 'old-modules', 'old-apps', 'old-workflows'].includes(parts[1])) // TODO: remove new values later on
+      ['data-sources', 'database', 'modules', 'workflows', 'old-modules', 'old-apps', 'old-workflows'].includes(
+        parts[1]
+      )) // TODO: remove new values later on
   );
 };

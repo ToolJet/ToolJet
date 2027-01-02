@@ -9,20 +9,16 @@ let mockBranchState;
 jest.mock('@/_stores/workspaceBranchesStore', () => ({
   useWorkspaceBranchesStore: (selector) => selector(mockBranchState),
 }));
-jest.mock(
-  '@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal',
-  () => ({
-    PushAppsModal: ({ show, resourceType, resourceName, onSuccess }) =>
-      show ? (
-        <div role="dialog" aria-label={`Push ${resourceType} ${resourceName}`}>
-          <button type="button" onClick={onSuccess}>
-            Push
-          </button>
-        </div>
-      ) : null,
-  }),
-  { virtual: true }
-);
+jest.mock('@/pages/shared/components/GitSyncModals', () => ({
+  PushAppsModal: ({ show, resourceType, resourceName, onSuccess }) =>
+    show ? (
+      <div role="dialog" aria-label={`Push ${resourceType} ${resourceName}`}>
+        <button type="button" onClick={onSuccess}>
+          Push
+        </button>
+      </div>
+    ) : null,
+}));
 jest.mock(
   '@/components/ui/Rocket/Tooltip',
   () =>

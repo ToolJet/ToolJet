@@ -16,7 +16,7 @@ const TAB_BRANCH_KEY = 'tj-tab-branch';
 /**
  * Whether the given dashboard path is a Git/branch-relevant page — mirrors the Header's
  * `isWorkspaceGitPage` (which gates the branch dropdown): the apps list (`/<ws>`) and the
- * `data-sources` / `modules` / `workflows` sections. Everything else (the `/home` landing,
+ * `data-sources` / `modules` / `workflows` / `database` sections. Everything else (the `/home` landing,
  * settings, …) is branch-agnostic and must NOT carry `?branch`. Editor / preview routes
  * (`/<ws>/apps/...`, `/applications/...`) manage the branch param themselves.
  */
@@ -25,7 +25,7 @@ function isBranchRelevantPath(pathname = window.location.pathname) {
   if (parts.length === 1) return true; // /<workspaceId> → apps list
   if (parts[0] === 'applications') return true; // preview / viewer (/applications/:slug/...)
   if (parts[1] === 'apps') return true; // editor (/<workspaceId>/apps/:slug/...)
-  return parts.length >= 2 && ['data-sources', 'modules', 'workflows'].includes(parts[1]);
+  return parts.length >= 2 && ['data-sources', 'modules', 'workflows', 'database'].includes(parts[1]);
 }
 
 // In-memory id cache, set by the branches store when it resolves the URL branch name -> id.
@@ -98,6 +98,37 @@ export function setBranchInUrl(name) {
   }
 }
 
+const VERSION_URL_PARAM = 'version';
+
+/** Read the active version NAME from the browser URL (null when absent). */
+export function getVersionNameFromUrl() {
+  try {
+    return new URLSearchParams(window.location.search).get(VERSION_URL_PARAM) || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Write (or clear) `?version=<name>` on the current URL without adding a history entry.
+ * Mirrors setBranchInUrl. Editor-only by caller convention — the viewer treats `?version=` as
+ * an explicit preview request, so callers must not stamp a resolved-not-requested one there.
+ */
+export function setVersionInUrl(name) {
+  try {
+    if (name && !isBranchRelevantPath()) return;
+    const url = new URL(window.location.href);
+    if (name) {
+      url.searchParams.set(VERSION_URL_PARAM, name);
+    } else {
+      url.searchParams.delete(VERSION_URL_PARAM);
+    }
+    window.history.replaceState(window.history.state, '', url);
+  } catch {
+    // ignore URL errors
+  }
+}
+
 /**
  * Select the active branch: cache its id (for API calls) and reflect its name into the URL.
  * Pass a branch object `{ id, name }`, or null to clear (non-git / disabled).
@@ -108,8 +139,12 @@ export function setActiveBranch(branch) {
   _resolvedBranchName = branch?.name || null;
   setBranchInUrl(branch?.name || null);
   try {
-    if (branch?.id) sessionStorage.setItem(TAB_BRANCH_KEY, JSON.stringify({ id: branch.id, name: branch.name }));
-    else sessionStorage.removeItem(TAB_BRANCH_KEY);
+    // A page inside a frame (the compare view's version frames) shares the tab's sessionStorage: it keeps its branch
+    // to itself rather than becoming the tab's branch.
+    if (window.self === window.top) {
+      if (branch?.id) sessionStorage.setItem(TAB_BRANCH_KEY, JSON.stringify({ id: branch.id, name: branch.name }));
+      else sessionStorage.removeItem(TAB_BRANCH_KEY);
+    }
   } catch {
     // storage unavailable — URL/server fallback still apply
   }
@@ -159,4 +194,16 @@ export function appendBranchParam(url, branchId = getActiveBranchId()) {
   if (/[?&]branch_id=/.test(url)) return url;
   const separator = url.includes('?') ? '&' : '?';
   return `${url}${separator}branch_id=${encodeURIComponent(branchId)}`;
+}
+
+/**
+ * Whether a list that already fetched (carrying `fetchedWithBranchId`) must refetch when the
+ * active branch moves prevId -> nextId. The first null -> id hydration is skipped only when the
+ * list was fetched with that branch already; a fetch that went out branchless (no `?branch=` in
+ * the URL, remembered branch resolved afterwards) is stale and must be redone.
+ */
+export function shouldRefetchOnBranchChange(prevId, nextId, fetchedWithBranchId) {
+  if (!nextId) return false;
+  if (prevId) return prevId !== nextId;
+  return !fetchedWithBranchId;
 }

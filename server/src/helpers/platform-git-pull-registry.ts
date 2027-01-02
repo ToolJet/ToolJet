@@ -35,8 +35,41 @@ export function scrubGitCredentials(message: string): string {
   return (message ?? '').replace(/(\bhttps?:\/\/)[^/@\s]+@/gi, '$1');
 }
 
+/**
+ * What opening a real draft did about the workspace pull commit: pulled it (`app`), or kept it
+ * because it is behind that commit but edited since its last push (`skippedForUncommittedChanges`,
+ * the commit it was not pulled to).
+ */
+export interface OpenPullResult {
+  app?: any;
+  skippedForUncommittedChanges?: { sha: string; message: string | null };
+}
+
 export interface IPlatformGitPullService {
   hydrateStubApp(stubApp: any, user: any, branchId?: string, tagSha?: string, tagName?: string): Promise<any>;
+  /**
+   * Brings the ToolJet Database tables an app, module or workflow needs from the checkout onto the branch.
+   * `legacyIds` are the tables the caller still has to import from the resource's own files.
+   */
+  pullTablesForApp(
+    organizationId: string,
+    branchId: string,
+    repoPath: string,
+    resource: { type: string; coRelationId: string },
+    mode: 'update' | 'addOnly'
+  ): Promise<{ reported: unknown[]; legacyIds: Set<string>; broughtTables: boolean }>;
+  /**
+   * Run `fn` with every hydration inside it pinned to the branch's workspace pull commit,
+   * instead of the branch HEAD. Runs `fn` unpinned when no workspace pull has been recorded.
+   */
+  runPinnedToWorkspacePull<T>(organizationId: string, branchId: string, fn: () => Promise<T>): Promise<T>;
+  /**
+   * Opening a real (non-stub) draft inside runPinnedToWorkspacePull: pull it at the workspace
+   * pull commit when it is behind that commit. Returns the refreshed app; or, when the draft is
+   * behind but edited since its last push, the commit it was not pulled to; or null when the
+   * draft is kept as it is (already there, ahead, or no pin).
+   */
+  pullDraftIfBehindWorkspacePull(app: any, user: any, branchId: string): Promise<OpenPullResult | null>;
   /**
    * Last path segment of an `appPath` like `apps/folder/my-app` → `my-app`, or
    * `modules/my-module` → `my-module`. Used by callers that need to resolve a

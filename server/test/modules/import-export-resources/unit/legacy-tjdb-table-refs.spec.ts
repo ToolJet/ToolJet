@@ -197,7 +197,10 @@ describe('ImportExportResourcesService.import', () => {
   });
 
   const setup = () => {
-    const appImportExportService = { import: jest.fn().mockResolvedValue({ newApp: { id: 'app-1', name: 'app' } }) };
+    const appImportExportService = {
+      import: jest.fn().mockResolvedValue({ newApp: { id: 'app-1', name: 'app' } }),
+      assertImportAccess: jest.fn().mockResolvedValue(undefined),
+    };
     const tooljetDbImportExportService = {
       bulkImport: jest.fn().mockResolvedValue({
         tableNameMapping: { 'corel-clients': createdTable },
@@ -209,6 +212,7 @@ describe('ImportExportResourcesService.import', () => {
       appImportExportService as never,
       tooljetDbImportExportService as never,
       internalTableRepository as never,
+      {} as never,
       {} as never
     );
     const importFile = (file: { tables: ReturnType<typeof entry>[]; tableId: string }, isGitApp = false) =>

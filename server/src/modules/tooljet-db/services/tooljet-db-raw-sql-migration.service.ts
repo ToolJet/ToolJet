@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { EntityManager, LessThan, QueryFailedError } from 'typeorm';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { EntityManager, QueryFailedError, IsNull, Not } from 'typeorm';
 import { InternalTable } from '@entities/internal_table.entity';
+import { InternalTableMigrationApplication } from '@entities/internal_table_migration_application.entity';
 import { InternalTableMigration } from '@entities/internal_table_migration.entity';
 import { InternalTableRelation } from '@entities/internal_table_relation.entity';
 import { OrganizationTjdbConfigurations } from 'src/entities/organization_tjdb_configurations.entity';
@@ -8,13 +9,18 @@ import {
   createTooljetDatabaseConnection,
   decryptTooljetDatabasePassword,
   findTenantSchema,
+  isSQLModeDisabled,
 } from 'src/helpers/tooljet_db.helper';
 import { buildTableSchemaSnapshot, TableSchemaSnapshot } from '../helpers/table-schema-snapshot';
 import { unsupportedColumnTypes } from '../helpers/column-type-change';
-import { reconcileColumns } from '../helpers/reconcile-columns';
+import { rollbackQuietly } from '../helpers/rollback-quietly';
 import { TJDB, TooljetDatabaseError } from '../types';
 import { TooljetDbRelationResolverService } from './relation-resolver.service';
-import { StructuredMigrationPayload, TooljetDbMigrationRecorderService } from './tooljet-db-migration-recorder.service';
+import {
+  mayHaveBeenApplied,
+  StructuredMigrationPayload,
+  TooljetDbMigrationRecorderService,
+} from './tooljet-db-migration-recorder.service';
 import { TooljetDbTableOperationsService } from './tooljet-db-table-operations.service';
 import { RawSqlMigrationDto } from '../dto/raw-sql-migration.dto';
 import { tablePlaceholderNames } from '../helpers/sql-placeholders';
@@ -45,14 +51,16 @@ type TouchedTable = { relationId: string; columnNames: Record<string, string>; t
 type UnsupportedColumn = { name: string; dataType: string; tableLabel?: string };
 
 /**
- * Records a raw SQL migration step: substitutes `{{placeholders}}`, runs the statement as the
+ * Records a raw SQL migration step: substitutes `{{placeholders}}` and runs the statement as the
  * workspace's own tenant role (never the TJDB admin - `sqlExecution`'s DML-only allow-list stays
- * untouched, this is a separate, already-gated authoring path), reconciles column identity, then
- * records the migration after success. No pending window: there is no adjudication predicate for
- * arbitrary SQL, so this never leaves a state `adjudicatePending` could wrongly resolve.
+ * untouched, this is a separate, already-gated authoring path). The migration is recorded as pending,
+ * with the number of the transaction that runs it, before the SQL runs; column identity is reconciled
+ * and the line confirmed after the commit.
  */
 @Injectable()
 export class TooljetDbRawSqlMigrationService {
+  private readonly logger = new Logger(TooljetDbRawSqlMigrationService.name);
+
   constructor(
     protected readonly manager: EntityManager,
     protected readonly relationResolverService: TooljetDbRelationResolverService,
@@ -66,8 +74,14 @@ export class TooljetDbRawSqlMigrationService {
     tableId: string,
     dto: RawSqlMigrationDto
   ): Promise<RawSqlMigrationResult> {
+    this.assertSqlModeEnabled();
     const internalTable = await this.manager.findOne(InternalTable, { where: { id: tableId, organizationId } });
     if (!internalTable) throw new NotFoundException('Internal table not found: ' + tableId);
+
+    await this.migrationRecorderService.assertSettled(
+      internalTable,
+      await this.relationResolverService.getRelation(organizationId, tableId, undefined, this.manager)
+    );
 
     // Authoring always targets the table's own development relation - same resolution
     // create_table/add_column use with no environment_id supplied.
@@ -83,13 +97,21 @@ export class TooljetDbRawSqlMigrationService {
     const tenantSchema = findTenantSchema(organizationId);
     const { tooljetDbTenantConnection } = await createTooljetDatabaseConnection(tjdbPassKey, pgUser, tenantSchema);
 
-    // The SQL runs inside its own transaction on this connection, held open until the migration
-    // record (on the app DB) is safely written - a failure anywhere in between rolls the SQL back
-    // too, so the SQL is never applied with no record of it (there being no pending-application row
-    // for arbitrary SQL for anything to later detect and reconcile).
+    // One explicit transaction: its number is what the recorded line is settled by.
     const tjdbQueryRunner = tooljetDbTenantConnection.createQueryRunner();
     await tjdbQueryRunner.connect();
     await tjdbQueryRunner.startTransaction();
+
+    let migration: InternalTableMigration | undefined;
+    const result = (): RawSqlMigrationResult => ({
+      id: migration.id,
+      kind: migration.kind,
+      name: migration.name,
+      sequence: migration.sequence,
+      createdAt: migration.createdAt,
+      createdBy: migration.createdBy,
+      sql: this.migrationSqlCompilerService.compile(migration),
+    });
 
     try {
       const { sql, siblingRelations, tableRefs } = await this.substitutePlaceholders(
@@ -128,36 +150,18 @@ export class TooljetDbRawSqlMigrationService {
         );
 
       const before = await snapshotTouchedTables();
+      const claim = await this.migrationRecorderService.transactionClaim(tjdbQueryRunner);
+      migration = await this.migrationRecorderService.recordRawSql(
+        { sql: dto.sql, refs: { ...dto.refs, ...tableRefs }, name: dto.name, description: dto.description },
+        internalTable,
+        relation,
+        claim,
+        dto.reverts_migration_id ?? null
+      );
       await tjdbQueryRunner.query(sql);
       const after = await snapshotTouchedTables();
 
       this.assertNoUnsupportedColumnTypes(touchedTables, before, after);
-
-      // Self is `touchedTables[0]` by construction, so its post-SQL snapshot is already here - and
-      // it is the one recorded as this migration's resulting_schema below.
-      const snapshot = after[0];
-
-      // Reconcile first, then patch the minted uuids back into the snapshot itself - resultingSchema
-      // is recorded as this migration's output, and a later migration's replay reads column
-      // identity from its predecessor's resultingSchema (see replayStructuredMigration). Recording
-      // the pre-reconciliation snapshot would permanently record `undefined` as a new column's uuid.
-      const reconciled = reconcileColumns(snapshot, relation.configurations);
-      snapshot.columns.forEach((column) => (column.uuid = reconciled.column_names[column.name]));
-      relation.configurations = { columns: reconciled };
-
-      // The relation's configurations write and the migration record must land together, or a
-      // crash between them drops this step from a chain that never shrinks.
-      const result = await this.manager.transaction(async (transactionManager) => {
-        await transactionManager.save(relation);
-        return this.migrationRecorderService.recordRawSql(
-          { sql: dto.sql, refs: { ...dto.refs, ...tableRefs }, name: dto.name, description: dto.description },
-          internalTable,
-          relation,
-          snapshot,
-          dto.reverts_migration_id ?? null,
-          transactionManager
-        );
-      });
 
       // PostgREST serves the data layer off a cached schema, so a column this migration added is
       // invisible to it (PGRST204 on the next write) until the cache reloads - every other DDL path
@@ -165,18 +169,25 @@ export class TooljetDbRawSqlMigrationService {
       // migration that rolls back never announces a schema it didn't leave behind.
       await tjdbQueryRunner.query("NOTIFY pgrst, 'reload schema'");
 
+      // A crash must not lose SQL that gets recorded as applied, whatever the SQL itself set.
+      await tjdbQueryRunner.query('SET synchronous_commit = on');
       await tjdbQueryRunner.commitTransaction();
-      return {
-        id: result.id,
-        kind: result.kind,
-        name: result.name,
-        sequence: result.sequence,
-        createdAt: result.createdAt,
-        createdBy: result.createdBy,
-        sql: this.migrationSqlCompilerService.compile(result),
-      };
+      await this.migrationRecorderService.finishNewRawSql(migration.id, internalTable, relation);
+      return result();
     } catch (err) {
-      await tjdbQueryRunner.rollbackTransaction();
+      await rollbackQuietly(tjdbQueryRunner, this.logger);
+
+      // Settled here, so that nobody runs a second time what may already have run.
+      if (migration) {
+        const outcome = await this.migrationRecorderService.settleRun(migration.id, internalTable, relation);
+        if (outcome === 'applied') return result();
+        if (outcome !== 'not applied') {
+          // The code only: Postgres messages can quote row values.
+          const { code } = err as { code?: string };
+          this.logger.error(`Raw SQL migration ${migration.id} is not settled (Postgres error ${code ?? 'none'})`);
+          throw mayHaveBeenApplied();
+        }
+      }
 
       // Same guard edit_column/apply_migrations use: TooljetDatabaseError's constructor assumes a
       // QueryFailedError shape (it indexes err.driverError) - a BadRequestException from
@@ -209,6 +220,7 @@ export class TooljetDbRawSqlMigrationService {
     migrationId: string,
     dto: RevertMigrationDto
   ): Promise<RawSqlMigrationResult> {
+    this.assertSqlModeEnabled();
     // Org-scope before anything else: recordRawSqlMigration below re-checks this itself, but
     // deciding whether to reveal the destructive-column warning on `targetMigration` first would
     // leak that column's name to a caller who supplied someone else's org id.
@@ -219,6 +231,12 @@ export class TooljetDbRawSqlMigrationService {
     if (!targetMigration || targetMigration.internalTableId !== tableId) {
       throw new NotFoundException(`Migration not found for this table: ${migrationId}`);
     }
+    // Only what was applied to this branch's development relation can be reverted on it.
+    const relation = await this.relationResolverService.getRelation(organizationId, tableId);
+    const applied = await this.manager.findOne(InternalTableMigrationApplication, {
+      where: { migrationId, relationId: relation.id, appliedAt: Not(IsNull()) },
+    });
+    if (!applied) throw new NotFoundException(`Migration not found for this table: ${migrationId}`);
 
     const payload = targetMigration.payload as StructuredMigrationPayload;
     const isAddColumn = targetMigration.kind === 'structured' && payload?.action === 'add_column';
@@ -233,7 +251,7 @@ export class TooljetDbRawSqlMigrationService {
     // original cast coerced, rounded or rewrote are already gone and no revert SQL can bring them
     // back, so say so before the caller commits to it.
     if (!isAddColumn && !dto.confirmed) {
-      const typeChanged = await this.findTypeChangedColumns(targetMigration);
+      const typeChanged = await this.findTypeChangedColumns(targetMigration, relation.id);
       if (typeChanged.length) {
         const described = typeChanged.map(({ name, fromType }) => `"${name}" back to ${fromType}`).join(', ');
         throw new BadRequestException(
@@ -248,6 +266,12 @@ export class TooljetDbRawSqlMigrationService {
       refs: dto.refs,
       reverts_migration_id: migrationId,
     });
+  }
+
+  private assertSqlModeEnabled(): void {
+    if (isSQLModeDisabled()) {
+      throw new BadRequestException('SQL migrations are not available because SQL mode is disabled');
+    }
   }
 
   /**
@@ -297,15 +321,22 @@ export class TooljetDbRawSqlMigrationService {
    * compare against; a baseline records a table as it already was, so there is nothing to warn on.
    */
   private async findTypeChangedColumns(
-    migration: InternalTableMigration
+    migration: InternalTableMigration,
+    relationId: string
   ): Promise<Array<{ name: string; fromType: string }>> {
     const resultingSchema = migration.resultingSchema as TableSchemaSnapshot | null;
     if (!resultingSchema?.columns?.length) return [];
 
-    const previous = await this.manager.findOne(InternalTableMigration, {
-      where: { internalTableId: migration.internalTableId, sequence: LessThan(migration.sequence) },
-      order: { sequence: 'DESC' },
-    });
+    const previous = await this.manager
+      .createQueryBuilder(InternalTableMigration, 'm')
+      .innerJoin(InternalTableMigrationApplication, 'a', 'a.migration_id = m.id AND a.relation_id = :relationId', {
+        relationId,
+      })
+      .where('m.internal_table_id = :tableId', { tableId: migration.internalTableId })
+      .andWhere('m.sequence < :sequence', { sequence: migration.sequence })
+      .andWhere('a.applied_at IS NOT NULL')
+      .orderBy('m.sequence', 'DESC')
+      .getOne();
     const previousColumns = (previous?.resultingSchema as TableSchemaSnapshot | null)?.columns;
     if (!previousColumns?.length) return [];
 

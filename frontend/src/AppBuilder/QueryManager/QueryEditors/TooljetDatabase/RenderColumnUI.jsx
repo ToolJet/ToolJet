@@ -4,6 +4,7 @@ import Trash from '@/_ui/Icon/solidIcons/Trash';
 import React from 'react';
 import { Col, Container, Row } from 'react-bootstrap';
 import DropDownSelect from './DropDownSelect';
+import { isSqlModeDisabled } from '@/TooljetDatabase/constants';
 
 const RenderColumnUI = ({
   column,
@@ -62,7 +63,7 @@ const RenderColumnUI = ({
             </ButtonSolid>
           </Col>
         </Row>
-        {isJSonTypeColumn && <span>Use SQL mode to update values in nested JSON field </span>}
+        {isJSonTypeColumn && !isSqlModeDisabled() && <span>Use SQL mode to update values in nested JSON field </span>}
       </Container>
     </div>
   );

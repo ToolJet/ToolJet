@@ -16,6 +16,8 @@ import { FeatureAbilityFactory } from './ability';
 import { SubModule } from '@modules/app/sub-module';
 import { AppEnvironmentsModule } from '@modules/app-environments/module';
 import { InternalTableRepository } from './repository';
+import { GitSyncConfigsModule } from '@modules/git-sync-configs/module';
+import { TjdbSchemaCreateGuard, TjdbSchemaEditGuard } from './guards/tjdb-schema-edit.guard';
 
 export class TooljetDbModule extends SubModule {
   constructor(
@@ -74,6 +76,7 @@ export class TooljetDbModule extends SubModule {
           InternalTableMigrationApplication,
         ]),
         AppEnvironmentsModule.register(configs),
+        await GitSyncConfigsModule.register(configs),
       ],
       controllers: isMainImport ? [TooljetDbController] : [],
       providers: [
@@ -93,6 +96,8 @@ export class TooljetDbModule extends SubModule {
         TooljetDbPromoteService,
         TooljetDbRawSqlMigrationService,
         TableCountGuard,
+        TjdbSchemaCreateGuard,
+        TjdbSchemaEditGuard,
         FeatureAbilityFactory,
       ],
       exports: [

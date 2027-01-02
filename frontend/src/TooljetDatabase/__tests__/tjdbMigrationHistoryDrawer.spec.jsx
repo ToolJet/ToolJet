@@ -8,6 +8,7 @@ import { render, screen, act, userEvent } from '@/test/test-utils';
 import MigrationHistoryDrawer from '@/TooljetDatabase/Drawers/MigrationHistoryDrawer';
 import { useTjdbStore } from '@/TooljetDatabase/_stores/tjdbStore';
 import { useLicenseStore } from '@/_stores/licenseStore';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
 // jsdom has no layout, so focus-trap finds no tabbable node and throws. External adapter, not product logic.
 jest.mock(
@@ -29,6 +30,30 @@ const migration = (overrides) => ({
   sql: null,
   ...overrides,
 });
+
+const STAGING = { id: 'env-staging', name: 'staging', priority: 2, enabled: true };
+
+// Staging lacks the one migration development has.
+const renderBehindStaging = () =>
+  render(
+    <MigrationHistoryDrawer
+      isOpen
+      onClose={() => {}}
+      migrations={[migration()]}
+      environments={[
+        { environment_id: DEVELOPMENT.id, applied_migration_ids: ['m-1'] },
+        { environment_id: STAGING.id, applied_migration_ids: [] },
+      ]}
+      allEnvironments={[DEVELOPMENT, STAGING]}
+      relationsByEnvironment={[
+        { environment_id: DEVELOPMENT.id, has_relation: true },
+        { environment_id: STAGING.id, has_relation: true },
+      ]}
+      organizationId="org-1"
+      selectedTable={{ id: 'table-1', table_name: 'orders' }}
+      refetchMigrations={() => {}}
+    />
+  );
 
 const renderDrawer = (migrations) =>
   render(
@@ -52,6 +77,50 @@ describe('MigrationHistoryDrawer migration rows', () => {
       useTjdbStore.getState().actions.resetStore();
       useLicenseStore.setState({ featureAccess: {}, featuresLoaded: false });
     });
+  });
+
+  test('should offer no new migration while SQL mode is disabled, and still show recorded SQL', async () => {
+    const publicConfig = window.public_config;
+    window.public_config = { ...publicConfig, TJDB_SQL_MODE_DISABLE: 'true' };
+    try {
+      renderDrawer([migration({ kind: 'raw_sql', sql: 'UPDATE "{{self}}" SET a = 1;' })]);
+
+      expect(screen.queryByRole('button', { name: 'New migration' })).not.toBeInTheDocument();
+      // Nothing is left to put in the footer, so there is no empty bar.
+      expect(document.querySelector('[data-cy="migration-history-drawer"] footer')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'View SQL' }));
+      expect(screen.getByText(/UPDATE/)).toBeInTheDocument();
+    } finally {
+      window.public_config = publicConfig;
+    }
+  });
+
+  test('should still offer to run in staging while SQL mode is disabled', () => {
+    const publicConfig = window.public_config;
+    window.public_config = { ...publicConfig, TJDB_SQL_MODE_DISABLE: 'true' };
+    try {
+      renderBehindStaging();
+
+      expect(screen.getByRole('button', { name: 'Run in staging' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'New migration' })).not.toBeInTheDocument();
+    } finally {
+      window.public_config = publicConfig;
+    }
+  });
+
+  test.each([
+    ['the default branch', { isGitSyncConfigured: true, currentBranch: { id: 'b', is_default: true } }, true],
+    ['a feature branch', { isGitSyncConfigured: true, currentBranch: { id: 'b', is_default: false } }, false],
+    ['no git sync', { isGitSyncConfigured: false, currentBranch: null }, true],
+  ])('should offer to run in the next environment only where the server allows it: %s', (_name, state, isOffered) => {
+    const initial = useWorkspaceBranchesStore.getState();
+    act(() => useWorkspaceBranchesStore.setState(state));
+    try {
+      renderBehindStaging();
+      expect(!!screen.queryByRole('button', { name: 'Run in staging' })).toBe(isOffered);
+    } finally {
+      act(() => useWorkspaceBranchesStore.setState(initial));
+    }
   });
 
   test('should show each migration with its number, title and date', () => {

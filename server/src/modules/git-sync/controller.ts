@@ -20,7 +20,10 @@ export class GitSyncController implements IGitSyncController {
   }
 
   @Patch('env-configs')
-  async toggleEnvConfig(@User() _user: UserEntity, @Body() _configData: UpdateGitEnvConfigDTO) {
+  async toggleEnvConfig(
+    @User() _user: UserEntity,
+    @Body() _configData: UpdateGitEnvConfigDTO
+  ): Promise<{ defaultBranchWarning: string } | void> {
     throw new NotFoundException();
   }
 

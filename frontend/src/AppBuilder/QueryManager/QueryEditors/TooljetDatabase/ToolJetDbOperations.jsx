@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router-dom';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import { BulkUploadPrimaryKey } from './BulkUploadPrimaryKey';
 import BulkUpsertPrimaryKey from './BulkUpsertPrimaryKey';
+import { MissingTableLines, unlistedTableIds } from './MissingTableLines';
 import { isSqlModeDisabled } from '@/TooljetDatabase/constants';
 
 import './styles.scss';
@@ -25,6 +26,8 @@ import QueryCodeLabel from '@/AppBuilder/QueryManager/Components/QueryCodeLabel'
 import Select from '@/_ui/Select';
 import { getTooljetDbModeControlPresentation, TOOLJET_DB_MODE_OPTIONS } from '@/AppBuilder/panelLayout';
 import useStore from '@/AppBuilder/_stores/store';
+import { isQueryLibraryMode } from '@/AppBuilder/_stores/slices/queryLibrarySlice';
+import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 
 const ToolJetDbOperations = ({
   optionchanged,
@@ -35,6 +38,7 @@ const ToolJetDbOperations = ({
   renderCopilot,
   environmentId,
   surface,
+  queryName,
 }) => {
   const computeSelectStyles = (darkMode, width) => {
     return querySelectStyle(surface, darkMode, width);
@@ -45,6 +49,7 @@ const ToolJetDbOperations = ({
   const [operation, setOperation] = useState(options['operation'] || '');
   const [columns, setColumns] = useState([]);
   const [tables, setTables] = useState([]);
+  const [tablesLoaded, setTablesLoaded] = useState(false);
   const [tableInfo, setTableInfo] = useState({});
   const [activeTab, setActiveTab] = useState(options?.activeTab || 'GUI mode');
   const [selectedTableId, setSelectedTableId] = useState(options['table_id']);
@@ -64,6 +69,15 @@ const ToolJetDbOperations = ({
   const [bulkUpsertPrimaryKey, setBulkUpsertPrimaryKey] = useState(() => options['bulk_upsert_with_primary_key'] || {});
 
   const skipJoinTableUpdateRef = useRef(false);
+
+  // Nothing is unlisted until the list has loaded: an empty list that is loading or failed says nothing.
+  const missingTableIds = tablesLoaded ? unlistedTableIds(options, tables) : [];
+  // Workflow and Query Library queries run on the default branch, while the list read here is the active branch's:
+  // on another branch it says nothing about their runs.
+  const inLibrary = useStore(isQueryLibraryMode);
+  const currentBranch = useWorkspaceBranchesStore((state) => state.currentBranch);
+  const onOtherBranch = !!currentBranch && !(currentBranch.is_default || currentBranch.isDefault);
+  const listIsNotTheRunsBranch = onOtherBranch && (inLibrary || queryName === 'workflowNode');
 
   const joinOptions = options['join_table']?.['joins'] || [
     { conditions: { conditionsList: [{ leftField: { table: selectedTableId } }] } },
@@ -235,18 +249,20 @@ const ToolJetDbOperations = ({
   }, [updateRowsOptions]);
 
   useEffect(() => {
-    if (mounted && columns.length > 0) {
+    // A query on a table that isn't here is left as stored, so it works again once the table arrives.
+    if (mounted && operation === 'delete_rows' && columns.length > 0 && missingTableIds.length === 0) {
       const primaryKeyColumn = columns.find((col) => col.isPrimaryKey);
       if (primaryKeyColumn?.accessor) {
-        setDeleteRowsOptions((prev) => ({
-          ...prev,
-          order_column: primaryKeyColumn.accessor,
-          order_column_id: primaryKeyColumn.column_id,
-        }));
+        // The same object back when nothing differs: opening a query must not save it.
+        setDeleteRowsOptions((prev) =>
+          prev.order_column === primaryKeyColumn.accessor && prev.order_column_id === primaryKeyColumn.column_id
+            ? prev
+            : { ...prev, order_column: primaryKeyColumn.accessor, order_column_id: primaryKeyColumn.column_id }
+        );
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [columns]);
+  }, [operation, columns, missingTableIds.length === 0]);
 
   useEffect(() => {
     if (skipJoinTableUpdateRef.current) {
@@ -444,6 +460,7 @@ const ToolJetDbOperations = ({
         }) || [];
 
       setTables(tableList);
+      setTablesLoaded(true);
       const selectedTableInfo = data.result.find((table) => table.id === options['table_id']);
       if (selectedTableInfo) {
         setSelectedTableId(selectedTableInfo.id);
@@ -548,7 +565,8 @@ const ToolJetDbOperations = ({
     <ToolJetDbOperationsProvider value={value}>
       {/* table name dropdown */}
 
-      {!isSqlModeDisabled() && (
+      {/* A query saved in SQL mode keeps the choice, to get back to GUI mode. */}
+      {(!isSqlModeDisabled() || activeTab === 'SQL mode') && (
         <div
           className={cx({ 'col-4': !isHorizontalLayout, 'd-flex tooljetdb-worflow-operations': isHorizontalLayout })}
         >
@@ -608,6 +626,8 @@ const ToolJetDbOperations = ({
               </div>
             </div>
           </div>
+
+          <MissingTableLines organizationId={organizationId} tableIds={listIsNotTheRunsBranch ? [] : missingTableIds} />
 
           {/* operation selection dropdown */}
           <div className={cx('my-3 py-1', { row: !isHorizontalLayout })}>

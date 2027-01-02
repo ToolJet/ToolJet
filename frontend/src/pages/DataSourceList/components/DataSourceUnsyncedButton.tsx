@@ -3,22 +3,10 @@ import { RefreshCcw } from 'lucide-react';
 
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import Tooltip from '@/components/ui/Rocket/Tooltip';
-import { PushAppsModal as UntypedPushAppsModal } from '@ee/modules/Appbuilder/components/GitSyncManager/PushAppsModal';
+import { PushAppsModal } from '@/pages/shared/components/GitSyncModals';
 
 import type { DataSourceEntry } from '@/_services/types/globalDatasource.types';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
-
-interface PushDataSourceModalProps {
-  show: boolean;
-  onClose: () => void;
-  resourceType: 'datasource';
-  resourceName: string;
-  onSuccess: () => void;
-}
-
-// Untyped EE JS: TS infers every prop as required, but a data source push uses only these (as the old page does).
-// Undefined on CE, where `@ee/` resolves to an empty module.
-const PushAppsModal = UntypedPushAppsModal as React.ComponentType<PushDataSourceModalProps> | undefined;
 
 interface DataSourceUnsyncedButtonProps {
   dataSource: DataSourceEntry;
@@ -34,7 +22,7 @@ export default function DataSourceUnsyncedButton({ dataSource }: DataSourceUnsyn
   const isOnDefaultBranch = !!(currentBranch?.is_default || currentBranch?.isDefault);
   const isUnsynced = isGitSyncConfigured && !!currentBranch && isOnDefaultBranch && dataSource.is_synced === false;
 
-  if (!isUnsynced || !PushAppsModal) return null;
+  if (!isUnsynced) return null;
 
   return (
     <>

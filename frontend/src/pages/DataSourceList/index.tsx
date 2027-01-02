@@ -111,9 +111,15 @@ function DataSourceListView({ scope, search, branchId, enabled }: ListViewProps)
     { pageNo: currentPage, pageSize: ROOT_PAGE_SIZE, search, branchId },
     scope
   );
-  const { data: response, isPending, isError, refetch } = useQuery({ ...rootQueryOptions, enabled });
+  const { data: response, isPending, isError, refetch, dataUpdatedAt } = useQuery({ ...rootQueryOptions, enabled });
   const data = enabled && !isError ? response : undefined;
   const isLoading = !enabled || isPending;
+
+  // The header's git status tag is branch-wide; re-read it whenever the list reloads (create, edit, delete, pull).
+  useEffect(() => {
+    if (dataUpdatedAt) useWorkspaceBranchesStore.getState().actions.refreshUncommittedStatus();
+  }, [dataUpdatedAt]);
+
   const items = data?.items ?? EMPTY_ITEMS;
   const reorder = useDataSourcePinReorder({
     items,

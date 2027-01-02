@@ -3,14 +3,24 @@ import HttpClient from '@/_helpers/http-client';
 import { deepClone } from '@/_helpers/utilities/utils.helpers';
 import { authHeader } from '@/_helpers';
 import _ from 'lodash';
-import { currentEnvironmentId } from '@/TooljetDatabase/_stores/tjdbStore';
+import { currentEnvironmentId, tableNameInEnvironment } from '@/TooljetDatabase/_stores/tjdbStore';
+import { appendBranchParam } from '@/_helpers/active-branch';
 
 // Constructed on first use, not at module load. These service modules are reachable from
 // http-client's own import chain (http-client -> authentication.service -> '@/_helpers' -> ...
 // -> the '@/_services' barrel), so a module-scope `new HttpClient()` can run while http-client
 // is still initialising and has not exported the class yet.
 let httpClient;
-const getTooljetAdapter = () => (httpClient ??= new HttpClient());
+// Every TJDB request carries the active git branch as `?branch_id=`, the way apps and data sources do. The server
+// resolves it (else the default branch) and git sync's schema guards read it.
+const withBranch = (client) => ({
+  get: (url, headers) => client.get(appendBranchParam(url), headers),
+  post: (url, data, headers) => client.post(appendBranchParam(url), data, headers),
+  put: (url, data, headers) => client.put(appendBranchParam(url), data, headers),
+  patch: (url, data, headers) => client.patch(appendBranchParam(url), data, headers),
+  delete: (url, data, headers) => client.delete(appendBranchParam(url), data, headers),
+});
+const getTooljetAdapter = () => (httpClient ??= withBranch(new HttpClient()));
 
 // The ONLY way to address /tooljet-db/proxy/*. environment_id defaults to the ambient store
 // selection - the same ambient-scope treatment HttpClient.request already gives tj-workspace-id
@@ -69,7 +79,8 @@ function createTable(
 function viewTable(organizationId, tableName, environmentIdOverride) {
   const environmentId = environmentIdOverride ?? currentEnvironmentId();
   const query = environmentId ? `?environment_id=${environmentId}` : '';
-  return getTooljetAdapter().get(`/tooljet-db/organizations/${organizationId}/table/${tableName}${query}`);
+  const name = tableNameInEnvironment(tableName, environmentId);
+  return getTooljetAdapter().get(`/tooljet-db/organizations/${organizationId}/table/${name}${query}`);
 }
 
 function getTableMigrations(organizationId, tableId) {
@@ -95,7 +106,7 @@ function bulkUpload(organizationId, tableName, file) {
   const environmentId = currentEnvironmentId();
   const query = environmentId ? `?environment_id=${environmentId}` : '';
   return getTooljetAdapter().post(
-    `/tooljet-db/organizations/${organizationId}/table/${tableName}/bulk-upload${query}`,
+    `/tooljet-db/organizations/${organizationId}/table/${tableNameInEnvironment(tableName, environmentId)}/bulk-upload${query}`,
     file
   );
 }
@@ -235,8 +246,18 @@ function deleteTable(organizationId, tableName, migrationName = '') {
   return getTooljetAdapter().delete(`/tooljet-db/organizations/${organizationId}/table/${tableName}${query}`);
 }
 
+// Deletes what a drop made in git left above development.
+function deleteLeftoverTable(organizationId, tableId) {
+  return getTooljetAdapter().delete(`/tooljet-db/organizations/${organizationId}/tables/${tableId}/leftover`);
+}
+
 function getTableDependents(organizationId, tableId) {
   return getTooljetAdapter().get(`/tooljet-db/organizations/${organizationId}/table/${tableId}/dependents`);
+}
+
+// Tables a query on the active branch names and the branch lacks.
+function getMissingTables(organizationId) {
+  return getTooljetAdapter().get(`/tooljet-db/organizations/${organizationId}/tables/missing`);
 }
 
 // Row count for one specific environment (not necessarily the selected one) - the proxy sets
@@ -255,7 +276,7 @@ async function getTableRowCount(tableId, environmentId) {
 // tj-workspace-id header, so it has to go through an authenticated request either way. Accept:
 // text/csv is allowlisted on the proxy (Task 5) and makes PostgREST render CSV instead of JSON.
 async function exportTableCsv(tableId, environmentId) {
-  const response = await fetch(`${config.apiUrl}${proxyUrl(tableId, '', environmentId)}`, {
+  const response = await fetch(`${config.apiUrl}${appendBranchParam(proxyUrl(tableId, '', environmentId))}`, {
     method: 'GET',
     headers: { ...authHeader(), Accept: 'text/csv' },
     credentials: 'include',
@@ -273,6 +294,7 @@ export const tooljetDatabaseService = {
   viewTable,
   getTableMigrations,
   getTableDependents,
+  getMissingTables,
   getTableRowCount,
   exportTableCsv,
   previewPromoteTable,
@@ -286,6 +308,7 @@ export const tooljetDatabaseService = {
   deleteRows,
   deleteColumn,
   deleteTable,
+  deleteLeftoverTable,
   renameTable,
   getTablesLimit,
   getRowsLimit,

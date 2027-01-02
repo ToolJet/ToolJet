@@ -43,6 +43,12 @@ describe('DataSourcesUtilService.testConnection', () => {
 });
 
 describe('DataSourcesUtilService.testConnection | option & credential binding', () => {
+  beforeEach(() => {
+    jest
+      .spyOn(DataSourcesUtilService.prototype as any, 'validateTestConnectionOptionsForSSRF')
+      .mockResolvedValue(undefined);
+  });
+
   function makeService({
     getOptions,
     getValue,

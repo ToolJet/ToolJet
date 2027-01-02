@@ -353,6 +353,50 @@ describe('Edit column | changing the type', () => {
   });
 });
 
+describe('Edit column | SQL mode disabled', () => {
+  const host = window as unknown as { public_config?: Record<string, string> };
+  let publicConfig: Record<string, string> | undefined;
+
+  beforeEach(() => {
+    act(() => useTjdbStore.getState().actions.resetStore());
+    publicConfig = host.public_config;
+    host.public_config = { ...publicConfig, TJDB_SQL_MODE_DISABLE: 'true' };
+  });
+  afterEach(() => {
+    host.public_config = publicConfig;
+  });
+
+  const openTypes = () => userEvent.click(screen.getByRole('combobox', { name: 'Data type' }));
+
+  test('should offer a text column no other type, and say why without asking for SQL', async () => {
+    renderForm(column());
+
+    await openTypes();
+
+    expect(await screen.findAllByRole('option')).toHaveLength(1);
+    expect(screen.getByRole('option', { name: /varchar/ })).toBeInTheDocument();
+    const footer = document.querySelector('[data-cy="data-type-omitted-footer"]') as HTMLElement;
+    expect(footer).toHaveTextContent(/^Some type changes need SQL mode, which is disabled\.$/);
+    expect(footer).not.toHaveAttribute('title');
+  });
+
+  test('should still offer an integer column the wider number types', async () => {
+    renderForm(column({ dataType: 'integer' }));
+
+    await openTypes();
+
+    expect(await screen.findByRole('option', { name: /bigint/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /float/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+  });
+
+  test('should say to remove the foreign key to change the type', () => {
+    renderForm(column(), {}, { foreignKeys: [relation] });
+
+    expect(screen.getByText('Remove the foreign key to change this column’s type.')).toBeInTheDocument();
+  });
+});
+
 describe('Edit column | foreign key relation', () => {
   beforeEach(() => {
     act(() => useTjdbStore.getState().actions.resetStore());

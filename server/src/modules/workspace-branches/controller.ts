@@ -1,11 +1,28 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+  UseInterceptors,
+  ClassSerializerInterceptor,
+  HttpCode,
+  ParseUUIDPipe,
+} from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
 import { JwtAuthGuard } from '../session/guards/jwt-auth.guard';
 import { User } from '@modules/app/decorators/user.decorator';
 import { WorkspaceBranchService } from './service';
 import {
   CreateBranchDto,
+  CreateBranchResponseDto,
   WorkspacePushDto,
   WorkspacePullDto,
+  WorkspacePullResponseDto,
   PullAppDto,
   EnsureDraftDto,
   PullModuleDto,
@@ -17,6 +34,8 @@ import { InitModule } from '@modules/app/decorators/init-module';
 import { MODULES } from '@modules/app/constants/modules';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FeatureAbilityGuard } from './ability/guard';
+import { IdempotencyInterceptor } from '@modules/idempotency/interceptor';
+import { Attended } from '@modules/tooljet-db/interceptors/attended.interceptor';
 
 @InitModule(MODULES.WORKSPACE_BRANCHES)
 @Controller('workspace-branches')
@@ -37,6 +56,14 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
     return this.workspaceBranchService.checkForUpdates(user.organizationId, branch);
   }
 
+  // Two-segment path, so it never collides with the single-segment GET routes above or below.
+  @InitFeature(FEATURE_KEY.GET_UNCOMMITTED_STATUS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get(':id/uncommitted-status')
+  async getUncommittedStatus(@User() user, @Param('id', ParseUUIDPipe) branchId: string) {
+    return this.workspaceBranchService.getUncommittedStatus(user.organizationId, branchId);
+  }
+
   @InitFeature(FEATURE_KEY.GET_ENTITY_TAGS)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Get('entity-tags')
@@ -46,9 +73,11 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
 
   @InitFeature(FEATURE_KEY.CREATE_BRANCH)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @UseInterceptors(IdempotencyInterceptor, ClassSerializerInterceptor)
   @Post()
-  async create(@User() user, @Body() dto: CreateBranchDto) {
-    return this.workspaceBranchService.createBranch(user.organizationId, dto, user);
+  async create(@User() user, @Body() dto: CreateBranchDto): Promise<CreateBranchResponseDto> {
+    const result = await this.workspaceBranchService.createBranch(user.organizationId, dto, user);
+    return plainToInstance(CreateBranchResponseDto, result);
   }
 
   @InitFeature(FEATURE_KEY.SWITCH_BRANCH)
@@ -72,11 +101,20 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
     return this.workspaceBranchService.pushWorkspace(user.organizationId, dto, user);
   }
 
+  @Attended()
   @InitFeature(FEATURE_KEY.PULL_WORKSPACE)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Post('pull')
-  async pullWorkspace(@User() user, @Body() dto?: WorkspacePullDto) {
-    return this.workspaceBranchService.pullWorkspace(user.organizationId, user, dto?.sourceBranch, dto?.branchId);
+  @UseInterceptors(ClassSerializerInterceptor)
+  async pullWorkspace(@User() user, @Body() dto?: WorkspacePullDto): Promise<WorkspacePullResponseDto> {
+    const result = await this.workspaceBranchService.pullWorkspace(
+      user.organizationId,
+      user,
+      dto?.sourceBranch,
+      dto?.branchId,
+      { approvedTableDrops: dto?.approvedTableDrops }
+    );
+    return plainToInstance(WorkspacePullResponseDto, result);
   }
 
   @InitFeature(FEATURE_KEY.RESOLVE_CONFLICTS)
@@ -86,6 +124,7 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
     return this.workspaceBranchService.resolveConflicts(user.organizationId, dto.resolutions, dto.branchId);
   }
 
+  @Attended()
   @InitFeature(FEATURE_KEY.PULL_APP)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Post('pull-app')
@@ -101,6 +140,7 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
     );
   }
 
+  @Attended()
   @InitFeature(FEATURE_KEY.PULL_MODULE)
   @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
   @Post('pull-module')
@@ -142,5 +182,24 @@ export class WorkspaceBranchController implements IWorkspaceBranchController {
   @Get('pull-requests')
   async getPullRequests(@User() user) {
     return this.workspaceBranchService.getPullRequests(user.organizationId);
+  }
+
+  // The branch's pull request and the review of each app on it. Also records a merge that skipped approval, for
+  // workspaces without git webhooks.
+  @InitFeature(FEATURE_KEY.BRANCH_REVIEW_STATUS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get(':id/review-status')
+  async getBranchReviewStatus(@User() user, @Param('id') branchId: string) {
+    return this.workspaceBranchService.getBranchReviewStatus(user.organizationId, branchId);
+  }
+
+  // Posts ToolJet's approval status on the branch's pull request again, after an admin grants the access it lacked.
+  // The caller reads review-status afterwards.
+  @InitFeature(FEATURE_KEY.RETRY_REVIEW_STATUS)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Post(':id/review-status/retry')
+  @HttpCode(204)
+  async retryReviewStatus(@User() user, @Param('id') branchId: string): Promise<void> {
+    await this.workspaceBranchService.retryReviewStatus(user.organizationId, branchId);
   }
 }

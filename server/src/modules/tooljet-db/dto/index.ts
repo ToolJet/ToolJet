@@ -19,8 +19,15 @@ import {
   IsObject,
   IsIn,
 } from 'class-validator';
-import { sanitizeInput, formatTimestamp, validateDefaultValue, formatJSONB } from 'src/helpers/utils.helper';
+import {
+  sanitizeInput,
+  formatTimestamp,
+  validateDefaultValue,
+  formatJSONB,
+  stringifyBoolean,
+} from 'src/helpers/utils.helper';
 import { TooljetDatabaseDataTypes, TJDB } from '../types';
+import { isValidColumnName } from '../helpers/column-definition';
 
 export function Match(property: string, validationOptions?: ValidationOptions) {
   return (object: any, propertyName: string) => {
@@ -100,6 +107,23 @@ class ReservedKeywordConstraint implements ValidatorConstraintInterface {
   }
 }
 
+@ValidatorConstraint({ name: 'ColumnName' })
+class ColumnNameConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown) {
+    return isValidColumnName(value);
+  }
+
+  defaultMessage(args: ValidationArguments) {
+    return `${args.property}: each column name must be 1 to 63 bytes long and cannot contain double quotes`;
+  }
+}
+
+function formatColumnDefault({ value, obj }) {
+  const params = { data_type: sanitizeInput(obj.data_type) };
+  const sanitizedValue = sanitizeInput(stringifyBoolean(formatJSONB(value, params)));
+  return validateDefaultValue(formatTimestamp(sanitizedValue, params), params);
+}
+
 export class ConstraintTypeDto {
   @IsBoolean()
   @Validate(SQLInjectionValidator)
@@ -117,7 +141,7 @@ export class ConstraintTypeDto {
 export class CreatePostgrestTableDto {
   @IsString()
   @IsNotEmpty()
-  @MaxLength(32, { message: 'Table name must be less than 32 characters' })
+  @MaxLength(100, { message: 'Table name must be at most 100 characters' })
   @MinLength(1, { message: 'Table name must be at least 1 character' })
   @Matches(/^[a-zA-Z0-9_]*$/, {
     message:
@@ -149,11 +173,12 @@ export class CreatePostgrestTableDto {
 export class PostgrestForeignKeyDto {
   @IsArray()
   @ArrayMinSize(1, { message: 'Foreign key must have atleast 1 column' })
+  @Validate(ColumnNameConstraint, { each: true })
   column_names: Array<string>;
 
   @IsString()
   @IsNotEmpty()
-  @MaxLength(31, { message: 'Referenced table name must be less than 32 characters' })
+  @MaxLength(100, { message: 'Referenced table name must be at most 100 characters' })
   @MinLength(1, { message: 'Referenced table name must be at least 1 character' })
   @Matches(/^[a-zA-Z0-9_]*$/, {
     message:
@@ -164,6 +189,7 @@ export class PostgrestForeignKeyDto {
 
   @IsArray()
   @ArrayMinSize(1, { message: 'Foreign key must have atleast 1 referenced column' })
+  @Validate(ColumnNameConstraint, { each: true })
   referenced_column_names: Array<string>;
 
   @IsString()
@@ -204,13 +230,7 @@ export class PostgrestTableColumnDto {
   data_type: TooljetDatabaseDataTypes;
 
   @IsOptional()
-  @Transform(({ value, obj }) => {
-    const transformedJsonbData = formatJSONB(value, obj);
-    const sanitizedValue = sanitizeInput(transformedJsonbData);
-    const transformedData = formatTimestamp(sanitizedValue, obj);
-
-    return validateDefaultValue(transformedData, obj);
-  })
+  @Transform(formatColumnDefault)
   @Match('data_type', {
     message: 'Default value must match the data type',
   })
@@ -252,7 +272,7 @@ export class EditTableDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(32, { message: 'Table name must be less than 32 characters' })
+  @MaxLength(100, { message: 'Table name must be at most 100 characters' })
   @MinLength(1, { message: 'Table name must be at least 1 character' })
   @Matches(/^[a-zA-Z0-9_]*$/, {
     message:
@@ -348,12 +368,7 @@ export class EditColumnTableDto {
   data_type: TooljetDatabaseDataTypes;
 
   @IsOptional()
-  @Transform(({ value, obj }) => {
-    const transformedJsonbData = formatJSONB(value, obj);
-    const sanitizedValue = sanitizeInput(transformedJsonbData);
-    const transformedData = formatTimestamp(sanitizedValue, obj);
-    return validateDefaultValue(transformedData, obj);
-  })
+  @Transform(formatColumnDefault)
   @Match('data_type', {
     message: 'Default value must match the data type',
   })

@@ -6,6 +6,7 @@ import { isSqlModeDisabled, isTableMissingFromEnvironment } from '../constants';
 import TjdbTableHeader from './Header';
 import { AddDataMenu } from './AddDataMenu';
 import { TableGrid } from './Grid/TableGrid';
+import { useTjdbGitLock } from '../TablesPanel/useTjdbGitLock';
 import { LinkButton } from '@/components/ui/Rocket/LinkButton/LinkButton';
 import { EmptyAndNoResultsState } from '@/components/ui/Rocket/EmptyAndNoResultsState/EmptyAndNoResultsState';
 import {
@@ -28,6 +29,7 @@ const Table = () => {
     setColumns,
     rowsLoading,
     rowsRefetching,
+    rowsError,
     setForeignKeys,
     configurations,
     setConfigurations,
@@ -36,6 +38,9 @@ const Table = () => {
     canEditSchema,
     totalRecords,
   } = useTooljetDatabaseContext();
+  const { editLockReason } = useTjdbGitLock();
+  // Read the open table from the list, which a pull or push keeps fresh; the selection is a copy from when it opened.
+  const isSchemaLockedByGit = !!editLockReason(tables.find((table) => table.id === selectedTable.id));
   const selectedEnvironment = useTjdbStore((state) => state.selectedEnvironment);
   const developmentEnvironment = useTjdbStore((state) => state.environments.find((env) => env.priority === 1));
   const hasQueryFilters = useTjdbStore((state) => Object.keys(selectView(state).queryFilters).length > 0);
@@ -104,8 +109,12 @@ const Table = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTable]);
 
+  // Development itself lacks a table that git dropped: there is nowhere further to fall back to.
+  const droppedInDevelopment = selectedTableMissingFromEnvironment && selectedEnvironment?.priority === 1;
+
   useEffect(() => {
-    if (selectedTableMissingFromEnvironment && developmentEnvironment) switchEnvironment(developmentEnvironment);
+    if (selectedTableMissingFromEnvironment && !droppedInDevelopment && developmentEnvironment)
+      switchEnvironment(developmentEnvironment);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTableMissingFromEnvironment, selectedTable.id]);
 
@@ -135,10 +144,24 @@ const Table = () => {
 
   if (!selectedTable) return null;
 
+  if (droppedInDevelopment) {
+    return (
+      <div className="tw-flex tw-justify-center tw-py-16">
+        <EmptyAndNoResultsState
+          variant="empty"
+          title="This table was dropped in git"
+          description="Development no longer has it. Switch environments to see the copy that is left, or delete it."
+        />
+      </div>
+    );
+  }
+
   // Until this table's columns are read, the rows are not shown: they would sit under another table's columns.
   const metadataFailed = metadata.isError && !metadata.data;
+  // A failed read of the rows is not an empty table: it says why, and offers to read again.
+  const rowsFailed = !!rowsError && !metadataFailed;
   const gridLoading = rowsLoading || columnsFor !== metadataFor;
-  const isEmptyTable = gridRows.length === 0 && !gridLoading;
+  const isEmptyTable = gridRows.length === 0 && !gridLoading && !rowsFailed;
   // Only a table with no rows at all loses the add row. A filter with no match, or a page emptied by a delete while the
   // table has more, keeps it mounted: unmounting would drop an inline draft.
   const hasNoRowsAtAll = isEmptyTable && !hasQueryFilters && !totalRecords;
@@ -162,13 +185,18 @@ const Table = () => {
         style={{ height: 'calc(100vh - 144px - var(--tjdb-above-table, 0px))' }}
         data-cy="tjdb-table-area"
       >
-        {metadataFailed ? (
+        {metadataFailed || rowsFailed ? (
           <div className="tw-flex tw-flex-1 tw-items-center tw-justify-center">
+            {/* The design has no error state; its text-and-link layout is the no-results one. */}
             <EmptyAndNoResultsState
-              variant="empty"
+              variant="no-results"
               title="Could not load this table"
-              description="Its columns could not be read."
-              action={<LinkButton onClick={() => metadata.refetch()}>Try again</LinkButton>}
+              description={metadataFailed ? 'Its columns could not be read.' : rowsError.message}
+              action={
+                <LinkButton onClick={() => (metadataFailed ? metadata.refetch() : rowsError.retry())}>
+                  Try again
+                </LinkButton>
+              }
             />
           </div>
         ) : (
@@ -181,7 +209,7 @@ const Table = () => {
               rows={gridRows}
               isLoading={gridLoading}
               isRefetching={rowsRefetching}
-              canEditSchema={canEditSchema}
+              canEditSchema={canEditSchema && !isSchemaLockedByGit}
               canSelectRows={canEditTjdb}
               canEditCells={canEditTjdb}
               canAddRows={canEditTjdb && !hasNoRowsAtAll}

@@ -26,6 +26,7 @@ import { decamelizeKeys } from 'humps';
 import { decamelizeKeysExcept } from 'src/helpers/utils.helper';
 import { plainToInstance, instanceToPlain } from 'class-transformer';
 import { TableMigrationsResponseDto } from './dto/table-migrations-response.dto';
+import { MissingTableResponseDto } from './dto/missing-table.dto';
 
 import {
   CreatePostgrestTableDto,
@@ -59,10 +60,16 @@ import { MODULES } from '@modules/app/constants/modules';
 import { InitFeature } from '@modules/app/decorators/init-feature.decorator';
 import { FEATURE_KEY } from './constants';
 import { FeatureAbilityGuard } from './ability/guard';
+import { TjdbSchemaCreateGuard, TjdbSchemaEditGuard } from './guards/tjdb-schema-edit.guard';
+import {
+  TjdbBranchScope,
+  TjdbDataQueryBranchInterceptor,
+} from '@modules/tooljet-db/interceptors/tjdb-branch.interceptor';
 
 @Controller('tooljet-db')
 @UseFilters(TooljetDbExceptionFilter)
 @InitModule(MODULES.TOOLJET_DATABASE)
+@TjdbBranchScope('request')
 export class TooljetDbController {
   protected readonly pinoLogger: Logger;
   protected MAX_CSV_FILE_SIZE;
@@ -87,6 +94,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.PROXY_POSTGREST)
   @All('/proxy/*')
+  @UseInterceptors(TjdbDataQueryBranchInterceptor)
   @UseGuards(OrganizationAuthGuard, FeatureAbilityGuard)
   async proxy(@Req() req, @Res() res, @Next() next) {
     return this.postgrestProxyService.proxy(req, res, next);
@@ -98,6 +106,23 @@ export class TooljetDbController {
   async tables(@Param('organizationId') organizationId) {
     const result = await this.tableOperationsService.perform(organizationId, 'view_tables', {}, undefined);
     return decamelizeKeys({ result });
+  }
+
+  // Names the apps using each table, so it takes the ability of table dependents, not of listing tables.
+  @InitFeature(FEATURE_KEY.TABLE_DEPENDENTS)
+  @Get('/organizations/:organizationId/tables/missing')
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  async missingTables(@Param('organizationId') organizationId: string) {
+    const result = await this.findMissingTables(organizationId);
+    const whitelisted = instanceToPlain(
+      plainToInstance(MissingTableResponseDto, result, { excludeExtraneousValues: true })
+    );
+    return decamelizeKeys({ result: whitelisted });
+  }
+
+  // Edition seam. CE lists none.
+  protected async findMissingTables(_organizationId: string): Promise<MissingTableResponseDto[]> {
+    return [];
   }
 
   @InitFeature(FEATURE_KEY.VIEW_TABLES)
@@ -137,7 +162,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.CREATE_TABLE)
   @Post('/organizations/:organizationId/table')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, TableCountGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, TableCountGuard, FeatureAbilityGuard, TjdbSchemaCreateGuard)
   async createTable(@Body() createTableDto: CreatePostgrestTableDto, @Param('organizationId') organizationId) {
     const result = await this.tableOperationsService.perform(organizationId, 'create_table', createTableDto, undefined);
     return decamelizeKeys({ result });
@@ -145,7 +170,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.RENAME_TABLE)
   @Patch('/organizations/:organizationId/table/:tableName')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async editTable(@Body() editTableBody: EditTableDto, @Param('organizationId') organizationId) {
     const result = await this.tableOperationsService.perform(organizationId, 'edit_table', editTableBody, undefined);
     return decamelizeKeys({ result });
@@ -153,24 +178,39 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.DROP_TABLE)
   @Delete('/organizations/:organizationId/table/:tableName')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async dropTable(
+    @User() user: UserEntity,
     @Param('organizationId') organizationId,
     @Param('tableName') tableName,
     @Query() query: MigrationNameQueryDto
   ) {
-    const result = await this.tableOperationsService.perform(
+    const tableId = await this.tableOperationsService.perform(
       organizationId,
       'drop_table',
       { table_name: tableName, migration_name: query.migration_name },
       undefined
     );
-    return decamelizeKeys({ result });
+    await this.afterTableDropped(user, tableName, tableId);
+    return decamelizeKeys({ result: true });
   }
+
+  // For a table git dropped that higher environments still hold. A leftover has no live development relation, so
+  // the edit guard leaves it through on a synced default branch.
+  @InitFeature(FEATURE_KEY.DROP_TABLE)
+  @Delete('/organizations/:organizationId/tables/:tableId/leftover')
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
+  async dropLeftoverTable(@Param('organizationId') organizationId, @Param('tableId', ParseUUIDPipe) tableId: string) {
+    await this.tableOperationsService.dropLeftoverTable(organizationId, tableId);
+    return decamelizeKeys({ result: true });
+  }
+
+  // Edition seam: EE auto-commits the drop to git when git sync is on. CE does nothing.
+  protected async afterTableDropped(_user: UserEntity, _tableName: string, _tableId: string): Promise<void> {}
 
   @InitFeature(FEATURE_KEY.ADD_COLUMN)
   @Post('/organizations/:organizationId/table/:tableName/column')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async addColumn(
     @Param('organizationId') organizationId,
     @Param('tableName') tableName,
@@ -188,7 +228,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.DROP_COLUMN)
   @Delete('/organizations/:organizationId/table/:tableName/column/:columnName')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async dropColumn(
     @Param('organizationId') organizationId,
     @Param('tableName') tableName,
@@ -225,7 +265,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.EDIT_COLUMN)
   @Patch('/organizations/:organizationId/table/:tableName/column')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async editColumn(
     @Body() body: EditColumnRequestDto,
     @Param('organizationId') organizationId,
@@ -243,7 +283,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.ADD_FOREIGN_KEY)
   @Post('/organizations/:organizationId/table/:tableName/foreignkey')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async createForeignKey(
     @Param('organizationId') organizationId,
     @Param('tableName') tableName,
@@ -261,7 +301,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.UPDATE_FOREIGN_KEY)
   @Put('/organizations/:organizationId/table/:tableName/foreignkey')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async updateForeignKey(
     @Param('organizationId') organizationId,
     @Param('tableName') tableName,
@@ -279,7 +319,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.DELETE_FOREIGN_KEY)
   @Delete('/organizations/:organizationId/table/:tableName/foreignkey/:foreignKeyId')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async deleteForeignKey(
     @Param('organizationId') organizationId,
     @Param('tableName') tableName,
@@ -372,7 +412,7 @@ export class TooljetDbController {
   // identity operation, not a display-name one.
   @InitFeature(FEATURE_KEY.ADD_RAW_SQL_MIGRATION)
   @Post('/organizations/:organizationId/table/:tableId/migrations/sql')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async recordRawSqlMigration(
     @Param('organizationId') organizationId: string,
     @Param('tableId') tableId: string,
@@ -384,7 +424,7 @@ export class TooljetDbController {
 
   @InitFeature(FEATURE_KEY.REVERT_MIGRATION)
   @Post('/organizations/:organizationId/table/:tableId/migrations/:migrationId/revert')
-  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard)
+  @UseGuards(JwtAuthGuard, OrganizationValidateGuard, FeatureAbilityGuard, TjdbSchemaEditGuard)
   async revertMigration(
     @Param('organizationId') organizationId: string,
     @Param('tableId') tableId: string,

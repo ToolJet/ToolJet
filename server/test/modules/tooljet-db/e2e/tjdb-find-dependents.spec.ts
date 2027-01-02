@@ -16,6 +16,7 @@ import {
   createApplicationVersion,
   saveEntity,
   updateEntity,
+  inTjdbBranch,
 } from 'test-helper';
 import { App } from '@entities/app.entity';
 import { AppVersion } from '@entities/app_version.entity';
@@ -49,7 +50,7 @@ describe('InternalTableRepository.findDependents', () => {
 
   beforeAll(async () => {
     ({ app } = await initTestApp());
-    repository = app.get(InternalTableRepository, { strict: false });
+    repository = inTjdbBranch(app.get(InternalTableRepository, { strict: false }));
 
     const { user } = await createUser(app, {
       email: 'find-dependents-admin@tooljet.io',

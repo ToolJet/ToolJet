@@ -44,12 +44,15 @@ recorded in `User.source` (`SOURCE` enum, `@modules/users/constants/lifecycle.ts
 ## Invariants & gotchas
 
 - Cookie/JWT issuance is session-module territory: `SessionUtilService.generateLoginResultPayload()` sets `tj_auth_token`; controllers must use `@Res({ passthrough: true })` or the response hangs.
+- SSO sign-in passes `ssoType: sso` in `extraData`; it lands in the JWT (`JWTPayload.ssoType`, newest SSO login wins, inherited on workspace switch). EE `OidcRefreshService` refreshes stored OIDC tokens only for `openid` sessions (or legacy sessions without `ssoType`) and only against an enabled, resolvable OIDC config — leftover OIDC tokens from an earlier provider never log a Google/GitHub/SAML/LDAP session out.
 - Guard layering: `FeatureAbilityGuard` is class-level on every controller; auth routes use their own `AuthGuard('jwt')` subclasses (not session's `JwtAuthGuard`); oauth sign-in uses session's `OrganizationAuthGuard`.
 - Invite-redirect login (`redirectTo` starts with `/organization-invitations/` or `/invitations/`) authenticates against `INVITED` workspace status and downgrades to global login (`organizationId` cleared).
 - Global login auto-creates "My workspace" only when super admin or `ALLOW_PERSONAL_WORKSPACE` instance setting is `'true'`; archived workspaces are excluded from login resolution.
 - Password-domain allow/restrict lists validated on every form login (workspace overrides instance); skipped for super admins.
 - `forgotPassword` silently succeeds for unknown emails (username-enumeration protection).
 - OIDC PKCE: code verifier rides the `oidc_code_verifier` cookie; token-exchange `redirect_uri` host must match the authorization request (custom-domain aware).
+- Workspace SSO through a provider the workspace admin chooses (OIDC, SAML, LDAP, GitHub with a custom host) signs in an existing account only when it is an active member of that workspace and not a super admin (`AuthUtilService.checkSsoWorkspaceMembership`). Such sessions carry `ssoOrganizationId` (a later password sign-in starts a fresh session without it) and stay in that workspace (`checkSsoSessionWorkspace`). `SSO_WORKSPACE_ISOLATION=report|enforce` (default: `enforce` on Cloud, `report` elsewhere) — `report` logs `would have refused` and lets the request through.
+- `findOrCreateUser` never rewrites an existing account (password, default workspace, profile); it only adds the membership.
 - Registering with `isMainImport=false` yields providers but no controllers — prevents duplicate route mounting when other modules import AuthModule.
 
 ## Related modules

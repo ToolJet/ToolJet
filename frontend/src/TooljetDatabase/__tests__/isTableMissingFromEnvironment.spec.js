@@ -21,4 +21,11 @@ describe('isTableMissingFromEnvironment', () => {
     expect(isTableMissingFromEnvironment([], 'table-1', STAGING)).toBe(false);
     expect(isTableMissingFromEnvironment([table(false)], 'table-1', null)).toBe(false);
   });
+
+  it('reports a table git dropped as missing from development', () => {
+    const leftover = { ...table(true), dropped_in_git: true };
+
+    expect(isTableMissingFromEnvironment([leftover], 'table-1', DEVELOPMENT)).toBe(true);
+    expect(isTableMissingFromEnvironment([leftover], 'table-1', STAGING)).toBe(false);
+  });
 });

@@ -559,6 +559,7 @@ const DynamicForm = ({
         };
       case 'tooljetdb-operations':
         return {
+          queryName,
           optionchanged,
           createDataSource,
           options,

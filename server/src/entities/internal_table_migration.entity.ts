@@ -17,8 +17,12 @@ export class InternalTableMigration extends BaseEntity {
   @Column({ name: 'parent_migration_id', nullable: true })
   parentMigrationId: string | null;
 
-  @Column({ name: 'branch_id' })
-  branchId: string;
+  @Column({ name: 'branch_id', type: 'uuid', nullable: true })
+  branchId: string | null;
+
+  // Filled by the column default on insert; code never sets it.
+  @Column({ name: 'co_relation_id', type: 'uuid', nullable: true, default: () => 'gen_random_uuid()' })
+  coRelationId: string | null;
 
   @Column({ name: 'kind', type: 'enum', enum: ['structured', 'raw_sql', 'baseline'] })
   kind: InternalTableMigrationKind;

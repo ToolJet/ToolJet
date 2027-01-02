@@ -12,7 +12,15 @@ import type { MigrationSync } from './TablesPanel/MigrationSyncDot';
  * A table as the page holds it. The open table is `{}` while none is open. `migration_sync` comes only from the table
  * list endpoint, so a rename's thin `{ id, table_name }` leaves it unset.
  */
-export type TjdbTable = { id: string; table_name: string; migration_sync?: MigrationSync };
+export type TjdbTable = {
+  id: string;
+  table_name: string;
+  migration_sync?: MigrationSync;
+  is_synced?: boolean | null;
+  /** A pull dropped it here: development no longer has it, an environment above still does. */
+  dropped_in_git?: boolean;
+  environments?: Array<{ environment_id: string; environment_name?: string; has_relation?: boolean }>;
+};
 
 export type TooljetDatabaseContextValue = {
   canEditTjdb: boolean;
@@ -41,6 +49,8 @@ export type TooljetDatabaseContextValue = {
   rowsLoading: boolean;
   /** A refetch behind rows already on screen: the opposite of rowsLoading, never both. */
   rowsRefetching: boolean;
+  /** The rows read failed and there is no page to keep showing. */
+  rowsError: { message: string; retry: () => void } | null;
   /** The tables list is being read (first read or a refresh). */
   loadingState: boolean;
   selectRows: unknown[];
