@@ -10,6 +10,7 @@ import {
   EDITOR_CANVAS_WIDTH,
   RUNTIME_PANEL_COLLAPSED_HEIGHT,
   RUNTIME_PANEL_ITEMS,
+  getRuntimePanelItems,
   getRuntimePanelContentStyle,
   getCanvasReservedBottom,
   getRuntimePanelCommittedHeight,
@@ -110,6 +111,13 @@ describe('AB-PANEL-001 app builder panel composition', () => {
     expect(RUNTIME_PANEL_ITEMS.map(({ id }) => id)).toEqual(['inspect', 'debugger']);
     expect(RUNTIME_PANEL_COLLAPSED_HEIGHT).toBe(38);
     expect(EDITOR_CANVAS_WIDTH).toBe('calc(100% - 54px)');
+  });
+
+  // Break this catches: a Code mode app loses its Tests tab, or a visual app shows one with nothing to run.
+  it('adds a Tests tab after the Debugger only for Code mode apps', () => {
+    expect(getRuntimePanelItems(true).map(({ id }) => id)).toEqual(['inspect', 'debugger', 'tests']);
+    expect(getRuntimePanelItems(false).map(({ id }) => id)).toEqual(['inspect', 'debugger']);
+    expect(getRuntimeToggleLabel(true, 'tests')).toBe('Close tests');
   });
 
   // Break this catches: the zero-height legacy query pane leaves its top border visible below the runtime bar.

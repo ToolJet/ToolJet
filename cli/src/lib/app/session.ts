@@ -15,7 +15,8 @@ import {
 
 /*
   How `tooljet app` reaches a ToolJet instance. The target is, in order: --url and --token, then TOOLJET_URL and
-  TOOLJET_PAT (or TOOLJET_TOKEN) from the environment, then the stored `tooljet login`. The personal access token is
+  TOOLJET_PAT (or TOOLJET_TOKEN) from the environment, then the stored `tooljet login`. A URL without a token uses the
+  stored login for that URL's instance. The personal access token is
   exchanged for a session (POST /api/personal-access-tokens/session), which every app, page and query route accepts,
   and whose JWT names the user (its email, and its user id, by which the dev track keys each user's bundle: see remote.ts).
 */
@@ -51,11 +52,22 @@ export interface Session extends Target {
   api: (path: string, init?: { method?: string; body?: unknown }) => Promise<any>;
 }
 
+const sameOrigin = (a: string, b: string): boolean => {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+};
+
 export const resolveTarget = (flags: { url?: string; token?: string } = {}): Target => {
   const url = flags.url ?? process.env.TOOLJET_URL;
   // An in-product build's MCP server runs as the signed-in user with a session, not a personal access token.
+  // The session belongs to the instance TOOLJET_URL names, so it is never sent to another --url.
   const sessionToken = process.env.TOOLJET_SESSION_TOKEN;
-  if (!flags.token && !process.env.TOOLJET_PAT && sessionToken && url) {
+  const sessionUrl = process.env.TOOLJET_URL;
+  const sessionFits = !!sessionUrl && (!flags.url || sameOrigin(flags.url, sessionUrl));
+  if (!flags.token && !process.env.TOOLJET_PAT && sessionToken && sessionFits && url) {
     const workspaceId = process.env.TOOLJET_WORKSPACE_ID;
     if (!workspaceId) throw new Error('TOOLJET_SESSION_TOKEN needs TOOLJET_WORKSPACE_ID beside it.');
     const urlError = validateOriginUrl(url);
@@ -64,10 +76,19 @@ export const resolveTarget = (flags: { url?: string; token?: string } = {}): Tar
   }
   const token = flags.token ?? process.env.TOOLJET_PAT ?? process.env.TOOLJET_TOKEN;
   if (url || token) {
-    if (!url || !token) throw new Error('Give both a URL and a token (--url and --token, or TOOLJET_URL and TOOLJET_PAT).');
+    if (!url) throw new Error('Give both a URL and a token (--url and --token, or TOOLJET_URL and TOOLJET_PAT).');
     const urlError = validateOriginUrl(url);
     if (urlError !== true) throw new Error(urlError);
-    return { url: url.replace(/\/+$/, ''), token };
+    const origin = url.replace(/\/+$/, '');
+    if (token) return { url: origin, token };
+    // A URL alone (often TOOLJET_URL left in an agent's or CI's environment) names the instance: use its stored login.
+    const stored = Auth.forOrigin(origin);
+    if (stored) return { url: origin, token: stored.apiToken };
+    const source = flags.url ? '--url' : 'TOOLJET_URL';
+    throw new Error(
+      `${source} is ${origin}, but no token was given and the CLI is not signed in there. ` +
+        `Run: tooljet auth login --url ${origin}, ${flags.url ? 'or add --token' : 'set TOOLJET_PAT, or unset TOOLJET_URL'}.`
+    );
   }
   const stored = Auth.resolve();
   return { url: stored.url.replace(/\/+$/, ''), token: stored.apiToken };

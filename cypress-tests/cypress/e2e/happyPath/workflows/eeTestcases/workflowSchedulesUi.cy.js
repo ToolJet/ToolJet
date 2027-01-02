@@ -313,19 +313,12 @@ describe("Workflows - schedules firing", SLOW_API, () => {
         expect(run.appVersionId || run.app_version_id).to.equal(Cypress.env("editingVersionId"));
       });
       expect(runs.filter((run) => JSON.stringify(run).includes(inactiveName))).to.have.length(0);
-      cy.getAuthHeaders().then((headers) =>
-        cy
-          .request({
-            url: `${Cypress.env("server_host")}/api/workflow_executions/${mine[0].id}`,
-            headers,
-            log: false,
-          })
-          .its("body")
-          .then((run) => {
-            expect(JSON.stringify(run)).to.include("42");
-            expect(JSON.stringify(run)).to.not.include('"limit":7');
-          })
-      );
+      // A run shows in the list as soon as it starts, so let it end before reading its output.
+      // The workflow answers with the inputs it was started with.
+      cy.apiWaitForExecutionToFinish(mine[0].id);
+      cy.apiGetExecutionNode("response1", mine[0].id)
+        .its("result.data")
+        .should("deep.equal", { limit: 42 });
     });
   });
 });
