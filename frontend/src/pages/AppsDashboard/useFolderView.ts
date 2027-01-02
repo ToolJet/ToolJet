@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useDashboardTelemetry } from './hooks/useDashboardTelemetry';
+import { useDashboardTelemetry } from '@/_hooks/useDashboardTelemetry';
 import { hashKey, useQuery } from '@tanstack/react-query';
 
 import { useIsBranchReady } from '@/_hooks/useIsBranchReady';

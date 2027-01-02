@@ -1,3 +1,5 @@
+import { recordDashboardReady } from '@/_services/frontend-metrics.service';
+jest.mock('@/_services/frontend-metrics.service', () => ({ recordDashboardReady: jest.fn() }));
 import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -9,7 +11,10 @@ jest.mock('@tanstack/react-query', () => ({
   ...jest.requireActual('@tanstack/react-query'),
   useInfiniteQuery: jest.fn(),
 }));
-jest.mock('@/_services/globalDatasource.queries', () => ({ dataSourcesInfiniteQueryOptions: jest.fn(() => ({})) }));
+jest.mock('@/_services/globalDatasource.queries', () => ({
+  dataSourcesInfiniteQueryOptions: jest.fn(() => ({ queryKey: ['folder'] })),
+  getListTiming: jest.fn(),
+}));
 jest.mock('@/_stores/workspaceBranchesStore', () => ({
   useWorkspaceBranchesStore: (selector) => selector({ activeBranchId: null }),
 }));
@@ -97,4 +102,16 @@ describe('data source FolderChildren next-page fetch', () => {
 
     expect(fetchNextPage).toHaveBeenCalledTimes(1);
   });
+});
+
+test('committing cached inline rows counts each expansion once', () => {
+  mockQuery({ data: { pages: [{ items: [dataSource(1)] }] }, isSuccess: true });
+  const children = <FolderChildren folder={folder} scope={scope} />;
+  const view = render(children);
+  view.rerender(React.cloneElement(children));
+  view.unmount();
+  render(children);
+  expect(recordDashboardReady.mock.calls).toEqual(
+    Array(2).fill(['data-source', 'inline-folder', 'cached', expect.any(Number)])
+  );
 });

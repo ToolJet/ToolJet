@@ -9,18 +9,35 @@ import {
 } from '@opentelemetry/api';
 import { ATTR, BUCKETS_SECONDS, METRIC } from './semconv';
 
-type Phase = 'list' | 'scope' | 'permissions' | 'visibility' | 'page' | 'enrichment';
+type Phase =
+  | 'list'
+  | 'scope'
+  | 'branch'
+  | 'permissions'
+  | 'git'
+  | 'fetch'
+  | 'counts'
+  | 'folder_header'
+  | 'visibility'
+  | 'page'
+  | 'enrichment';
 type RequestState = { labels: Attributes; queries: number };
 const key = createContextKey('tooljet.dashboard.list');
 let duration: Histogram | undefined;
+let resultCount: Histogram | undefined;
 let queries: Histogram | undefined;
 
 export function initializeDashboardMetrics() {
   const meter = metrics.getMeter('tooljet-dashboard');
   duration = meter.createHistogram(METRIC.DASHBOARD_DURATION, {
     unit: 's',
-    description: 'Apps dashboard list service and nested phase wall time',
+    description: 'Dashboard list service and nested phase wall time',
     advice: { explicitBucketBoundaries: [...BUCKETS_SECONDS.DASHBOARD] },
+  });
+  resultCount = meter.createHistogram(METRIC.DASHBOARD_RESULT_COUNT, {
+    unit: '1',
+    description: 'Entries returned per successful dashboard list page',
+    advice: { explicitBucketBoundaries: [0, 1, 5, 10, 20, 25, 30, 40, 50] },
   });
   queries = meter.createHistogram(METRIC.DASHBOARD_QUERIES, {
     unit: '1',
@@ -38,6 +55,14 @@ export function countDashboardQuery() {
   if (!queries) return;
   const state = currentRequest();
   if (state) state.queries++;
+}
+
+// Called on the list span. Keep both requested and returned sizes out of metric labels.
+export function recordDashboardPage(pageSize: number, entries: number) {
+  const state = resultCount && currentRequest();
+  if (!state) return;
+  resultCount.record(entries, state.labels);
+  trace.getActiveSpan()?.setAttribute(ATTR.DASHBOARD_PAGE_SIZE, pageSize);
 }
 
 export function measureDashboardList<T>(

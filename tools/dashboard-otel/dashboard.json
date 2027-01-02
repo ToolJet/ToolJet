@@ -2,7 +2,7 @@
   "uid": "tj-dashboard",
   "title": "ToolJet · Dashboard performance",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "time": {
     "from": "now-30m",
     "to": "now"
@@ -136,7 +136,7 @@
       "id": 3,
       "type": "timeseries",
       "title": "Service phases · p95",
-      "description": "Scope includes visibility and permissions. Timings overlap.",
+      "description": "Data Sources scope includes permissions and branch checks. Fetch includes parallel page and summary reads. Phases overlap.",
       "datasource": {
         "type": "prometheus",
         "uid": "tj-prom"
@@ -342,6 +342,106 @@
       ]
     },
     {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Data Sources · fetch · p95",
+      "description": "Successful network fetch for a Data Sources view waiting for results.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tj-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 7,
+            "showPoints": "auto"
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le,tooljet_dashboard_resource,tooljet_dashboard_mode,tooljet_dashboard_source) (rate(tooljet_frontend_dashboard_fetch_duration_seconds_bucket{tooljet_dashboard_resource=\"data-source\",tooljet_dashboard_source=\"waited\",exported_job!=\"dashboard-smoke\"}[5m])))",
+          "legendFormat": "{{tooljet_dashboard_resource}} · {{tooljet_dashboard_mode}} · {{tooljet_dashboard_source}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Data Sources · render · p95",
+      "description": "Response to React commit for the same waited views. Excludes cached and placeholder rows.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tj-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 7,
+            "showPoints": "auto"
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le,tooljet_dashboard_resource,tooljet_dashboard_mode,tooljet_dashboard_source) (rate(tooljet_frontend_dashboard_render_duration_seconds_bucket{tooljet_dashboard_resource=\"data-source\",tooljet_dashboard_source=\"waited\",exported_job!=\"dashboard-smoke\"}[5m])))",
+          "legendFormat": "{{tooljet_dashboard_resource}} · {{tooljet_dashboard_mode}} · {{tooljet_dashboard_source}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        }
+      ]
+    },
+    {
       "id": 7,
       "type": "timeseries",
       "title": "HTTP requests · all ToolJet routes",
@@ -352,7 +452,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 27,
+        "y": 36,
         "w": 12,
         "h": 9
       },
@@ -402,7 +502,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 27,
+        "y": 36,
         "w": 12,
         "h": 9
       },
@@ -451,7 +551,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 36,
+        "y": 45,
         "w": 24,
         "h": 10
       },
@@ -466,6 +566,65 @@
           "query": "{ name = \"dashboard.list\" }",
           "limit": 30,
           "tableType": "traces"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Data Sources API · mean time inside and outside the list service",
+      "description": "Outside is HTTP time minus list service time: session, permission guards and serialization. It mixes all modes. Requests rejected by a guard count as outside.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tj-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 55
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 7,
+            "showPoints": "auto"
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(tooljet_dashboard_duration_seconds_sum{exported_job!=\"dashboard-smoke\",tooljet_dashboard_resource=\"data-source\",tooljet_dashboard_phase=\"list\"}[5m])) / sum(rate(http_server_duration_milliseconds_count{exported_job!=\"dashboard-smoke\",http_method=\"GET\",http_route=\"/api/v2/data-sources\"}[5m]))",
+          "legendFormat": "inside list service",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "(sum(rate(http_server_duration_milliseconds_sum{exported_job!=\"dashboard-smoke\",http_method=\"GET\",http_route=\"/api/v2/data-sources\"}[5m])) / 1000 - sum(rate(tooljet_dashboard_duration_seconds_sum{exported_job!=\"dashboard-smoke\",tooljet_dashboard_resource=\"data-source\",tooljet_dashboard_phase=\"list\"}[5m]))) / sum(rate(http_server_duration_milliseconds_count{exported_job!=\"dashboard-smoke\",http_method=\"GET\",http_route=\"/api/v2/data-sources\"}[5m]))",
+          "legendFormat": "outside: guards, session, serialization",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tj-prom"
+          }
         }
       ]
     }
