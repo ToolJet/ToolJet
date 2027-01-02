@@ -18,6 +18,12 @@ jest.mock('@helpers/database.helper', () => ({
   dbTransactionWrap: (fn: (manager: unknown) => unknown) => fn({ findOne }),
 }));
 
+// The lock rule has its own coverage; here it only has to let the edit through. Mocked because
+// the jest setup loads the real module first, so the database helper mock above never reaches it.
+jest.mock('@modules/data-sources/guards/data-source-edit-rule', () => ({
+  assertDataSourceEditAllowed: jest.fn().mockResolvedValue(undefined),
+}));
+
 type Request = { user?: { organizationId?: string }; params?: Record<string, string>; query?: Record<string, string> };
 
 const ctx = (request: Request): ExecutionContext =>
