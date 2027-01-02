@@ -10,7 +10,7 @@ import type { AppsV2Error } from '../../hooks/useRootAppsQuery';
 // No branch id: mobile has no branch picker, so the backend serves the default branch.
 // The `appsV2` prefix keeps the pin and unpin invalidations covering this cache; the `'infinite'` suffix keeps it apart from the paged entry.
 export function useRootAppsInfiniteQuery(appType: TAppType) {
-  const searchQuery: string = useSearchStore((state) => state.debouncedSearchQuery);
+  const searchQuery: string = useSearchStore((state) => state.debouncedSearchQuery.trim());
   const queryParams = { appType, folderId: '', branchId: undefined, pageSize: ROOT_PAGE_SIZE, searchQuery };
   const queryKey = ['appsV2', queryParams, 'infinite'];
 

@@ -32,25 +32,33 @@ export class FrontendMetricsService {
   async ingest(dto: IngestFrontendMetricsDto, context: { userId: string; organizationId: string }): Promise<void> {
     if (!dto.events || dto.events.length === 0) return;
 
+    // Dashboard measurements have their own fixed label allowlist and need no workspace lookup.
+    const batch = dto.events.slice(0, MAX_EVENTS_PER_BATCH);
+    const dashboard = batch.filter((event) => event.type === 'dashboard_ready');
+    if (dashboard.length) recordFrontendMetricsBatch({ collected_at: dto.collected_at, events: dashboard }, context);
+    if (dashboard.length === batch.length) return;
+
     // Real name for logs, bucketed name for metric labels — the two must not be conflated.
     const organizationName = await getOrganizationNameCached(context.organizationId);
     const tooljetVersion = globalThis.TOOLJET_VERSION || 'unknown';
 
-    const events = dto.events.slice(0, MAX_EVENTS_PER_BATCH).map((ev) => {
-      const attrs = this.sanitizeAttrs(ev.attrs);
-      // Platform-context events are platform health, never bucketed — mirrors organization.id gating
-      const isPlatformContext = attrs['app.context'] === 'platform';
-      return {
-        ...ev,
-        attrs: {
-          ...attrs,
-          'organization.name': isPlatformContext
-            ? organizationName
-            : getWorkspaceNameLabel(context.organizationId, organizationName),
-          'tooljet.version': tooljetVersion,
-        },
-      };
-    });
+    const events = batch
+      .filter((event) => event.type !== 'dashboard_ready')
+      .map((ev) => {
+        const attrs = this.sanitizeAttrs(ev.attrs);
+        // Platform-context events are platform health, never bucketed — mirrors organization.id gating
+        const isPlatformContext = attrs['app.context'] === 'platform';
+        return {
+          ...ev,
+          attrs: {
+            ...attrs,
+            'organization.name': isPlatformContext
+              ? organizationName
+              : getWorkspaceNameLabel(context.organizationId, organizationName),
+            'tooljet.version': tooljetVersion,
+          },
+        };
+      });
 
     recordFrontendMetricsBatch(
       {

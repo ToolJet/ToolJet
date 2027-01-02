@@ -11,6 +11,13 @@ import { DataSourceVersion } from '@entities/data_source_version.entity';
 import { parseStoredPluginJsonFile } from '@helpers/plugin-files.helper';
 import { appVersionOnBranch, nullBranchLast, onBranch } from '@helpers/branch_scope.helper';
 
+// The queries that block a delete: those on the branch, or every branch's without one.
+function linkedQueryOnBranch(branchId?: string | null): string | undefined {
+  return branchId
+    ? `dq.app_version_id IN (SELECT av.id FROM app_versions av WHERE ${appVersionOnBranch('av', 'branchId')})`
+    : undefined;
+}
+
 @Injectable()
 export class DataSourcesRepository extends Repository<DataSource> {
   private readonly logger = new Logger(DataSourcesRepository.name);
@@ -404,20 +411,28 @@ export class DataSourcesRepository extends Repository<DataSource> {
     return this.manager.find(DataSource, { where: { pluginId }, relations: ['dataQueries'] });
   }
 
-  getQueriesByDatasourceId(datasourceId: string, organizationId: string, branchId?: string | null) {
-    if (branchId) {
-      return this.manager
-        .createQueryBuilder(DataSource, 'ds')
-        .leftJoinAndSelect(
-          'ds.dataQueries',
-          'dq',
-          `dq.app_version_id IN (SELECT av.id FROM app_versions av WHERE ${appVersionOnBranch('av', 'branchId')})`,
-          { branchId }
-        )
-        .where('ds.id = :datasourceId', { datasourceId })
-        .andWhere('ds.organization_id = :organizationId', { organizationId })
-        .getMany();
-    }
-    return this.manager.find(DataSource, { where: { id: datasourceId, organizationId }, relations: ['dataQueries'] });
+  // Counts in SQL: hydrating every linked query costs more than every delete check that reads them.
+  countQueriesByDatasourceId(datasourceId: string, organizationId: string, branchId?: string | null) {
+    return this.manager
+      .createQueryBuilder(DataSource, 'ds')
+      .leftJoin('ds.dataQueries', 'dq', linkedQueryOnBranch(branchId), { branchId })
+      .select('COUNT(DISTINCT ds.id)::int', 'datasources')
+      .addSelect('COUNT(dq.id)::int', 'dependent_queries')
+      .where('ds.id = :datasourceId', { datasourceId })
+      .andWhere('ds.organization_id = :organizationId', { organizationId })
+      .getRawOne<{ datasources: number; dependent_queries: number }>();
+  }
+
+  // Which of these data sources have at least one query countQueriesByDatasourceId would count.
+  async findIdsWithQueries(ids: string[], organizationId: string, branchId?: string | null): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const rows = await this.manager
+      .createQueryBuilder(DataSource, 'ds')
+      .innerJoin('ds.dataQueries', 'dq', linkedQueryOnBranch(branchId), { branchId })
+      .select('DISTINCT ds.id', 'id')
+      .where('ds.id IN (:...ids)', { ids })
+      .andWhere('ds.organization_id = :organizationId', { organizationId })
+      .getRawMany<{ id: string }>();
+    return new Set(rows.map((row) => row.id));
   }
 }

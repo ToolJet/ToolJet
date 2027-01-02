@@ -1,5 +1,5 @@
 import { UserEntity } from '@modules/app/decorators/user.decorator';
-import { AppCreateDto, AppUpdateDto } from '../dto';
+import { AppCreateDto, AppUpdateDto, UpdateAppIconDto } from '../dto';
 import { App as AppEntity } from '@entities/app.entity';
 import { VersionReleaseDto } from '../dto';
 import { AppAbility } from '@modules/app/decorators/ability.decorator';
@@ -35,7 +35,7 @@ export interface IAppsController {
     }
   ): Promise<any>;
 
-  updateIcon(user: UserEntity, app: AppEntity, icon: string): Promise<void>;
+  updateIcon(user: UserEntity, app: AppEntity, body: UpdateAppIconDto): Promise<void>;
 
   tables(user: UserEntity, app: AppEntity): Promise<{ tables: any[] }>;
 

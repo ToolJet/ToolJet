@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { server } from '@/test/msw/server';
 import config from 'config';
 import { authenticationService } from '@/_services';
+import { queryClient } from '@/_helpers/queryClient';
 import { useLicenseStore } from '../licenseStore';
 
 const accessUrl = `${config.apiUrl}/license/access`;
@@ -16,6 +17,7 @@ describe('licenseStore.fetchFeatureAccess', () => {
   let original;
   const setWorkspace = (id) => authenticationService.updateCurrentSession({ ...original, current_organization_id: id });
   beforeEach(() => {
+    queryClient.clear();
     original = authenticationService.currentSessionValue;
     useLicenseStore.setState({
       featureAccess: {},
@@ -40,6 +42,7 @@ describe('licenseStore.fetchFeatureAccess', () => {
         return HttpResponse.json({ queryLibraryEnabled: true, extra: 1 });
       })
     );
+    await queryClient.invalidateQueries(); // the answer is reused for 30s
     const refetch = useLicenseStore.getState().actions.fetchFeatureAccess();
     expect(useLicenseStore.getState()).toMatchObject({
       featureAccess: { queryLibraryEnabled: true },

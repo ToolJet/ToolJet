@@ -1,8 +1,20 @@
+import { DASHBOARD_SORTS, DashboardSort, multiSelect } from '@modules/apps/dashboard/sort';
 import { Exclude, Expose, Transform, Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
+import { IsIn, IsArray, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { DataSourceActions, FolderActions } from '../actions';
 
 export class ListDataSourcesV2QueryDto {
+  @IsOptional()
+  @IsIn(DASHBOARD_SORTS)
+  sort?: DashboardSort;
+
+  @IsOptional()
+  @Transform(({ value }) => multiSelect(value))
+  @IsArray()
+  @IsString({ each: true })
+  @Length(1, 255, { each: true })
+  kind?: string[];
+
   @IsOptional()
   @IsUUID()
   branch_id?: string;
@@ -65,4 +77,9 @@ export class ListDataSourcesV2ResponseDto {
   @Expose() total: number;
   @Expose() counts: { pinned: number; folders: number; data_sources: number };
   @Expose() folder: RefDto | null;
+}
+
+@Exclude()
+export class DataSourceKindsResponseDto {
+  @Expose() kinds: string[];
 }

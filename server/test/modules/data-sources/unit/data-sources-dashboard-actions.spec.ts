@@ -7,7 +7,6 @@ import {
   dataSourceActions,
   folderActions,
   folderVisibilityPredicate,
-  isEditCapable,
   resolveFolderAccess,
   visibleDataSourceIds,
 } from '@modules/data-sources/dashboard/actions';
@@ -80,7 +79,7 @@ describe('data sources dashboard actions', () => {
     });
   });
 
-  describe('canEditDataSource / canDeleteDataSource / isEditCapable', () => {
+  describe('canEditDataSource / canDeleteDataSource', () => {
     it('should allow edit for admin, create, all-configure or the configured id only', () => {
       const configureOne = perms({
         [MODULES.GLOBAL_DATA_SOURCE]: dataSourcePerms({ configurableDataSourceId: ['a'], usableDataSourcesId: ['b'] }),
@@ -99,21 +98,6 @@ describe('data sources dashboard actions', () => {
       expect(canDeleteDataSource(perms({ isSuperAdmin: true }))).toBe(true);
       expect(canDeleteDataSource(perms({ dataSourceDelete: true }))).toBe(true);
       expect(canDeleteDataSource(perms({ dataSourceCreate: true }))).toBe(false);
-    });
-
-    it('should treat a user with any configure grant as edit-capable, a use-only user as not', () => {
-      expect(isEditCapable(perms({ isAdmin: true }))).toBe(true);
-      expect(isEditCapable(perms({ dataSourceCreate: true }))).toBe(true);
-      expect(isEditCapable(perms({ [MODULES.GLOBAL_DATA_SOURCE]: dataSourcePerms({ isAllConfigurable: true }) }))).toBe(
-        true
-      );
-      expect(
-        isEditCapable(perms({ [MODULES.GLOBAL_DATA_SOURCE]: dataSourcePerms({ configurableDataSourceId: ['a'] }) }))
-      ).toBe(true);
-      expect(isEditCapable(perms({ [MODULES.GLOBAL_DATA_SOURCE]: dataSourcePerms({ isAllUsable: true }) }))).toBe(
-        false
-      );
-      expect(isEditCapable(perms({ dataSourceDelete: true }))).toBe(false);
     });
 
     it('should always offer pin', () => {

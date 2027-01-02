@@ -1,0 +1,6 @@
+{
+  "appChunkMarkers": [":workspaceId/database"],
+  "initialJsGzipKb": 4450,
+  "initialCssGzipKb": 76,
+  "blockingScripts": 1
+}

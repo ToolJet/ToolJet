@@ -3,8 +3,10 @@ import { DataSource, EntityManager } from 'typeorm';
 import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { DashboardService } from './dashboard.service';
-import { PinKind } from './queries';
-import { CreatePinsDto, PinRefDto, ReorderPinsDto, UnpinParamsDto } from './dto/pins.dto';
+import { insertSortedPins, lockPinScope } from '@modules/apps/dashboard/sorted-pins';
+import { assertSortAllowed } from '@modules/apps/dashboard/sort';
+import { dashboardCtes, PinKind, visibleIdsQuery } from './queries';
+import { BulkUnpinDto, CreatePinsDto, PinRefDto, ReorderPinsDto, UnpinParamsDto } from './dto/pins.dto';
 
 // Column whitelist — the only identifier interpolated into pin SQL.
 const PIN_COLUMN: Record<PinKind, 'app_id' | 'folder_id'> = { app: 'app_id', folder: 'folder_id' };
@@ -49,10 +51,34 @@ export class PinsService {
 
   async pin(user: User, dto: CreatePinsDto): Promise<void> {
     const branchId = await this.dashboardService.resolveBranchId(user, dto.branch_id);
-    const visible = await this.dashboardService.filterVisible(user, dto.resource_type, dto.resource_ids, branchId);
+    const scopes = await this.dashboardService.pinScopes(user, dto.resource_type, dto.resource_ids, branchId);
+    const { sort } = dto;
+    if (sort) {
+      for (const scope of scopes) assertSortAllowed(sort, scope.releasedOnly);
+      return dbTransactionWrap(async (manager: EntityManager) => {
+        for (const scope of scopes)
+          await insertSortedPins(
+            manager,
+            scope,
+            (p) => dashboardCtes(scope, p),
+            'apps',
+            PIN_COLUMN[dto.resource_type],
+            dto.resource_ids,
+            sort
+          );
+      });
+    }
+    const visible = new Set<string>();
+    for (const scope of scopes) {
+      const pinIds: Record<PinKind, string[]> = { app: [], folder: [] };
+      pinIds[dto.resource_type] = dto.resource_ids;
+      const query = visibleIdsQuery(scope, pinIds);
+      const rows: { id: string }[] = await this.dataSource.query(query.sql, query.params);
+      for (const row of rows) visible.add(row.id);
+    }
     const ids = dto.resource_ids.filter((id) => visible.has(id));
     if (ids.length === 0) return;
-    // ponytail: MAX+1 without a lock; concurrent pins may tie on position (ties fall through to the mode order).
+    // ponytail: MAX+1 without a lock; concurrent pins may tie on position (ties break by resource id).
     // Conflicting (already-pinned) rows leave a gap in positions; only relative order matters.
     await this.dataSource.query(
       `INSERT INTO pinned_items (user_id, branch_id, ${PIN_COLUMN[dto.resource_type]}, position)
@@ -72,6 +98,31 @@ export class PinsService {
     );
   }
 
+  // Idempotent: ids that are not pinned are ignored. No visibility check: removing your own pin never exposes anything.
+  async bulkUnpin(user: User, dto: BulkUnpinDto): Promise<void> {
+    if (dto.all === true) {
+      if (dto.resource_ids) throw new BadRequestException('Send either resource_ids or all, not both');
+      if (!dto.type) throw new BadRequestException('type is required with all');
+    } else if (!dto.resource_ids?.length) {
+      throw new BadRequestException('Send resource_ids, or all: true');
+    }
+    const branchId = await this.dashboardService.resolveBranchId(user, dto.branch_id);
+    const column = PIN_COLUMN[dto.resource_type];
+    if (dto.all === true) {
+      const table = dto.resource_type === 'app' ? 'apps' : 'folders';
+      await this.dataSource.query(
+        `DELETE FROM pinned_items p USING ${table} t
+         WHERE p.user_id = $1 AND p.branch_id = $2 AND p.${column} = t.id AND t.type = $3 AND t.organization_id = $4`,
+        [user.id, branchId, dto.type, user.organizationId]
+      );
+      return;
+    }
+    await this.dataSource.query(
+      `DELETE FROM pinned_items WHERE user_id = $1 AND branch_id = $2 AND ${column} = ANY($3::uuid[])`,
+      [user.id, branchId, dto.resource_ids]
+    );
+  }
+
   // Visibility runs outside the txn to keep row locks short: pins added meanwhile keep their slot, removed ones → 400.
   async reorder(user: User, dto: ReorderPinsDto): Promise<void> {
     const branchId = await this.dashboardService.resolveBranchId(user, dto.branch_id);
@@ -84,6 +135,7 @@ export class PinsService {
       folder: ids('folder_id'),
     });
     await dbTransactionWrap(async (manager: EntityManager) => {
+      await lockPinScope(manager, user.id, branchId);
       const current: CurrentPin[] = await manager.query(`${PINS_OF_TYPE} FOR UPDATE OF p`, params);
       const plan = planReorder(
         current.filter((pin) => visible.has(pin.app_id ?? pin.folder_id)),

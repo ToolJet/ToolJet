@@ -1,3 +1,5 @@
+import { plainToInstance } from 'class-transformer';
+import { BranchQueryDto } from './dto/pins.dto';
 import {
   Body,
   ClassSerializerInterceptor,
@@ -30,7 +32,7 @@ import {
   BulkRemoveDataSourcesDto,
   BulkResultResponseDto,
 } from './dto/bulk.dto';
-import { ListDataSourcesV2QueryDto, ListDataSourcesV2ResponseDto } from './dto/list.dto';
+import { DataSourceKindsResponseDto, ListDataSourcesV2QueryDto, ListDataSourcesV2ResponseDto } from './dto/list.dto';
 import { SaveAllDataSourceEnvironmentsDto, SaveAllDataSourceEnvironmentsQueryDto } from './dto/save-all.dto';
 
 @InitModule(MODULES.GLOBAL_DATA_SOURCE)
@@ -48,6 +50,15 @@ export class DataSourcesDashboardController {
   @Get()
   list(@User() user: UserEntity, @Query() query: ListDataSourcesV2QueryDto): Promise<ListDataSourcesV2ResponseDto> {
     return this.dashboardService.list(user, query);
+  }
+
+  @InitFeature(FEATURE_KEY.GET)
+  @UseGuards(JwtAuthGuard, FeatureAbilityGuard)
+  @Get('kinds')
+  async kinds(@User() user: UserEntity, @Query() query: BranchQueryDto): Promise<DataSourceKindsResponseDto> {
+    return plainToInstance(DataSourceKindsResponseDto, {
+      kinds: await this.dashboardService.kinds(user, query.branch_id),
+    });
   }
 
   // Bulk routes: coarse gate = listing; per-item checks run in the bulk services.

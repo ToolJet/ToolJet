@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ExpandedState, Row } from '@tanstack/react-table';
-import { Database, SearchX } from 'lucide-react';
+import { Database, SearchX, TriangleAlert } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button/Button';
 import { Separator } from '@/components/ui/Rocket/Separator/Separator';
-import Layout from '@/_ui/Layout';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
 import { subscribeLiveNotifications } from '@/_stores/notificationsStore';
 import {
@@ -15,10 +14,11 @@ import {
   canUpdateDataSource,
 } from '@/_helpers/global-datasources';
 import { useDataSourceAccessGuard } from '@/_hooks/useDataSourceAccessGuard';
+import { useIsBranchReady } from '@/_hooks/useIsBranchReady';
+import { useDataSourceSessionScope, type DataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
 import { fetchAndSetWindowTitle, pageTitles } from '@white-label/whiteLabelling';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
 import { useHeaderSearchConfig } from '@/_hooks/useHeaderSearchConfig';
-import { useIsBranchReady } from '@/_hooks/useIsBranchReady';
 import { dataSourcesQueryOptions } from '@/_services/globalDatasource.queries';
 import type { DataSourceListItem } from '@/_services/types/globalDatasource.types';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
@@ -45,43 +45,29 @@ import SortableDataSourceRow from './SortableDataSourceRow';
 
 const EMPTY_ITEMS: DataSourceListItem[] = [];
 
-const classes = { contentContainer: 'tw-h-dvh tw-flex tw-flex-col', contentBody: 'tw-pt-0' };
-
 const VIEW_ACTIONS = [
   // { label: 'Filter', icon: 'funnel' },
   // { label: 'Sort', icon: 'arrow-down-wide-narrow' },
   { id: 'collapse-folder', label: 'Collapse folders', icon: 'list-collapse' },
 ];
 
-interface TDataSourceListProps {
-  darkMode: boolean;
-  switchDarkMode: () => void;
-}
-
-export default function DataSourceList({ darkMode, switchDarkMode }: TDataSourceListProps) {
-  const [expanded, setExpanded] = useState<ExpandedState>({});
-
-  const handleCollapseFolder = () => setExpanded({});
-
-  const [currentPage, setCurrentPage] = useState(1);
-
+export default function DataSourceList() {
   useHeaderSearchConfig({ placeholder: 'Search data sources' });
-  const search = useSearchStore((state) => state.debouncedSearchQuery);
+  const search = useSearchStore((state) => state.debouncedSearchQuery.trim());
   const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
-  const isSearching = search !== '';
+  const scope = useDataSourceSessionScope();
+  const isBranchReady = useIsBranchReady();
+  const hasSession = Boolean(scope.workspaceId && scope.userId);
+  const hasAccess =
+    hasSession &&
+    Boolean(canReadDataSource() || canUpdateDataSource() || canCreateDataSource() || canDeleteDataSource());
+  useDataSourceAccessGuard(!hasSession || hasAccess);
+  const enabled = hasAccess && isBranchReady;
 
   const queryClient = useQueryClient();
-  // Same gate as the detail page: a user with no data source permission is sent home.
-  useDataSourceAccessGuard(
-    Boolean(canReadDataSource() || canUpdateDataSource() || canCreateDataSource() || canDeleteDataSource())
-  );
-
   useEffect(() => {
     fetchAndSetWindowTitle({ page: pageTitles.DATA_SOURCES });
-  }, []);
-
-  // A git pull only enqueues a job and keeps the same branch id, so refetch when its completion notification arrives.
-  useEffect(() => {
+    // A completed Git pull changes the rows on the same branch.
     const unsubscribe = subscribeLiveNotifications(
       (n: { type?: string; metadata?: { source?: string; action?: string } }) => {
         const meta = n?.metadata;
@@ -92,27 +78,42 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
         queryClient.invalidateQueries({ queryKey: ['dataSourceFolders'] });
       }
     );
-
     return () => {
       unsubscribe();
     };
   }, [queryClient]);
 
-  // A new search or branch starts from the first page.
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, branchId]);
+  return (
+    <>
+      <DataSourceListView key={hashKey([scope, branchId, search])} {...{ scope, search, branchId, enabled }} />
+      {enabled && <Dialogs key={hashKey([scope])} branchId={branchId} search={search} />}
+    </>
+  );
+}
 
-  // A search can drop folders from the page, so open folders collapse.
-  useEffect(() => {
+interface ListViewProps {
+  scope: DataSourceSessionScope;
+  search: string;
+  branchId: string | null;
+  enabled: boolean;
+}
+
+function DataSourceListView({ scope, search, branchId, enabled }: ListViewProps) {
+  const [expanded, setExpanded] = useState<ExpandedState>({});
+  const [currentPage, setCurrentPage] = useState(1);
+  const isSearching = search !== '';
+  const handleCollapseFolder = () => setExpanded({});
+  const changePage = (page: number) => {
     setExpanded({});
-  }, [search]);
-
-  const rootQueryOptions = dataSourcesQueryOptions({ pageNo: currentPage, pageSize: ROOT_PAGE_SIZE, search, branchId });
-  // A request sent before the branch resolves would load the default branch, flashing it on a feature-branch reload.
-  const isBranchReady = useIsBranchReady();
-  // `isPending` (not `isLoading`) also covers the query waiting on the branch, so the empty state doesn't flash meanwhile.
-  const { data, isPending: isLoading, dataUpdatedAt } = useQuery({ ...rootQueryOptions, enabled: isBranchReady });
+    setCurrentPage(page);
+  };
+  const rootQueryOptions = dataSourcesQueryOptions(
+    { pageNo: currentPage, pageSize: ROOT_PAGE_SIZE, search, branchId },
+    scope
+  );
+  const { data: response, isPending, isError, refetch, dataUpdatedAt } = useQuery({ ...rootQueryOptions, enabled });
+  const data = enabled && !isError ? response : undefined;
+  const isLoading = !enabled || isPending;
 
   // The header's git status tag is branch-wide; re-read it whenever the list reloads (create, edit, delete, pull).
   useEffect(() => {
@@ -139,10 +140,10 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
 
   // Selection is page-scoped, so any change to what the page shows clears it. The store outlives the page,
   // so the cleanup also clears it on leaving.
-  useEffect(() => {
+  useLayoutEffect(() => {
     clearSelection();
     return clearSelection;
-  }, [currentPage, search, branchId, clearSelection]);
+  }, [currentPage, enabled, isError, clearSelection]);
 
   const totalCount = data?.total ?? 0;
   // While loading, or searching with no match, the table (or its no-results state) stays instead of the first-run empty state.
@@ -150,22 +151,16 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
 
   // Deleting the last row of the last page leaves an empty page; fall back to the new last page.
   useEffect(() => {
-    if (!isLoading && currentPage > 1 && items.length === 0) {
+    if (data && currentPage > 1 && items.length === 0) {
       setCurrentPage(Math.max(1, Math.ceil(totalCount / ROOT_PAGE_SIZE)));
     }
-  }, [isLoading, currentPage, items.length, totalCount]);
+  }, [data, currentPage, items.length, totalCount]);
 
   // Search results still list the matching folders, so they expand too (to all their data sources).
   const getRowCanExpand = useCallback((row: Row<DataSourceListItem>) => row.original.kind === 'folder', []);
 
   return (
-    <Layout
-      showNewHeader
-      classes={classes}
-      shouldWrapContentBody={false}
-      darkMode={darkMode}
-      switchDarkMode={switchDarkMode}
-    >
+    <>
       <WorkspaceLockedBanner showNewBanner pageContext="data sources" />
 
       <main className="tw-flex tw-min-h-0 tw-flex-1 tw-flex-col tw-gap-4 tw-pt-10">
@@ -173,14 +168,22 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
           title="Data sources"
           description="Connect, organize, and manage the data sources in your workspace."
           actions={
-            <>
-              {hasItems && <AddNewDataSourceButton />}
-              <AddFolderButton />
-            </>
+            enabled && (
+              <>
+                {hasItems && <AddNewDataSourceButton />}
+                <AddFolderButton />
+              </>
+            )
           }
         />
 
-        {hasItems ? (
+        {enabled && isError ? (
+          <EmptyState title="Couldn't load data sources" icon={<TriangleAlert size={20} />}>
+            <Button variant="outline" onClick={() => refetch()}>
+              Retry
+            </Button>
+          </EmptyState>
+        ) : hasItems ? (
           <div className="tw-flex tw-flex-col tw-min-h-0 tw-flex-1 tw-gap-2.5">
             <div className="tw-mx-[4.375rem] tw-h-10 tw-flex tw-items-center tw-justify-end tw-border-0 tw-border-b tw-border-solid tw-border-border-weak">
               <div role="group" aria-label="View options" className="tw-flex tw-items-center tw-gap-1">
@@ -224,7 +227,7 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
               expanded={expanded}
               onExpandedChange={setExpanded}
               renderExpandedRow={(row) =>
-                row.original.kind === 'folder' ? <FolderChildren folder={row.original} /> : null
+                row.original.kind === 'folder' ? <FolderChildren folder={row.original} scope={scope} /> : null
               }
               scrollResetKey={currentPage}
               renderRow={(row) => <SortableDataSourceRow key={row.id} row={row} />}
@@ -250,7 +253,7 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
                   page={currentPage}
                   pageSize={ROOT_PAGE_SIZE}
                   totalCount={totalCount}
-                  onPageChange={setCurrentPage}
+                  onPageChange={changePage}
                   singularItemLabel="item"
                 />
               }
@@ -271,7 +274,6 @@ export default function DataSourceList({ darkMode, switchDarkMode }: TDataSource
           </>
         )}
       </main>
-      <Dialogs />
-    </Layout>
+    </>
   );
 }

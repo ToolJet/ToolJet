@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 // eslint-disable-next-line import/no-unresolved
 import {
   infiniteQueryOptions,
-  keepPreviousData,
   queryOptions,
   useIsMutating,
   useMutation,
@@ -60,8 +59,20 @@ export const appsV2QueryOptions = ({
   return queryOptions({
     queryKey: ['appsV2', queryParams],
     queryFn: ({ signal }) => appsService.fetchAppsV2(queryParams, { signal }),
-    // The previous page stays visible while the next one loads.
-    placeholderData: keepPreviousData,
+    // Keep rows during pagination only. Previous branch rows must never become actionable in a new scope.
+    placeholderData: (data, previousQuery) => {
+      const previous = previousQuery?.queryKey[1];
+      if (
+        previous?.appType === appType &&
+        previous.branchId === branchId &&
+        previous.folderId === folderId &&
+        previous.searchQuery === searchQuery &&
+        previous.pageSize === pageSize
+      ) {
+        return data;
+      }
+      return undefined;
+    },
   });
 };
 

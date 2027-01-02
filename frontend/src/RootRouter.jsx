@@ -6,8 +6,39 @@ import { claimChunkReload, isChunkLoadError } from '@/_helpers/chunkReloadGuard'
 // Lazy load ENTIRE APP ROUTERS (not just pages)
 // This is CRITICAL for bundle isolation - each router imports completely different code
 const McpOAuthConsent = lazy(() => import('./McpOAuth/ConsentPage'));
-const ViewerApp = lazy(() => import('./ViewerApp'));
-const MainApp = lazy(() => import('./App').then((module) => ({ default: module.App })));
+const loadViewerApp = () => import('./ViewerApp');
+const loadMainApp = () => import('./App').then((module) => ({ default: module.App }));
+const ViewerApp = lazy(loadViewerApp);
+const MainApp = lazy(loadMainApp);
+
+/**
+ * Which top-level bundle a path renders. Mirrors the <Routes> below.
+ * `pathname` is relative to the app's sub-path (the <base href>), not the host root.
+ */
+export const bundleForPath = (pathname) => {
+  if (pathname.startsWith('/mcp/consent')) return null;
+  if (pathname.startsWith('/applications/') || pathname.startsWith('/embed-apps/')) return 'viewer';
+  return 'main';
+};
+
+// The sub-path comes from <base href>, which is known before the config request returns.
+export const currentBundle = () => {
+  const base = new URL(document.baseURI).pathname;
+  const { pathname } = window.location;
+  return bundleForPath(pathname.startsWith(base) ? `/${pathname.slice(base.length)}` : pathname);
+};
+
+/**
+ * Starts downloading the bundle the current URL needs, before the config request returns and React mounts.
+ * The <Routes> below then find it already loading (import() is cached), so the bundle and the
+ * config/translation requests overlap instead of running one after another.
+ */
+export const preloadRouteBundle = () => {
+  const bundle = currentBundle();
+  // A failed preload is not an error here: the real lazy() load retries and reports it.
+  if (bundle === 'viewer') loadViewerApp().catch(() => {});
+  if (bundle === 'main') loadMainApp().catch(() => {});
+};
 
 const LoadingFallback = () => (
   <div class="load" style={{ display: 'flex' }}>

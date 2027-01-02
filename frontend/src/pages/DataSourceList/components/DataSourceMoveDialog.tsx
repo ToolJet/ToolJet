@@ -6,6 +6,7 @@ import { useMoveDataSourceToFolder } from '@/_services/globalDatasource.mutation
 import { dataSourceFolderOptionsQueryOptions, type DataSourceFolderOption } from '@/_services/globalDatasource.queries';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { useDataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
 import {
   Combobox,
   ComboboxInput,
@@ -28,7 +29,8 @@ interface DataSourceMoveFlowProps {
 
 function DataSourceMoveFlow({ target, onClose }: DataSourceMoveFlowProps) {
   const branchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
-  const { data: folders = [] } = useQuery(dataSourceFolderOptionsQueryOptions(branchId));
+  const scope = useDataSourceSessionScope();
+  const { data: folders = [] } = useQuery(dataSourceFolderOptionsQueryOptions(branchId, scope));
   const { mutate: moveToFolder, isPending: isMoving } = useMoveDataSourceToFolder();
   const [targetFolder, setTargetFolder] = useState<DataSourceFolderOption | null>(null);
 

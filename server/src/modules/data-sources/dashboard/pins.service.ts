@@ -4,8 +4,10 @@ import { User } from '@entities/user.entity';
 import { dbTransactionWrap } from '@helpers/database.helper';
 import { DATA_SOURCE_FOLDER_TYPE } from '@modules/folders/constants';
 import { DataSourcesDashboardService } from './dashboard.service';
-import { PinKind } from './queries';
-import { CreatePinsDto, PinRefDto, ReorderPinsDto, UnpinParamsDto } from './dto/pins.dto';
+import { insertSortedPins, lockPinScope } from '@modules/apps/dashboard/sorted-pins';
+import { assertSortAllowed } from '@modules/apps/dashboard/sort';
+import { dashboardCtes, PinKind, visibleIdsQuery } from './queries';
+import { BulkUnpinDto, CreatePinsDto, PinRefDto, ReorderPinsDto, UnpinParamsDto } from './dto/pins.dto';
 
 // Column whitelist — the only identifier interpolated into pin SQL.
 const PIN_COLUMN: Record<PinKind, 'data_source_id' | 'folder_id'> = {
@@ -55,10 +57,28 @@ export class DataSourcesPinsService {
   ) {}
 
   async pin(user: User, dto: CreatePinsDto): Promise<void> {
-    const branchId = await this.dashboardService.resolveBranchId(user, dto.branch_id);
-    const pinIds = { data_source: [], folder: [] } as Record<PinKind, string[]>;
+    const { scope, permissions } = await this.dashboardService.resolveScope(user, dto.branch_id);
+    const { branchId } = scope;
+    const { sort } = dto;
+    if (sort) {
+      assertSortAllowed(sort, permissions.isEndUser);
+      return dbTransactionWrap((manager: EntityManager) =>
+        insertSortedPins(
+          manager,
+          scope,
+          (p) => dashboardCtes(scope, p),
+          'data_sources',
+          PIN_COLUMN[dto.resource_type],
+          dto.resource_ids,
+          sort
+        )
+      );
+    }
+    const pinIds: Record<PinKind, string[]> = { data_source: [], folder: [] };
     pinIds[dto.resource_type] = dto.resource_ids;
-    const visible = await this.dashboardService.visibleIds(user, branchId, pinIds);
+    const query = visibleIdsQuery(scope, pinIds);
+    const rows: { id: string }[] = await this.dataSource.query(query.sql, query.params);
+    const visible = new Set(rows.map((row) => row.id));
     const ids = dto.resource_ids.filter((id) => visible.has(id));
     if (ids.length === 0) return;
     // Conflicting (already-pinned) rows leave a gap in positions; only relative order matters.
@@ -80,6 +100,35 @@ export class DataSourcesPinsService {
     );
   }
 
+  // Idempotent: ids that are not pinned are ignored. `all` clears this dashboard's pins of the type only;
+  // app and app-folder pins in the same table are never touched.
+  async bulkUnpin(user: User, dto: BulkUnpinDto): Promise<void> {
+    if (dto.all === true) {
+      if (dto.resource_ids) throw new BadRequestException('Send either resource_ids or all, not both');
+    } else if (!dto.resource_ids?.length) {
+      throw new BadRequestException('Send resource_ids, or all: true');
+    }
+    const branchId = await this.dashboardService.resolveBranchId(user, dto.branch_id);
+    const column = PIN_COLUMN[dto.resource_type];
+    if (dto.all === true) {
+      // Data sources are scoped by the row's own column; folders by the folder's type.
+      await this.dataSource.query(
+        dto.resource_type === 'data_source'
+          ? `DELETE FROM pinned_items WHERE user_id = $1 AND branch_id = $2 AND data_source_id IS NOT NULL`
+          : `DELETE FROM pinned_items p USING folders f
+             WHERE p.user_id = $1 AND p.branch_id = $2 AND p.folder_id = f.id AND f.type = $3 AND f.organization_id = $4`,
+        dto.resource_type === 'data_source'
+          ? [user.id, branchId]
+          : [user.id, branchId, DATA_SOURCE_FOLDER_TYPE, user.organizationId]
+      );
+      return;
+    }
+    await this.dataSource.query(
+      `DELETE FROM pinned_items WHERE user_id = $1 AND branch_id = $2 AND ${column} = ANY($3::uuid[])`,
+      [user.id, branchId, dto.resource_ids]
+    );
+  }
+
   // Visibility runs outside the txn to keep row locks short: pins added meanwhile keep their slot, removed ones → 400.
   async reorder(user: User, dto: ReorderPinsDto): Promise<void> {
     const branchId = await this.dashboardService.resolveBranchId(user, dto.branch_id);
@@ -92,6 +141,7 @@ export class DataSourcesPinsService {
       folder: ids('folder_id'),
     });
     await dbTransactionWrap(async (manager: EntityManager) => {
+      await lockPinScope(manager, user.id, branchId);
       const current: CurrentPin[] = await manager.query(`${PINS_OF_DATA_SOURCE_PAGE} FOR UPDATE OF p`, params);
       const plan = planReorder(
         current.filter((pin) => visible.has(pin.data_source_id ?? pin.folder_id)),

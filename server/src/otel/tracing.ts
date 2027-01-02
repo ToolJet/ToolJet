@@ -1,3 +1,4 @@
+import { countDashboardQuery, initializeDashboardMetrics } from './dashboard-metrics';
 import { isLlmKeyRequest, sanitizeTraceObject as sanitizeObject } from './sanitize';
 import { CompositePropagator, W3CTraceContextPropagator, W3CBaggagePropagator } from '@opentelemetry/core';
 import { getWorkspaceLabel, getWorkspaceNameLabel } from './org-plan-cache';
@@ -124,6 +125,7 @@ function createSDK(): NodeSDK {
           }
         },
         requestHook: (span: Span, requestInfo: any) => {
+          countDashboardQuery();
           // Add query execution context
           if (requestInfo?.query) {
             // Truncate very long queries for better readability
@@ -514,6 +516,7 @@ export const startOpenTelemetry = async (): Promise<void> => {
 
     await sdk.start();
     initializeCustomMetrics();
+    initializeDashboardMetrics();
 
     // Initialize audit log metrics
     const { initializeAuditLogMetrics } = await import('./audit-metrics');

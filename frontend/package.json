@@ -335,6 +335,7 @@
     "build:webpack": "webpack --mode=production && cp -a ./assets/. ./build/assets/",
     "build:cloud": "rspack build --mode=production && cp -a ./assets/. ./build/assets/ && rm -rf ./build/assets/libs/pyodide-0.23.2",
     "build:cloud:webpack": "webpack --mode=production && cp -a ./assets/. ./build/assets/ && rm -rf ./build/assets/libs/pyodide-0.23.2",
+    "check:bundle-budget": "node scripts/check-bundle-budget.js",
     "analyze": "ANALYZE=true NODE_ENV=production rspack build --mode=production",
     "analyze:static": "ANALYZE=true ANALYZER_MODE=static NODE_ENV=production rspack build --mode=production",
     "analyze:webpack": "ANALYZE=true webpack --mode=production",

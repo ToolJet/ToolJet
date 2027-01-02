@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
+import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner';
 import { App } from '@entities/app.entity';
 import { AppVersion, AppVersionStatus, AppVersionType } from '@entities/app_version.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
@@ -48,6 +49,42 @@ describe('DashboardAppsController', () => {
       const admin = await createAdmin(nestApp, 'dash-list-400@tooljet.io');
       for (const query of [{ type: 'front-end', page: 0 }, { type: 'front-end', page_size: 51 }, {}]) {
         expect((await list(nestApp, admin.cookie, admin.workspace.id, query)).statusCode).toBe(400);
+      }
+    });
+
+    it('should fetch rows and totals together with a fixed number of enrichment reads', async () => {
+      const admin = await createAdmin(nestApp, 'dash-list-query-count@tooljet.io');
+      for (let i = 0; i < 10; i++) {
+        await seedDashboardApp(nestApp, { user: admin.user, name: `Batch ${i}`, released: true });
+      }
+      const executions = jest.spyOn(PostgresQueryRunner.prototype, 'query');
+      try {
+        const measure = async (pageSize: number) => {
+          executions.mockClear();
+          const res = await list(nestApp, admin.cookie, admin.workspace.id, {
+            type: 'front-end',
+            page_size: pageSize,
+          }).expect(200);
+          expect(res.body.items).toHaveLength(pageSize);
+          expect(res.body.total).toBe(10);
+          const sql = executions.mock.calls.map(([query]) => query);
+          // Ownership and visibility only need IDs. Sorting or hydrating these workspace-wide reads is expensive.
+          const idReads = sql.filter((query) => /^SELECT .* FROM "apps" /i.test(query));
+          expect(idReads).toHaveLength(2);
+          for (const query of idReads) {
+            expect(query).toMatch(/^SELECT "[^"]+"\."id" AS "id" FROM/i);
+            expect(query).not.toMatch(/ORDER BY/i);
+          }
+          // Both listing and counting need the version and membership tables. They must share a single statement.
+          expect(sql.filter((query) => /\bapp_versions\b/i.test(query) && /\bfolder_apps\b/i.test(query))).toHaveLength(
+            1
+          );
+          return sql.filter((query) => /FROM "?(app_versions|users|folders)"? /i.test(query)).length;
+        };
+        const one = await measure(1);
+        expect(await measure(10)).toBe(one);
+      } finally {
+        executions.mockRestore();
       }
     });
 
@@ -147,18 +184,24 @@ describe('DashboardAppsController', () => {
       }
     });
 
-    it('should order a builder’s rows by their own last edit, untouched rows last by name', async () => {
+    it('should order a builder’s rows by their own last view, untouched rows last by name', async () => {
       const admin = await createAdmin(nestApp, 'dash-list-order@tooljet.io');
       const branch = await resolveOrSeedDefaultBranch(admin.workspace.id);
       const { app: a } = await seedDashboardApp(nestApp, { user: admin.user, name: 'A untouched' });
       const { app: b } = await seedDashboardApp(nestApp, { user: admin.user, name: 'B old edit' });
       const { app: c } = await seedDashboardApp(nestApp, { user: admin.user, name: 'C new edit' });
-      await seedActivity(admin.user.id, b.id, branch.id, { lastEditedAt: new Date('2026-01-01') });
-      await seedActivity(admin.user.id, c.id, branch.id, { lastEditedAt: new Date('2026-06-01') });
+      await seedActivity(admin.user.id, b.id, branch.id, {
+        lastViewedAt: new Date('2026-09-01'),
+        lastEditedAt: new Date('2026-01-01'),
+      });
+      await seedActivity(admin.user.id, c.id, branch.id, {
+        lastViewedAt: new Date('2026-07-01'),
+        lastEditedAt: new Date('2026-06-01'),
+      });
 
       const res = await list(nestApp, admin.cookie, admin.workspace.id, { type: 'front-end' });
 
-      expect(res.body.items.map((i: { id: string }) => i.id)).toEqual([c.id, b.id, a.id]);
+      expect(res.body.items.map((i: { id: string }) => i.id)).toEqual([b.id, c.id, a.id]);
       expect(res.body.items[0]).toMatchObject({ modified_by: { id: admin.user.id } });
       expect(res.body.items[2]).toMatchObject({ modified_by: null });
     });
@@ -327,6 +370,18 @@ describe('DashboardAppsController', () => {
         ],
       });
       expect(p2.body.items).toHaveLength(1);
+      const pastEnd = await list(nestApp, admin.cookie, admin.workspace.id, {
+        type: 'front-end',
+        folder_id: folder.id,
+        page_size: 2,
+        page: 3,
+      });
+      expect(pastEnd.body).toMatchObject({
+        items: [],
+        folder: { id: folder.id, name: 'HR' },
+        total: 3,
+        counts: p1.body.counts,
+      });
     });
 
     it('should put the folder’s pinned apps first by position, counted only in counts.pinned', async () => {
@@ -471,9 +526,9 @@ describe('DashboardAppsController', () => {
         folder: newer,
       });
       const { app: stray } = await seedDashboardApp(nestApp, { user: admin.user, name: 'Report stray' });
-      await seedActivity(admin.user.id, stray.id, branch.id, { lastEditedAt: new Date('2026-09-01') });
-      await seedActivity(admin.user.id, inNewer.id, branch.id, { lastEditedAt: new Date('2026-06-01') });
-      await seedActivity(admin.user.id, inOlder.id, branch.id, { lastEditedAt: new Date('2026-01-01') });
+      await seedActivity(admin.user.id, stray.id, branch.id, { lastViewedAt: new Date('2026-09-01') });
+      await seedActivity(admin.user.id, inNewer.id, branch.id, { lastViewedAt: new Date('2026-06-01') });
+      await seedActivity(admin.user.id, inOlder.id, branch.id, { lastViewedAt: new Date('2026-01-01') });
 
       const res = await list(nestApp, admin.cookie, admin.workspace.id, { type: 'front-end', search: 'report' });
 
@@ -496,6 +551,7 @@ describe('DashboardAppsController', () => {
       expect(ids(p2)).toHaveLength(1);
       expect([...ids(p1), ...ids(p2)].sort()).toEqual(apps.map((app) => app.id).sort());
       expect(p2.body).toMatchObject({ total: 4, page: 2 });
+      expect((await page(3)).body).toMatchObject({ total: 4, page: 3, items: [], counts: p1.body.counts });
     });
   });
 });

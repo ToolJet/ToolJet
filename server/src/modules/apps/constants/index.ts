@@ -23,7 +23,31 @@ export enum APP_TYPES {
 
 export const APPS_PAGE_SIZE = 9;
 
+// Names, not hex: the dashboard maps each to a theme token (`--list-icon-<name>`).
+export const APP_ICON_COLORS = ['purple', 'green', 'indigo', 'yellow', 'pink', 'blue', 'red'] as const;
+export type AppIconColor = (typeof APP_ICON_COLORS)[number];
+
 export enum LayoutDimensionUnits {
   COUNT = 'count',
   PERCENT = 'percent',
 }
+
+// The icons new apps rotate through (lucide names), in the order product picked them.
+export const APP_ICONS = [
+  'blocks',
+  'briefcase-business',
+  'file-text',
+  'layers',
+  'folder-up',
+  'grid-2x2',
+  'store',
+  'send',
+  'rows-3',
+  'globe',
+  'share-2',
+  'shield-check',
+  'sun',
+  'table-2',
+  'house',
+  'grip-vertical',
+] as const;

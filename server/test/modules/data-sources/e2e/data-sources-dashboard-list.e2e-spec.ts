@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { DataSource } from '@entities/data_source.entity';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
+import { FolderDataSource } from '@entities/folder_data_source.entity';
 import { Folder } from '@entities/folder.entity';
 import { User } from '@entities/user.entity';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
@@ -215,7 +216,7 @@ describe('DataSourcesDashboardController', () => {
   });
 
   describe('GET /api/v2/data-sources | Order', () => {
-    it('should order an edit-capable user by their own last edit, untouched rows last', async () => {
+    it('should order a builder by their own last view, untouched rows last', async () => {
       const admin = await createAdmin(nestApp, 'data-source-dash-order-edit@tooljet.io');
       const org = admin.workspace.id;
       const branch = await resolveOrSeedDefaultBranch(org);
@@ -236,12 +237,12 @@ describe('DataSourcesDashboardController', () => {
 
       const res = await list(nestApp, admin.cookie, org);
 
-      expect(ids(res.body)).toEqual([recent.id, old.id, untouched.id, viewed.id]);
-      expect(res.body.items[0]).toMatchObject({
+      expect(ids(res.body)).toEqual([viewed.id, untouched.id, old.id, recent.id]);
+      expect(res.body.items[3]).toMatchObject({
         modified_by: { id: admin.user.id, name: 'test test' },
         last_modified_at: new Date('2026-06-01').toISOString(),
       });
-      expect(res.body.items[3]).toMatchObject({
+      expect(res.body.items[0]).toMatchObject({
         modified_by: null,
         last_viewed_at: new Date('2026-09-01').toISOString(),
       });
@@ -298,6 +299,58 @@ describe('DataSourcesDashboardController', () => {
       expect(ids(page1.body)).toEqual([seeded[21].id, ...seeded.slice(0, 19).map((d) => d.id)]);
       expect(page1.body.items[1]).toMatchObject({ folder: { id: folder.id, name: 'Warehouse' }, pinned: false });
       expect(ids(page2.body)).toEqual([seeded[19].id, seeded[20].id]);
+    });
+
+    it('should list branch members with default-version fallback and keep folder access when kind filtering hides them', async () => {
+      const admin = await createAdmin(nestApp, 'data-source-dash-branch-folder@tooljet.io');
+      const org = admin.workspace.id;
+      const viewer = await createEndUser(nestApp, 'data-source-dash-branch-folder-viewer@tooljet.io', {
+        workspace: admin.workspace,
+      });
+      const feature = await saveEntity(WorkspaceBranch, {
+        organizationId: org,
+        name: 'folder-feature',
+      } as WorkspaceBranch);
+      const folder = await dataSourceFolder(org, 'Branch folder');
+      const { dataSource: inherited } = await seedDashboardDataSource(nestApp, {
+        organizationId: org,
+        name: 'Inherited',
+        kind: 'postgresql',
+      });
+      const { dataSource: deleted } = await seedDashboardDataSource(nestApp, {
+        organizationId: org,
+        name: 'Deleted on feature',
+      });
+      await seedDashboardDataSource(nestApp, { organizationId: org, name: 'Default membership', folder });
+      await saveEntity(DataSourceVersion, {
+        dataSourceId: deleted.id,
+        branchId: feature.id,
+        name: 'Deleted on feature',
+        isActive: false,
+      } as DataSourceVersion);
+      for (const dataSource of [inherited, deleted]) {
+        await saveEntity(FolderDataSource, {
+          dataSourceId: dataSource.id,
+          folderId: folder.id,
+          branchId: feature.id,
+        } as FolderDataSource);
+      }
+
+      const query = { folder_id: folder.id, branch_id: feature.id };
+      const open = await list(nestApp, admin.cookie, org, query).expect(200);
+      expect(open.body).toMatchObject({
+        total: 1,
+        folder: { id: folder.id, name: folder.name },
+        items: [{ id: inherited.id, name: 'Inherited' }],
+      });
+
+      grantDataSources(viewer.user, { use: [inherited.id] });
+      const filtered = await list(nestApp, viewer.cookie, org, { ...query, kind: 'restapi' }).expect(200);
+      expect(filtered.body).toMatchObject({
+        total: 0,
+        folder: { id: folder.id, name: folder.name },
+        items: [],
+      });
     });
 
     it('should 404 for a folder the user cannot see', async () => {
@@ -535,6 +588,7 @@ describe('DataSourcesDashboardController', () => {
         userId: admin.user.id,
         dataSourceId: ownEdit.id,
         branchId: feature.id,
+        lastViewedAt: new Date('2026-02-01'),
         lastEditedAt: new Date('2026-01-01'),
       });
 

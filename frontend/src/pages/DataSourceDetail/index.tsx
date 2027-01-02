@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { BreadCrumbContext } from '@/App/BreadCrumbContext';
 import { appendBranchName } from '@/_helpers/active-branch';
@@ -29,13 +30,11 @@ import {
   type DataSourcePageHeaderContext,
 } from '@/modules/dataSources/components/DataSourceManager/DataSourceManager';
 import { fetchAndSetWindowTitle, pageTitles } from '@white-label/whiteLabelling';
-import Layout from '@/_ui/Layout';
 
 import DataSourceDetailHeader from './components/DataSourceDetailHeader';
 
 interface DataSourceDetailProps {
   darkMode: boolean;
-  switchDarkMode: () => void;
 }
 
 interface LiveNotification {
@@ -56,8 +55,6 @@ interface BranchStoreState {
 interface BreadCrumbContextValue {
   updateSidebarNAV?: (name: string) => void;
 }
-
-const classes = { contentContainer: 'tw-h-dvh tw-flex tw-flex-col', contentBody: 'tw-pt-0' };
 
 // The list endpoint returns `connection_limit`; the form reads `connectionLimit`.
 function withConnectionLimit(dataSource: DataSourceManagerDataSource): DataSourceManagerDataSource {
@@ -84,9 +81,10 @@ function useIsWorkspaceBranchLocked() {
   return isBranchLockedOnDefault || Boolean(isGitSyncConfigured && isGitSyncLicenseInvalid(licenseFeatureAccess));
 }
 
-export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourceDetailProps) {
+export default function DataSourceDetail({ darkMode }: DataSourceDetailProps) {
   const { selectedId: dataSourceId } = useParams<{ selectedId: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { updateSidebarNAV } = useContext(BreadCrumbContext) as BreadCrumbContextValue;
 
   const [dataSource, setDataSource] = useState<DataSourceManagerDataSource | null>(null);
@@ -214,13 +212,7 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
   );
 
   return (
-    <Layout
-      showNewHeader
-      classes={classes}
-      shouldWrapContentBody={false}
-      darkMode={darkMode}
-      switchDarkMode={switchDarkMode}
-    >
+    <>
       <main className="tw-flex tw-min-h-0 tw-flex-1 tw-flex-col">
         <WorkspaceLockedBanner pageContext="data sources" />
 
@@ -233,8 +225,9 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
             selectedDataSource={dataSource}
             darkMode={darkMode}
             hideModal={reloadDataSource}
-            // No-op: the form calls `hideModal` right before this, which already reloads.
-            dataSourcesChanged={() => {}}
+            // Fires on a successful save. `hideModal`, called right before, already reloads this page; the list's
+            // cached pages are dropped so it can't show the old values on the way back.
+            dataSourcesChanged={() => queryClient.removeQueries({ queryKey: ['dataSourcesV2'] })}
             environments={environments}
             currentEnvironment={currentEnvironment}
             environmentChanged={handleEnvironmentChange}
@@ -250,6 +243,6 @@ export default function DataSourceDetail({ darkMode, switchDarkMode }: DataSourc
           </div>
         )}
       </main>
-    </Layout>
+    </>
   );
 }

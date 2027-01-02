@@ -28,10 +28,14 @@ export class BulkFolderDeleteService {
 
     const plans: FolderPlan[] = [];
     const blockedIds: string[] = [];
+    const folders = await this.dataSource.manager
+      .createQueryBuilder(Folder, 'folder')
+      .where('folder.organization_id = :organizationId', { organizationId: user.organizationId })
+      .andWhere('folder.id = ANY(:ids::uuid[])', { ids: dto.folder_ids })
+      .getMany();
+    const byId = new Map(folders.map((folder) => [folder.id, folder]));
     for (const id of dto.folder_ids) {
-      const folder = await this.dataSource.manager.findOne(Folder, {
-        where: { id, organizationId: user.organizationId },
-      });
+      const folder = byId.get(id.toLowerCase());
       if (folder && folder.type === dto.type && (await this.passesFolderChecks(user, folder))) {
         plans.push({ folder, toDelete: [] });
       } else {
@@ -39,23 +43,26 @@ export class BulkFolderDeleteService {
       }
     }
 
+    if (blockedIds.length) return bulkResult(blockedIds);
+
     if (withApps) {
-      for (const plan of plans) {
-        const rows: { app_id: string }[] = await this.dataSource.query(
-          `SELECT DISTINCT app_id FROM folder_apps WHERE folder_id = $1`,
-          [plan.folder.id]
-        );
-        for (const { app_id } of rows) {
-          const app = await this.appsRepository.findById(app_id, user.organizationId, undefined, dto.branch_id);
-          if (!app) continue;
-          if (await this.bulkDeleteService.canDelete(user, permissions, dto.type, app, dto.branch_id)) {
-            plan.toDelete.push(app);
-          }
+      const rows: { folder_id: string; app_id: string }[] = await this.dataSource.query(
+        'SELECT DISTINCT folder_id, app_id FROM folder_apps WHERE folder_id = ANY($1::uuid[])',
+        [dto.folder_ids]
+      );
+      const apps = await this.appsRepository.findForBulkDelete(
+        [...new Set(rows.map((row) => row.app_id))],
+        user.organizationId,
+        dto.branch_id
+      );
+      const plansById = new Map(plans.map((plan) => [plan.folder.id, plan]));
+      for (const row of rows) {
+        const app = apps.get(row.app_id);
+        if (app && (await this.bulkDeleteService.canDelete(user, permissions, dto.type, app, dto.branch_id))) {
+          plansById.get(row.folder_id).toDelete.push(app);
         }
       }
     }
-
-    if (blockedIds.length) return bulkResult(blockedIds);
 
     const refused: string[] = [];
     for (const plan of plans) {

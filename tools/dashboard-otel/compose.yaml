@@ -1,0 +1,33 @@
+name: tooljet-dashboard-otel
+services:
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.115.1
+    command: ["--config=/conf/collector.yaml"]
+    volumes: ["./collector.yaml:/conf/collector.yaml:ro"]
+    ports: ["127.0.0.1:4318:4318"]
+    depends_on: [tempo]
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=6h"]
+    volumes: ["./prometheus.yaml:/etc/prometheus/prometheus.yml:ro"]
+  tempo:
+    image: grafana/tempo:2.6.1
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes: ["./tempo.yaml:/etc/tempo.yaml:ro"]
+  grafana:
+    image: grafana/grafana:11.4.0
+    ports: ["127.0.0.1:3300:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/dashboard.json
+    volumes:
+      - ./datasources.yaml:/etc/grafana/provisioning/datasources/tooljet.yaml:ro
+      - ./provider.yaml:/etc/grafana/provisioning/dashboards/tooljet.yaml:ro
+      - ./dashboard.json:/dashboards/dashboard.json:ro
+    depends_on: [prometheus, tempo]

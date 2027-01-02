@@ -9,6 +9,7 @@ let webVitalDurationHistogram: Histogram;
 let webVitalScoreHistogram: Histogram;
 let appLoadDurationHistogram: Histogram;
 let appLoadFailureCounter: Counter;
+let dashboardReady: Histogram;
 
 let initialized = false;
 
@@ -48,6 +49,12 @@ export const initializeFrontendMetrics = () => {
     unit: '1',
   });
 
+  dashboardReady = frontendMeter.createHistogram(METRIC.DASHBOARD_READY, {
+    description: 'Dashboard view activation to commit with current results, including empty results',
+    unit: 's',
+    advice: { explicitBucketBoundaries: [...BUCKETS_SECONDS.DASHBOARD] },
+  });
+
   initialized = true;
 
   if (process.env.OTEL_LOG_LEVEL === 'debug') {
@@ -55,7 +62,13 @@ export const initializeFrontendMetrics = () => {
   }
 };
 
-export type FrontendMetricEventType = 'js_error' | 'widget_error' | 'web_vital' | 'app_load' | 'app_load_failure';
+export type FrontendMetricEventType =
+  | 'js_error'
+  | 'widget_error'
+  | 'web_vital'
+  | 'app_load'
+  | 'app_load_failure'
+  | 'dashboard_ready';
 
 export interface FrontendMetricEvent {
   type: FrontendMetricEventType;
@@ -87,6 +100,22 @@ export const recordFrontendMetricsBatch = (
 
   for (const event of batch.events) {
     try {
+      if (event.type === 'dashboard_ready') {
+        const { resource, mode, source } = event.attrs ?? {};
+        if (
+          isUsableDuration(event.value) &&
+          (resource === 'front-end' || resource === 'module' || resource === 'workflow') &&
+          (mode === 'root' || mode === 'search' || mode === 'folder') &&
+          (source === 'cached' || source === 'waited')
+        ) {
+          dashboardReady.record(event.value / MS_PER_SECOND, {
+            [ATTR.DASHBOARD_RESOURCE]: resource,
+            [ATTR.DASHBOARD_MODE]: mode,
+            [ATTR.DASHBOARD_SOURCE]: source,
+          });
+        }
+        continue;
+      }
       // Platform-context events are platform health, never bucketed — only app-scoped metrics gate
       const isPlatformContext = event.attrs?.['app.context'] === 'platform';
 

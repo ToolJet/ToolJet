@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useQuery } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
@@ -7,6 +7,7 @@ import { globalDatasourceService } from '@/_services/globalDatasource.service';
 import { useDeleteDataSource } from '@/_services/globalDatasource.mutations';
 import { useDataSourcesDashboardStore } from '@/_stores/dataSourcesDashboardStore';
 import { useWorkspaceBranchesStore } from '@/_stores/workspaceBranchesStore';
+import { useDataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
 import ActionDialog from '@/pages/AppsDashboard/components/ActionDialog';
 import type { IDataSourceDeleteTarget } from '@/_stores/types/dataSourcesDashboardStore';
 import type { IWorkspaceBranchesStore } from '@/_stores/types/workspaceBranchesStore';
@@ -25,16 +26,26 @@ function DataSourceDeleteFlow({ target, onClose }: DataSourceDeleteFlowProps) {
     if (!state.isInitialized || !state.orgGitConfig) return false;
     return Boolean(state.orgGitConfig.is_branching_enabled);
   });
+  const activeBranchId = useWorkspaceBranchesStore((state: IWorkspaceBranchesStore) => state.activeBranchId);
+  const scope = useDataSourceSessionScope();
+  // Fixed on mount: a confirmation belongs to the branch it was opened on.
+  const [targetBranchId] = useState(activeBranchId);
   const { mutate: deleteDataSource, isPending: isDeleting } = useDeleteDataSource();
+  const branchChanged = targetBranchId !== activeBranchId;
 
   const { data, error } = useQuery({
-    queryKey: ['dataSourceDependentQueries', target.id],
+    queryKey: ['dataSourceDependentQueries', { ...scope, branchId: targetBranchId, dataSourceId: target.id }],
     queryFn: () =>
       globalDatasourceService.getQueriesLinkedToDatasource(target.id) as Promise<{ dependent_queries?: unknown }>,
+    enabled: !branchChanged,
     // Queries can be added any time, so each open asks again.
     gcTime: 0,
     retry: false,
   });
+
+  useEffect(() => {
+    if (branchChanged) onClose();
+  }, [branchChanged, onClose]);
 
   useEffect(() => {
     if (!error) return;
@@ -43,7 +54,7 @@ function DataSourceDeleteFlow({ target, onClose }: DataSourceDeleteFlowProps) {
   }, [error, onClose]);
 
   // Still checking for dependent queries.
-  if (!data) return null;
+  if (branchChanged || !data || error) return null;
 
   if (data.dependent_queries) {
     return (

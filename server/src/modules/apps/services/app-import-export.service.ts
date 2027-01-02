@@ -4,6 +4,7 @@ import {
   lockCarriedLibraryPins,
   withLibraryImportLocks,
 } from '@modules/query-library/locking';
+import { normalizeAppIcon, sanitizeIconColor } from '../icon-defaults';
 import { assertImportedVariableDefinitions } from '@helpers/import-variable-validation.helper';
 import {
   BadRequestException,
@@ -874,12 +875,14 @@ export class AppImportExportService {
         if ((primary as any).appName != null) appToExport.name = (primary as any).appName;
         if ((primary as any).slug != null) appToExport.slug = (primary as any).slug;
         if ((primary as any).icon != null) appToExport.icon = (primary as any).icon;
+        if ((primary as any).iconColor != null) Object.assign(appToExport, { iconColor: (primary as any).iconColor });
         if ((primary as any).isPublic != null) appToExport.isPublic = (primary as any).isPublic;
       }
       for (const v of appVersions) {
         delete (v as any).appName;
         delete (v as any).slug;
         delete (v as any).icon;
+        delete (v as any).iconColor;
         delete (v as any).isPublic;
       }
 
@@ -2022,7 +2025,8 @@ export class AppImportExportService {
       // see the reuse-unless-taken check in createAppVersionsForImportedApp.
       (importedApp as any).__importMetadata = {
         appName: appParams.name || null,
-        icon: appParams.icon || null,
+        icon: normalizeAppIcon(appParams.icon) || null,
+        iconColor: sanitizeIconColor(appParams.iconColor),
         isPublic: appParams.type !== APP_TYPES.WORKFLOW && (appParams.isPublic ?? false),
         slug: appParams.slug || null,
       };
@@ -4194,7 +4198,8 @@ export class AppImportExportService {
           }),
           slug: resolvedSlug,
           appName: resolvedAppName,
-          icon: appVersion.icon ?? importMeta?.icon ?? null,
+          icon: normalizeAppIcon(appVersion.icon) ?? importMeta?.icon ?? null,
+          iconColor: sanitizeIconColor(appVersion.iconColor) ?? importMeta?.iconColor ?? null,
           isPublic: importedApp.type !== APP_TYPES.WORKFLOW && (appVersion.isPublic ?? importMeta?.isPublic ?? false),
           // Branch-scoped, and NOT stripped from the version rows on export (unlike the four
           // above) because it is genuinely per-version state rather than app metadata.
@@ -4452,6 +4457,7 @@ export class AppImportExportService {
         slug: importedApp.id,
         appName: importMeta.appName,
         icon: importMeta.icon,
+        iconColor: importMeta.iconColor ?? null,
         isPublic: importMeta.isPublic,
       }),
     });

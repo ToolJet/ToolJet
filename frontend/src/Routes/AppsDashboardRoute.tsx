@@ -1,9 +1,9 @@
 import React, { Suspense } from 'react';
-import { Outlet, useMatch } from 'react-router-dom';
+import { useLocation, useMatch } from 'react-router-dom';
 
 import { useMobileRouteGuard } from '@/_hooks/useMobileRouteGuard';
 import { TJLoader } from '@/_ui/TJLoader';
-import Layout from '@/_ui/Layout';
+import LayoutRouteWrapper from '@/_ui/Layout/LayoutRouteWrapper';
 
 import { PrivateRoute } from './PrivateRoute';
 import { MobileEmptyState } from './MobileBlock';
@@ -15,12 +15,17 @@ interface IAppsDashboardRouteProps {
   switchDarkMode: () => void;
 }
 
-const classes = { contentContainer: 'tw-h-dvh tw-flex tw-flex-col', contentBody: 'tw-pt-0' };
+const dashboardClasses = { contentContainer: 'tw-h-dvh tw-flex tw-flex-col', contentBody: 'tw-pt-0' };
+
+// The database page scrolls inside the default content body; every other page here owns its full-height layout.
+const usesDefaultContentBody = (pathname: string) => pathname.endsWith('/database');
 
 export default function AppsDashboardRoute({ darkMode, switchDarkMode }: IAppsDashboardRouteProps) {
   const { isMobile: isMobileView } = useMobileRouteGuard();
 
   const isAppsDashboard = useMatch('/:workspaceId');
+  const { pathname } = useLocation();
+  const defaultContentBody = usesDefaultContentBody(pathname);
 
   return (
     <PrivateRoute>
@@ -33,15 +38,13 @@ export default function AppsDashboardRoute({ darkMode, switchDarkMode }: IAppsDa
           <MobileEmptyState darkMode={darkMode} />
         )
       ) : (
-        <Layout
+        <LayoutRouteWrapper
           showNewHeader
-          classes={classes}
-          shouldWrapContentBody={false}
+          classes={defaultContentBody ? undefined : dashboardClasses}
+          shouldWrapContentBody={defaultContentBody}
           darkMode={darkMode}
           switchDarkMode={switchDarkMode}
-        >
-          <Outlet />
-        </Layout>
+        />
       )}
     </PrivateRoute>
   );

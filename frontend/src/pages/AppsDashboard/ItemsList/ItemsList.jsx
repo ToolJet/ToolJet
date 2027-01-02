@@ -43,8 +43,7 @@ const EMPTY_ITEMS = [];
 export default function ItemsList({ appType }) {
   // Same params as `index.tsx` and the grid, so this reads their cache entry rather than sending another request.
   const { data, isPending: isLoading } = useRootAppsQuery(appType);
-  const searchQuery = useSearchStore((state) => state.debouncedSearchQuery);
-  const isSearching = searchQuery.trim() !== '';
+  const isSearching = useSearchStore((state) => state.debouncedSearchQuery.trim() !== '');
   const responseItems = data?.items ?? EMPTY_ITEMS;
   // Search has no Pinned group: every matching app (stray and nested) comes first, folders last.
   const items = useMemo(
@@ -66,17 +65,12 @@ export default function ItemsList({ appType }) {
   const { sort, filters, setSort, toggleFilter, clearFilters } = useListQueryParams();
 
   // An empty workspace never reaches here: `index.tsx` shows its empty state instead.
-  const hasNoMatches = !isLoading && (data?.total ?? 0) === 0 && searchQuery.trim() !== '';
+  const hasNoMatches = !isLoading && (data?.total ?? 0) === 0 && isSearching;
 
-  // A search can drop folders from the page, so open folders collapse.
-  useEffect(() => {
-    setExpanded({});
-  }, [searchQuery, appType, setExpanded]);
-
-  // Selection is page-scoped, so any change to what the page shows clears it.
+  // Scope changes reset selection and expansion together in resetPagination.
   useEffect(() => {
     clearSelection();
-  }, [currentPage, searchQuery, appType, clearSelection]);
+  }, [currentPage, clearSelection]);
 
   // Memoized so the table options stay stable between renders.
   const tableMeta = useMemo(() => ({ appType }), [appType]);

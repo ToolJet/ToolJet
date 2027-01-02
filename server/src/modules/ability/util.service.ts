@@ -197,9 +197,11 @@ export class AbilityUtilService {
     ownerGetsViewAccess = false
   ): Promise<UserAppsPermissions> {
     const appsOwnedByUser = await dbTransactionWrap(async (manager: EntityManager) => {
-      return await manager.find(AppBase, {
-        where: { userId: user.id, organizationId: user.organizationId, type: appType },
-      });
+      return manager
+        .createQueryBuilder(AppBase, 'owned')
+        .select('owned.id', 'id')
+        .where({ userId: user.id, organizationId: user.organizationId, type: appType })
+        .getRawMany<{ id: string }>();
     }, manager);
 
     const userAppsPermissions = this.buildUserAppsPermissions(

@@ -1,0 +1,35 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+processors:
+  deltatocumulative: {}
+  batch:
+    timeout: 1s
+  attributes/local:
+    actions:
+      - { key: db.statement, action: delete }
+      - { key: db.statement.parameters, action: delete }
+      - { key: http.body, action: delete }
+      - { key: http.query, action: delete }
+      - { key: http.params, action: delete }
+      - { key: http.url, action: delete }
+      - { key: http.target, action: delete }
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [deltatocumulative, batch]
+      exporters: [prometheus]
+    traces:
+      receivers: [otlp]
+      processors: [attributes/local, batch]
+      exporters: [otlp/tempo]

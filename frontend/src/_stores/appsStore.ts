@@ -27,6 +27,7 @@ const appDialogInitialState: IAppDialogState = {
 
 const initialState: IAppsStoreInitialState = {
   currentPage: 1,
+  pageScope: null,
   switchBranchModal: { open: false, postSwitchActionDetails: null },
   appDialogState: { ...appDialogInitialState },
   folderDialogState: { ...folderDialogInitialState },
@@ -37,6 +38,8 @@ const initialState: IAppsStoreInitialState = {
 
 const createAppsStore: AppsStoreCreator = (set, get) => ({
   ...initialState,
+  resetPagination: (scope) =>
+    set({ currentPage: 1, pageScope: scope, expanded: {}, rowSelection: {} }, false, 'resetPagination'),
   setCurrentPage: (page) =>
     set(
       (state) => {

@@ -142,9 +142,9 @@ export function folderVisibilityPredicate(access: FolderAccess, alias: string, p
     case 'all':
       return 'TRUE';
     case 'with_visible_apps':
-      return `${alias}.app_count > 0`;
+      return `${alias}.accessible_count > 0`;
     case 'granted':
-      return `(${alias}.id = ANY(${params.add(access.folderIds)}::uuid[]) OR ${alias}.owner_id = ${params.add(access.userId)} OR ${alias}.app_count > 0)`;
+      return `(${alias}.id = ANY(${params.add(access.folderIds)}::uuid[]) OR ${alias}.owner_id = ${params.add(access.userId)} OR ${alias}.accessible_count > 0)`;
   }
 }
 

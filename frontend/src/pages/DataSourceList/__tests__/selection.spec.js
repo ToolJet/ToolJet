@@ -1,3 +1,4 @@
+import { getDataSourceSessionScope } from '@/_hooks/useDataSourceSessionScope';
 import { QueryClient } from '@tanstack/react-query';
 
 import { countPageRowsOfKind, getLoadedDataSourceItems, getSelectedKind } from '../selection';
@@ -48,16 +49,19 @@ describe('countPageRowsOfKind', () => {
 describe('getLoadedDataSourceItems', () => {
   test('finds rows in root pages and expanded folders, with the folder name from a folder page', () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(['dataSourcesV2', { pageNo: 1 }], {
+    queryClient.setQueryData(['dataSourcesV2', { pageNo: 1, branchId: 'b-1', ...getDataSourceSessionScope() }], {
       items: [dataSource('d-1', { id: 'f-1', name: 'Core' }), folder('f-2', 0)],
       folder: null,
     });
-    queryClient.setQueryData(['dataSourcesV2', { folderId: 'f-3' }, 'infinite'], {
-      pages: [{ items: [dataSource('d-2')], folder: { id: 'f-3', name: 'Billing' } }],
-      pageParams: [1],
-    });
+    queryClient.setQueryData(
+      ['dataSourcesV2', { folderId: 'f-3', branchId: 'b-1', ...getDataSourceSessionScope() }, 'infinite'],
+      {
+        pages: [{ items: [dataSource('d-2')], folder: { id: 'f-3', name: 'Billing' } }],
+        pageParams: [1],
+      }
+    );
 
-    expect(getLoadedDataSourceItems(queryClient, ['d-1', 'd-2', 'f-2', 'gone'])).toEqual([
+    expect(getLoadedDataSourceItems(queryClient, ['d-1', 'd-2', 'f-2', 'gone'], 'b-1')).toEqual([
       {
         id: 'd-1',
         name: 'd-1',
