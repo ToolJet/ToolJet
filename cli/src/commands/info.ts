@@ -3,9 +3,9 @@ import * as chalk from 'chalk';
 import * as os from 'os';
 import * as childProcess from 'child_process';
 
-function getPackageVersion() {
+export function getPackageVersion() {
   try {
-    return require(`./package.json`).version;
+    return require('../../package.json').version;
   } catch {
     return 'N/A';
   }
