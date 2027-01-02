@@ -26,7 +26,7 @@ import { DataQueryStatus } from './services/status.service';
 import { recordQueryMetric } from '@otel/audit-metrics';
 import { getOrganizationNameCached, getEnvironmentNameCached } from '@otel/org-name-cache';
 import { AUDIT_LOGS_REQUEST_CONTEXT_KEY } from '@modules/app/constants';
-import { getQueryVariables } from 'lib/utils';
+import { getQueryVariables, normaliseServerGlobals } from 'lib/utils';
 import { DataQueryExecutionOptions } from './interfaces/IUtilService';
 import { AbortControllerHandler } from '@helpers/abortqueryhandler.helper';
 import { AppVersion } from '@entities/app_version.entity';
@@ -95,7 +95,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
 
     // Hoist these variables to function scope for access in finally block
     let dataSource: DataSource;
-    let appToUse: App;
+    let appToUse: App | NonNullable<NonNullable<DataQueryExecutionOptions['library']>['standalone']>;
     let effectiveAppName: string | undefined;
     let effectiveIsPublic: boolean | undefined;
     let resolvedEnvironmentId: string | undefined;
@@ -103,7 +103,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     try {
       dataSource = dataQuery?.dataSource;
       // Use passed app parameter first, fallback to dataQuery.app (which may be undefined)
-      appToUse = app || dataQuery?.app;
+      appToUse = opts?.library?.standalone || app || dataQuery?.app;
       if (!(dataSource && appToUse)) {
         throw new UnauthorizedException();
       }
@@ -111,7 +111,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
 
       // Lazy-load appVersion: branchId drives env resolution; isPublic and appName
       // carry the branch-specific metadata for non-workflows (workflows keep these on apps.*).
-      if (!dataQuery.appVersion && dataQuery.appVersionId) {
+      if (!opts?.library?.standalone && !dataQuery.appVersion && dataQuery.appVersionId) {
         dataQuery.appVersion = await dbTransactionWrap(async (manager: EntityManager) => {
           return manager.findOne(AppVersion, {
             where: { id: dataQuery.appVersionId },
@@ -122,11 +122,13 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
 
       // Branch-aware: resolve branchId from appVersion when version type is 'branch'
       // default branch version type is version
-      const branchId = dataQuery?.appVersion?.branchId || undefined;
+      const branchId = opts?.library ? undefined : dataQuery?.appVersion?.branchId || undefined;
 
       // Every type carries isPublic/appName on its own app_versions row now — use the
       // dataQuery's own version row directly.
-      const metaSource: { isPublic?: boolean; appName?: string } | undefined = dataQuery?.appVersion;
+      const metaSource: { isPublic?: boolean; appName?: string } | undefined = opts?.library?.standalone
+        ? { isPublic: false, appName: opts.library.standalone.name }
+        : dataQuery?.appVersion;
       effectiveIsPublic = metaSource?.isPublic;
       effectiveAppName = metaSource?.appName;
       // Removed: appVersionId path — released (VERSION-type) versions now use is_default DSV.
@@ -167,7 +169,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           ? NaN
           : Number(parsedQueryOptions['query_timeout']);
       // Only if query timeout is set, abortController will be created
-      abortCtrl = new AbortControllerHandler(queryTimeoutMs);
+      abortCtrl = new AbortControllerHandler(queryTimeoutMs, opts?.signal);
       abortCtrl.start();
 
       queryStatus.setOptions(parsedQueryOptions);
@@ -220,6 +222,9 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           dataSourceOptions.updatedAt,
           {
             user: { id: user?.id },
+            // Lets the plugin cancel its request at the query's timeout or the workflow step's deadline
+            signal: abortCtrl.signal ?? undefined,
+            ...(opts?.maxResponseBytes ? { maxResponseBytes: opts.maxResponseBytes } : {}),
             app: {
               id: appToUse?.id,
               isPublic: effectiveIsPublic,
@@ -230,6 +235,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
             },
           }
         );
+        opts?.onQueryStarted?.(queryPromise);
         promises.push(queryPromise);
 
         if (abortCtrl.canAbort) {
@@ -344,6 +350,8 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
               dataSourceOptions.updatedAt,
               {
                 user: { id: user?.id },
+                signal: abortCtrl.signal ?? undefined,
+                ...(opts?.maxResponseBytes ? { maxResponseBytes: opts.maxResponseBytes } : {}),
                 app: {
                   id: appToUse?.id,
                   isPublic: effectiveIsPublic,
@@ -354,6 +362,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
                 },
               }
             );
+            opts?.onQueryStarted?.(queryPromise);
             promises.push(queryPromise);
 
             if (abortCtrl.canAbort) {
@@ -703,6 +712,34 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
     }
   }
 
+  // Reads `{{constants.x}}` / `{{secrets.x}}` references for a library run, against the environment the run will use
+  // (the same lookup runQuery does). Used for library DEFAULT values only; callers never pass a supplied value here.
+  async resolveLibraryServerReferences(
+    references: string[],
+    dataSource: DataSource,
+    organizationId: string,
+    envId?: string,
+    branchId?: string,
+    user?: User
+  ): Promise<Map<string, string>> {
+    const { environmentId } = await this.appEnvironmentUtilService.getOptions(
+      dataSource.id,
+      organizationId,
+      envId,
+      branchId
+    );
+    return new Map(
+      await Promise.all(
+        references.map(
+          async (reference): Promise<[string, string]> => [
+            reference,
+            await this.dataSourceUtilService.resolveConstants(reference, organizationId, environmentId, user),
+          ]
+        )
+      )
+    );
+  }
+
   async parseQueryOptions(
     object: any,
     options: object,
@@ -802,6 +839,7 @@ export class DataQueriesUtilService implements IDataQueriesUtilService {
           }
         }
 
+        resolvedValue = normaliseServerGlobals(resolvedValue);
         // b: Handle {{constants.}} or {{secrets.}}
         if (
           (typeof resolvedValue === 'string' && resolvedValue.includes('{{constants.')) ||

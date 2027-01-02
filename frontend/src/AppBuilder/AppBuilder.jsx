@@ -26,6 +26,7 @@ import { getErrorContext } from '@/_ui/ErrorBoundary/errorReport';
 import useCustomComponentDevPreviewSync from '@/AppBuilder/_hooks/useCustomComponentDevPreviewSync';
 import { AppBuilderTooltipProvider } from '@/AppBuilder/_contexts/AppBuilderTooltipContext';
 import useAppBuilderChrome from '@/AppBuilder/_hooks/useAppBuilderChrome';
+import useBackgroundJobSwitchers from '@/AppBuilder/_hooks/useBackgroundJobSwitchers';
 
 // const EditorHeader = lazy(() => import('@/AppBuilder/Header'));
 // const LeftSidebar = lazy(() => import('@/AppBuilder/LeftSidebar'));
@@ -90,6 +91,7 @@ export const Editor = ({ id: appId, darkMode, moduleId = 'canvas', switchDarkMod
 
   useCustomComponentDevPreviewSync(appId);
   useAppBuilderChrome(currentMode === 'edit', darkMode);
+  useBackgroundJobSwitchers(appId);
 
   //TODO: This can be added to the mode slice and set based on the mode
   if (isEditorLoading) {

@@ -5,6 +5,7 @@ import {
   LICENSE_LIMIT,
   LICENSE_TYPE,
   PLANS_BELOW_PRO,
+  PLANS_BELOW_TEAM,
 } from '@modules/licensing/constants';
 import { Terms } from '@modules/licensing/interfaces/terms';
 import {
@@ -58,6 +59,7 @@ export default class LicenseBase {
   private _plan: string;
   private _isCustomGroups: boolean;
   private _modules: object;
+  private _queryLibrary: Terms['queryLibrary'];
   private _permissions: object;
   private _app: Terms['app'];
   private BASIC_PLAN_TERMS: Partial<Terms>;
@@ -138,6 +140,7 @@ export default class LicenseBase {
     this._features = licenseData?.features;
     this._ai = licenseData?.ai;
     this._modules = licenseData?.modules;
+    this._queryLibrary = licenseData?.queryLibrary;
     this._isModulesEnabled = licenseData?.modules?.enabled;
     this._permissions = licenseData?.permissions;
     this._app = licenseData?.app;
@@ -324,6 +327,14 @@ export default class LicenseBase {
     }
 
     return !!this._app?.['pages']?.features?.canvasPageFooter;
+  }
+
+  public get queryLibraryEnabled(): boolean {
+    if (this.IsBasicPlan) {
+      return this.BASIC_PLAN_TERMS.queryLibrary?.enabled === true;
+    }
+    // Only an absent object opts valid older licenses in; malformed present terms deny access.
+    return this._queryLibrary === undefined || this._queryLibrary?.enabled === true;
   }
 
   public get moduleEnabled(): boolean {
@@ -519,6 +530,19 @@ export default class LicenseBase {
     return !!this._app?.features?.customComponentLibraries;
   }
 
+  // App tests (Build with tests, test runs, the release gate): trial and Team and above. A licence can set it
+  // either way; without that term it follows the plan.
+  public get appTests(): boolean {
+    if (this.IsBasicPlan) {
+      return !!this.BASIC_PLAN_TERMS?.app?.features?.appTests;
+    }
+    const term = this._app?.features?.appTests;
+    if (term !== undefined) {
+      return !!term;
+    }
+    return !PLANS_BELOW_TEAM.includes(this._plan?.toLowerCase());
+  }
+
   // Version compare, AI-turn snapshots and reviews: trial and Pro and above. A licence can set it
   // either way; without that term it follows the plan, so existing licences need no reissue.
   public get versionReview(): boolean {
@@ -704,6 +728,7 @@ export default class LicenseBase {
       ai: this.aiFeature,
       appWhiteLabelling: this.appWhiteLabelling,
       modulesEnabled: this.moduleEnabled,
+      queryLibraryEnabled: this.queryLibraryEnabled,
       customGroups: this.customGroups,
       appPagesAddNavGroupEnabled: this.appPagesAddNavGroupEnabled,
       appPagesHeaderAndLogoEnabled: this.appPagesHeaderAndLogoEnabled,
@@ -736,6 +761,7 @@ export default class LicenseBase {
       codeAppsDevTrack: isCodeModeAllowed(),
       codeModeApps: isCodeModeAllowed(),
       versionReview: this.versionReview,
+      appTests: this.appTests,
       aiPlan: this.aiPlan,
       aiCreditLimits: this.aiCreditLimits,
       publicApp: this.publicApp,

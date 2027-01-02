@@ -1,5 +1,5 @@
 import { DataSource } from '@entities/data_source.entity';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Brackets, DataSource as typeOrmDS, EntityManager, EntityNotFoundError, Repository } from 'typeorm';
 import { UserPermissions } from '@modules/ability/types';
 import { MODULES } from '@modules/app/constants/modules';
@@ -8,7 +8,7 @@ import { DataSourceScopes, DataSourceTypes } from './constants';
 import { DefaultDataSourceKind, GetQueryVariables } from './types';
 import { WorkspaceBranch } from '@entities/workspace_branch.entity';
 import { DataSourceVersion } from '@entities/data_source_version.entity';
-import { decode } from 'js-base64';
+import { parseStoredPluginJsonFile } from '@helpers/plugin-files.helper';
 import { appVersionOnBranch, nullBranchLast, onBranch } from '@helpers/branch_scope.helper';
 
 // The queries that block a delete: those on the branch, or every branch's without one.
@@ -20,6 +20,8 @@ function linkedQueryOnBranch(branchId?: string | null): string | undefined {
 
 @Injectable()
 export class DataSourcesRepository extends Repository<DataSource> {
+  private readonly logger = new Logger(DataSourcesRepository.name);
+
   constructor(private dataSource: typeOrmDS) {
     super(DataSource, dataSource.createEntityManager());
   }
@@ -143,7 +145,7 @@ export class DataSourcesRepository extends Repository<DataSource> {
         { environmentId }
       );
       // Select version-specific columns so they appear in raw results
-      query.addSelect(['dsv.id', 'dsv.name', 'dsv.isSynced', 'dsvo.options']);
+      query.addSelect(['dsv.id', 'dsv.name', 'dsv.isSynced', 'dsv.hasUncommittedChanges', 'dsvo.options']);
     } else if (branchId) {
       // Branch-aware but no environmentId: prefer branch DSV, fall back to default
       query.leftJoin(
@@ -163,7 +165,7 @@ export class DataSourcesRepository extends Repository<DataSource> {
           )`,
         { branchId, defaultBranchId }
       );
-      query.addSelect(['dsv.id', 'dsv.name', 'dsv.isSynced']);
+      query.addSelect(['dsv.id', 'dsv.name', 'dsv.isSynced', 'dsv.hasUncommittedChanges']);
     } else if (environmentId) {
       // Released versions now read from the org default-branch DSV (the row whose
       // branch_id = the default workspace branch — formerly is_default = true).
@@ -243,15 +245,15 @@ export class DataSourcesRepository extends Repository<DataSource> {
         if (dataSource.plugin.iconFile) {
           dataSource.plugin.iconFile.data = dataSource.plugin.iconFile.data.toString('utf8');
         }
-        if (dataSource.plugin.manifestFile) {
-          dataSource.plugin.manifestFile.data = JSON.parse(
-            decode(dataSource.plugin.manifestFile.data.toString('utf8'))
-          );
-        }
-        if (dataSource.plugin.operationsFile) {
-          dataSource.plugin.operationsFile.data = JSON.parse(
-            decode(dataSource.plugin.operationsFile.data.toString('utf8'))
-          );
+        for (const file of [dataSource.plugin.manifestFile, dataSource.plugin.operationsFile]) {
+          if (!file) continue;
+          const parsed = parseStoredPluginJsonFile(file.data);
+          if (!parsed) {
+            this.logger.warn(
+              `Plugin '${dataSource.plugin.pluginId}' (${dataSource.plugin.id}) has an unreadable ${file.filename} file ${file.id}; reload the plugin to restore it`
+            );
+          }
+          file.data = parsed as unknown as string;
         }
       }
     });
@@ -282,6 +284,7 @@ export class DataSourcesRepository extends Repository<DataSource> {
           // Attach version id for frontend reference
           (ds as any).versionId = rawRow.dsv_id || null;
           (ds as any).isSynced = rawRow.dsv_is_synced ?? false;
+          (ds as any).hasUncommittedChanges = rawRow.dsv_has_uncommitted_changes ?? false;
         }
 
         if (useBranchPath && rawRow) {

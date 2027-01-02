@@ -4,13 +4,13 @@ import { apiAddUserToGroup, apiCreateGroup } from 'Support/utils/manageGroups';
 import { createModuleViaAPI, openModulesList } from 'Support/utils/platform/modules';
 
 describe('Modules — Coarse Permissions: Custom Group Delete Override & Ownership', () => {
-  const testId = Date.now();
-  const wsName = `modules-coarse-delete-${testId}`;
-  const wsSlug = wsName;
-
+  let testId, wsName, wsSlug;
   let workspaceId;
 
   beforeEach(() => {
+    testId = Date.now();
+    wsName = `modules-coarse-delete-${testId}`;
+    wsSlug = wsName;
     cy.apiLogin();
     cy.apiCreateWorkspace(wsName, wsSlug).then((res) => {
       workspaceId = res.body.organization_id;

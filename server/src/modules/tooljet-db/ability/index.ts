@@ -120,11 +120,20 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
       can([FEATURE_KEY.PROXY_POSTGREST], InternalTable);
     }
 
-    // Admins/builders (dashboard, App Builder editor); anyone else only through a data query of
-    // their own workspace - without one, an end user would get raw access to every table.
+    // RunJS compatibility opt-in. Signed-in workspace members can read and write tables through
+    // the proxy without a workspace data query.
+    const isLegacyProxyCompat = process.env.TOOLJET_DB_PROXY_LEGACY_COMPAT === 'true';
+
+    // With compatibility disabled: admins/builders (dashboard, App Builder editor); anyone else only
+    // through a data query of their own workspace - without one, an end user would get raw access to
+    // every table.
     if (
       isUserLoggedin &&
-      (isAdmin || isBuilder || userPermission.tjdbCRUD || (isValidDataQueryForOrg && isWithinDataQuery))
+      (isAdmin ||
+        isBuilder ||
+        userPermission.tjdbCRUD ||
+        isLegacyProxyCompat ||
+        (isValidDataQueryForOrg && isWithinDataQuery))
     ) {
       can([FEATURE_KEY.PROXY_POSTGREST], InternalTable);
     }
@@ -132,6 +141,13 @@ export class FeatureAbilityFactory extends AbilityFactory<FEATURE_KEY, Subjects>
     // Same people who edit a row through the proxy from the dashboard; never a data query.
     if (isUserLoggedin && (superAdmin || isAdmin || isBuilder || userPermission.tjdbCRUD)) {
       can([FEATURE_KEY.SET_ROW_DEFAULT], InternalTable);
+    }
+
+    // The same opt-in lets signed-in members list tables and read a table's schema, which RunJS
+    // code needs to discover table ids and columns for the proxy. Migrations and dependents stay
+    // builder/admin only.
+    if (isUserLoggedin && isLegacyProxyCompat) {
+      can([FEATURE_KEY.VIEW_TABLES, FEATURE_KEY.VIEW_TABLE], InternalTable);
     }
 
     // Viewing table metadata is a builder/admin action, not for end-users.

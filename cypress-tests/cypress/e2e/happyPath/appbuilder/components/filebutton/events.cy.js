@@ -38,6 +38,10 @@ describe(
     cy.verifyToastMessage(commonSelectors.toastMessage, message, false);
   };
 
+  // addEventWithAlert returns on the first event save; the alert message can still be
+  // applying, so a file picked straight away fires the handler with an empty message.
+  const settleEvent = () => cy.wait(1500);
+
   before(() => {
     cy.writeFile(oversizeFile, "x".repeat(oversizeFileBytes));
   });
@@ -57,6 +61,7 @@ describe(
 
   it("should fire onFileSelected when a file is accepted", () => {
     addEventWithAlert("On file selected", selectedMsg);
+    settleEvent();
     selectFile(validFile);
     expectToast(selectedMsg);
     cy.openPreview(fileButtonSelector.button(widget));
@@ -66,6 +71,7 @@ describe(
 
   it("should fire onFileLoaded when a file is accepted", () => {
     addEventWithAlert("On file loaded", loadedMsg);
+    settleEvent();
     selectFile(validFile);
     expectToast(loadedMsg);
     cy.get(fileButtonSelector.label(widget)).should("have.text", "tooljet.png");
@@ -77,6 +83,7 @@ describe(
 
   it("should fire onFileSelected when the file is rejected", () => {
     addEventWithAlert("On file selected", selectedMsg);
+    settleEvent();
     selectFile(oversizeFile);
     expectToast(selectedMsg);
     cy.get(fileButtonSelector.invalidFeedback(widget)).should("be.visible");
@@ -88,6 +95,7 @@ describe(
 
   it("should not fire onFileLoaded when the file is rejected", () => {
     addEventWithAlert("On file loaded", loadedMsg);
+    settleEvent();
     selectFile(oversizeFile);
     cy.get(fileButtonSelector.invalidFeedback(widget)).should("be.visible");
     cy.get(commonSelectors.toastMessage).should("not.contain.text", loadedMsg);

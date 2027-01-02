@@ -46,11 +46,11 @@ async function updateEnvSetting(body) {
 }
 
 // Five screens ask on every navigation; share one in-flight request and reuse it for 30s.
-function getFeatureAccess() {
+function getFeatureAccess({ workspaceId } = {}) {
   return queryClient.fetchQuery({
-    queryKey: [FEATURE_ACCESS_KEY, getWorkspaceId()],
+    queryKey: [FEATURE_ACCESS_KEY, workspaceId ?? getWorkspaceId()],
     queryFn: () => {
-      const requestOptions = { method: 'GET', headers: authHeader(), credentials: 'include' };
+      const requestOptions = { method: 'GET', headers: authHeader(false, workspaceId), credentials: 'include' };
       return fetch(`${config.apiUrl}/license/access`, requestOptions).then(handleResponse);
     },
     staleTime: 30 * 1000,

@@ -121,6 +121,8 @@ export default function DataSourceDetail({ darkMode }: DataSourceDetailProps) {
         const { current_organization_id } = authenticationService.currentSessionValue;
         const { data_sources: dataSources = [] } = await globalDatasourceService.getAll(current_organization_id);
         if (isStale()) return;
+        // The header's git status tag is branch-wide; re-read it after the data source reloads (open, save, pull).
+        useWorkspaceBranchesStore.getState().actions.refreshUncommittedStatus();
 
         const listed = (dataSources as DataSourceManagerDataSource[]).find((ds) => ds.id === dataSourceId);
         if (!listed) {

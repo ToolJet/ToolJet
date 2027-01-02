@@ -5,6 +5,7 @@ import Loader from '@/ToolJetUI/Loader/Loader';
 import { useDynamicHeight } from '@/_hooks/useDynamicHeight';
 import { useHeightObserver } from '@/_hooks/useHeightObserver';
 import { getModifiedColor } from '../utils';
+import { sanitizeUrl } from '@/_helpers/sanitizeUrl';
 import './link.scss';
 
 export const Link = ({
@@ -157,7 +158,7 @@ export const Link = ({
     >
       <a
         className="focus-visible:tw-outline-none focus-visible:tw-underline focus-visible:tw-decoration-2 focus-visible:tw-underline-offset-2 focus-visible:!tw-decoration-interactive-focus-outline"
-        {...(linkTargetState != '' ? { href: linkTargetState } : {})}
+        {...(sanitizeUrl(linkTargetState) ? { href: sanitizeUrl(linkTargetState) } : {})}
         target={targetType === 'new' && '_blank'}
         onClick={(event) => {
           if (isDisabled) {

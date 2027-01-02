@@ -7,7 +7,7 @@ export const commonSelectors = {
   globalWorkFlowsIcon: '[data-cy="icon-workflows"]',
   createWorkFlowsButton: '[data-cy="+-create-workflow"]',
   workFlowNameInputField: '[data-cy="app-name-input"]',
-  toastMessage: ".go4109123758",
+  toastMessage: ".standard-toast__message, .editor-error-toast__message",
   oldToastMessage: ".go318386747",
   // Component delete confirmation (AppBuilder/Shared/EntityDelete/EntityDeleteDialog.tsx)
   entityDeleteModal: '[data-cy="entity-delete-modal"]',
@@ -287,6 +287,9 @@ export const commonSelectors = {
   importAppButton: '[data-cy="import-app"]',
   chooseFromTemplateButton: '[data-cy="choose-from-template-button"]',
   CreateAppFromTemplateButton: '[data-cy="create-new-app-from-template-title"]',
+  createApplicationFromTemplateButton: '[data-cy="create-application-from-template-button"]',
+  templateSearchInput: '[data-cy="search-input-field"]',
+  templateCard: (templateName) => `[data-cy="${templateName}-list-item"]`,
   settingsIcon: '[data-cy="settings-icon"]',
   previewSettings: '[data-cy="preview-settings"]',
   previewText: '[data-cy="preview-chip"]',
@@ -430,7 +433,7 @@ export const commonWidgetSelector = {
 
   appHistoryButton: "[data-cy='left-sidebar-app-history-button']",
   appHistoryCloseButton: "[data-cy='left-sidebar-close-button']",
-  appHistoryHeaderTitle: ".app-history-header-title",
+  appHistoryHeaderTitle: ".app-history-header .tj-panel-header__title",
   historyTimeline: ".history-timeline",
   historyDateGroup: ".history-date",
   historyEntry: ".history-entry",

@@ -1,22 +1,22 @@
+import LibraryQueryDependencyWarning from '@/AppBuilder/QueryLibrary/LibraryQueryDependencyWarning';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bug, PanelBottomClose, PanelBottomOpen, ScanSearch } from 'lucide-react';
-import { isEmpty, isEqual } from 'lodash';
-import { diff } from 'deep-object-diff';
+import { Bug, FlaskConical, PanelBottomClose, PanelBottomOpen, ScanSearch } from 'lucide-react';
 import cx from 'classnames';
 import { shallow } from 'zustand/shallow';
 
 import { useEventListener } from '@/_hooks/use-event-listener';
 import useWindowResize from '@/_hooks/useWindowResize';
 import useStore from '@/AppBuilder/_stores/store';
-import { deepClone } from '@/_helpers/utilities/utils.helpers';
+import useQueryAutosave from '@/AppBuilder/QueryPanel/useQueryAutosave';
 import FallbackBoundary from '@/_ui/ErrorBoundary/FallbackBoundary';
 import { ToolTip } from '@/_components/ToolTip';
 import RuntimeInspector from '@/AppBuilder/QueryPanel/RuntimeInspector/RuntimeInspector';
 import RuntimeDebugger from '@/AppBuilder/QueryPanel/RuntimeDebugger/RuntimeDebugger';
+import TestsTab from '@/AppBuilder/LeftSidebar/Debugger/SidebarDebugger/TestsTab';
 import { useModuleContext } from '@/AppBuilder/_contexts/ModuleContext';
 import { useCodePanelEdge } from '@/AppBuilder/_helpers/codeModeHooks';
 import {
-  RUNTIME_PANEL_ITEMS,
+  getRuntimePanelItems,
   PANEL_MOTION,
   getRuntimePanelContentStyle,
   getRuntimePanelCommittedHeight,
@@ -26,7 +26,7 @@ import {
   getRuntimeToggleLabel,
 } from '@/AppBuilder/panelLayout';
 
-const RUNTIME_PANEL_ICONS = { inspect: ScanSearch, debugger: Bug };
+const RUNTIME_PANEL_ICONS = { inspect: ScanSearch, debugger: Bug, tests: FlaskConical };
 
 const getDragTop = (clientY) => Math.min(Math.max((clientY / window.innerHeight) * 100, 45), 92);
 
@@ -43,7 +43,11 @@ export const QueryPanel = ({ darkMode }) => {
   const codePanelLeft = useCodePanelEdge((state) => state.left);
   const unreadErrorCount = useStore((state) => state.debugger.unreadErrorCount);
   const resetUnreadErrorCount = useStore((state) => state.debugger.resetUnreadErrorCount);
-  const activeTab = useStore((state) => state.queryPanel.runtimePanelTab);
+  const isCodeApp = useStore((state) => state.appStore.modules[moduleId]?.app?.buildMode === 'code');
+  const runtimePanelItems = getRuntimePanelItems(isCodeApp);
+  const storedTab = useStore((state) => state.queryPanel.runtimePanelTab);
+  // A tab the open app doesn't have (Tests, after switching to a visual app) falls back to the first one.
+  const activeTab = runtimePanelItems.some((item) => item.id === storedTab) ? storedTab : runtimePanelItems[0].id;
   const setActiveTab = useStore((state) => state.queryPanel.setRuntimePanelTab);
   // -1 / 1 when moving left / right across the tabs; drives the content's enter slide.
   const [tabDirection, setTabDirection] = useState(0);
@@ -58,22 +62,7 @@ export const QueryPanel = ({ darkMode }) => {
   const [isResizeHandleActive, setResizeHandleActive] = useState(false);
   const [windowSize] = useWindowResize();
 
-  useEffect(() => {
-    const unsubscribe = useStore.subscribe(({ queryPanel: { selectedQuery } }, prevState) => {
-      if (isEmpty(prevState?.queryPanel?.selectedQuery) || isEmpty(selectedQuery)) return;
-      if (prevState?.queryPanel?.selectedQuery?.id !== selectedQuery.id) return;
-      const formattedQuery = deepClone(selectedQuery);
-      const formattedPreviousQuery = deepClone(prevState?.queryPanel?.selectedQuery || {});
-      delete formattedQuery.updated_at;
-      delete formattedPreviousQuery.updated_at;
-      const queryDiff = diff(formattedPreviousQuery, formattedQuery);
-      const onlyNameChanged = Object.keys(queryDiff).length === 1 && 'name' in queryDiff;
-      if (!isEqual(formattedQuery, formattedPreviousQuery) && !onlyNameChanged) {
-        useStore.getState().dataQuery.saveData(selectedQuery);
-      }
-    });
-    return unsubscribe;
-  }, []);
+  useQueryAutosave();
 
   // A drag commits once, on release, so the canvas does not re-layout on every move.
   useEffect(() => {
@@ -112,7 +101,7 @@ export const QueryPanel = ({ darkMode }) => {
       toggleRuntimePanel();
       return;
     }
-    const tabIndex = (id) => RUNTIME_PANEL_ITEMS.findIndex((item) => item.id === id);
+    const tabIndex = (id) => runtimePanelItems.findIndex((item) => item.id === id);
     setTabDirection(Math.sign(tabIndex(tab) - tabIndex(activeTab)));
     setActiveTab(tab);
     if (tab === 'debugger') resetUnreadErrorCount();
@@ -167,8 +156,9 @@ export const QueryPanel = ({ darkMode }) => {
 
   return (
     <div className={cx('runtime-panel', { 'dark-theme theme-dark': darkMode })}>
+      <LibraryQueryDependencyWarning darkMode={darkMode} />
       <div className="query-pane runtime-panel-bar" style={runtimePanelBarStyle}>
-        {RUNTIME_PANEL_ITEMS.map(({ id, label }) => {
+        {runtimePanelItems.map(({ id, label }) => {
           const Icon = RUNTIME_PANEL_ICONS[id];
           return (
             <button
@@ -240,6 +230,7 @@ export const QueryPanel = ({ darkMode }) => {
                   />
                 )}
                 {activeTab === 'debugger' && <RuntimeDebugger darkMode={darkMode} onClose={toggleRuntimePanel} />}
+                {activeTab === 'tests' && <TestsTab />}
               </div>
             </div>
           </FallbackBoundary>
