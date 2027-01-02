@@ -11,7 +11,7 @@ import { AbilityService } from '@modules/ability/interfaces/IService';
 import { User } from '@entities/user.entity';
 import { USER_ROLE } from '@modules/group-permissions/constants';
 import { APP_TYPES } from '@modules/apps/constants';
-import { UserFolderPermissions } from '@modules/ability/types';
+import { UserFolderPermissions, UserPermissions } from '@modules/ability/types';
 import { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { skipAppEditingVersionHydration } from '@modules/apps/subscribers/apps.subscriber';
 import { FOLDER_RESOURCE_TYPE_BY_APP_TYPE } from './ability';
@@ -121,7 +121,7 @@ export class FolderAppsService implements IFolderAppsService {
     }
   }
 
-  async getFolders(user: User, query) {
+  async getFolders(user: User, query, resolvedPermissions?: UserPermissions) {
     const manager = getConnectionInstance().manager;
     const type = query.type;
     const searchKey = query.searchKey;
@@ -137,17 +137,21 @@ export class FolderAppsService implements IFolderAppsService {
       // resolves options.defaultBranch (every org has one), so this scopes to the default branch
       // on gitsync-off workspaces too, matching the backfilled branch_id on folder_apps rows.
       if (!branchId) {
-        const { options } = await this.gitSyncConfigsUtilService.getDetails(user.organizationId);
+        const { options } = await this.gitSyncConfigsUtilService.getDetails(user.organizationId, undefined, {
+          manager,
+        });
         branchId = options.defaultBranch?.id;
       }
       const resourceType = this.getResourceTypefromAppType(type as APP_TYPES);
       // Module/workflow folders are gated by their own MODULE_FOLDER/WORKFLOW_FOLDER bucket,
       // not the generic front-end FOLDER bucket — same mapping the ability guard uses.
       const folderResourceType = FOLDER_RESOURCE_TYPE_BY_APP_TYPE[type as APP_TYPES] ?? MODULES.FOLDER;
-      const userPermissions = await this.abilityService.resourceActionsPermission(user, {
-        resources: [{ resource: resourceType }, { resource: folderResourceType }],
-        organizationId: user.organizationId,
-      });
+      const userPermissions =
+        resolvedPermissions ??
+        (await this.abilityService.resourceActionsPermission(user, {
+          resources: [{ resource: resourceType }, { resource: folderResourceType }],
+          organizationId: user.organizationId,
+        }));
       const userAppPermissions = userPermissions?.[resourceType] ?? userPermissions?.[MODULES.APP];
       const userFolderPermissions = userPermissions?.[folderResourceType];
 

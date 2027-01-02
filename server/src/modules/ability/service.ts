@@ -33,6 +33,17 @@ export class AbilityService extends IAbilityService {
     manager?: EntityManager
   ): Promise<GroupPermissions[]> {
     return await dbTransactionWrap(async (manager: EntityManager) => {
+      const resources = resourcePermissionsObject.resources;
+      if (resources?.length === 2 && resources.every((item) => !item.resourceId)) {
+        const [{ resource }, { resource: folder }] = resources;
+        if (
+          (resource === MODULES.APP && folder === MODULES.FOLDER) ||
+          (resource === MODULES.MODULES && folder === MODULES.MODULE_FOLDER) ||
+          (resource === MODULES.WORKFLOWS && folder === MODULES.WORKFLOW_FOLDER)
+        ) {
+          return this.abilityUtilService.getListPermissions(user.id, resourcePermissionsObject, manager);
+        }
+      }
       return await this.abilityUtilService
         .getUserPermissionsQuery(user.id, resourcePermissionsObject, manager)
         .getMany();
@@ -53,38 +64,42 @@ export class AbilityService extends IAbilityService {
       const adminGroup = permissions.some((group) => group.name === USER_ROLE.ADMIN);
       const allGranularPermissions = permissions.flatMap((item) => item.groupGranularPermissions);
 
-      const userPermissions: UserPermissions = permissions.reduce((acc, group) => {
-        return {
-          isSuperAdmin: false,
-          isAdmin: false,
-          isBuilder: false,
-          isEndUser: false,
-          appCreate: acc.appCreate || group.appCreate,
-          appDelete: acc.appDelete || group.appDelete,
-          appPromote: acc.appPromote || group.appPromote,
-          appRelease: acc.appRelease || group.appRelease,
-          patCreate: acc.patCreate || group.patCreate,
-          patRevoke: acc.patRevoke || group.patRevoke,
-          dataSourceCreate: acc.dataSourceCreate || group.dataSourceCreate,
-          dataSourceDelete: acc.dataSourceDelete || group.dataSourceDelete,
+      // With no memberships reduce returns its seed. Role and grant assignments below must stay request-local.
+      const userPermissions: UserPermissions = permissions.reduce(
+        (acc, group) => {
+          return {
+            isSuperAdmin: false,
+            isAdmin: false,
+            isBuilder: false,
+            isEndUser: false,
+            appCreate: acc.appCreate || group.appCreate,
+            appDelete: acc.appDelete || group.appDelete,
+            appPromote: acc.appPromote || group.appPromote,
+            appRelease: acc.appRelease || group.appRelease,
+            patCreate: acc.patCreate || group.patCreate,
+            patRevoke: acc.patRevoke || group.patRevoke,
+            dataSourceCreate: acc.dataSourceCreate || group.dataSourceCreate,
+            dataSourceDelete: acc.dataSourceDelete || group.dataSourceDelete,
 
-          folderCreate: acc.folderCreate || group.folderCreate,
-          folderDelete: acc.folderDelete || group.folderDelete,
-          workflowFolderCreate: acc.workflowFolderCreate || group.workflowFolderCreate,
-          workflowFolderDelete: acc.workflowFolderDelete || group.workflowFolderDelete,
-          moduleFolderCreate: acc.moduleFolderCreate || group.moduleFolderCreate,
-          moduleFolderDelete: acc.moduleFolderDelete || group.moduleFolderDelete,
-          dataSourceFolderCreate: acc.dataSourceFolderCreate || group.dataSourceFolderCreate,
-          dataSourceFolderDelete: acc.dataSourceFolderDelete || group.dataSourceFolderDelete,
-          orgConstantCRUD: acc.orgConstantCRUD || group.orgConstantCRUD,
-          tjdbCRUD: acc.tjdbCRUD || group.tjdbCRUD,
-          orgVariableCRUD: acc.orgVariableCRUD,
-          workflowCreate: acc.workflowCreate || group.workflowCreate,
-          workflowDelete: acc.workflowDelete || group.workflowDelete,
-          moduleCreate: acc.moduleCreate || group.moduleCreate,
-          moduleDelete: acc.moduleDelete || group.moduleDelete,
-        };
-      }, DEFAULT_USER_PERMISSIONS);
+            folderCreate: acc.folderCreate || group.folderCreate,
+            folderDelete: acc.folderDelete || group.folderDelete,
+            workflowFolderCreate: acc.workflowFolderCreate || group.workflowFolderCreate,
+            workflowFolderDelete: acc.workflowFolderDelete || group.workflowFolderDelete,
+            moduleFolderCreate: acc.moduleFolderCreate || group.moduleFolderCreate,
+            moduleFolderDelete: acc.moduleFolderDelete || group.moduleFolderDelete,
+            dataSourceFolderCreate: acc.dataSourceFolderCreate || group.dataSourceFolderCreate,
+            dataSourceFolderDelete: acc.dataSourceFolderDelete || group.dataSourceFolderDelete,
+            orgConstantCRUD: acc.orgConstantCRUD || group.orgConstantCRUD,
+            tjdbCRUD: acc.tjdbCRUD || group.tjdbCRUD,
+            orgVariableCRUD: acc.orgVariableCRUD,
+            workflowCreate: acc.workflowCreate || group.workflowCreate,
+            workflowDelete: acc.workflowDelete || group.workflowDelete,
+            moduleCreate: acc.moduleCreate || group.moduleCreate,
+            moduleDelete: acc.moduleDelete || group.moduleDelete,
+          };
+        },
+        permissions.length ? DEFAULT_USER_PERMISSIONS : structuredClone(DEFAULT_USER_PERMISSIONS)
+      );
 
       userPermissions.isAdmin = adminGroup;
       userPermissions.isSuperAdmin = false;
@@ -121,7 +136,7 @@ export class AbilityService extends IAbilityService {
             moduleGranularPermissions,
             moduleFolderGranularPermissions,
             user,
-            manager
+            m
           );
         }
         if (resources.some((item) => item.resource === MODULES.GLOBAL_DATA_SOURCE)) {

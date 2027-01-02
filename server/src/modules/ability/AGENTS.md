@@ -12,6 +12,8 @@ Resolves a workspace member’s permissions for requested resources.
 
 - Scope ownership by user, organization (workspace) and app type. Select only raw IDs. Hydrating every owned app makes the cost of even a small folder page grow with the owner's entire inventory.
 - Keep the caller's transaction manager. Preserve the separate edit and view grants when merging IDs.
+- For a list with one resource type and its matching folder type, `getListPermissions` groups app links by permission ID in PostgreSQL. Keep the link ID and app ID together. Single-resource checks with an ID use the regular join and its filters.
+- A member with no groups needs fresh default permissions. The resolver assigns roles and resource grants to the result.
 
 ## Verification
 

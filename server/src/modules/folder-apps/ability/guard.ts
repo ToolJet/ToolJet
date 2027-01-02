@@ -1,7 +1,7 @@
 import { ExecutionContext, Injectable } from '@nestjs/common';
 import { ModuleRef, Reflector } from '@nestjs/core';
 import { DataSource, In } from 'typeorm';
-import { FeatureAbilityFactory } from '.';
+import { FeatureAbilityFactory, listPermissionResources } from '.';
 import { AbilityGuard } from '@modules/app/guards/ability.guard';
 import { FolderApp } from '@entities/folder_app.entity';
 import { Folder } from '@entities/folder.entity';
@@ -40,6 +40,7 @@ export class FeatureAbilityGuard extends AbilityGuard {
   }
 
   protected getResource(request?: any): ResourceDetails | ResourceDetails[] {
+    if (request?.method === 'GET') return listPermissionResources(request.query?.type);
     const resources: ResourceDetails[] = [
       { resourceType: MODULES.FOLDER },
       { resourceType: MODULES.WORKFLOW_FOLDER },

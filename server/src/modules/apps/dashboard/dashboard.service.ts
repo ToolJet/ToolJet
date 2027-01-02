@@ -9,8 +9,7 @@ import { UserPermissions } from '@modules/ability/types';
 import { MODULES } from '@modules/app/constants/modules';
 import { APP_TYPES } from '@modules/apps/constants';
 import type { AppsUtilService } from '@modules/apps/util.service';
-import { FOLDER_RESOURCE_TYPE_BY_APP_TYPE } from '@modules/folder-apps/ability';
-import { getPermissionResourceForAppType } from '@modules/folder-apps/util.service';
+import { listPermissionResources } from '@modules/folder-apps/ability';
 import type { GitSyncConfigsUtilService } from '@modules/git-sync-configs/util.service';
 import { assertGitSyncCreateAllowedForOrg } from '@modules/git-sync-configs/guards/git-sync-edit-guard';
 import { AppGitState, appActions, folderActions, resolveFolderAccess } from './actions';
@@ -38,28 +37,33 @@ export class DashboardService {
   ) {}
 
   permissions(user: User, type: APP_TYPES): Promise<UserPermissions> {
-    const folderResource = FOLDER_RESOURCE_TYPE_BY_APP_TYPE[type] ?? MODULES.FOLDER;
     return this.abilityService.resourceActionsPermission(user, {
-      resources: [{ resource: getPermissionResourceForAppType(type) }, { resource: folderResource }],
+      resources: listPermissionResources(type).map(({ resourceType }) => ({ resource: resourceType })),
       organizationId: user.organizationId,
     });
   }
 
-  // The single permission resolve for the request; every query below reads from the scope.
+  // List permissions are resolved by the read guard (outside the list service metrics).
+  // Other callers resolve their own permissions here; every query below reads from the scope.
   async resolveScope(
     user: User,
     type: APP_TYPES,
-    branchId?: string
+    branchId?: string,
+    resolvedPermissions?: UserPermissions
   ): Promise<{ scope: DashboardScope; permissions: UserPermissions }> {
     const [, permissions, git] = await Promise.all([
       this.assertBranchInWorkspace(user, branchId),
-      measureDashboardPhase('permissions', () => this.permissions(user, type)),
+      resolvedPermissions ?? measureDashboardPhase('permissions', () => this.permissions(user, type)),
       this.gitSyncConfigsUtilService.getDetails(user.organizationId, undefined, { manager: this.dataSource.manager }),
     ]);
     const resolvedBranchId = branchId ?? git.options.defaultBranch.id;
-    const visibleAppIds = await measureDashboardPhase('visibility', () =>
-      this.appsUtilService.findVisibleAppIds(user, type, permissions, this.dataSource.manager)
-    );
+    // CE has no workflow permissions bucket. Fail closed for workflows and their folders.
+    const canResolveVisibility = type !== APP_TYPES.WORKFLOW || !!permissions[MODULES.WORKFLOWS];
+    const visibleAppIds = canResolveVisibility
+      ? await measureDashboardPhase('visibility', () =>
+          this.appsUtilService.findVisibleAppIds(user, type, permissions, this.dataSource.manager)
+        )
+      : [];
     const scope: DashboardScope = {
       organizationId: user.organizationId,
       userId: user.id,
@@ -67,7 +71,9 @@ export class DashboardService {
       branchId: resolvedBranchId,
       visibleAppIds,
       releasedOnly: permissions.isEndUser,
-      folderAccess: resolveFolderAccess(permissions, type, user.id),
+      folderAccess: canResolveVisibility
+        ? resolveFolderAccess(permissions, type, user.id)
+        : { kind: 'with_visible_apps' },
       git: {
         enabled: git.isEnabled,
         multiBranch: git.isMultiBranchingEnabled,
@@ -113,17 +119,21 @@ export class DashboardService {
     if (!branch) throw new NotFoundException('Branch not found');
   }
 
-  list(user: User, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
+  list(user: User, query: ListAppsV2QueryDto, permissions: UserPermissions): Promise<ListAppsV2ResponseDto> {
     const mode = query.search ? 'search' : query.folder_id ? 'folder' : 'root';
-    return measureDashboardList(query.type, mode, () => this.listEntries(user, query));
+    return measureDashboardList(query.type, mode, () => this.listEntries(user, query, permissions));
   }
 
-  private async listEntries(user: User, query: ListAppsV2QueryDto): Promise<ListAppsV2ResponseDto> {
+  private async listEntries(
+    user: User,
+    query: ListAppsV2QueryDto,
+    resolvedPermissions: UserPermissions
+  ): Promise<ListAppsV2ResponseDto> {
     // Workflows are never public: is_public is false for every one, so these filters would match all or none.
     if (query.type === APP_TYPES.WORKFLOW && query.filter?.some((value) => value === 'public' || value === 'private'))
       throw new BadRequestException('public and private filters do not apply to workflows');
     const { scope, permissions } = await measureDashboardPhase('scope', () =>
-      this.resolveScope(user, query.type, query.branch_id)
+      this.resolveScope(user, query.type, query.branch_id, resolvedPermissions)
     );
     const ctx = { scope, permissions };
     assertSortAllowed(query.sort, permissions.isEndUser);

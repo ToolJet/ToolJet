@@ -24,7 +24,7 @@ export class FolderAppsController {
     // Read the raw branch_id query param (NOT the default-filled user.branchId). Absent for
     // non-git orgs and workflows; getFolders resolves the org's default branch in that case,
     // since folder_apps.branch_id is now mandatory (no NULL rows).
-    return await this.folderAppsService.getFolders(user, { ...query, branchId: query.branch_id });
+    return await this.folderAppsService.getFolders(user, { ...query, branchId: query.branch_id }, userPermissions);
   }
 
   @InitFeature(FEATURE_KEY.CREATE_FOLDER_APP)
