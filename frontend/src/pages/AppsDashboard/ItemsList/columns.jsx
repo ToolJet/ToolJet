@@ -7,6 +7,7 @@ import { fetchEdition } from '@/modules/common/helpers/utils';
 import { canShowBuildModeTag } from '@/HomePage/appCardActions';
 import { isEndUser } from '@/pages/AppsDashboard/helper';
 import ItemNameCell from './ItemNameCell';
+import UsedInCell from './UsedInCell';
 
 // "1 hour ago" / "Yesterday" / "3 days ago" / "2 weeks ago", then an absolute date after a month.
 function formatLastModified(isoDate) {
@@ -97,9 +98,20 @@ const endUserColumns = allColumns.filter((column) => ['name', 'lastViewed'].incl
 const builderColumns = allColumns.filter((column) => column.id !== 'lastViewed');
 const builderColumnsWithoutType = builderColumns.filter((column) => column.id !== 'type');
 
+// Modules only: how many apps and modules embed each one.
+const usedInColumn = {
+  id: 'usedIn',
+  header: 'Used in',
+  accessorKey: 'used_in_count',
+  meta: { width: '80px' },
+  cell: ({ row }) => <UsedInCell item={row.original} />,
+};
+const moduleBuilderColumns = [...builderColumnsWithoutType, usedInColumn];
+
 export const getColumns = (appType) => {
   const role = authenticationService.currentSessionValue?.role;
   if (isEndUser(role)) return endUserColumns;
+  if (appType === 'module') return moduleBuilderColumns;
   return appType === 'front-end' && fetchEdition() !== 'ce' && canShowBuildModeTag({ role })
     ? builderColumns
     : builderColumnsWithoutType;
