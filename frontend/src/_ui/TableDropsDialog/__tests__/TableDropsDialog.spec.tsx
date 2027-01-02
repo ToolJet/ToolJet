@@ -44,7 +44,9 @@ describe('TableDropsDialog', () => {
     expect(dialog).toHaveTextContent('Used by Store front');
     expect(dialog).toHaveTextContent('Staging and production keep their copy until you delete it');
     expect(dialog).toHaveTextContent('drafts');
-    expect(dialog).toHaveTextContent('To keep a table, revert its drop in git');
+    expect(dialog).toHaveTextContent(
+      'Reverting the drop in git keeps a table only until the workspace that dropped it pushes its tables again'
+    );
   });
 
   it('should confirm', async () => {

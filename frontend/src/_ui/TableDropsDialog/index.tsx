@@ -62,7 +62,7 @@ export function TableDropsDialog() {
         ))}
       </ul>
       <p className="tw-mb-0 tw-mt-3 tw-font-body-small tw-text-text-placeholder">
-        To keep a table, revert its drop in git.
+        Reverting the drop in git keeps a table only until the workspace that dropped it pushes its tables again.
       </p>
     </DialogMessage>
   );
